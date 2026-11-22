@@ -3,7 +3,7 @@ import { namingPresetSchema, targetingPresetSchema, textPresetSchema } from "@/l
 
 export const MAX_ADS_PER_JOB = 5000;
 
-export const SPECIAL_CATEGORIES = ["CREDIT", "EMPLOYMENT", "HOUSING", "ISSUES_ELECTIONS_POLITICS"] as const;
+export const SPECIAL_CATEGORIES = ["FINANCIAL_PRODUCTS_SERVICES", "EMPLOYMENT", "HOUSING", "ISSUES_ELECTIONS_POLITICS", "ONLINE_GAMBLING_AND_GAMING"] as const;
 
 const count = z.number({ error: "Informe um número" }).int("Use um número inteiro").min(1, "Mínimo 1").max(MAX_ADS_PER_JOB, `Máximo ${MAX_ADS_PER_JOB}`);
 const httpUrl = z.string().regex(/^https?:\/\/\S+$/, "Informe uma URL começando com http:// ou https://");
@@ -46,9 +46,10 @@ export const bulkConfigSchema = z
     naming: namingPresetSchema,
     schedule: z.object({ start: z.string().optional(), end: z.string().optional() }).optional(),
     activateOnPublish: z.boolean(),
-    specialAdCategories: z.array(z.enum(SPECIAL_CATEGORIES)).max(4).optional(), // ausente = []
+    specialAdCategories: z.array(z.enum(SPECIAL_CATEGORIES)).max(6).optional(), // ausente = []
+    specialAdCategoryCountry: z.array(z.string().regex(/^[A-Z]{2}$/, "País inválido")).max(250).optional(), // obrigatório com categoria especial
     // adiciona conjuntos/anúncios a uma campanha que já existe na Meta (uma conta só)
-    existingCampaign: z.object({ id: z.string().regex(/^\d{5,25}$/, "Campanha existente inválida"), name: z.string().min(1).max(400), budgetMode: z.enum(["CBO", "ABO"]) }).optional(),
+    existingCampaign: z.object({ id: z.string().regex(/^\d{5,25}$/, "Campanha existente inválida"), name: z.string().min(1).max(400), budgetMode: z.enum(["CBO", "ABO"]), bidStrategy: z.string().optional(), lifetime: z.boolean().optional() }).optional(),
   })
   .superRefine((c, ctx) => {
     const bad = (message: string, path: (string | number)[] = []) => ctx.addIssue({ code: "custom", message, path });
@@ -62,6 +63,9 @@ export const bulkConfigSchema = z
     if (c.budget.type === "lifetime" && !c.schedule?.end) fail("Orçamento vitalício exige data de término", ["schedule", "end"]);
     if (new Set(c.accounts.map((a) => a.adAccountId)).size !== c.accounts.length) fail("Há contas repetidas", ["accounts"]);
     if (c.existingCampaign && c.accounts.length !== 1) fail("Campanha existente só funciona com uma conta de anúncio", ["existingCampaign"]);
+    if (c.specialAdCategories?.length && !c.specialAdCategoryCountry?.length) fail("Informe ao menos um país para a categoria especial", ["specialAdCategoryCountry"]);
+    if (c.existingCampaign?.lifetime && !c.schedule?.end) fail("A campanha existente tem orçamento total: informe a data de término", ["schedule", "end"]);
+    if (c.existingCampaign?.budgetMode === "CBO" && c.existingCampaign.bidStrategy && c.existingCampaign.bidStrategy !== c.bidStrategy) fail("A estratégia de lance deve ser a da campanha existente", ["bidStrategy"]);
     if (c.existingCampaign && c.creativeLevel === "CAMPAIGN") fail("Com campanha existente, o nível \"Campanha\" não é permitido", ["creativeLevel"]);
 
     if (c.objective === "OUTCOME_SALES" || c.objective === "OUTCOME_LEADS") {

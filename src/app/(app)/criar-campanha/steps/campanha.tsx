@@ -20,7 +20,8 @@ const OBJETIVOS = [
 ] as const;
 type Obj = (typeof OBJETIVOS)[number][0];
 const NIVEIS = [["AD", "Anúncio (todos os criativos no mesmo conjunto)"], ["ADSET", "Conjunto (um conjunto por criativo)"], ["CAMPAIGN", "Campanha (uma campanha por criativo)"], ["GROUPS", "Grupos (um conjunto por grupo)"]] as const;
-const CATEGORIAS: [string, string][] = [["", "Nenhuma"], ["CREDIT", "Crédito"], ["EMPLOYMENT", "Emprego"], ["HOUSING", "Moradia"], ["ISSUES_ELECTIONS_POLITICS", "Questões sociais, eleições ou política"]];
+const CATEGORIAS: [string, string][] = [["", "Nenhuma"], ["FINANCIAL_PRODUCTS_SERVICES", "Produtos e serviços financeiros"], ["EMPLOYMENT", "Emprego"], ["HOUSING", "Moradia"], ["ISSUES_ELECTIONS_POLITICS", "Questões sociais, eleições ou política"], ["ONLINE_GAMBLING_AND_GAMING", "Jogos de azar online"]]
+const PAISES = ["BR", "US", "PT", "AR", "MX", "CO", "CL", "ES"];
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
@@ -60,7 +61,8 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
   };
   // campanha existente só vale com exatamente 1 conta: qualquer outra seleção a descarta
   const setAccounts = (list: typeof accounts) => {
-    if (list.length !== 1 && exOn) { set({ accounts: list, existingCampaign: undefined }); setUI({ existingOn: false }); } else set({ accounts: list });
+    if (list.length !== 1 && exOn) { set({ accounts: list, existingCampaign: undefined }); setUI({ existingOn: false }); }
+    else set({ accounts: list, ...(ex ? { existingCampaign: undefined } : {}) }); // trocar a conta invalida a campanha escolhida
   };
   const toggle = (id: string) => setAccounts(chosen.has(id) ? accounts.filter((a) => a.adAccountId !== id) : [...accounts, mk(id)]);
   const todas = () => setAccounts([...accounts, ...lista.filter((a) => !a.block && !chosen.has(a.id)).slice(0, 100 - accounts.length).map((a) => mk(a.id))]);
@@ -138,7 +140,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
                 onPick={(c) => {
                   const o = OBJETIVOS.find((x) => x[0] === c.objective)?.[0];
                   if (!o) return;
-                  set({ existingCampaign: { id: c.id, name: c.name, budgetMode: c.budgetMode }, objective: o, bidStrategy: coerceBid(o, bid), budget: { ...budget, mode: c.budgetMode } });
+                  set({ existingCampaign: { id: c.id, name: c.name, budgetMode: c.budgetMode, bidStrategy: c.budgetMode === "CBO" ? c.bidStrategy : undefined, lifetime: c.lifetime }, objective: o, bidStrategy: coerceBid(o, c.budgetMode === "CBO" && c.bidStrategy && bidOptions(o).includes(c.bidStrategy as typeof bid) ? (c.bidStrategy as typeof bid) : bid), budget: { ...budget, mode: c.budgetMode } });
                 }} />
             )}
           </div>
@@ -213,7 +215,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
         <div className="space-y-3">
           <Eyebrow>Estratégia de lance</Eyebrow>
           <div role="radiogroup" aria-label="Estratégia de lance" className="grid gap-3 sm:grid-cols-2">
-            {bidOptions(objective).map((v) => <OptionCard key={v} on={bid === v} onClick={() => set({ bidStrategy: v })} title={BID_LABELS[v].label} text={BID_LABELS[v].hint} />)}
+            {bidOptions(objective).map((v) => <OptionCard key={v} on={bid === v} disabled={!!ex?.bidStrategy && ex.bidStrategy !== v} onClick={() => set({ bidStrategy: v })} title={BID_LABELS[v].label} text={BID_LABELS[v].hint} />)}
           </div>
           {(bid === "COST_CAP" || bid === "LOWEST_COST_WITH_BID_CAP") && (
             <Field label={bid === "COST_CAP" ? "Custo-alvo por resultado" : "Valor do lance máximo"}>
@@ -230,9 +232,17 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
         {!ex && (
           <div className="space-y-3">
             <Eyebrow>Categoria especial</Eyebrow>
-            <select aria-label="Categoria especial" className={`${field} w-full`} value={cats[0] ?? ""} onChange={(e) => set({ specialAdCategories: (SPECIAL_CATEGORIES as readonly string[]).includes(e.target.value) ? [e.target.value as (typeof SPECIAL_CATEGORIES)[number]] : [] })}>
+            <select aria-label="Categoria especial" className={`${field} w-full`} value={cats[0] ?? ""} onChange={(e) => (SPECIAL_CATEGORIES as readonly string[]).includes(e.target.value) ? set({ specialAdCategories: [e.target.value as (typeof SPECIAL_CATEGORIES)[number]], specialAdCategoryCountry: cfg.specialAdCategoryCountry?.length ? cfg.specialAdCategoryCountry : ["BR"] }) : set({ specialAdCategories: [], specialAdCategoryCountry: undefined })}>
               {CATEGORIAS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
+            {cats.length > 0 && (
+              <div role="group" aria-label="Países da categoria especial" className="flex flex-wrap gap-2">
+                {PAISES.map((p) => {
+                  const on = cfg.specialAdCategoryCountry?.includes(p) ?? false;
+                  return <button key={p} type="button" aria-pressed={on} onClick={() => set({ specialAdCategoryCountry: on ? (cfg.specialAdCategoryCountry ?? []).filter((x) => x !== p) : [...(cfg.specialAdCategoryCountry ?? []), p] })} className={cn("rounded-lg border px-2.5 py-1 text-xs", on ? "border-primary bg-primary/10 text-primary" : "border-white/10 text-muted-foreground")}>{p}</button>;
+                })}
+              </div>
+            )}
           </div>
         )}
 

@@ -116,7 +116,7 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
   if (config.existingCampaign) {
     const t = await accountToken(ids[0], me);
     if (typeof t === "string") return fail(t);
-    const erro = await verifyExistingCampaign(graph, t.token, t.appSecret, t.fb, config.existingCampaign, config.objective);
+    const erro = await verifyExistingCampaign(graph, t.token, t.appSecret, t.fb, config.existingCampaign, config);
     if (erro) return fail(erro);
   }
 
@@ -222,16 +222,16 @@ export async function recarregarPixels(accountId: string): Promise<{ ok: true; p
 }
 
 // ---------- campanha existente / sincronizar ----------
-export type ExistingCampaign = { id: string; name: string; objective: string; status: string; budgetMode: "CBO" | "ABO" };
+export type ExistingCampaign = { id: string; name: string; objective: string; status: string; budgetMode: "CBO" | "ABO"; bidStrategy?: string; lifetime: boolean };
 
 export async function listExistingCampaigns(accountId: string): Promise<{ ok: true; campaigns: ExistingCampaign[] } | { ok: false; error: string }> {
   const t = await tokenOf(accountId);
   if (typeof t === "string") return { ok: false, error: t };
   try {
-    const r = await graph<{ data: { id: string; name: string; objective: string; status: string; daily_budget?: string; lifetime_budget?: string }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/campaigns`, {
-      params: { fields: "id,name,objective,status,daily_budget,lifetime_budget", limit: 200, effective_status: ["ACTIVE", "PAUSED"] }, appSecret: t.appSecret,
+    const r = await graph<{ data: { id: string; name: string; objective: string; status: string; daily_budget?: string; lifetime_budget?: string; bid_strategy?: string }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/campaigns`, {
+      params: { fields: "id,name,objective,status,daily_budget,lifetime_budget,bid_strategy", limit: 200, effective_status: ["ACTIVE", "PAUSED"] }, appSecret: t.appSecret,
     });
-    return { ok: true, campaigns: (r.data ?? []).map((c) => ({ id: c.id, name: c.name, objective: c.objective, status: c.status, budgetMode: Number(c.daily_budget) || Number(c.lifetime_budget) ? "CBO" : "ABO" })) };
+    return { ok: true, campaigns: (r.data ?? []).map((c) => ({ id: c.id, name: c.name, objective: c.objective, status: c.status, budgetMode: Number(c.daily_budget) || Number(c.lifetime_budget) ? "CBO" : "ABO", bidStrategy: c.bid_strategy, lifetime: Number(c.lifetime_budget) > 0 })) };
   } catch (e) { return { ok: false, error: erroMeta(e) }; }
 }
 
@@ -242,10 +242,11 @@ export async function sincronizarContas(accountIds: string[]): Promise<{ ok: tru
   const ids = accountIds.filter((i) => z.uuid().safeParse(i).success && canAct(me.role, i, me.allowedAccountIds));
   if (!ids.length) return { ok: false, error: "Selecione contas que você pode operar para sincronizar." };
   const { data } = await (await createClient()).from("ad_accounts").select("connection_id").in("id", ids);
+  // supabase-js preenche com null as chaves ausentes de linhas de formato misto; por isso o filtro
   const conns = [...new Set((data ?? []).map((a) => a.connection_id as string | null).filter((c): c is string => !!c))];
   if (!conns.length) return { ok: false, error: "As contas escolhidas não têm conexão." };
   const erros: string[] = [];
   for (const c of conns) { const e = await syncAndLog(c); if (e) erros.push(e); }
-  await logActivity({ action: "conta.sincronizar_criador", targetType: "ad_account", result: erros.length ? "erro" : "ok", detail: { contas: ids.length, conexoes: conns.length, erros: erros.length } });
+  await logActivity({ action: "conta.sincronizar_criador", targetType: "ad_account", targetId: ids.join(",").slice(0, 200), result: erros.length ? "erro" : "ok", detail: { contas: ids.length, conexoes: conns.length, erros: erros.length } });
   return erros.length ? { ok: false, error: `${erros.length} de ${conns.length} conexões falharam: ${erros[0]}` } : { ok: true };
 }

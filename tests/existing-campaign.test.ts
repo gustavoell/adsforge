@@ -69,21 +69,47 @@ describe("campanha existente", () => {
   });
 });
 
+describe("categoria especial e regras da campanha existente (schema)", () => {
+  const parse = (o: object) => bulkConfigSchema.safeParse({ ...base, ...o });
+  it("categoria exige país e vai para o payload com o país", () => {
+    expect(parse({ specialAdCategories: ["HOUSING"] }).success).toBe(false);
+    expect(parse({ specialAdCategories: ["CREDIT"], specialAdCategoryCountry: ["BR"] }).success).toBe(false);
+    expect(parse({ specialAdCategories: ["ONLINE_GAMBLING_AND_GAMING"], specialAdCategoryCountry: ["BR"] }).success).toBe(true);
+    const p = run({ specialAdCategories: ["FINANCIAL_PRODUCTS_SERVICES"], specialAdCategoryCountry: ["BR", "PT"] }).items[0].payload;
+    expect(p).toMatchObject({ special_ad_categories: ["FINANCIAL_PRODUCTS_SERVICES"], special_ad_category_country: ["BR", "PT"] });
+    expect(run({}).items[0].payload).not.toHaveProperty("special_ad_category_country");
+  });
+  it("existente CBO: lance travado e orçamento total exige término", () => {
+    expect(parse({ existingCampaign: { ...ex("CBO"), bidStrategy: "COST_CAP" } }).success).toBe(false);
+    expect(parse({ existingCampaign: { ...ex("CBO"), lifetime: true } }).success).toBe(false);
+    expect(parse({ existingCampaign: { ...ex("CBO"), lifetime: true }, schedule: { end: "2026-12-01" } }).success).toBe(true);
+  });
+});
+
 describe("verifyExistingCampaign", () => {
   const g = (r: unknown) => (async () => r) as never;
-  const ok = { account_id: "1", objective: "OUTCOME_TRAFFIC", daily_budget: "5000" };
+  const ok = { account_id: "1", objective: "OUTCOME_TRAFFIC", daily_budget: "5000", bid_strategy: "LOWEST_COST_WITHOUT_CAP" };
+  const cfg = (objective: BulkConfig["objective"], extra: Partial<Pick<BulkConfig, "bidStrategy" | "schedule">> = {}) => ({ objective, bidStrategy: "LOWEST_COST_WITHOUT_CAP" as const, ...extra });
   it("aceita campanha da conta com mesmo tipo e objetivo", async () => {
-    expect(await verifyExistingCampaign(g(ok), "t", undefined, "act_1", ex("CBO"), "OUTCOME_TRAFFIC")).toBeNull();
+    expect(await verifyExistingCampaign(g(ok), "t", undefined, "act_1", ex("CBO"), cfg("OUTCOME_TRAFFIC"))).toBeNull();
   });
   it("recusa campanha de outra conta", async () => {
-    expect(await verifyExistingCampaign(g({ ...ok, account_id: "2" }), "t", undefined, "act_1", ex("CBO"), "OUTCOME_TRAFFIC")).toMatch(/não pertence/);
+    expect(await verifyExistingCampaign(g({ ...ok, account_id: "2" }), "t", undefined, "act_1", ex("CBO"), cfg("OUTCOME_TRAFFIC"))).toMatch(/não pertence/);
   });
   it("recusa objetivo e tipo divergentes", async () => {
-    expect(await verifyExistingCampaign(g(ok), "t", undefined, "act_1", ex("CBO"), "OUTCOME_SALES")).toMatch(/objetivo/);
-    expect(await verifyExistingCampaign(g(ok), "t", undefined, "act_1", ex("ABO"), "OUTCOME_TRAFFIC")).toMatch(/CBO\/ABO/);
+    expect(await verifyExistingCampaign(g(ok), "t", undefined, "act_1", ex("CBO"), cfg("OUTCOME_SALES"))).toMatch(/objetivo/);
+    expect(await verifyExistingCampaign(g(ok), "t", undefined, "act_1", ex("ABO"), cfg("OUTCOME_TRAFFIC"))).toMatch(/CBO\/ABO/);
+  });
+  it("CBO: recusa lance diferente do da campanha", async () => {
+    expect(await verifyExistingCampaign(g(ok), "t", undefined, "act_1", ex("CBO"), cfg("OUTCOME_TRAFFIC", { bidStrategy: "COST_CAP" }))).toMatch(/lance/);
+  });
+  it("orçamento total exige data de término", async () => {
+    const life = { ...ok, daily_budget: undefined, lifetime_budget: "9000" };
+    expect(await verifyExistingCampaign(g(life), "t", undefined, "act_1", ex("CBO"), cfg("OUTCOME_TRAFFIC"))).toMatch(/data de término/);
+    expect(await verifyExistingCampaign(g(life), "t", undefined, "act_1", ex("CBO"), cfg("OUTCOME_TRAFFIC", { schedule: { end: "2026-12-01" } }))).toBeNull();
   });
   it("erro da Meta recusa", async () => {
     const boom = (async () => { throw new Error("x"); }) as never;
-    expect(await verifyExistingCampaign(boom, "t", undefined, "act_1", ex("CBO"), "OUTCOME_TRAFFIC")).toMatch(/Não foi possível/);
+    expect(await verifyExistingCampaign(boom, "t", undefined, "act_1", ex("CBO"), cfg("OUTCOME_TRAFFIC"))).toMatch(/Não foi possível/);
   });
 });

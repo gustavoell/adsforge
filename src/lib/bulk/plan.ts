@@ -23,6 +23,7 @@ export type ItemRow = {
 // seq = posição na saída do expand; parent_id vem do mapa chave -> id (pai sempre vem antes do filho)
 export function buildItemRows(jobId: string, items: PlannedItem[], newId: () => string = randomUUID): Record<PlannedItem["level"], ItemRow[]> {
   const ids = new Map<string, string>();
+  // linhas de formato misto (com/sem status e fb_id): o supabase-js preenche as chaves ausentes com null no insert em lote, o que é seguro aqui
   const out: Record<PlannedItem["level"], ItemRow[]> = { campaign: [], adset: [], ad: [] };
   items.forEach((it, seq) => {
     const parent = it.parentKey ? ids.get(it.parentKey) : null;

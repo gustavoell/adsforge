@@ -70,7 +70,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
       const ckey = `${id}:c${ci + 1}`;
       const campPayload = ex
         ? { name: ex.name, objective: config.objective, existing: true } // sem status/orçamento: a campanha não é tocada
-        : { name: "", objective: config.objective, status, special_ad_categories: config.specialAdCategories ?? [], ...(mode === "CBO" ? budgetFields() : { is_adset_budget_sharing_enabled: false }) };
+        : { name: "", objective: config.objective, status, special_ad_categories: config.specialAdCategories ?? [], ...(config.specialAdCategories?.length ? { special_ad_category_country: config.specialAdCategoryCountry } : {}), ...(mode === "CBO" ? budgetFields() : { is_adset_budget_sharing_enabled: false }) };
       push("campaign", acc.nameOverride || config.naming.campaign, { campanha_n: ci + 1, conjunto_n: 0, anuncio_n: 0, criativo: cname(camp.creative) }, {
         key: ckey,
         creativeId: camp.creative,

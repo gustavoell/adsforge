@@ -30,6 +30,7 @@ export function stepIssue(step: number, c: Draft, existingPending = false): stri
   if (step === 0) return c.creatives?.length ? null : "Selecione ao menos 1 criativo.";
   if (step === 1) {
     if (!c.accounts?.length) return "Selecione ao menos 1 conta de anúncio.";
+    if (c.specialAdCategories?.length && !c.specialAdCategoryCountry?.length) return "Escolha ao menos um país para a categoria especial.";
     if (existingPending) return "Escolha a campanha existente ou desative a opção.";
     if (c.existingCampaign && c.accounts.length !== 1) return "Campanha existente só funciona com uma conta.";
     if (c.existingCampaign && c.creativeLevel === "CAMPAIGN") return "Com campanha existente, escolha outro nível de criativo.";
@@ -41,6 +42,7 @@ export function stepIssue(step: number, c: Draft, existingPending = false): stri
     return null;
   }
   if (step === 2) {
+    if (c.existingCampaign?.lifetime && !c.schedule?.end) return "A campanha existente tem orçamento total: informe a data de término.";
     if (c.budget?.type === "lifetime" && !c.schedule?.end) return "Orçamento total exige data de término.";
     if (c.schedule?.start && c.schedule.end && c.schedule.end <= c.schedule.start) return "O término deve ser depois do início.";
     if ((c.objective === "OUTCOME_SALES" || c.objective === "OUTCOME_LEADS") && c.accounts?.some((a) => !a.pixelId)) return "Selecione o pixel de todas as contas.";
