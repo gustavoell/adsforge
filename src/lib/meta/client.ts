@@ -79,7 +79,9 @@ async function request<T>(url: string, init: RequestInit | undefined, opts: Grap
     let err: MetaError;
     try {
       const res = await doFetch(url, init);
-      const body = (await res.json().catch(() => ({}))) as { error?: Record<string, unknown> } & Record<string, unknown>;
+      const parsed = (await res.json().catch(() => undefined)) as ({ error?: Record<string, unknown> } & Record<string, unknown>) | undefined;
+      if (res.ok && parsed === undefined) throw new MetaError("Resposta inválida da Meta", 0, "temporary", GENERIC);
+      const body = parsed ?? {};
       if (res.ok && !body.error) {
         const wait = usageWait(res.headers);
         if (wait > 0) await sleep(wait);
@@ -96,11 +98,17 @@ async function request<T>(url: string, init: RequestInit | undefined, opts: Grap
         e.error_subcode === undefined ? undefined : Number(e.error_subcode),
       );
     } catch (e) {
-      if (e instanceof MetaError) throw e;
-      // a mensagem original pode conter a URL (com token): não propaga
-      err = new MetaError("Falha de rede ao falar com a Meta", 0, "temporary", GENERIC);
+      if (e instanceof MetaError) {
+        err = e;
+      } else {
+        // a mensagem original pode conter a URL (com token): não propaga
+        err = new MetaError("Falha de rede ao falar com a Meta", 0, "temporary", GENERIC);
+      }
     }
-    if ((err.kind !== "rate_limit" && err.kind !== "temporary") || attempt >= MAX_RETRIES) throw err;
+    // escrita com falha temporária pode já ter sido executada: não repete (evita duplicar)
+    const idempotent = (init?.method ?? "GET") === "GET";
+    const retryable = err.kind === "rate_limit" || (err.kind === "temporary" && idempotent);
+    if (!retryable || attempt >= MAX_RETRIES) throw err;
     await sleep(2000 * 2 ** attempt);
   }
 }
@@ -128,6 +136,13 @@ export async function graphPaged<T>(
     const page: { data?: T[]; paging?: { next?: string } } = await request(url, undefined, opts);
     out.push(...(page.data ?? []));
     url = page.paging?.next;
+    if (url) {
+      let u: URL | undefined;
+      try { u = new URL(url); } catch { /* inválida */ }
+      if (u?.protocol !== "https:" || u.host !== "graph.facebook.com") {
+        throw new MetaError("paging.next com host inesperado", 0, "unknown", GENERIC);
+      }
+    }
   }
   return out;
 }

@@ -128,3 +128,44 @@ describe("graphPaged", () => {
     expect(String((fetchImpl as any).mock.calls[1][0])).toContain("after=A");
   });
 });
+
+describe("retry de escrita e respostas", () => {
+  const netFail = () => {
+    const fetchImpl = vi.fn(async () => { throw new Error("rede"); }) as unknown as typeof fetch;
+    return { fetchImpl, sleep: vi.fn(async () => {}) };
+  };
+  it("POST + erro de rede: uma tentativa só, temporary", async () => {
+    const s = netFail();
+    const e = await graph<never>(TOKEN, "x", { method: "POST", ...s }).catch((x) => x as MetaError);
+    expect(e.kind).toBe("temporary");
+    expect((s.fetchImpl as any).mock.calls).toHaveLength(1);
+  });
+  it("POST + 5xx não repete", async () => {
+    const s = setup([err(2, {}, 500), json({ ok: 1 })]);
+    await expect(graph(TOKEN, "x", { method: "POST", ...s })).rejects.toMatchObject({ kind: "temporary" });
+    expect((s.fetchImpl as any).mock.calls).toHaveLength(1);
+  });
+  it("POST + código 17 repete", async () => {
+    const s = setup([err(17), json({ id: "1" })]);
+    expect(await graph(TOKEN, "x", { method: "POST", ...s })).toEqual({ id: "1" });
+    expect((s.fetchImpl as any).mock.calls).toHaveLength(2);
+  });
+  it("GET + 5xx repete", async () => {
+    const s = setup([err(2, {}, 500), json({ ok: 1 })]);
+    expect(await graph(TOKEN, "x", s)).toEqual({ ok: 1 });
+    expect((s.fetchImpl as any).mock.calls).toHaveLength(2);
+  });
+  it("2xx com corpo inválido -> temporary", async () => {
+    const s = setup([new Response("<html>", { status: 200 })]);
+    await expect(graph(TOKEN, "x", { method: "POST", ...s })).rejects.toMatchObject({ kind: "temporary" });
+  });
+  it("graphPaged recusa next com outro host, sem vazar URL", async () => {
+    const s = setup([json({ data: [1], paging: { next: `https://evil.example/x?access_token=${TOKEN}` } })]);
+    const e = (await graphPaged<number>(TOKEN, "x", {}, s).catch((x) => x)) as MetaError;
+    expect(e).toBeInstanceOf(MetaError);
+    expect(e.kind).toBe("unknown");
+    expect(e.message).not.toContain("evil");
+    expect(e.message).not.toContain(TOKEN);
+    expect((s.fetchImpl as any).mock.calls).toHaveLength(1);
+  });
+});
