@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { canAct, canView } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
 import { lanceLabel } from "@/lib/campanhas";
@@ -23,6 +24,7 @@ type Ins = { spend?: string; impressions?: string; reach?: string; frequency?: s
 const n = (v: unknown) => Number(v) || 0;
 
 export default async function CampanhasPage({ searchParams }: { searchParams: Promise<{ aba?: string; contas?: string; periodo?: string }> }) {
+  await connection(); // dados por requisição
   const sp = await searchParams;
   const level: Level = sp.aba && sp.aba in LEVELS ? (sp.aba as Level) : "campaign";
   const periodo: Period = sp.periodo && sp.periodo in PERIODS ? (sp.periodo as Period) : "7d";

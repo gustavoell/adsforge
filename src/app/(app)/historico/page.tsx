@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { requireMember } from "@/lib/auth/require-member";
@@ -8,6 +9,7 @@ const PAGE = 50;
 const sel = "h-8 rounded-lg border bg-background px-2 text-sm";
 
 export default async function HistoricoPage({ searchParams }: { searchParams: Promise<{ q?: string; tipo?: string; membro?: string; p?: string }> }) {
+  await connection(); // dados por requisição
   const sp = await searchParams;
   const me = await requireMember();
   const sb = await createClient();

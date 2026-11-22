@@ -1,8 +1,10 @@
+import { connection } from "next/server";
 import { requireMember } from "@/lib/auth/require-member";
 import { createClient } from "@/lib/supabase/server";
 import { ConexoesView, type ConexaoRow } from "./conexoes-view";
 
 export default async function ConexoesPage({ searchParams }: { searchParams: Promise<{ erro?: string }> }) {
+  await connection(); // dados por requisição
   const me = await requireMember();
   const { erro } = await searchParams;
   const sb = await createClient();

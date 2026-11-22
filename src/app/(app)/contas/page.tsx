@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { requireMember } from "@/lib/auth/require-member";
 import type { AdAccount, BusinessRow } from "@/lib/db-types";
 import { createClient } from "@/lib/supabase/server";
@@ -5,6 +6,7 @@ import { ContasView, type ContaRow } from "./contas-view";
 
 // Gasto hoje/ontem ficou de fora: exigiria uma chamada de insights por conta a cada abertura da tela.
 export default async function ContasPage() {
+  await connection(); // dados por requisição
   const me = await requireMember();
   const sb = await createClient(); // RLS: gestor/visualizador só veem as liberadas
   const [{ data: contas }, { data: bms }] = await Promise.all([

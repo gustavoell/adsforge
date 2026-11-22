@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { requireMember } from "@/lib/auth/require-member";
 import { hasActiveJob, isStuckPublishing } from "@/lib/bulk/queue";
 import { createClient } from "@/lib/supabase/server";
@@ -5,6 +6,7 @@ import { AutoRefresh } from "./auto-refresh";
 import { FilaView, type FilaItem, type FilaJob } from "./fila-view";
 
 export default async function FilaPage({ searchParams }: { searchParams: Promise<{ job?: string }> }) {
+  await connection(); // dados por requisição
   const me = await requireMember();
   const { job: open } = await searchParams;
   const sb = await createClient(); // RLS: só lotes e itens que o membro pode ver

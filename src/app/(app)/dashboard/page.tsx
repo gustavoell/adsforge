@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { CheckCircle2, ListChecks, ShieldCheck, TrendingUp, Wallet } from "lucide-react";
 import Link from "next/link";
 import { KpiCard } from "@/components/app/kpi-card";
@@ -15,6 +16,7 @@ const SAMPLE = 100; // anúncios mais recentes consultados na Meta para a taxa d
 const card = "rounded-xl border border-white/8 bg-card p-5";
 
 export default async function DashboardPage() {
+  await connection(); // dados por requisição
   const me = await requireMember();
   const sb = await createClient();
   // eslint-disable-next-line react-hooks/purity -- componente de servidor: roda uma vez por requisição

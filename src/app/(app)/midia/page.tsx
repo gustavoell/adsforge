@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { requireMember } from "@/lib/auth/require-member";
 import type { Media, MediaFolder } from "@/lib/db-types";
 import { PAGE_SIZES } from "@/lib/table";
@@ -8,6 +9,7 @@ import { MidiaView } from "./midia-view";
 const COLS = "id,folder_id,name,kind,storage_path,size_bytes,width,height,mime_type,duration_sec,status,error";
 
 export default async function MidiaPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await connection(); // dados por requisição
   const me = await requireMember();
   const sp = await searchParams;
   const sb = await createClient();

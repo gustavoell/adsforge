@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { canAct } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
 import type { Preset } from "@/lib/db-types";
@@ -5,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PublicosView, type PublicoRow } from "./publicos-view";
 
 export default async function PublicosPage() {
+  await connection(); // dados por requisição
   const me = await requireMember();
   const sb = await createClient();
   const [{ data }, { data: accts }] = await Promise.all([

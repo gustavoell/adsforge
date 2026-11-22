@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { canAct } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
 import { accountBlock, defaultTForm } from "@/lib/bulk/plan";
@@ -7,6 +8,7 @@ import type { Draft, Lookups, UI } from "./types";
 import { Wizard } from "./wizard";
 
 export default async function CriarCampanhaPage({ searchParams }: { searchParams: Promise<{ rascunho?: string }> }) {
+  await connection(); // dados por requisição
   const me = await requireMember();
   if (me.role === "visualizador") return <p className="text-sm text-muted-foreground">Seu papel é somente leitura; peça acesso de gestor para criar campanhas.</p>;
   const { rascunho } = await searchParams;

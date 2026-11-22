@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { canView } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
 import { agregar, type ContaInsights, type InsRow } from "@/lib/metricas";
@@ -10,6 +11,7 @@ import { MetricasView } from "./metricas-view";
 const MAX_ACCOUNTS = 15; // shortcut: uma chamada de insights por conta; acima disso, escolha menos contas
 
 export default async function MetricasPage({ searchParams }: { searchParams: Promise<{ contas?: string; periodo?: string }> }) {
+  await connection(); // dados por requisição
   const sp = await searchParams;
   const periodo: Period = sp.periodo && sp.periodo in PERIODS ? (sp.periodo as Period) : "7d";
   const me = await requireMember();

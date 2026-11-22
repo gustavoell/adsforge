@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { Sidebar } from "@/components/sidebar";
 import { SignOutButton } from "@/components/sign-out-button";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -6,6 +7,7 @@ import { requireMember } from "@/lib/auth/require-member";
 import { createClient } from "@/lib/supabase/server";
 
 async function Shell({ children }: { children: React.ReactNode }) {
+  await connection(); // tudo aqui é por requisição (sessão, datas): não pré-renderizar
   const { userId, role } = await requireMember();
   const sb = await createClient();
   const { data: m } = await sb.from("members").select("name").eq("user_id", userId).single();

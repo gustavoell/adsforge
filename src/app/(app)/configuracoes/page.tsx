@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { forbidden } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { requireMember } from "@/lib/auth/require-member";
@@ -9,6 +10,7 @@ const field = "h-9 rounded-lg border bg-background px-3 text-sm";
 const papeis = [["dono", "Dono"], ["gestor", "Gestor"], ["visualizador", "Visualizador"]] as const;
 
 export default async function ConfiguracoesPage({ searchParams }: { searchParams: Promise<{ erro?: string }> }) {
+  await connection(); // dados por requisição
   const me = await requireMember();
   if (me.role !== "dono") forbidden();
   const { erro } = await searchParams;

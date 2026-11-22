@@ -1,9 +1,11 @@
+import { connection } from "next/server";
 import { requireMember } from "@/lib/auth/require-member";
 import type { Page } from "@/lib/db-types";
 import { createClient } from "@/lib/supabase/server";
 import { PaginasView, type PaginaRow } from "./paginas-view";
 
 export default async function PaginasPage() {
+  await connection(); // dados por requisição
   const me = await requireMember();
   const sb = await createClient();
   const [{ data: paginas }, { data: conns }] = await Promise.all([

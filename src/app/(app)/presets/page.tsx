@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
 import { requireMember } from "@/lib/auth/require-member";
 import type { Preset } from "@/lib/db-types";
@@ -13,6 +14,7 @@ const abas = [
 ] as const;
 
 export default async function PresetsPage({ searchParams }: { searchParams: Promise<{ aba?: string; erro?: string }> }) {
+  await connection(); // dados por requisição
   const me = await requireMember();
   const podeEditar = me.role !== "visualizador";
   const { aba, erro } = await searchParams;
