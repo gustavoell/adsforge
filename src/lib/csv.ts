@@ -3,15 +3,16 @@
 // aceita BOM, CRLF, aspas ("" = aspa literal) e separador , ou ; (detectado na primeira linha)
 export function parseCsv(text: string): string[][] {
   const src = text.replace(/^﻿/, "");
-  const first = src.split(/\r?\n/, 1)[0] ?? "";
-  const sep = (first.match(/;/g)?.length ?? 0) > (first.match(/,/g)?.length ?? 0) ? ";" : ",";
+  const first = src.split(/\r?\n/).find((l) => l.trim() !== "") ?? "";
+  const semi = first.match(/;/g)?.length ?? 0, comma = first.match(/,/g)?.length ?? 0;
+  const sep = semi > comma || (semi === comma && /^\d+;/.test(first)) ? ";" : ",";
   const rows: string[][] = [];
   let row: string[] = [], cell = "", quoted = false;
   for (let i = 0; i < src.length; i++) {
     const ch = src[i];
     if (quoted) {
       if (ch === '"') { if (src[i + 1] === '"') { cell += '"'; i++; } else quoted = false; } else cell += ch;
-    } else if (ch === '"' && cell === "") quoted = true;
+    } else if (ch === '"' && cell.trim() === "") { quoted = true; cell = ""; }
     else if (ch === sep) { row.push(cell); cell = ""; }
     else if (ch === "\n" || ch === "\r") {
       if (ch === "\r" && src[i + 1] === "\n") i++;

@@ -10,6 +10,16 @@ describe("parseCsv", () => {
   });
 });
 
+describe("parseCsv separador", () => {
+  it("usa a primeira linha não vazia e desempata por ; quando começa com número", () => {
+    expect(parseCsv("\n\na;b\n1;2")).toEqual([["a", "b"], ["1", "2"]]);
+    expect(parseCsv("123;Loja, A\n456;B")).toEqual([["123", "Loja, A"], ["456", "B"]]);
+  });
+  it("aceita aspas precedidas de espaço", () => {
+    expect(parseCsv('1,  "a, b"')).toEqual([["1", "a, b"]]);
+  });
+});
+
 describe("parseApelidosCsv", () => {
   it("aceita cabeçalho, prefixo act_ e aponta linhas ruins", () => {
     const r = parseApelidosCsv("id,apelido\nact_123,Loja A\nabc,X\n456,\n123,Repetido\n789,  Loja B ");

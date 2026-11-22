@@ -9,7 +9,8 @@ export function spentByCurrency(rows: Acc[]): { currency: string; total: number 
 }
 
 // sem forma de pagamento cadastrada = alerta
-export const noPayment = (paymentState: string | null) => !paymentState?.trim();
+// só vale para conta já sincronizada; sem sincronização o dado simplesmente não existe
+export const noPayment = (paymentState: string | null, lastSyncAt: string | null) => !!lastSyncAt && !paymentState?.trim();
 
 export const STATUS_TONE: Record<string, string> = {
   ativa: "bg-emerald-500/15 text-emerald-400",

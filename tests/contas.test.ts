@@ -9,8 +9,9 @@ describe("contas", () => {
     ])).toEqual([{ currency: "BRL", total: 150 }, { currency: "USD", total: 7 }]);
   });
   it("alerta de pagamento", () => {
-    expect(noPayment(null)).toBe(true);
-    expect(noPayment("  ")).toBe(true);
-    expect(noPayment("Visa *1234")).toBe(false);
+    expect(noPayment(null, "2026-01-01")).toBe(true);
+    expect(noPayment("  ", "2026-01-01")).toBe(true);
+    expect(noPayment("Visa *1234", "2026-01-01")).toBe(false);
+    expect(noPayment(null, null)).toBe(false); // nunca sincronizada
   });
 });

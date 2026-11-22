@@ -50,7 +50,7 @@ export function ContasView({ rows, dono }: { rows: ContaRow[]; dono: boolean }) 
         <div className="min-w-44">
           <div className="flex items-center gap-1.5 font-medium">
             {r.name}
-            {noPayment(r.paymentState) && <span title="Sem forma de pagamento verificada" className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[11px] text-amber-400"><AlertTriangle className="size-3" /> Pagamento</span>}
+            {noPayment(r.paymentState, r.lastSyncAt) && <span title="Sem forma de pagamento verificada" className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[11px] text-amber-400"><AlertTriangle className="size-3" /> Pagamento</span>}
           </div>
           <div className="text-xs text-muted-foreground">{r.bm || "Sem BM"}</div>
         </div>

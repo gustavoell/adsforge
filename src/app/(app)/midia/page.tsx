@@ -40,6 +40,7 @@ export default async function MidiaPage({ searchParams }: { searchParams: Promis
 
   return (
     <MidiaView
+      key={`${atual}|${q}|${tipo}|${pagina}|${por}`} // recomeça (seleção zerada) a cada pasta/página/filtro
       pastas={pastas} atual={atual} itens={itens} thumbs={thumbs} q={q} tipo={tipo} pagina={pagina} por={por} total={total}
       paginas={Math.max(1, Math.ceil(total / por))} podeEditar={me.role !== "visualizador"} erro={sp.erro}
       totais={{ arquivos: all.count ?? 0, imagens: imgs.count ?? 0, videos: vids.count ?? 0 }}
