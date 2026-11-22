@@ -1,0 +1,82 @@
+"use server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { logActivity } from "@/lib/activity";
+import { requireMember } from "@/lib/auth/require-member";
+import { env } from "@/lib/env";
+import { admin } from "@/lib/supabase/admin";
+
+const role = z.enum(["dono", "gestor", "visualizador"]);
+
+// toda ação reconfere no servidor que quem chama é dono
+async function requireDono() {
+  const m = await requireMember();
+  if (m.role !== "dono") throw new Error("Sem permissão");
+  return m;
+}
+
+function fim(erro?: string): never {
+  revalidatePath("/configuracoes");
+  redirect(erro ? `/configuracoes?erro=${encodeURIComponent(erro)}` : "/configuracoes");
+}
+
+export async function convidar(fd: FormData) {
+  await requireDono();
+  const p = z.object({ email: z.email(), nome: z.string().trim().min(1), papel: role }).safeParse(Object.fromEntries(fd));
+  if (!p.success) fim("Informe nome, e-mail válido e papel.");
+  const { email, nome, papel } = p.data;
+  const sb = admin();
+  const { data, error } = await sb.auth.admin.inviteUserByEmail(email, {
+    redirectTo: `${env.APP_URL}/definir-senha`,
+    data: { name: nome },
+  });
+  if (error || !data.user) {
+    await logActivity({ action: "equipe.convidar", targetType: "member", result: "erro", detail: { email, erro: error?.message } });
+    fim("Não foi possível enviar o convite.");
+  }
+  const { error: e2 } = await sb.from("members").insert({ user_id: data.user.id, name: nome, role: papel });
+  if (e2) {
+    await sb.auth.admin.deleteUser(data.user.id);
+    await logActivity({ action: "equipe.convidar", targetType: "member", result: "erro", detail: { email, erro: e2.message } });
+    fim("Não foi possível registrar o membro (e-mail já cadastrado?).");
+  }
+  await logActivity({ action: "equipe.convidar", targetType: "member", targetId: data.user.id, result: "ok", detail: { email, papel } });
+  fim();
+}
+
+export async function mudarPapel(fd: FormData) {
+  const me = await requireDono();
+  const p = z.object({ userId: z.uuid(), papel: role }).safeParse(Object.fromEntries(fd));
+  if (!p.success) fim("Dados inválidos.");
+  if (p.data.userId === me.userId) fim("Você não pode mudar o seu próprio papel.");
+  const { error } = await admin().from("members").update({ role: p.data.papel }).eq("user_id", p.data.userId);
+  await logActivity({ action: "equipe.mudar_papel", targetType: "member", targetId: p.data.userId, result: error ? "erro" : "ok", detail: { papel: p.data.papel } });
+  fim(error ? "Não foi possível mudar o papel." : undefined);
+}
+
+export async function remover(fd: FormData) {
+  const me = await requireDono();
+  const p = z.object({ userId: z.uuid() }).safeParse(Object.fromEntries(fd));
+  if (!p.success) fim("Dados inválidos.");
+  if (p.data.userId === me.userId) fim("Você não pode remover a si mesmo.");
+  const { error } = await admin().from("members").delete().eq("user_id", p.data.userId);
+  await logActivity({ action: "equipe.remover", targetType: "member", targetId: p.data.userId, result: error ? "erro" : "ok" });
+  fim(error ? "Não foi possível remover." : undefined);
+}
+
+export async function liberarContas(fd: FormData) {
+  await requireDono();
+  const userId = z.uuid().safeParse(fd.get("userId"));
+  const contas = z.array(z.uuid()).safeParse(fd.getAll("contas"));
+  if (!userId.success || !contas.success) fim("Dados inválidos.");
+  const sb = admin();
+  // troca o conjunto inteiro: apaga e reinsere
+  const { error: e1 } = await sb.from("member_accounts").delete().eq("user_id", userId.data);
+  const { error: e2 } = contas.data.length
+    ? await sb.from("member_accounts").insert(contas.data.map((id) => ({ user_id: userId.data, ad_account_id: id })))
+    : { error: null };
+  const erro = e1 ?? e2;
+  await logActivity({ action: "equipe.liberar_contas", targetType: "member", targetId: userId.data, result: erro ? "erro" : "ok", detail: { contas: contas.data } });
+  fim(erro ? "Não foi possível salvar as contas liberadas." : undefined);
+}

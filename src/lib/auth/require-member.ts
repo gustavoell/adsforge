@@ -7,8 +7,8 @@ export async function requireMember(): Promise<{ userId: string; role: Role; all
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
   if (!user) redirect("/login");
-  const { data: member } = await sb.from("members").select("role").eq("user_id", user.id).single();
-  if (!member) redirect("/login");
+  const { data: member } = await sb.from("members").select("role").eq("user_id", user.id).maybeSingle();
+  if (!member) redirect("/sem-acesso"); // logado mas sem convite: /login redirecionaria de volta e faria loop
   const { data: rows } = await sb.from("member_accounts").select("ad_account_id").eq("user_id", user.id);
   return {
     userId: user.id,
