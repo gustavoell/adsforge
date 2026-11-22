@@ -79,12 +79,29 @@ describe("expand: payloads", () => {
   });
   it("MIN_ROAS gera bid_constraints", () => {
     const r = run({ bidStrategy: "LOWEST_COST_WITH_MIN_ROAS", roasGoal: 2.5 });
-    expect(of(r, "campaign")[0].payload.bid_constraints).toEqual({ roas_average_floor: 25000 });
+    expect(of(r, "campaign")[0].payload).not.toHaveProperty("bid_constraints");
+    expect(of(r, "adset")[0].payload.bid_constraints).toEqual({ roas_average_floor: 25000 });
   });
-  it("COST_CAP põe bid_amount no nível do orçamento", () => {
-    const r = run({ bidStrategy: "COST_CAP", bidAmount: 10, budget: { mode: "ABO", amount: 20, type: "daily" } });
-    expect(of(r, "adset")[0].payload.bid_amount).toBe(1000);
-    expect(of(r, "campaign")[0].payload).not.toHaveProperty("bid_amount");
+  it("COST_CAP: bid_amount sempre no conjunto (CBO e ABO)", () => {
+    for (const mode of ["CBO", "ABO"] as const) {
+      const r = run({ bidStrategy: "COST_CAP", bidAmount: 10, budget: { mode, amount: 20, type: "daily" } });
+      expect(of(r, "adset")[0].payload.bid_amount).toBe(1000);
+      expect(of(r, "campaign")[0].payload).not.toHaveProperty("bid_amount");
+    }
+  });
+  it("ABO: campanha com is_adset_budget_sharing_enabled false; CBO sem", () => {
+    const abo = run({ budget: { mode: "ABO", amount: 20, type: "daily" } });
+    expect(of(abo, "campaign")[0].payload.is_adset_budget_sharing_enabled).toBe(false);
+    expect(of(run({}), "campaign")[0].payload).not.toHaveProperty("is_adset_budget_sharing_enabled");
+  });
+  it("url vazia da conta cai no texts.url", () => {
+    const r = run({ accounts: [acc("act_1", { url: "" })] });
+    expect(of(r, "ad")[0].payload.url).toBe("https://x.com");
+  });
+  it("targeting não é compartilhado entre conjuntos", () => {
+    const r = run({ adSetsPerCampaign: 2 });
+    const [a, b] = of(r, "adset");
+    expect(a.payload.targeting).not.toBe(b.payload.targeting);
   });
   it("SALES: pixel e evento; públicos personalizados", () => {
     const r = run({ objective: "OUTCOME_SALES", accounts: [acc("act_1", { customAudienceIds: ["9"] })] });
@@ -125,6 +142,19 @@ describe("bulkConfigSchema", () => {
     expect(g([["a", "b"], ["c"]])).toBe(true);
     expect(g([["a", "b"]])).toBe(false);
     expect(g([["a", "b"], ["b", "c"]])).toBe(false);
+  });
+  it("campaignCount absurdo é rejeitado rápido", () => {
+    const t0 = Date.now();
+    expect(bulkConfigSchema.safeParse({ ...base, campaignCount: 1e8 }).success).toBe(false);
+    expect(Date.now() - t0).toBeLessThan(200);
+  });
+  it("URLs precisam ser http(s)", () => {
+    expect(bulkConfigSchema.safeParse({ ...base, texts: { ...base.texts, url: "ftp://x" } }).success).toBe(false);
+    expect(bulkConfigSchema.safeParse({ ...base, accounts: [acc("act_1", { url: "abc" })] }).success).toBe(false);
+  });
+  it("criativos repetidos e grupos fora da seleção são rejeitados", () => {
+    expect(bulkConfigSchema.safeParse({ ...base, creatives: ["a", "a"] }).success).toBe(false);
+    expect(bulkConfigSchema.safeParse({ ...base, creativeLevel: "GROUPS", creatives: ["a", "b"], groups: [["a", "z"]] }).success).toBe(false);
   });
   it("limita 5000 anúncios", () => {
     expect(bulkConfigSchema.safeParse({ ...base, campaignCount: 100, adSetsPerCampaign: 20 }).success).toBe(false);

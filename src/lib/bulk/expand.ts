@@ -44,10 +44,9 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
     const money = (v: number) => toMinorUnits(v, currency);
     const counters = { campaign: 0, adset: 0, ad: 0 };
 
-    // lance + orçamento, aplicados só no nível que detém o orçamento
-    const bidding = () => ({
-      [budgetKey]: money(budget.amount),
-      bid_strategy: config.bidStrategy,
+    // orçamento + estratégia ficam no nível do orçamento; bid_amount/roas são sempre do conjunto
+    const budgetFields = () => ({ [budgetKey]: money(budget.amount), bid_strategy: config.bidStrategy });
+    const adsetBid = () => ({
       ...(config.bidAmount && (config.bidStrategy === "COST_CAP" || config.bidStrategy === "LOWEST_COST_WITH_BID_CAP") ? { bid_amount: money(config.bidAmount) } : {}),
       ...(config.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" && config.roasGoal ? { bid_constraints: { roas_average_floor: Math.round(config.roasGoal * 10000) } } : {}),
     });
@@ -68,15 +67,15 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
       push("campaign", acc.nameOverride || config.naming.campaign, { campanha_n: ci + 1, conjunto_n: 0, anuncio_n: 0, criativo: cname(camp.creative) }, {
         key: ckey,
         creativeId: camp.creative,
-        payload: { name: "", objective: config.objective, status, special_ad_categories: [], ...(budget.mode === "CBO" ? bidding() : {}) },
+        payload: { name: "", objective: config.objective, status, special_ad_categories: [], ...(budget.mode === "CBO" ? budgetFields() : { is_adset_budget_sharing_enabled: false }) },
       });
       camp.adsets.forEach((set, si) => {
         const skey = `${ckey}:s${si + 1}`;
         const creative = set.creative ?? camp.creative;
         const event = config.conversionEvent || (config.objective === "OUTCOME_LEADS" ? "LEAD" : "PURCHASE");
         const targeting = acc.customAudienceIds?.length
-          ? { ...config.targeting, custom_audiences: [...((config.targeting.custom_audiences as { id: string }[] | undefined) ?? []), ...acc.customAudienceIds.map((x) => ({ id: x }))] }
-          : config.targeting;
+          ? { ...structuredClone(config.targeting), custom_audiences: [...((config.targeting.custom_audiences as { id: string }[] | undefined) ?? []), ...acc.customAudienceIds.map((x) => ({ id: x }))] }
+          : structuredClone(config.targeting);
         push("adset", config.naming.adset, { campanha_n: ci + 1, conjunto_n: si + 1, anuncio_n: 0, criativo: cname(creative) }, {
           key: skey,
           parentKey: ckey,
@@ -86,7 +85,8 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
             ...(config.objective === "OUTCOME_SALES" || config.objective === "OUTCOME_LEADS" ? { promoted_object: { pixel_id: acc.pixelId, custom_event_type: event } } : {}),
             ...(config.schedule?.start ? { start_time: config.schedule.start } : {}),
             ...(config.schedule?.end ? { end_time: config.schedule.end } : {}),
-            ...(budget.mode === "ABO" ? bidding() : {}),
+            ...(budget.mode === "ABO" ? budgetFields() : {}),
+            ...adsetBid(),
           },
         });
         set.ads.forEach((cid, ai) => {
@@ -96,7 +96,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
             creativeId: cid,
             payload: {
               name: "", status, creativeId: cid, pageId: acc.pageId, ...(acc.instagramId ? { instagramId: acc.instagramId } : {}),
-              url: acc.url ?? config.texts.url,
+              url: acc.url || config.texts.url,
               texts: { primaryTexts: config.texts.primaryTexts, headlines: config.texts.headlines, descriptions: config.texts.descriptions, cta: config.texts.cta, ...(config.texts.displayLink ? { displayLink: config.texts.displayLink } : {}) },
             },
           });

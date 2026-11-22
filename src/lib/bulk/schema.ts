@@ -3,7 +3,8 @@ import { namingPresetSchema, targetingPresetSchema, textPresetSchema } from "@/l
 
 export const MAX_ADS_PER_JOB = 5000;
 
-const count = z.number({ error: "Informe um número" }).int("Use um número inteiro").min(1, "Mínimo 1");
+const count = z.number({ error: "Informe um número" }).int("Use um número inteiro").min(1, "Mínimo 1").max(MAX_ADS_PER_JOB, `Máximo ${MAX_ADS_PER_JOB}`);
+const httpUrl = z.string().regex(/^https?:\/\/\S+$/, "Informe uma URL começando com http:// ou https://");
 
 export const bulkConfigSchema = z
   .object({
@@ -14,7 +15,7 @@ export const bulkConfigSchema = z
           pageId: z.string().min(1, "Selecione a página"),
           instagramId: z.string().optional(),
           pixelId: z.string().optional(),
-          url: z.string().optional(),
+          url: z.union([z.literal(""), httpUrl]).optional(),
           nameOverride: z.string().optional(),
           customAudienceIds: z.array(z.string()).optional(),
         }),
@@ -38,7 +39,7 @@ export const bulkConfigSchema = z
     campaignsPerCreative: count,
     adSetsPerCampaign: count,
     adsPerCreative: count,
-    texts: textPresetSchema,
+    texts: textPresetSchema.extend({ url: httpUrl }),
     targeting: targetingPresetSchema,
     naming: namingPresetSchema,
     schedule: z.object({ start: z.string().optional(), end: z.string().optional() }).optional(),
@@ -58,6 +59,8 @@ export const bulkConfigSchema = z
       c.accounts.forEach((a, i) => !a.pixelId && fail(`A conta ${a.adAccountId} não tem pixel selecionado`, ["accounts", i, "pixelId"]));
     }
 
+    if (new Set(c.creatives).size !== c.creatives.length) fail("Há criativos repetidos", ["creatives"]);
+
     if (c.creativeLevel === "GROUPS") {
       const flat = (c.groups ?? []).flat();
       const exact = flat.length === c.creatives.length && new Set(flat).size === flat.length && c.creatives.every((x) => flat.includes(x));
@@ -65,7 +68,9 @@ export const bulkConfigSchema = z
     }
 
     if (ok) {
-      const ads = planShape(c).reduce((s, camp) => s + camp.adsets.reduce((s2, a) => s2 + a.ads.length, 0), 0) * c.accounts.length;
+      // aritmético: não aloca nada antes do limite
+      const perCreative = c.creativeLevel === "CAMPAIGN" ? c.campaignsPerCreative : c.campaignCount;
+      const ads = perCreative * c.creatives.length * c.adSetsPerCampaign * c.adsPerCreative * c.accounts.length;
       if (ads > MAX_ADS_PER_JOB) bad(`O lote geraria ${ads} anúncios; o máximo é ${MAX_ADS_PER_JOB}`);
     }
   });
