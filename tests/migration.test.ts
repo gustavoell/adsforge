@@ -101,7 +101,7 @@ describe("migration + RLS", () => {
   });
   it("0004 cria o bucket media privado quando storage.buckets existe", async () => {
     const bloco = readFileSync("supabase/migrations/0004_media.sql", "utf8").split("do $$")[1];
-    await db.exec(`create schema storage; create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint)`);
+    await db.exec(`create schema storage; create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[])`);
     await db.exec("do $$" + bloco);
     await db.exec("do $$" + bloco); // idempotente
     const r = await db.query<{ public: boolean }>("select public from storage.buckets where id='media'");

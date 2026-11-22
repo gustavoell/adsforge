@@ -25,6 +25,14 @@ export function checkFile(name: string, mime: string, size: number, videoLimit =
   return { ok: true, kind, mime: canonical };
 }
 
+// confere o objeto já armazenado contra a linha (tamanho real dentro do limite, mime igual ao declarado)
+export function verifyStored(kind: "image" | "video", expectedMime: string, size: number, mime: string): { ok: true } | { ok: false; error: string } {
+  if (!(size > 0)) return { ok: false, error: "Arquivo vazio ou não encontrado no armazenamento." };
+  if (size > LIMITS[kind]) return { ok: false, error: "O arquivo enviado excede o limite de tamanho." };
+  if (!expectedMime || mime !== expectedMime) return { ok: false, error: "O tipo do arquivo enviado não confere." };
+  return { ok: true };
+}
+
 export function safeFileName(name: string): string {
   const s = (name.split(/[\/]/).pop() ?? "")
     .normalize("NFD").replace(/[̀-ͯ]/g, "")

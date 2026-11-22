@@ -53,12 +53,12 @@ async function safeGet(start: string): Promise<{ res: IncomingMessage; url: URL 
     }
     const loc = res.headers.location;
     if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && loc) {
-      res.resume();
+      res.destroy();
       if (hop >= 3) throw new ImportError("Redirecionamentos demais.");
       try { url = new URL(loc, url); } catch { throw new ImportError("Link inválido."); }
       continue;
     }
-    if (res.statusCode !== 200) { res.resume(); throw new ImportError(`O link respondeu com erro ${res.statusCode}.`); }
+    if (res.statusCode !== 200) { res.destroy(); throw new ImportError(`O link respondeu com erro ${res.statusCode}.`); }
     return { res, url };
   }
 }
@@ -69,12 +69,12 @@ export type Downloaded = { file: string; dir: string; size: number; mime: string
 export async function downloadToTemp(link: string): Promise<Downloaded> {
   const { res, url } = await safeGet(link);
   const mime = (res.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
-  if (mime === "text/html" && /(^|\.)google\.com$/.test(url.hostname)) { res.resume(); throw new ImportError(DRIVE_HTML); }
+  if (mime === "text/html" && /(^|\.)google\.com$/.test(url.hostname)) { res.destroy(); throw new ImportError(DRIVE_HTML); }
   const ext = EXT[mime];
-  if (!ext) { res.resume(); throw new ImportError("O link não é uma imagem (JPG, PNG, WEBP) nem um vídeo (MP4, MOV)."); }
+  if (!ext) { res.destroy(); throw new ImportError("O link não é uma imagem (JPG, PNG, WEBP) nem um vídeo (MP4, MOV)."); }
   const limit = mime.startsWith("image/") ? LIMITS.image : URL_VIDEO_LIMIT;
   const tooBig = new ImportError(`Arquivo grande demais para importar por link (máximo ${Math.round(limit / 1048576)} MB). Baixe e envie pelo upload.`);
-  if (Number(res.headers["content-length"]) > limit) { res.resume(); throw tooBig; }
+  if (Number(res.headers["content-length"]) > limit) { res.destroy(); throw tooBig; }
 
   const raw = /filename\*?=(?:UTF-8'')?"?([^";]+)/i.exec(String(res.headers["content-disposition"] ?? ""))?.[1] ?? url.pathname.split("/").pop() ?? "";
   let decoded = raw; try { decoded = decodeURIComponent(raw); } catch { /* mantém */ }

@@ -9,7 +9,7 @@ import { logActivity } from "@/lib/activity";
 import { requireMember } from "@/lib/auth/require-member";
 import type { Media } from "@/lib/db-types";
 import { driveDownloadUrl } from "@/lib/drive";
-import { checkFile, safeFileName } from "@/lib/media-rules";
+import { checkFile, safeFileName, verifyStored } from "@/lib/media-rules";
 import { admin } from "@/lib/supabase/admin";
 import { downloadToTemp, ImportError } from "@/lib/url-import";
 
@@ -65,14 +65,21 @@ export async function finalizarUpload(mediaId: string, enviado: boolean, motivo?
   await requireWriter();
   if (!id.safeParse(mediaId).success) return { ok: false, error: "Arquivo inválido." };
   const db = admin();
-  const { data: m } = await db.from("media").select("name,storage_path,status").eq("id", mediaId).maybeSingle();
+  const { data: m } = await db.from("media").select("name,kind,mime_type,storage_path,status").eq("id", mediaId).maybeSingle();
   if (!m || m.status !== "processing") return { ok: false, error: "Arquivo inválido." };
   // confere que o objeto realmente chegou ao Storage
   const [dir, file] = m.storage_path.split("/");
   const { data: objs } = enviado ? await db.storage.from(BUCKET).list(dir, { search: file }) : { data: null };
-  const ok = enviado && !!objs?.some((o) => o.name === file);
-  const error = ok ? null : (motivo ?? "O envio não foi concluído.").slice(0, 300);
-  await db.from("media").update({ status: ok ? "ready" : "error", error }).eq("id", mediaId);
+  const obj = objs?.find((o) => o.name === file);
+  // não confia no tamanho/tipo declarados pelo navegador: confere o objeto realmente armazenado
+  const real = Number((obj?.metadata as { size?: number } | null)?.size);
+  const chk = !enviado ? { ok: false as const, error: motivo ?? "O envio não foi concluído." }
+    : !obj ? { ok: false as const, error: "O envio não foi concluído." }
+    : verifyStored(m.kind, m.mime_type ?? "", real, String((obj.metadata as { mimetype?: string } | null)?.mimetype ?? ""));
+  const ok = chk.ok;
+  const error = chk.ok ? null : chk.error.slice(0, 300);
+  if (obj && !ok) await db.storage.from(BUCKET).remove([m.storage_path]);
+  await db.from("media").update(ok ? { status: "ready", error: null, size_bytes: real } : { status: "error", error }).eq("id", mediaId);
   await logActivity({ action: "midia.enviar", targetType: "media", targetId: mediaId, result: ok ? "ok" : "erro", detail: { name: m.name, error } });
   revalidatePath("/midia");
   return ok ? { ok: true } : { ok: false, error: error ?? undefined };
@@ -100,7 +107,7 @@ export async function importFromUrl(url: string, pasta: string | null): Promise<
     const { error } = await db.storage.from(BUCKET).upload(path, await openAsBlob(dl.file, { type: dl.mime }), { contentType: dl.mime });
     if (error) throw new ImportError("Não foi possível salvar o arquivo no armazenamento.");
     const { data, error: e2 } = await db.from("media").insert({
-      id: mediaId, folder_id: folder, name: dl.name, kind: c.kind, storage_path: path, size_bytes: dl.size, mime_type: c.mime, status: "ready",
+      id: mediaId, folder_id: folder, name: dl.name.slice(0, 200), kind: c.kind, storage_path: path, size_bytes: dl.size, mime_type: c.mime, status: "ready",
     }).select(COLS).single();
     if (e2 || !data) {
       await db.storage.from(BUCKET).remove([path]);
@@ -216,13 +223,13 @@ export async function excluirMidia(fd: FormData) {
   const db = admin();
   const { data: rows } = await db.from("media").select("id,name,storage_path").in("id", ids.data);
   const lista = rows ?? [];
-  if (lista.length) {
-    const { error: e1 } = await db.storage.from(BUCKET).remove(lista.map((r) => r.storage_path));
-    if (e1) fim(pasta, "Não foi possível remover os arquivos do armazenamento.");
-  }
   const { error } = await db.from("media").delete().in("id", ids.data);
+  if (error) fim(pasta, "Não foi possível excluir.");
+  // linhas primeiro: se o Storage falhar sobra só um objeto órfão, nunca uma linha apontando para nada
+  const { error: e1 } = lista.length ? await db.storage.from(BUCKET).remove(lista.map((r) => r.storage_path)) : { error: null };
+  if (e1) await logActivity({ action: "midia.excluir.storage", targetType: "media", result: "erro", detail: { paths: lista.map((r) => r.storage_path), error: e1.message } });
   for (const r of lista) {
-    await logActivity({ action: "midia.excluir", targetType: "media", targetId: r.id, result: error ? "erro" : "ok", detail: { name: r.name } });
+    await logActivity({ action: "midia.excluir", targetType: "media", targetId: r.id, result: "ok", detail: { name: r.name } });
   }
-  fim(pasta, error ? "Não foi possível excluir." : undefined);
+  fim(pasta, e1 ? "Itens excluídos, mas alguns arquivos não saíram do armazenamento." : undefined);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkFile, safeFileName } from "@/lib/media-rules";
+import { checkFile, safeFileName, verifyStored } from "@/lib/media-rules";
 
 const MB = 1024 * 1024;
 
@@ -30,5 +30,17 @@ describe("safeFileName", () => {
   it("remove caminho, acentos e caracteres estranhos", () => {
     expect(safeFileName("../../Foto Ação (1).JPG")).toBe("Foto_Acao_1_.JPG");
     expect(safeFileName("....")).toBe("arquivo");
+  });
+});
+
+describe("verifyStored", () => {
+  it("aceita tamanho e mime reais corretos", () => {
+    expect(verifyStored("image", "image/png", MB, "image/png")).toEqual({ ok: true });
+  });
+  it("recusa tamanho real acima do limite, vazio e mime diferente", () => {
+    expect(verifyStored("image", "image/png", 31 * MB, "image/png").ok).toBe(false);
+    expect(verifyStored("video", "video/mp4", 4097 * MB, "video/mp4").ok).toBe(false);
+    expect(verifyStored("image", "image/png", 0, "image/png").ok).toBe(false);
+    expect(verifyStored("image", "image/png", MB, "video/mp4").ok).toBe(false);
   });
 });
