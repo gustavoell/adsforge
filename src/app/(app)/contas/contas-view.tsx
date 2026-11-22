@@ -9,7 +9,9 @@ import { PageCard } from "@/components/app/page-card";
 import { Button } from "@/components/ui/button";
 import { noPayment, OWNERSHIP_LABEL, spentByCurrency, STATUS_TONE } from "@/lib/contas";
 import { formatMinor } from "@/lib/naming";
-import { editarConta, sincronizarTodas } from "./actions";
+import { sincronizarTodas } from "./actions";
+import { ContaMenu, CopyId } from "./conta-menu";
+import { DetalhesConta, EditarApelido } from "./conta-modais";
 import { ImportarApelidos } from "./importar-apelidos";
 
 export type ContaRow = {
@@ -19,7 +21,6 @@ export type ContaRow = {
 };
 
 const quando = (d: string | null) => (d ? new Date(d).toLocaleString("pt-BR") : "nunca");
-const field = "h-8 w-32 rounded-lg border border-white/8 bg-background px-2 text-sm";
 
 export function ContasView({ rows, dono }: { rows: ContaRow[]; dono: boolean }) {
   const router = useRouter();
@@ -28,6 +29,8 @@ export function ContasView({ rows, dono }: { rows: ContaRow[]; dono: boolean }) 
   const [status, setStatus] = useState("");
   const [moeda, setMoeda] = useState("");
   const [origem, setOrigem] = useState("");
+  const [editando, setEditando] = useState<ContaRow | null>(null);
+  const [detalhe, setDetalhe] = useState<ContaRow | null>(null);
   const [syncing, startSync] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -56,7 +59,7 @@ export function ContasView({ rows, dono }: { rows: ContaRow[]; dono: boolean }) 
         </div>
       ),
     },
-    { id: "id", header: "ID", sortable: true, sortValue: (r) => r.fbId, cell: (r) => <span className="font-mono text-xs">{r.fbId}</span> },
+    { id: "id", header: "ID", sortable: true, sortValue: (r) => r.fbId, cell: (r) => <CopyId value={r.fbId} /> },
     { id: "apelido", header: "Apelido", sortable: true, sortValue: (r) => r.nickname, cell: (r) => r.nickname ?? "—" },
     { id: "origem", header: "Origem", sortable: true, sortValue: (r) => r.ownership, cell: (r) => OWNERSHIP_LABEL[r.ownership] },
     {
@@ -68,28 +71,10 @@ export function ContasView({ rows, dono }: { rows: ContaRow[]; dono: boolean }) 
     { id: "gasto", header: "Gasto total", sortable: true, sortValue: (r) => r.spent, cell: (r) => formatMinor(r.spent, r.currency) },
     { id: "saldo", header: "Saldo", sortable: true, sortValue: (r) => r.balance, cell: (r) => formatMinor(r.balance, r.currency) },
     { id: "sync", header: "Última sincronização", sortable: true, sortValue: (r) => r.lastSyncAt, cell: (r) => quando(r.lastSyncAt) },
-    ...(dono ? [{
-      id: "acoes", header: "Ações",
-      cell: (r: ContaRow) => (
-        <div className="flex flex-wrap items-center gap-2">
-          <form action={editarConta} className="flex gap-1">
-            <input type="hidden" name="id" value={r.id} />
-            <input name="nickname" defaultValue={r.nickname ?? ""} placeholder="Apelido" maxLength={80} aria-label={`Apelido de ${r.name}`} className={field} />
-            <Button type="submit" variant="outline" size="sm">Salvar</Button>
-          </form>
-          <form action={editarConta}>
-            <input type="hidden" name="id" value={r.id} />
-            <input type="hidden" name="archived" value={String(!r.archived)} />
-            <Button type="submit" variant="outline" size="sm">{r.archived ? "Desarquivar" : "Arquivar"}</Button>
-          </form>
-          <form action={editarConta}>
-            <input type="hidden" name="id" value={r.id} />
-            <input type="hidden" name="ownership" value={r.ownership === "propria" ? "cliente" : "propria"} />
-            <Button type="submit" variant="outline" size="sm">Marcar {r.ownership === "propria" ? "cliente" : "própria"}</Button>
-          </form>
-        </div>
-      ),
-    } satisfies Column<ContaRow>] : []),
+    {
+      id: "acoes", header: "",
+      cell: (r) => <ContaMenu id={r.id} archived={r.archived} ownership={r.ownership} dono={dono} onEdit={() => setEditando(r)} onDetails={() => setDetalhe(r)} />,
+    },
   ];
 
   return (
@@ -99,7 +84,7 @@ export function ContasView({ rows, dono }: { rows: ContaRow[]; dono: boolean }) 
         subtitle={`${ativasTab.length} ${ativasTab.length === 1 ? "conta" : "contas"} • ${ativasTab.filter((r) => r.status === "ativa").length} ${ativasTab.filter((r) => r.status === "ativa").length === 1 ? "ativa" : "ativas"}`}
         tabs={[{ id: "ativas", label: "Contas", count: ativasTab.length }, { id: "arquivadas", label: "Arquivadas", count: arquivadas.length }]} tab={tab} onTab={setTab}
         actions={dono && <>
-          <ImportarApelidos />
+          <ImportarApelidos contas={rows} />
           <Button
             variant="outline" disabled={syncing}
             onClick={() => startSync(async () => { setMsg(null); const r = await sincronizarTodas(); setMsg({ ok: r.ok, text: r.ok ? r.msg : r.error }); router.refresh(); })}
@@ -132,6 +117,8 @@ export function ContasView({ rows, dono }: { rows: ContaRow[]; dono: boolean }) 
           <DataTable id="contas" columns={colunas} rows={shown} rowKey={(r) => r.id} empty="Nenhuma conta encontrada." />
         </div>
       </PageCard>
+      <EditarApelido conta={editando} onClose={() => setEditando(null)} />
+      <DetalhesConta conta={detalhe} onClose={() => setDetalhe(null)} />
     </div>
   );
 }

@@ -18,7 +18,7 @@ describe("oauth", () => {
     const u = new URL(buildLoginUrl("abc"));
     expect(u.searchParams.get("state")).toBe("abc");
     expect(u.searchParams.get("scope")).toBe(
-      "ads_management,ads_read,business_management,pages_show_list,pages_read_engagement,pages_manage_ads,instagram_basic",
+      "ads_management,ads_read,business_management,pages_show_list,pages_read_engagement,pages_manage_ads,instagram_basic,catalog_management",
     );
     expect(u.searchParams.get("redirect_uri")).toBe("http://localhost:3000/api/meta/oauth/callback");
   });

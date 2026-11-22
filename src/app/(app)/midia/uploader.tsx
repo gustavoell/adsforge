@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HardDrive, UploadCloud } from "lucide-react";
 import { Modal } from "@/components/app/modal";
 import { Button } from "@/components/ui/button";
@@ -43,7 +43,30 @@ export function Uploader({ pasta }: { pasta: string | null }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [drive, setDrive] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const [intro, setIntro] = useState(false);
+  const [arrastando, setArrastando] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const busyRef = useRef(false);
+  busyRef.current = busy;
+  const enviarRef = useRef(enviar);
+  enviarRef.current = enviar;
+
+  // arrastar arquivos sobre a tela mostra "Solte para enviar"
+  useEffect(() => {
+    let n = 0;
+    const tem = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+    const enter = (e: DragEvent) => { if (tem(e)) { n++; setArrastando(true); } };
+    const leave = (e: DragEvent) => { if (tem(e) && --n <= 0) { n = 0; setArrastando(false); } };
+    const over = (e: DragEvent) => { if (tem(e)) e.preventDefault(); };
+    const drop = (e: DragEvent) => {
+      if (!tem(e)) return;
+      e.preventDefault(); n = 0; setArrastando(false);
+      if (!busyRef.current) void enviarRef.current([...(e.dataTransfer?.files ?? [])]);
+    };
+    window.addEventListener("dragenter", enter); window.addEventListener("dragleave", leave);
+    window.addEventListener("dragover", over); window.addEventListener("drop", drop);
+    return () => { window.removeEventListener("dragenter", enter); window.removeEventListener("dragleave", leave); window.removeEventListener("dragover", over); window.removeEventListener("drop", drop); };
+  }, []);
 
   async function enviar(files: File[]) {
     if (!files.length) return;
@@ -79,8 +102,21 @@ export function Uploader({ pasta }: { pasta: string | null }) {
   return (
     <>
       <input ref={input} type="file" multiple hidden accept=".jpg,.jpeg,.png,.webp,.mp4,.mov" onChange={(e) => { void enviar([...(e.target.files ?? [])]); e.target.value = ""; }} />
-      <Button type="button" variant="outline" disabled={busy} onClick={() => { setMsg(null); setDrive(true); }}><HardDrive /> Google Drive</Button>
+      <Button type="button" variant="outline" disabled={busy} onClick={() => { setMsg(null); if (localStorage.getItem("adsforge:drive-intro")) setDrive(true); else setIntro(true); }}><HardDrive /> Google Drive</Button>
       <Button type="button" disabled={busy} onClick={() => input.current?.click()}><UploadCloud /> Upload</Button>
+
+      <Modal
+        open={intro} onClose={() => setIntro(false)} className="max-w-lg" finishLabel="Continuar"
+        title={<span className="flex items-center gap-2"><HardDrive className="size-5 text-primary" /> Importar do Google Drive</span>}
+        onFinish={() => { localStorage.setItem("adsforge:drive-intro", "1"); setIntro(false); setDrive(true); }}
+      >
+        <div className="space-y-3 text-sm text-muted-foreground">
+          <p>Por enquanto a importação é feita por link: você cola o endereço de um arquivo do Drive e o AdsForge baixa uma cópia dele.</p>
+          <p>Para isso funcionar, o arquivo precisa estar compartilhado por link. Um arquivo por vez, dentro dos limites de tamanho da biblioteca.</p>
+          <p>A cópia fica guardada na Biblioteca de mídia, na pasta em que você estiver. O arquivo original no Drive não é alterado.</p>
+          <p>Nada vai para a Meta agora: o arquivo só é enviado quando você o usa em um anúncio.</p>
+        </div>
+      </Modal>
 
       <Modal
         open={drive} onClose={() => setDrive(false)} title="Importar do Google Drive" finishLabel="Importar" busy={busy} error={msg} finishDisabled={!link.trim()}
@@ -95,6 +131,14 @@ export function Uploader({ pasta }: { pasta: string | null }) {
         </label>
         <p className="mt-3 text-xs text-muted-foreground">O arquivo precisa estar compartilhado por link. Importar por link aceita até {URL_VIDEO_LIMIT / MB} MB por vídeo (e {LIMITS.image / MB} MB por imagem); para vídeos maiores, use o envio direto.</p>
       </Modal>
+
+      {arrastando && (
+        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-background/80 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-primary px-16 py-12 text-lg font-semibold">
+            <UploadCloud className="size-10 text-primary" /> Solte para enviar
+          </div>
+        </div>
+      )}
 
       {(linhas.length > 0 || done) && (
         <ul className="basis-full space-y-1 text-sm">

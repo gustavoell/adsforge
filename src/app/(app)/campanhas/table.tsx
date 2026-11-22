@@ -1,17 +1,18 @@
 "use client";
-import { Bookmark, Megaphone, Pencil, Plus } from "lucide-react";
+import { Bookmark, Folder, LayoutGrid, Megaphone, Pencil, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { ActionButton } from "@/components/action-button";
 import { DataTable, type Column } from "@/components/app/data-table";
 import { FilterBar, selectClass } from "@/components/app/filter-bar";
-import { MultiSelect, type Option } from "@/components/app/multi-select";
+import type { Option } from "@/components/app/multi-select";
 import { PageCard } from "@/components/app/page-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { contagens, FILTROS_PADRAO, filtrar, loadVisoes, saveVisao, VISOES, type Filtros, type VisaoSalva } from "@/lib/campanhas";
 import { PERIODS, type BudgetKind, type Period } from "@/lib/meta/manage";
 import { cn } from "@/lib/utils";
+import { AccountPicker, DuplicacoesButton, PeriodPicker, type Duplicacao } from "./filtros-ui";
 import { deleteObject, duplicateCampaign, setBudget, setStatus } from "./actions";
 
 export type Row = {
@@ -125,8 +126,8 @@ function columnsFor(level: Level): Column<Row>[] {
   ];
 }
 
-export function CampanhasView({ rows, level, periodo, contas, selecionadas, totals, errors, truncado }: {
-  rows: Row[]; level: Level; periodo: Period; contas: Option[]; selecionadas: string[]; totals: Record<Level, number>; errors: string[]; truncado: boolean;
+export function CampanhasView({ rows, level, periodo, contas, selecionadas, totals, errors, truncado, range, duplicacoes }: {
+  rows: Row[]; level: Level; periodo: Period; range: { since: string; until: string } | null; duplicacoes: Duplicacao[]; contas: Option[]; selecionadas: string[]; totals: Record<Level, number>; errors: string[]; truncado: boolean;
 }) {
   const router = useRouter();
   const [f, setF] = useState<Filtros>({ ...FILTROS_PADRAO, periodo, contas: selecionadas });
@@ -134,8 +135,12 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
   // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage só existe no navegador
   useEffect(() => { try { setSalvas(loadVisoes(window.localStorage)); } catch { /* acesso bloqueado */ } }, []);
 
-  const go = (o: { aba?: Level; contas?: string[]; periodo?: string }) => {
+  const go = (o: { aba?: Level; contas?: string[]; periodo?: string; de?: string; ate?: string }) => {
     const p = new URLSearchParams({ aba: o.aba ?? level, periodo: o.periodo ?? periodo });
+    // preset escolhido descarta o intervalo; troca de aba/contas mantém
+    const de = o.de ?? (o.periodo ? undefined : range?.since);
+    const ate = o.ate ?? (o.periodo ? undefined : range?.until);
+    if (de && ate) { p.set("de", de); p.set("ate", ate); }
     const c = o.contas ?? selecionadas;
     if (c.length) p.set("contas", c.join(","));
     router.push(`/campanhas?${p}`);
@@ -154,27 +159,39 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
     const nome = window.prompt("Nome da visão:");
     if (nome) try { setSalvas(saveVisao(window.localStorage, nome, f)); } catch { /* acesso bloqueado */ }
   };
+  const ICON = { campaign: Folder, adset: LayoutGrid, ad: Megaphone } as const;
+  const pendente = f.contas.join() !== selecionadas.join();
   const chip = (on: boolean) => cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors", on ? "border-primary bg-primary/15 text-foreground" : "border-white/10 text-muted-foreground hover:text-foreground");
 
   return (
     <div className="space-y-4">
       <PageCard
-        icon={Megaphone} title="Campanhas" subtitle={`${rows.length} ${LEVEL_LABEL[level].toLowerCase()} • ${PERIODS[periodo].label.toLowerCase()}`}
-        tabs={(Object.keys(LEVEL_LABEL) as Level[]).map((l) => ({ id: l, label: LEVEL_LABEL[l], count: l === level ? rows.length : totals[l] }))} tab={level} onTab={(id) => go({ aba: id as Level })}
-        actions={<Link href="/criar-campanha" className={buttonVariants()}><Plus /> Nova campanha</Link>}
+        icon={Megaphone} title="Campanhas" subtitle={`${rows.length} ${LEVEL_LABEL[level].toLowerCase()} • ${range ? `${range.since} a ${range.until}` : PERIODS[periodo].label.toLowerCase()}`}
+        actions={<><Link href="/criar-campanha" className={buttonVariants()}><Plus /> Nova campanha</Link><DuplicacoesButton itens={duplicacoes} /></>}
       >
         <div className="space-y-4">
           <FilterBar value={f.q} onChange={(q) => set({ q })} placeholder="Buscar por nome ou ID">
-            <MultiSelect label="Contas" emptyLabel="Todas as contas" options={contas} value={f.contas} onChange={(c) => set({ contas: c })} />
-            <select aria-label="Período" className={selectClass} value={f.periodo} onChange={(e) => set({ periodo: e.target.value })}>
-              {(Object.keys(PERIODS) as Period[]).map((p) => <option key={p} value={p}>{PERIODS[p].label}</option>)}
-            </select>
-            <Button type="button" variant="outline" onClick={() => aplicarFonte(f)}>Aplicar</Button>
+            <AccountPicker contas={contas} value={f.contas} onChange={(c) => set({ contas: c })} />
+            {pendente && <Button type="button" onClick={() => aplicarFonte(f)}>Aplicar contas</Button>}
+            <PeriodPicker periodo={periodo} range={range} onPreset={(p) => go({ periodo: p })} onRange={(de, ate) => go({ de, ate })} />
             <select aria-label="Status" className={selectClass} value={f.status} onChange={(e) => set({ status: e.target.value as Filtros["status"] })}>
               <option value="todos">Todos os status</option><option value="ativas">Ativas</option><option value="pausadas">Pausadas</option>
             </select>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.reprovados} onChange={(e) => set({ reprovados: e.target.checked })} /> Só reprovados</label>
           </FilterBar>
+
+          <div role="tablist" className="inline-flex gap-1 rounded-[10px] bg-muted p-[3px]">
+            {(Object.keys(LEVEL_LABEL) as Level[]).map((l) => {
+              const Icon = ICON[l];
+              return (
+                <button key={l} role="tab" type="button" aria-selected={level === l} onClick={() => go({ aba: l })}
+                  className={cn("flex h-[29px] items-center gap-1.5 rounded-[8px] px-3 text-[14px] font-medium transition-colors", level === l ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                  <Icon className="size-4" />{LEVEL_LABEL[l]}
+                  <span className="rounded-full bg-background/60 px-1.5 text-[11px] tabular-nums">{l === level ? rows.length : totals[l]}</span>
+                </button>
+              );
+            })}
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">Visões</span>

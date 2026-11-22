@@ -1,0 +1,76 @@
+"use client";
+import { Archive, ArchiveRestore, Check, Copy, Eye, Megaphone, MoreVertical, Pencil, Repeat } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
+import { editarConta } from "./actions";
+
+const item = "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-secondary [&_svg]:size-4 [&_svg]:text-muted-foreground";
+
+export function CopyId({ value }: { value: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <span className="inline-flex items-center gap-1.5 font-mono text-xs">
+      {value}
+      <button
+        type="button" aria-label="Copiar ID" title="Copiar ID"
+        onClick={() => { void navigator.clipboard?.writeText(value).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); }); }}
+        className="inline-flex items-center gap-1 rounded p-0.5 font-sans text-muted-foreground hover:text-foreground"
+      >
+        {done ? <><Check className="size-3.5 text-emerald-400" /><span className="text-[11px] text-emerald-400">Copiado</span></> : <Copy className="size-3.5" />}
+      </button>
+    </span>
+  );
+}
+
+export function ContaMenu({ id, archived, ownership, dono, onEdit, onDetails }: {
+  id: string; archived: boolean; ownership: string; dono: boolean; onEdit: () => void; onDetails: () => void;
+}) {
+  const btn = useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+  const [shown, setShown] = useState(false);
+  const [, start] = useTransition();
+
+  useEffect(() => {
+    if (!pos) return;
+    const t = requestAnimationFrame(() => setShown(true));
+    const close = () => { setShown(false); setPos(null); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { close(); btn.current?.focus(); } };
+    const click = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest("[data-conta-menu]") && !btn.current?.contains(e.target as Node)) close(); };
+    document.addEventListener("keydown", key); document.addEventListener("mousedown", click);
+    window.addEventListener("scroll", close, true); window.addEventListener("resize", close);
+    return () => { cancelAnimationFrame(t); document.removeEventListener("keydown", key); document.removeEventListener("mousedown", click); window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
+  }, [pos]);
+
+  const close = () => { setShown(false); setPos(null); };
+  const patch = (fields: Record<string, string>) => {
+    close();
+    const fd = new FormData(); fd.set("id", id); Object.entries(fields).forEach(([k, v]) => fd.set(k, v));
+    start(() => editarConta(fd));
+  };
+
+  return (
+    <>
+      <button
+        ref={btn} type="button" aria-label="Mais ações" aria-haspopup="menu" aria-expanded={!!pos}
+        onClick={() => { if (pos) return close(); const r = btn.current!.getBoundingClientRect(); setPos({ top: r.bottom + 4, right: window.innerWidth - r.right }); }}
+        className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
+      ><MoreVertical className="size-4" /></button>
+      {pos && createPortal(
+        <div
+          data-conta-menu role="menu" style={{ top: pos.top, right: pos.right }}
+          className={`fixed z-50 w-56 rounded-xl border border-white/10 bg-card p-1 shadow-2xl transition duration-150 ${shown ? "translate-y-0 opacity-100" : "-translate-y-1 opacity-0"}`}
+        >
+          {dono && <button role="menuitem" className={item} onClick={() => { close(); onEdit(); }}><Pencil /> Editar apelido</button>}
+          <Link role="menuitem" className={item} href={`/campanhas?contas=${id}`} onClick={close}><Megaphone /> Ver campanhas</Link>
+          <button role="menuitem" className={item} onClick={() => { close(); onDetails(); }}><Eye /> Ver detalhes</button>
+          {dono && <>
+            <button role="menuitem" className={item} onClick={() => patch({ ownership: ownership === "propria" ? "cliente" : "propria" })}><Repeat /> Marcar como {ownership === "propria" ? "cliente" : "própria"}</button>
+            <button role="menuitem" className={item} onClick={() => patch({ archived: String(!archived) })}>{archived ? <ArchiveRestore /> : <Archive />} {archived ? "Desarquivar" : "Arquivar"}</button>
+          </>}
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}

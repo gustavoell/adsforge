@@ -7,7 +7,7 @@ import type { Store } from "./store";
 
 export const STATE_COOKIE = "meta_oauth_state";
 export const redirectUri = () => `${env.APP_URL}/api/meta/oauth/callback`;
-const SCOPES = "ads_management,ads_read,business_management,pages_show_list,pages_read_engagement,pages_manage_ads,instagram_basic";
+const SCOPES = "ads_management,ads_read,business_management,pages_show_list,pages_read_engagement,pages_manage_ads,instagram_basic,catalog_management";
 
 export function buildLoginUrl(state: string): string {
   // Facebook Login for Business usa config_id no lugar de scope

@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { EmptyState } from "@/components/app/empty-state";
 import { selectClass } from "@/components/app/filter-bar";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import type { Media, MediaFolder } from "@/lib/db-types";
 import { LIMITS, MB, URL_VIDEO_LIMIT } from "@/lib/media-rules";
 import { PAGE_SIZES } from "@/lib/table";
 import { rangeSelect } from "@/lib/selection";
 import { criarPasta, excluirMidia, excluirPasta, moverMidia, moverPasta, renomearPasta } from "./actions";
 import { ConfirmButton } from "./confirm-button";
+import { Preview } from "./preview";
 import { Uploader } from "./uploader";
 
 export type MidiaProps = {
@@ -34,6 +35,7 @@ export function MidiaView(p: MidiaProps) {
   const [sel, setSel] = useState<string[]>([]);
   const [painel, setPainel] = useState(true);
   const [nova, setNova] = useState(false);
+  const [ver, setVer] = useState<Media | null>(null);
   const anchor = useRef<string | null>(null);
   const byId = new Map(p.pastas.map((f) => [f.id, f]));
   const caminho = (fid: string) => { const o: string[] = []; for (let c = byId.get(fid); c && o.length < 50; c = c.parent_id ? byId.get(c.parent_id) : undefined) o.unshift(c.name); return o.join(" / "); };
@@ -247,7 +249,7 @@ export function MidiaView(p: MidiaProps) {
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       {p.thumbs[m.storage_path] && (
-                        <a href={p.thumbs[m.storage_path]} target="_blank" rel="noreferrer" title="Ver" aria-label={`Ver ${m.name}`} className={buttonVariants({ variant: "ghost", size: "icon-sm" })}><Eye /></a>
+                        <Button type="button" variant="ghost" size="icon-sm" title="Ver" aria-label={`Ver ${m.name}`} onClick={() => setVer(m)}><Eye /></Button>
                       )}
                       {p.podeEditar && <ConfirmButton icon form={`del-${m.id}`} title="Excluir" mensagem={`Excluir "${m.name}"? Isso também remove o arquivo do armazenamento e não pode ser desfeito.`}><Trash2 /></ConfirmButton>}
                     </div>
@@ -263,6 +265,7 @@ export function MidiaView(p: MidiaProps) {
           {pager}
         </div>
       </div>
+      {ver && p.thumbs[ver.storage_path] && <Preview m={ver} url={p.thumbs[ver.storage_path]} onClose={() => setVer(null)} />}
     </div>
   );
 }
