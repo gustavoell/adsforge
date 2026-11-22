@@ -46,6 +46,7 @@ export const bulkConfigSchema = z
     adSetsPerCampaign: count,
     adsPerCreative: count,
     texts: textPresetSchema.extend({ url: httpUrl }),
+    urlTags: z.string().max(1000, "Máximo de 1000 caracteres").regex(/^[^\r\n]*$/, "Sem quebras de linha").optional(), // parâmetros de URL do criativo
     targeting: targetingPresetSchema,
     naming: namingPresetSchema,
     // tz ausente = start/end são instantes ISO (rascunhos antigos); "account"/"single" = hora de parede "YYYY-MM-DDTHH:mm" no fuso de cada conta / America/Sao_Paulo

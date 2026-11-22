@@ -357,6 +357,16 @@ describe("processItem", () => {
     expect(t.calls.filter((x) => x.path === "v1")).toHaveLength(41);
   });
 
+  it("urlTags vira url_tags no criativo (um texto e vários)", async () => {
+    for (const texts of [undefined, { primaryTexts: ["T1", "T2"], headlines: ["H"], descriptions: [], cta: "LEARN_MORE" }]) {
+      const t = setup();
+      t.s.uploads.push({ media_id: "M1", ad_account_id: "A1", fb_hash: "h1", fb_video_id: null });
+      tree(t.s, "A1", { urlTags: "utm_source=facebook&utm_content={{ad.name}}", ...(texts ? { texts } : {}) });
+      await t.run();
+      expect(t.calls.find((x) => x.path === "act_1/adcreatives")!.params.url_tags).toBe("utm_source=facebook&utm_content={{ad.name}}");
+    }
+  });
+
   it("mais de um texto usa asset_feed_spec", async () => {
     const t = setup();
     t.s.uploads.push({ media_id: "M1", ad_account_id: "A1", fb_hash: "h1", fb_video_id: null });

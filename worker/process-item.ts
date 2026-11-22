@@ -26,7 +26,7 @@ class Uncertain extends Error {
 }
 
 type AdPayload = {
-  status?: string; creativeId: string; pageId: string; instagramId?: string; url: string;
+  status?: string; creativeId: string; pageId: string; instagramId?: string; url: string; urlTags?: string;
   texts: { primaryTexts: string[]; headlines: string[]; descriptions: string[]; cta: string; displayLink?: string };
   creative_fb_id?: string; video_waits?: number;
 };
@@ -227,9 +227,11 @@ export function creativeSpec(p: AdPayload, m: { hash: string } | { video_id: str
   const story = { page_id: p.pageId, ...(p.instagramId ? { instagram_user_id: p.instagramId } : {}) };
   const cta = { type: t.cta, value: { link: p.url } };
   const multi = t.primaryTexts.length > 1 || t.headlines.length > 1 || t.descriptions.length > 1;
+  const tags = p.urlTags ? { url_tags: p.urlTags } : {};
   if (!multi) {
     const [message, headline, description] = [t.primaryTexts[0], t.headlines[0], t.descriptions[0]];
     return {
+      ...tags,
       object_story_spec: "hash" in m
         ? { ...story, link_data: { image_hash: m.hash, link: p.url, message, name: headline, description, call_to_action: cta } }
         : { ...story, video_data: { video_id: m.video_id, image_url: m.picture, message, title: headline, link_description: description, call_to_action: cta } },
@@ -237,6 +239,7 @@ export function creativeSpec(p: AdPayload, m: { hash: string } | { video_id: str
   }
   const texts = (l: string[]) => (l.length ? l.map((text) => ({ text })) : undefined);
   return {
+    ...tags,
     object_story_spec: story,
     asset_feed_spec: {
       bodies: texts(t.primaryTexts),

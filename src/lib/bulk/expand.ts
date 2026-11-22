@@ -130,13 +130,13 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
           },
         });
         set.ads.forEach((cid, ai) => {
-          push("ad", config.naming.ad, { campanha_n: ci + 1, conjunto_n: si + 1, anuncio_n: ai + 1, criativo: cname(cid) }, {
+          push("ad", config.naming.ad.trim() || "{criativo}", { campanha_n: ci + 1, conjunto_n: si + 1, anuncio_n: ai + 1, criativo: cname(cid) }, {
             key: `${skey}:a${ai + 1}`,
             parentKey: skey,
             creativeId: cid,
             payload: {
               name: "", status, creativeId: cid, pageId: acc.pageId, ...(acc.instagramId ? { instagramId: acc.instagramId } : {}),
-              url: acc.url || config.texts.url,
+              url: acc.url || config.texts.url, ...(config.urlTags ? { urlTags: config.urlTags } : {}),
               texts: { primaryTexts: config.texts.primaryTexts, headlines: config.texts.headlines, descriptions: config.texts.descriptions, cta: config.texts.cta, ...(config.texts.displayLink ? { displayLink: config.texts.displayLink } : {}) },
             },
           });

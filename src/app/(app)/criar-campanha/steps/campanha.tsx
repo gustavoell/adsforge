@@ -140,20 +140,6 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
               {naming.campaign.split(/(\{\w+(?::[^{}]*)?\})/).map((p, i) => (/^\{\w+(?::[^{}]*)?\}$/.test(p) ? <code key={i} className="rounded bg-primary/15 px-1.5 py-0.5 text-primary">{p.slice(1, -1)}</code> : p ? <span key={i} className="text-muted-foreground">{p}</span> : null))}
             </p>
             <p className="text-xs text-muted-foreground">Prévia: <span className="text-foreground">{exemplo}</span></p>
-            <details className="text-sm">
-              <summary className="cursor-pointer text-muted-foreground">Nomes de conjunto e anúncio</summary>
-              <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                {([["adset", "Conjunto"], ["ad", "Anúncio"]] as const).map(([k, l]) => (
-                  <Field key={k} label={l}>
-                    <span className="flex gap-2">
-                      <input className={`${field} w-full`} value={naming[k]} onChange={(e) => set({ naming: { ...naming, [k]: e.target.value } })} />
-                      <Button type="button" variant="outline" aria-label={`Montar nome do ${l.toLowerCase()}`} onClick={() => openNom(k)}>Montar</Button>
-                    </span>
-                  </Field>
-                ))}
-              </div>
-              <p className="mt-2 text-xs text-muted-foreground">Variáveis: {"{conta} {apelido} {data} {n} {campanha_n} {conjunto_n} {anuncio_n} {criativo} {objetivo} {pais}"} e mais em Montar.</p>
-            </details>
           </div>
         )}
 

@@ -48,6 +48,16 @@ describe("expand: multiplicação", () => {
 });
 
 describe("expand: payloads", () => {
+  it("urlTags vai no payload do anúncio; ausente não aparece", () => {
+    expect(of(run({ urlTags: "utm_source=facebook&utm_content={{ad.name}}" }), "ad")[0].payload).toMatchObject({ urlTags: "utm_source=facebook&utm_content={{ad.name}}" });
+    expect(of(run({}), "ad")[0].payload).not.toHaveProperty("urlTags");
+    expect(bulkConfigSchema.safeParse({ ...base, urlTags: "a\nb" }).success).toBe(false);
+    expect(bulkConfigSchema.safeParse({ ...base, urlTags: "x".repeat(1001) }).success).toBe(false);
+  });
+  it("modelo de nome do anúncio vazio usa o nome do criativo", () => {
+    const r = run({ naming: { ...base.naming, ad: "" } });
+    expect(of(r, "ad").map((i) => i.name)).toEqual(["va", "vb", "vc"]);
+  });
   it("CBO: orçamento só na campanha", () => {
     const r = run({});
     expect(of(r, "campaign")[0].payload).toMatchObject({ daily_budget: 5000, bid_strategy: "LOWEST_COST_WITHOUT_CAP" });
