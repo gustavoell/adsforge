@@ -6,6 +6,7 @@ const ACC1 = "10000000-0000-0000-0000-000000000001";
 const ACC2 = "10000000-0000-0000-0000-000000000002";
 const J1 = "30000000-0000-0000-0000-000000000001";
 const J2 = "30000000-0000-0000-0000-000000000002";
+const J3 = "30000000-0000-0000-0000-000000000003";
 const id = (n: number) => `40000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 let db: PGlite;
 
@@ -24,18 +25,20 @@ beforeAll(async () => {
     grant usage on schema public to authenticated, anon, service_role;
     alter default privileges in schema public grant all on tables to authenticated, anon, service_role;
   `);
-  for (const f of ["0001_init", "0003_sync_uniques", "0004_media", "0005_worker"]) {
+  for (const f of ["0001_init", "0003_sync_uniques", "0004_media", "0005_worker", "0006_publishing"]) {
     await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   }
   await db.exec(`
     insert into ad_accounts(id,fb_account_id,name) values ('${ACC1}','act_1','A1'),('${ACC2}','act_2','A2');
     insert into bulk_jobs(id,name,status,created_at) values
-      ('${J1}','j1','queued', now() - interval '1 hour'), ('${J2}','j2','canceled', now() - interval '2 hour');
+      ('${J1}','j1','queued', now() - interval '1 hour'), ('${J2}','j2','canceled', now() - interval '2 hour'),
+      ('${J3}','j3','publishing', now() - interval '3 hour');
     insert into bulk_items(id,job_id,ad_account_id,level,parent_id,seq,name) values
       ('${id(1)}','${J1}','${ACC1}','campaign',null,1,'c'),
       ('${id(2)}','${J1}','${ACC1}','adset','${id(1)}',2,'s'),
       ('${id(3)}','${J1}','${ACC2}','campaign',null,3,'c2'),
-      ('${id(9)}','${J2}','${ACC1}','campaign',null,1,'cancelado');
+      ('${id(9)}','${J2}','${ACC1}','campaign',null,1,'cancelado'),
+      ('${id(8)}','${J3}','${ACC2}','campaign',null,0,'publicando');
   `);
 });
 
@@ -54,7 +57,8 @@ describe("claim_bulk_item", () => {
     expect(a).toMatchObject({ id: id(1), status: "running", needs_check: false, claim_token: expect.any(String) });
     const b = await claim();
     expect(b?.id).toBe(id(3)); // id(2) espera o pai
-    expect(await claim()).toBeNull();
+    expect(await claim()).toBeNull(); // nem o item do lote 'publishing' (o mais antigo) foi pego
+    expect((await db.query(`select status from bulk_items where id='${id(8)}'`)).rows[0]).toEqual({ status: "pending" });
     await db.exec(`update bulk_items set status='done' where id='${id(1)}'`);
     expect((await claim())?.id).toBe(id(2));
   });

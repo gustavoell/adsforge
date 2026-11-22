@@ -84,7 +84,7 @@ export type BulkJob = {
   id: string;
   name: string;
   config: Record<string, unknown>;
-  status: "draft" | "queued" | "running" | "done" | "partial" | "failed" | "canceled";
+  status: "draft" | "publishing" | "queued" | "running" | "done" | "partial" | "failed" | "canceled";
   total: number;
   done: number;
   failed: number;
