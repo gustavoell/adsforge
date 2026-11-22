@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { MetaError } from "@/lib/meta/client";
+import { env } from "@/lib/env";
 import { addSystemUser, buildLoginUrl, exchangeCode, saveProfile, verifyState } from "@/lib/meta/oauth";
 import type { Store } from "@/lib/meta/store";
 
@@ -20,6 +21,17 @@ describe("oauth", () => {
       "ads_management,ads_read,business_management,pages_show_list,pages_read_engagement,pages_manage_ads,instagram_basic",
     );
     expect(u.searchParams.get("redirect_uri")).toBe("http://localhost:3000/api/meta/oauth/callback");
+  });
+
+  it("buildLoginUrl com META_LOGIN_CONFIG_ID usa config_id e não scope", () => {
+    env.META_LOGIN_CONFIG_ID = "999";
+    try {
+      const u = new URL(buildLoginUrl("abc"));
+      expect(u.searchParams.get("config_id")).toBe("999");
+      expect(u.searchParams.has("scope")).toBe(false);
+    } finally {
+      delete env.META_LOGIN_CONFIG_ID;
+    }
   });
 
   it("exchangeCode troca código→curto e curto→longo, nessa ordem", async () => {

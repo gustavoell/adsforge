@@ -6,6 +6,7 @@ describe("money", () => {
     expect(toMinorUnits(50, "BRL")).toBe(5000);
     expect(toMinorUnits(50.5, "USD")).toBe(5050);
     expect(toMinorUnits(500, "JPY")).toBe(500);
+    expect(toMinorUnits(500, "CRC")).toBe(500);
   });
   it("arredonda float impreciso", () => {
     expect(toMinorUnits(1.15, "BRL")).toBe(115);

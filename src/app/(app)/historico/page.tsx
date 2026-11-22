@@ -15,7 +15,7 @@ export default async function HistoricoPage({ searchParams }: { searchParams: Pr
   // sem vírgula/parênteses/curingas: o texto entra num filtro .or() do PostgREST
   const q = (sp.q ?? "").replace(/[,()%*\\]/g, " ").trim().slice(0, 60);
 
-  let query = sb.from("activity_log").select("id,user_id,action,target_type,target_id,result,detail,created_at", { count: "exact" }).order("created_at", { ascending: false }).range((page - 1) * PAGE, page * PAGE - 1);
+  let query = sb.from("activity_log").select("id,user_id,actor_name,action,target_type,target_id,result,detail,created_at", { count: "exact" }).order("created_at", { ascending: false }).range((page - 1) * PAGE, page * PAGE - 1);
   if (q) query = query.or(`action.ilike.%${q}%,target_id.ilike.%${q}%,target_type.ilike.%${q}%`);
   if (sp.tipo && sp.tipo in TIPOS) query = query.eq("target_type", sp.tipo);
   if (sp.membro && /^[0-9a-f-]{36}$/i.test(sp.membro)) query = query.eq("user_id", sp.membro);
@@ -50,7 +50,7 @@ export default async function HistoricoPage({ searchParams }: { searchParams: Pr
             {(data ?? []).map((r) => (
               <tr key={r.id} className="border-t align-top">
                 <td className="whitespace-nowrap px-3 py-2">{new Date(r.created_at).toLocaleString("pt-BR")}</td>
-                <td className="px-3 py-2">{nome.get(r.user_id) ?? "—"}</td>
+                <td className="px-3 py-2">{(r.user_id && nome.get(r.user_id)) || r.actor_name || "—"}</td>
                 <td className="px-3 py-2">{actionLabel(r.action)}</td>
                 <td className="px-3 py-2">{tipoLabel(r.target_type)}{r.target_id ? <span className="block max-w-40 truncate text-xs text-muted-foreground">{r.target_id}</span> : null}</td>
                 <td className="px-3 py-2"><span className={`rounded-full px-2 py-0.5 text-xs ${r.result === "erro" ? "bg-destructive/10 text-destructive" : "bg-muted"}`}>{r.result === "erro" ? "Erro" : "Ok"}</span></td>

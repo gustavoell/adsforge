@@ -73,7 +73,8 @@ describe("campanhas", () => {
     expect(levelMatches("campaign", { objective: "OUTCOME_SALES" })).toBe(true);
     expect(levelMatches("campaign", { objective: "" })).toBe(false);
     expect(levelMatches("campaign", {})).toBe(false);
-    expect(levelMatches("adset", { campaign_id: "123" })).toBe(true);
+    expect(levelMatches("adset", { optimization_goal: "LINK_CLICKS" })).toBe(true);
+    expect(levelMatches("adset", { campaign_id: "123" })).toBe(false); // anúncio não passa por conjunto;
     expect(levelMatches("adset", {})).toBe(false);
     expect(levelMatches("ad", { adset_id: "9" })).toBe(true);
     expect(levelMatches("ad", { campaign_id: "1" })).toBe(false);

@@ -10,6 +10,7 @@ import { runPublish, type PublishStore } from "@/lib/bulk/publish";
 import { bulkConfigSchema, type BulkConfig } from "@/lib/bulk/schema";
 import { graph, MetaError } from "@/lib/meta/client";
 import { accountToken } from "@/lib/meta/account-token";
+import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 // visualizador só lê; dono/gestor escrevem (o RLS reconfere)
@@ -122,8 +123,9 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
       const { data } = await sb.from("bulk_jobs").update({ status: "publishing", publishing_at: new Date().toISOString() }).eq("id", id).eq("status", "draft").select("id");
       return !!data?.length;
     },
-    insert: async (r) => (await sb.from("bulk_items").insert(r)).error?.message ?? null,
-    deleteItems: async (ids) => !(await sb.from("bulk_items").delete().in("id", ids)).error,
+    // bulk_items só é gravado pelo servidor (service role), depois das checagens acima; sempre preso ao lote
+    insert: async (r) => (await admin().from("bulk_items").insert(r)).error?.message ?? null,
+    deleteItems: async (ids) => !(await admin().from("bulk_items").delete().eq("job_id", jobId).in("id", ids)).error,
     finish: async (id, total) => {
       const { data } = await sb.from("bulk_jobs").update({ config, status: "queued", total }).eq("id", id).eq("status", "publishing").select("id");
       return !!data?.length;

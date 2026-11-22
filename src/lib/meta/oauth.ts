@@ -10,7 +10,9 @@ export const redirectUri = () => `${env.APP_URL}/api/meta/oauth/callback`;
 const SCOPES = "ads_management,ads_read,business_management,pages_show_list,pages_read_engagement,pages_manage_ads,instagram_basic";
 
 export function buildLoginUrl(state: string): string {
-  const p = new URLSearchParams({ client_id: env.META_APP_ID, redirect_uri: redirectUri(), state, scope: SCOPES, response_type: "code" });
+  // Facebook Login for Business usa config_id no lugar de scope
+  const perm: Record<string, string> = env.META_LOGIN_CONFIG_ID ? { config_id: env.META_LOGIN_CONFIG_ID } : { scope: SCOPES };
+  const p = new URLSearchParams({ client_id: env.META_APP_ID, redirect_uri: redirectUri(), state, ...perm, response_type: "code" });
   return `https://www.facebook.com/${META_API_VERSION}/dialog/oauth?${p}`;
 }
 

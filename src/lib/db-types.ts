@@ -114,6 +114,7 @@ export type BulkItem = {
 export type ActivityLog = {
   id: string;
   user_id: string | null;
+  actor_name: string | null; // nome gravado na hora; sobra quando o membro é removido
   action: string;
   target_type: string | null;
   target_id: string | null;

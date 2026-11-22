@@ -154,6 +154,17 @@ describe("processItem", () => {
     expect(get(t.s, c.id)).toMatchObject({ status: "done", fb_id: "fb1" });
   });
 
+  it("não adota objeto que item de OUTRO lote já usa", async () => {
+    const t = setup({ "GET act_1/campaigns": () => ({ data: [{ id: "irmao", name: "camp", created_time: "2026-11-22T08:30:00-0300" }] }) });
+    t.s.jobs.push({ ...t.s.jobs[0], id: "J0", status: "done" });
+    t.s.items.push(mkItem({ job_id: "J0", ad_account_id: "A1", level: "campaign", name: "camp", status: "done", fb_id: "irmao" }));
+    const c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", name: "camp", status: "running",
+      started_at: new Date(T0.getTime() - 11 * 60_000).toISOString(), payload: { status: "PAUSED" } });
+    t.s.items.push(c);
+    await t.run();
+    expect(get(t.s, c.id)).toMatchObject({ status: "done", fb_id: "fb1" });
+  });
+
   it("running há menos de 10 min não é pego de novo", async () => {
     const t = setup();
     t.s.items.push(mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", status: "running", started_at: new Date(T0.getTime() - 60_000).toISOString() }));

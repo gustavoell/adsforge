@@ -9,7 +9,7 @@ export interface WorkerDb {
   claimNext(excludeAccounts: string[]): Promise<BulkItem | null>;
   getJob(id: string): Promise<BulkJob>;
   getItem(id: string): Promise<BulkItem | null>;
-  fbIdsInJob(jobId: string): Promise<string[]>;
+  fbIdsTaken(): Promise<string[]>; // fb_id de todos os itens, de qualquer lote
   // só grava se o item ainda pertence a esta execução (claim_token); devolve se gravou
   updateItem(id: string, claimToken: string | null, patch: ItemPatch): Promise<boolean>;
   // heartbeat antes de cada escrita na Meta: renova started_at; false = outro claim pegou o item
@@ -25,7 +25,8 @@ export interface WorkerDb {
   getMediaUpload(mediaId: string, adAccountId: string): Promise<MediaUpload | null>;
   saveMediaUpload(row: MediaUpload): Promise<void>;
   recomputeJob(id: string): Promise<BulkJob>;
-  insertActivity(row: { user_id: string | null; action: string; target_type: string; target_id: string; result: "ok" | "erro"; detail: unknown }): Promise<void>;
+  memberName(userId: string): Promise<string | null>;
+  insertActivity(row: { user_id: string | null; actor_name?: string | null; action: string; target_type: string; target_id: string; result: "ok" | "erro"; detail: unknown }): Promise<void>;
 }
 
 const BUCKET = "media";
@@ -49,8 +50,11 @@ export function supabaseWorkerDb(): WorkerDb {
     async getItem(id) {
       return ok(await sb.from("bulk_items").select("*").eq("id", id).maybeSingle()) as BulkItem | null;
     },
-    async fbIdsInJob(jobId) {
-      return (ok(await sb.from("bulk_items").select("fb_id").eq("job_id", jobId).not("fb_id", "is", null)) as { fb_id: string }[]).map((r) => r.fb_id);
+    async fbIdsTaken() {
+      return (ok(await sb.from("bulk_items").select("fb_id").not("fb_id", "is", null)) as { fb_id: string }[]).map((r) => r.fb_id);
+    },
+    async memberName(userId) {
+      return (ok(await sb.from("members").select("name").eq("user_id", userId).maybeSingle()) as { name: string } | null)?.name ?? null;
     },
     async updateItem(id, claimToken, patch) {
       return (ok(await sb.from("bulk_items").update(patch).eq("id", id).eq("claim_token", claimToken!).select("id")) as unknown[]).length > 0;

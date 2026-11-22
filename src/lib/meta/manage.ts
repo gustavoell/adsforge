@@ -73,7 +73,7 @@ export const copyBlock = (...totals: unknown[]): string | null =>
     ? "Esta campanha tem muitos conjuntos/anúncios para duplicar de uma vez. A duplicação em massa chega na próxima fase; por enquanto use o Gerenciador da Meta." : null;
 
 // campo que só existe no tipo certo de nó (a Meta erra se o nó não o tem); aqui confere que veio preenchido
-export const LEVEL_FIELD = { campaign: "objective", adset: "campaign_id", ad: "adset_id" } as const;
+export const LEVEL_FIELD = { campaign: "objective", adset: "optimization_goal", ad: "adset_id" } as const;
 export const levelMatches = (level: "campaign" | "adset" | "ad", obj: Record<string, unknown>): boolean => {
   const v = obj[LEVEL_FIELD[level]];
   return (typeof v === "string" && v.length > 0) || (level !== "campaign" && typeof v === "number");

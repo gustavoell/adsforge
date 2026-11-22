@@ -1,5 +1,5 @@
 // moedas sem casas decimais na Meta (valor já é a unidade menor)
-export const ZERO_DECIMAL = new Set(["JPY", "KRW", "CLP", "COP", "ISK", "TWD", "HUF", "VND", "IDR", "PYG"]);
+export const ZERO_DECIMAL = new Set(["JPY", "KRW", "CLP", "COP", "ISK", "TWD", "HUF", "VND", "IDR", "PYG", "CRC"]);
 
 const factor = (currency: string) => (ZERO_DECIMAL.has(currency) ? 1 : 100);
 

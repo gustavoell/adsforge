@@ -44,8 +44,11 @@ No Supabase, abra **SQL Editor → New query**. Para **cada arquivo abaixo, nest
 5. `0005_worker.sql`
 6. `0006_publishing.sql`
 7. `0007_fila_dashboard.sql`
+8. `0008_hardening.sql`
 
 Se algum der erro, **pare**, não pule para o próximo e peça ajuda com a mensagem de erro. Rodar o mesmo arquivo duas vezes costuma dar erro de "já existe": isso indica que ele já tinha sido aplicado.
+
+Confirme também em **Project Settings → API** (ou **Data API**) que a opção de expor as tabelas novas à API / os *default grants* está **ligada**. Se estiver desligada, o app não consegue ler as tabelas criadas pelas migrations.
 
 Confirme: em **Storage** deve existir o bucket `media` (privado). Se não existir, crie-o em **New bucket**, com o nome `media` e a opção "Public bucket" **desligada**.
 
@@ -97,6 +100,12 @@ O sistema aceita vídeos de até 4 GB, mas o Supabase tem um limite global de up
    - **ID do aplicativo** vira `META_APP_ID`
    - **Chave secreta do aplicativo** (clique em Mostrar) vira `META_APP_SECRET` (segredo, não compartilhe)
 6. **Permissões** que o sistema pede no login: `ads_management`, `ads_read`, `business_management`, `pages_show_list`, `pages_read_engagement`, `pages_manage_ads`, `instagram_basic`.
+
+   **Confira qual login o seu app mostra** (o app tipo Empresa costuma ter o *Facebook Login for Business*), e siga a opção que corresponde:
+   - **Login do Facebook para Empresas:** ele não aceita a lista de permissões; usa uma *configuração*. Em **Login do Facebook para Empresas → Configurações**, crie uma configuração (tipo "Token de acesso do usuário") com **as mesmas permissões acima**, copie o **ID da configuração** e coloque na variável `META_LOGIN_CONFIG_ID` (nos dois serviços do Railway).
+   - **Login do Facebook clássico:** deixe `META_LOGIN_CONFIG_ID` vazia; o sistema envia a lista de permissões.
+
+   Se não tiver certeza de qual é o seu, tente conectar um perfil: se a Meta reclamar de `scope` ou pedir `config_id`, use a primeira opção.
 7. **Acesso padrão (importante):** enquanto o app tiver só acesso padrão (sem Análise do app / App Review), **cada perfil do Facebook que for conectado precisa estar cadastrado no app**. Vá em **Funções do app (App Roles) → Funções**, adicione cada pessoa como **Desenvolvedor** ou **Testador**, e ela precisa aceitar o convite em https://developers.facebook.com/requests. Sem isso o login com o Facebook falha para essa pessoa.
 8. Opcional, mais segurança: em **Configurações do app → Avançado**, ative **Exigir chave secreta do app** (Require App Secret). O sistema já envia a prova (`appsecret_proof`) em todas as chamadas.
 
@@ -106,8 +115,9 @@ O sistema aceita vídeos de até 4 GB, mas o Supabase tem um limite global de up
 
 1. **Usuários → Usuários do sistema → Adicionar**; dê um nome e a função Admin.
 2. Atribua a ele as contas de anúncio, as páginas e o app (**Adicionar ativos**).
-3. **Gerar novo token**, escolha o seu app e marque `ads_management`, `ads_read`, `business_management` e as permissões `pages_*` (`pages_show_list`, `pages_read_engagement`, `pages_manage_ads`).
-4. Copie o token e o **ID da BM** (Configurações do negócio → Informações do negócio). No sistema, use **Conexões → Adicionar usuário do sistema**.
+3. Para anúncios com posicionamento no Instagram, atribua também a **conta do Instagram** ao usuário do sistema (**Adicionar ativos → Contas do Instagram**) e inclua a permissão `instagram_basic` no token.
+4. **Gerar novo token**, escolha o seu app e marque `ads_management`, `ads_read`, `business_management` e as permissões `pages_*` (`pages_show_list`, `pages_read_engagement`, `pages_manage_ads`).
+5. Copie o token e o **ID da BM** (Configurações do negócio → Informações do negócio). No sistema, use **Conexões → Adicionar usuário do sistema**.
 
 ## 5. Gerar a ENCRYPTION_KEY
 
@@ -134,6 +144,7 @@ O sistema tem **duas partes** que rodam do mesmo código: o **web** (as telas) e
 4. **Serviço worker**: no mesmo projeto, **New → GitHub Repo** (o mesmo repositório) para criar o segundo serviço. Em **Settings**:
    - Start Command: `npm run worker`
    - Não precisa de domínio público.
+   - Em **Settings → Deploy**, ajuste o tempo de encerramento (*draining / teardown time*) para **300 segundos ou mais**, e **não faça redeploy do worker enquanto um lote estiver rodando** (o item em andamento precisa terminar antes de o processo ser encerrado).
    - **Use exatamente 1 instância** (o padrão). O limite por conta e a proteção contra duplicação foram pensados para um worker só. Mais instâncias são seguras, mas mais difíceis de acompanhar: use 1.
 5. **Variáveis** (aba **Variables**), nos **dois** serviços, com os mesmos valores:
 
@@ -178,7 +189,10 @@ Estas verificações não puderam ser feitas durante o desenvolvimento, porque d
 6. **Lote de teste:** crie um lote pequeno (1 conta × 2 criativos). Abra o **Gerenciador de Anúncios da Meta** e confirme que campanha, conjunto e anúncios aparecem **PAUSADOS** e corretos. Só então ative.
 7. **Campanhas:** na tela Campanhas, pause, ative e altere o orçamento de uma campanha de teste e confira na Meta.
 8. **Busca de público:** teste a busca de localizações e interesses ao montar um conjunto (o formato das respostas da Meta para geo/interesses ainda não foi validado contra a API real).
-9. **Fila:** acompanhe o lote na tela Fila; se travar, veja os logs do serviço worker no Railway.
+9. **Conta não liberada:** entre como gestor sem acesso a uma conta, abra a conta pelo endereço (URL) ou tente chamar uma ação dela; deve aparecer nada ou erro 403.
+10. **Token vencido no meio do lote:** com um lote de teste rodando, revogue (ou deixe vencer) o token do perfil; os itens pendentes devem mostrar "Reconecte…". Reconecte em Conexões e use **Tentar de novo**: os itens devem ser criados.
+11. **Worker parado no meio:** com um lote de teste rodando, pare o worker, espere **mais de 10 minutos**, reinicie e confira no Gerenciador de Anúncios que **não há duplicados** (isso exercita a busca por nome).
+12. **Fila:** acompanhe o lote na tela Fila; se travar, veja os logs do serviço worker no Railway.
 
 ## Problemas comuns
 

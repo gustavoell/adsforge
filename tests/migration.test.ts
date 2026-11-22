@@ -37,6 +37,7 @@ beforeAll(async () => {
   await db.exec(readFileSync("supabase/migrations/0003_sync_uniques.sql", "utf8"));
   // 0004 guarda o insert no bucket: roda sem storage.buckets e com ele (stub)
   await db.exec(readFileSync("supabase/migrations/0004_media.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/0008_hardening.sql", "utf8"));
   await db.exec(`
     insert into auth.users values ('${DONO}','d@x'),('${GESTOR}','g@x'),('${GESTOR2}','g2@x'),('${VIS}','v@x');
     insert into members values ('${DONO}','Dono','dono'),('${GESTOR}','Gestor','gestor'),
@@ -98,6 +99,27 @@ describe("migration + RLS", () => {
     expect(a.rows).toHaveLength(1);
     const i = await db.query("select 1 from bulk_items where ad_account_id='10000000-0000-0000-0000-000000000009'");
     expect(i.rows).toHaveLength(1);
+  });
+  it("gestor não escreve em bulk_items direto (nem na conta liberada)", async () => {
+    const J = "30000000-0000-0000-0000-000000000003";
+    await expect(as(GESTOR2, `insert into bulk_items(job_id,ad_account_id,level,name) values ('${J}','${ACC1}','campaign','x')`)).rejects.toThrow(/permission denied/);
+    await expect(as(GESTOR2, "update bulk_items set status='pending', fb_id=null")).rejects.toThrow(/permission denied/);
+    await expect(as(GESTOR2, "delete from bulk_items")).rejects.toThrow(/permission denied/);
+    await expect(as(DONO, "delete from bulk_items")).rejects.toThrow(/permission denied/);
+  });
+  it("remover usuário com histórico mantém as linhas, sem usuário, e guarda actor_name", async () => {
+    const U = "00000000-0000-0000-0000-000000000009";
+    await db.exec(`insert into auth.users values ('${U}','u@x'); insert into members values ('${U}','Fulano','gestor');
+      insert into activity_log(user_id,actor_name,action,result) values ('${U}','Fulano','x.y','ok');
+      insert into bulk_jobs(id,name,config,created_by) values ('30000000-0000-0000-0000-000000000009','h','{}','${U}');
+      insert into presets(name,kind,created_by) values ('p','naming','${U}');
+      insert into connections(kind,name,token_enc,created_by) values ('profile','cc','t','${U}');
+      delete from auth.users where id='${U}'`);
+    const a = await db.query("select user_id, actor_name from activity_log where action='x.y'");
+    expect(a.rows).toEqual([{ user_id: null, actor_name: "Fulano" }]);
+    expect((await db.query("select 1 from bulk_jobs where id='30000000-0000-0000-0000-000000000009' and created_by is null")).rows).toHaveLength(1);
+    expect((await db.query("select 1 from presets where name='p' and created_by is null")).rows).toHaveLength(1);
+    expect((await db.query("select 1 from connections where name='cc' and created_by is null")).rows).toHaveLength(1);
   });
   it("0004 cria o bucket media privado quando storage.buckets existe", async () => {
     const bloco = readFileSync("supabase/migrations/0004_media.sql", "utf8").split("do $$")[1];

@@ -98,7 +98,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
     const terminal = ["done", "partial", "failed"];
     if (terminal.includes(j.status) && !terminal.includes(prev.status)) {
       await db.insertActivity({
-        user_id: j.created_by, action: "bulk.concluir", target_type: "bulk_job", target_id: j.id,
+        user_id: j.created_by, actor_name: j.created_by ? await db.memberName(j.created_by) : null, action: "bulk.concluir", target_type: "bulk_job", target_id: j.id,
         result: j.status === "done" ? "ok" : "erro", detail: { status: j.status, done: j.done, failed: j.failed },
       });
     }
@@ -159,8 +159,8 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
       });
       // created_time da Meta vem em segundos
       const since = Math.floor(Date.parse(job.created_at) / 1000) * 1000;
-      // nomes podem se repetir no lote: não adota o que outro item já usa
-      const taken = await db.fbIdsInJob(job.id);
+      // nomes podem se repetir: não adota o que qualquer outro item (de qualquer lote) já usa
+      const taken = await db.fbIdsTaken();
       return r.data?.find((o) => o.name === item.name && Date.parse(o.created_time) >= since && !taken.includes(o.id))?.id ?? null;
     }
   }

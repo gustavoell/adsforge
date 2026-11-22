@@ -17,7 +17,7 @@ export default async function DashboardPage() {
     sb.from("ad_accounts").select("id,name,nickname,status,payment_state,archived,fb_account_id,connection_id"),
     sb.from("connections").select("id,name,status,last_error"),
     sb.rpc("created_per_day", { p_days: 90 }),
-    sb.from("activity_log").select("id,action,target_type,result,created_at").order("created_at", { ascending: false }).limit(8),
+    sb.from("activity_log").select("id,action,target_type,result,created_at,actor_name").order("created_at", { ascending: false }).limit(8),
     sb.from("bulk_items").select("fb_id,ad_account_id").eq("level", "ad").eq("status", "done").not("fb_id", "is", null).order("started_at", { ascending: false }).limit(SAMPLE),
   ]);
 
@@ -86,7 +86,7 @@ export default async function DashboardPage() {
         <ul className="divide-y rounded-xl border text-sm">
           {(recentes ?? []).map((r) => (
             <li key={r.id} className="flex justify-between gap-2 px-3 py-2">
-              <span>{actionLabel(r.action)} <span className="text-muted-foreground">{tipoLabel(r.target_type)}</span> {r.result === "erro" && <span className="text-destructive">(erro)</span>}</span>
+              <span>{r.actor_name ? `${r.actor_name}: ` : ""}{actionLabel(r.action)} <span className="text-muted-foreground">{tipoLabel(r.target_type)}</span> {r.result === "erro" && <span className="text-destructive">(erro)</span>}</span>
               <span className="text-muted-foreground">{new Date(r.created_at).toLocaleString("pt-BR")}</span>
             </li>
           ))}
