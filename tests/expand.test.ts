@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import { bulkConfigSchema, type BulkConfig } from "@/lib/bulk/schema";
+import { expand } from "@/lib/bulk/expand";
+
+const acc = (id: string, extra: object = {}) => ({ adAccountId: id, pageId: "p1", pixelId: "px" + id, ...extra });
+const base: BulkConfig = {
+  accounts: [acc("act_1")],
+  objective: "OUTCOME_TRAFFIC",
+  budget: { mode: "CBO", amount: 50, type: "daily" },
+  bidStrategy: "LOWEST_COST_WITHOUT_CAP",
+  creativeLevel: "AD",
+  creatives: ["a", "b", "c"],
+  campaignCount: 1,
+  campaignsPerCreative: 1,
+  adSetsPerCampaign: 1,
+  adsPerCreative: 1,
+  texts: { primaryTexts: ["t"], headlines: ["h"], descriptions: ["d"], url: "https://x.com", cta: "SHOP_NOW" },
+  targeting: { geo_locations: { countries: ["BR"] } },
+  naming: { campaign: "{conta} C{campanha_n}", adset: "S{conjunto_n}", ad: "{criativo} A{anuncio_n}" },
+  activateOnPublish: false,
+};
+const ctx = {
+  accountNames: { act_1: "Loja 1", act_2: "Loja 2", act_3: "Loja 3" },
+  accountCurrencies: { act_1: "BRL", act_2: "BRL", act_3: "JPY" },
+  accountTimezones: { act_1: "America/Sao_Paulo", act_2: "America/Sao_Paulo", act_3: "Asia/Tokyo" },
+  creativeNames: { a: "va", b: "vb", c: "vc", d: "vd", e: "ve" },
+  now: new Date("2026-11-22T12:00:00Z"),
+};
+const run = (o: Partial<BulkConfig>) => expand({ ...base, ...o }, ctx);
+const t = (o: Partial<BulkConfig>) => run(o).totals;
+const of = (r: ReturnType<typeof run>, level: string) => r.items.filter((i) => i.level === level);
+
+describe("expand: multiplicação", () => {
+  it("CAMPAIGN, 2 contas", () => {
+    const r = run({ accounts: [acc("act_1"), acc("act_2")], creativeLevel: "CAMPAIGN", campaignsPerCreative: 2 });
+    expect(r.totals).toMatchObject({ campaigns: 12, adsets: 12, ads: 12 });
+  });
+  it("AD", () => {
+    expect(t({ adSetsPerCampaign: 2 })).toMatchObject({ campaigns: 1, adsets: 2, ads: 6 });
+  });
+  it("ADSET", () => {
+    expect(t({ creativeLevel: "ADSET", campaignCount: 2 })).toMatchObject({ campaigns: 2, adsets: 6, ads: 6 });
+  });
+  it("GROUPS", () => {
+    const r = run({ creativeLevel: "GROUPS", creatives: ["a", "b", "c", "d", "e"], groups: [["a", "b"], ["c", "d", "e"]] });
+    expect(r.totals).toMatchObject({ campaigns: 1, adsets: 2, ads: 5 });
+  });
+});
+
+describe("expand: payloads", () => {
+  it("CBO: orçamento só na campanha", () => {
+    const r = run({});
+    expect(of(r, "campaign")[0].payload).toMatchObject({ daily_budget: 5000, bid_strategy: "LOWEST_COST_WITHOUT_CAP" });
+    expect(of(r, "adset")[0].payload).not.toHaveProperty("daily_budget");
+  });
+  it("ABO: orçamento só no conjunto", () => {
+    const r = run({ budget: { mode: "ABO", amount: 20, type: "daily" } });
+    expect(of(r, "campaign")[0].payload).not.toHaveProperty("daily_budget");
+    expect(of(r, "adset")[0].payload).toMatchObject({ daily_budget: 2000, bid_strategy: "LOWEST_COST_WITHOUT_CAP" });
+  });
+  it("PAUSED por padrão, ACTIVE se activateOnPublish", () => {
+    expect(run({}).items.every((i) => i.payload.status === "PAUSED")).toBe(true);
+    expect(run({ activateOnPublish: true }).items.every((i) => i.payload.status === "ACTIVE")).toBe(true);
+  });
+  it("parentKey dos anúncios aponta para conjunto existente", () => {
+    const r = run({ adSetsPerCampaign: 2 });
+    const adsets = new Set(of(r, "adset").map((i) => i.key));
+    expect(of(r, "ad").every((a) => a.parentKey && adsets.has(a.parentKey))).toBe(true);
+    expect(of(r, "adset")[0].key).toBe("act_1:c1:s1");
+  });
+  it("moeda por conta: BRL x JPY", () => {
+    const r = run({ accounts: [acc("act_1"), acc("act_3")] });
+    const [c1, c3] = of(r, "campaign");
+    expect(c1.payload.daily_budget).toBe(5000);
+    expect(c3.payload.daily_budget).toBe(50);
+  });
+  it("conta sem moeda lança erro pt-BR", () => {
+    expect(() => expand({ ...base, accounts: [acc("act_9")] }, { ...ctx, accountNames: { act_9: "X" } })).toThrow(/act_9/);
+  });
+  it("MIN_ROAS gera bid_constraints", () => {
+    const r = run({ bidStrategy: "LOWEST_COST_WITH_MIN_ROAS", roasGoal: 2.5 });
+    expect(of(r, "campaign")[0].payload.bid_constraints).toEqual({ roas_average_floor: 25000 });
+  });
+  it("COST_CAP põe bid_amount no nível do orçamento", () => {
+    const r = run({ bidStrategy: "COST_CAP", bidAmount: 10, budget: { mode: "ABO", amount: 20, type: "daily" } });
+    expect(of(r, "adset")[0].payload.bid_amount).toBe(1000);
+    expect(of(r, "campaign")[0].payload).not.toHaveProperty("bid_amount");
+  });
+  it("SALES: pixel e evento; públicos personalizados", () => {
+    const r = run({ objective: "OUTCOME_SALES", accounts: [acc("act_1", { customAudienceIds: ["9"] })] });
+    const p = of(r, "adset")[0].payload;
+    expect(p).toMatchObject({ optimization_goal: "OFFSITE_CONVERSIONS", promoted_object: { pixel_id: "pxact_1", custom_event_type: "PURCHASE" }, billing_event: "IMPRESSIONS" });
+    expect((p.targeting as { custom_audiences: unknown }).custom_audiences).toEqual([{ id: "9" }]);
+  });
+  it("nomes e totals.budgetPerAccount", () => {
+    const r = run({ adSetsPerCampaign: 2, budget: { mode: "ABO", amount: 20, type: "daily" } });
+    expect(of(r, "campaign")[0].name).toBe("Loja 1 C1");
+    expect(of(r, "ad")[0].name).toBe("va A1");
+    expect(r.totals.budgetPerAccount).toBe(40);
+    expect(t({}).budgetPerAccount).toBe(50);
+  });
+  it("nome truncado vira warning", () => {
+    const r = run({ naming: { ...base.naming, campaign: "x".repeat(500) } });
+    expect(r.warnings.length).toBe(1);
+    expect(r.warnings[0]).toMatch(/truncado/i);
+  });
+});
+
+describe("bulkConfigSchema", () => {
+  it("aceita base", () => expect(bulkConfigSchema.safeParse(base).success).toBe(true));
+  it("SALES sem pixel é rejeitado com a conta", () => {
+    const r = bulkConfigSchema.safeParse({ ...base, objective: "OUTCOME_SALES", accounts: [{ adAccountId: "act_1", pageId: "p" }] });
+    expect(r.success).toBe(false);
+    expect(JSON.stringify(r.error?.issues)).toContain("act_1");
+  });
+  it("COST_CAP exige bidAmount; MIN_ROAS exige roasGoal", () => {
+    expect(bulkConfigSchema.safeParse({ ...base, bidStrategy: "COST_CAP" }).success).toBe(false);
+    expect(bulkConfigSchema.safeParse({ ...base, bidStrategy: "LOWEST_COST_WITH_MIN_ROAS" }).success).toBe(false);
+  });
+  it("lifetime exige schedule.end", () => {
+    expect(bulkConfigSchema.safeParse({ ...base, budget: { mode: "CBO", amount: 5, type: "lifetime" } }).success).toBe(false);
+  });
+  it("GROUPS deve cobrir cada criativo uma vez", () => {
+    const g = (groups: string[][]) => bulkConfigSchema.safeParse({ ...base, creativeLevel: "GROUPS", groups }).success;
+    expect(g([["a", "b"], ["c"]])).toBe(true);
+    expect(g([["a", "b"]])).toBe(false);
+    expect(g([["a", "b"], ["b", "c"]])).toBe(false);
+  });
+  it("limita 5000 anúncios", () => {
+    expect(bulkConfigSchema.safeParse({ ...base, campaignCount: 100, adSetsPerCampaign: 20 }).success).toBe(false);
+  });
+});

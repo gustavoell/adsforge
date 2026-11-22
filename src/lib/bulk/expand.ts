@@ -1,0 +1,110 @@
+import { renderName, type NameVars } from "@/lib/naming";
+import { toMinorUnits } from "@/lib/meta/money";
+import { planShape, type BulkConfig } from "./schema";
+
+export type PlannedItem = {
+  key: string;
+  parentKey?: string;
+  level: "campaign" | "adset" | "ad";
+  adAccountId: string;
+  name: string;
+  creativeId?: string;
+  payload: Record<string, unknown>;
+};
+
+export type ExpandCtx = {
+  accountNames: Record<string, string>;
+  accountCurrencies: Record<string, string>;
+  accountTimezones: Record<string, string>;
+  creativeNames: Record<string, string>;
+  now: Date;
+};
+
+const OBJETIVOS = { OUTCOME_SALES: "Vendas", OUTCOME_TRAFFIC: "Tráfego", OUTCOME_AWARENESS: "Reconhecimento", OUTCOME_LEADS: "Cadastros" } as const;
+const GOALS = { OUTCOME_SALES: "OFFSITE_CONVERSIONS", OUTCOME_LEADS: "OFFSITE_CONVERSIONS", OUTCOME_TRAFFIC: "LINK_CLICKS", OUTCOME_AWARENESS: "REACH" } as const;
+
+export function expand(config: BulkConfig, ctx: ExpandCtx) {
+  const items: PlannedItem[] = [];
+  const warnings: string[] = [];
+  const totals = { campaigns: 0, adsets: 0, ads: 0, budgetPerAccount: 0 };
+  const status = config.activateOnPublish ? "ACTIVE" : "PAUSED";
+  const { budget } = config;
+  const budgetKey = budget.type === "daily" ? "daily_budget" : "lifetime_budget";
+  const countries = (config.targeting.geo_locations as { countries?: string[] } | undefined)?.countries;
+  const pais = countries?.[0] ?? "";
+  const shape = planShape(config);
+  const adsetsPerAccount = shape.reduce((s, c) => s + c.adsets.length, 0);
+  totals.budgetPerAccount = budget.amount * (budget.mode === "CBO" ? shape.length : adsetsPerAccount);
+
+  for (const acc of config.accounts) {
+    const id = acc.adAccountId;
+    const currency = ctx.accountCurrencies[id];
+    if (!currency) throw new Error(`Moeda da conta ${id} não encontrada; sincronize as contas e tente de novo.`);
+    const conta = ctx.accountNames[id] ?? id;
+    const money = (v: number) => toMinorUnits(v, currency);
+    const counters = { campaign: 0, adset: 0, ad: 0 };
+
+    // lance + orçamento, aplicados só no nível que detém o orçamento
+    const bidding = () => ({
+      [budgetKey]: money(budget.amount),
+      bid_strategy: config.bidStrategy,
+      ...(config.bidAmount && (config.bidStrategy === "COST_CAP" || config.bidStrategy === "LOWEST_COST_WITH_BID_CAP") ? { bid_amount: money(config.bidAmount) } : {}),
+      ...(config.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" && config.roasGoal ? { bid_constraints: { roas_average_floor: Math.round(config.roasGoal * 10000) } } : {}),
+    });
+
+    const push = (level: PlannedItem["level"], template: string, v: Omit<NameVars, "conta" | "data" | "n" | "objetivo" | "pais" | "timeZone">, rest: Omit<PlannedItem, "level" | "name" | "adAccountId">) => {
+      counters[level]++;
+      const { name, truncated } = renderName(template, {
+        ...v, conta, data: ctx.now, n: counters[level], objetivo: OBJETIVOS[config.objective], pais, timeZone: ctx.accountTimezones[id],
+      });
+      if (truncated) warnings.push(`Nome truncado em 400 bytes (${level === "ad" ? "anúncio" : level === "adset" ? "conjunto" : "campanha"} ${rest.key}, conta ${conta}).`);
+      items.push({ ...rest, level, name, adAccountId: id });
+      totals[level === "ad" ? "ads" : level === "adset" ? "adsets" : "campaigns"]++;
+    };
+    const cname = (cid?: string) => (cid ? ctx.creativeNames[cid] ?? cid : "");
+
+    shape.forEach((camp, ci) => {
+      const ckey = `${id}:c${ci + 1}`;
+      push("campaign", acc.nameOverride || config.naming.campaign, { campanha_n: ci + 1, conjunto_n: 0, anuncio_n: 0, criativo: cname(camp.creative) }, {
+        key: ckey,
+        creativeId: camp.creative,
+        payload: { name: "", objective: config.objective, status, special_ad_categories: [], ...(budget.mode === "CBO" ? bidding() : {}) },
+      });
+      camp.adsets.forEach((set, si) => {
+        const skey = `${ckey}:s${si + 1}`;
+        const creative = set.creative ?? camp.creative;
+        const event = config.conversionEvent || (config.objective === "OUTCOME_LEADS" ? "LEAD" : "PURCHASE");
+        const targeting = acc.customAudienceIds?.length
+          ? { ...config.targeting, custom_audiences: [...((config.targeting.custom_audiences as { id: string }[] | undefined) ?? []), ...acc.customAudienceIds.map((x) => ({ id: x }))] }
+          : config.targeting;
+        push("adset", config.naming.adset, { campanha_n: ci + 1, conjunto_n: si + 1, anuncio_n: 0, criativo: cname(creative) }, {
+          key: skey,
+          parentKey: ckey,
+          creativeId: creative,
+          payload: {
+            name: "", status, targeting, billing_event: "IMPRESSIONS", optimization_goal: GOALS[config.objective],
+            ...(config.objective === "OUTCOME_SALES" || config.objective === "OUTCOME_LEADS" ? { promoted_object: { pixel_id: acc.pixelId, custom_event_type: event } } : {}),
+            ...(config.schedule?.start ? { start_time: config.schedule.start } : {}),
+            ...(config.schedule?.end ? { end_time: config.schedule.end } : {}),
+            ...(budget.mode === "ABO" ? bidding() : {}),
+          },
+        });
+        set.ads.forEach((cid, ai) => {
+          push("ad", config.naming.ad, { campanha_n: ci + 1, conjunto_n: si + 1, anuncio_n: ai + 1, criativo: cname(cid) }, {
+            key: `${skey}:a${ai + 1}`,
+            parentKey: skey,
+            creativeId: cid,
+            payload: {
+              name: "", status, creativeId: cid, pageId: acc.pageId, ...(acc.instagramId ? { instagramId: acc.instagramId } : {}),
+              url: acc.url ?? config.texts.url,
+              texts: { primaryTexts: config.texts.primaryTexts, headlines: config.texts.headlines, descriptions: config.texts.descriptions, cta: config.texts.cta, ...(config.texts.displayLink ? { displayLink: config.texts.displayLink } : {}) },
+            },
+          });
+        });
+      });
+    });
+  }
+  // o nome já truncado vai no payload também
+  for (const it of items) it.payload.name = it.name;
+  return { items, totals, warnings };
+}

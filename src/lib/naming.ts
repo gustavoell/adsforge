@@ -1,3 +1,5 @@
+import { fromMinorUnits } from "@/lib/meta/money";
+
 export type NameVars = {
   conta: string;
   data: Date;
@@ -42,13 +44,11 @@ export function unknownVars(template: string): string[] {
   return [...out];
 }
 
-const ZERO_DECIMAL = new Set(["JPY", "KRW", "CLP", "COP", "ISK", "TWD", "HUF", "VND", "IDR", "PYG"]);
-
 // valores da Meta vêm em unidades menores da moeda (centavos)
 export function formatMinor(amount: number | null, currency: string | null): string {
   if (amount == null) return "—";
   const cur = currency ?? "BRL";
-  const v = amount / (ZERO_DECIMAL.has(cur) ? 1 : 100);
+  const v = fromMinorUnits(amount, cur);
   try {
     return new Intl.NumberFormat("pt-BR", { style: "currency", currency: cur }).format(v);
   } catch {
