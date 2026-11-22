@@ -158,7 +158,7 @@ export function Conjuntos({ cfg, set, ui, setUI, lk }: StepProps) {
       </Section>
 
       <Section title="Posicionamentos">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div role="radiogroup" aria-label="Posicionamentos" className="grid gap-3 sm:grid-cols-2">
           <OptionCard on={auto} onClick={() => edit({ platforms: [] })} title="Automáticos (recomendado)" text="A Meta escolhe onde o anúncio rende mais." />
           <OptionCard on={!auto} onClick={() => auto && edit({ platforms: ["facebook", "instagram"] })} title="Manuais" text="Você escolhe as plataformas." />
         </div>

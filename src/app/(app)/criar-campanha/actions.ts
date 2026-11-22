@@ -191,13 +191,22 @@ export async function listAudiences(accountId: string): Promise<SearchResult> {
 export async function recarregarPixels(accountId: string): Promise<{ ok: true; pixels: { fbPixelId: string; name: string }[] } | { ok: false; error: string }> {
   const t = await tokenOf(accountId);
   if (typeof t === "string") return { ok: false, error: t };
+  const falha = async (error: string) => {
+    await logActivity({ action: "conta.pixels", targetType: "ad_account", targetId: accountId, result: "erro", detail: { error } });
+    return { ok: false as const, error };
+  };
+  let pixels: { fbPixelId: string; name: string }[];
   try {
     const r = await graph<{ data: { id: string; name?: string }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/adspixels`, { params: { fields: "id,name", limit: 100 }, appSecret: t.appSecret });
-    const pixels = (r.data ?? []).map((p) => ({ fbPixelId: p.id, name: p.name ?? p.id }));
-    await supabaseStore().savePixels(pixels.map((p) => ({ fb_account_id: t.fb, fb_pixel_id: p.fbPixelId, name: p.name })));
-    await logActivity({ action: "conta.pixels", targetType: "ad_account", targetId: accountId, result: "ok", detail: { total: pixels.length } });
-    return { ok: true, pixels };
+    pixels = (r.data ?? []).map((p) => ({ fbPixelId: p.id, name: p.name ?? p.id }));
   } catch (e) {
-    return { ok: false, error: erroMeta(e) };
+    return falha(erroMeta(e));
   }
+  try {
+    await supabaseStore().savePixels(pixels.map((p) => ({ fb_account_id: t.fb, fb_pixel_id: p.fbPixelId, name: p.name })));
+  } catch {
+    return falha("Não foi possível salvar os pixels; tente de novo.");
+  }
+  await logActivity({ action: "conta.pixels", targetType: "ad_account", targetId: accountId, result: "ok", detail: { total: pixels.length } });
+  return { ok: true, pixels };
 }

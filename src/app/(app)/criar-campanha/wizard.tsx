@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PageCard } from "@/components/app/page-card";
 import { Button } from "@/components/ui/button";
+import { coerceBid } from "@/lib/bulk/wizard";
 import { buildTargeting, groupsOf } from "@/lib/bulk/plan";
 import { createLabel, savedAgo, stepIssue } from "@/lib/bulk/wizard";
 import { previewJob, publishJob, saveDraft, type Preview } from "./actions";
@@ -26,10 +27,17 @@ const DEFAULTS: Draft = {
   creatives: [], accounts: [],
 };
 
+// estratégia de lance inválida para o objetivo (rascunho/preset antigo) volta a "Mais resultados"; textos sem espaços nas pontas
+const normalize = (c: Draft): Draft => ({
+  ...c,
+  ...(c.objective && c.bidStrategy ? { bidStrategy: coerceBid(c.objective, c.bidStrategy) } : {}),
+  ...(c.texts ? { texts: { ...c.texts, primaryTexts: c.texts.primaryTexts.map((s) => s.trim()), headlines: c.texts.headlines.map((s) => s.trim()), descriptions: c.texts.descriptions.map((s) => s.trim()) } } : {}),
+});
+
 export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Lookups; jobId?: string; initial: Draft; initialUI: UI }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
-  const [cfg, setCfg] = useState<Draft>(() => ({ ...DEFAULTS, targeting: buildTargeting(initialUI.tform), ...initial }));
+  const [cfg, setCfg] = useState<Draft>(() => normalize({ ...DEFAULTS, targeting: buildTargeting(initialUI.tform), ...initial }));
   const [ui, setUi] = useState<UI>(initialUI);
   const [jobId, setJobId] = useState(jobInicial);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -43,7 +51,7 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
   const set = (p: Draft) => { setCfg((c) => ({ ...c, ...p })); setPreview(null); };
   const setUI = (p: Partial<UI>) => { setUi((u) => ({ ...u, ...p })); setPreview(null); };
   // grupos derivados da seleção/ordem; só entram quando o nível é GROUPS
-  const buildConfig = (): Draft => ({ ...cfg, activateOnPublish: cfg.activateOnPublish ?? false, groups: cfg.creativeLevel === "GROUPS" ? groupsOf(cfg.creatives ?? [], ui.groupOf) : undefined });
+  const buildConfig = (): Draft => normalize({ ...cfg, activateOnPublish: cfg.activateOnPublish ?? false, groups: cfg.creativeLevel === "GROUPS" ? groupsOf(cfg.creatives ?? [], ui.groupOf) : undefined });
   const ativar = cfg.activateOnPublish ?? false;
 
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(t); }, []);

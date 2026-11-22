@@ -13,7 +13,7 @@ const CTAS: Record<string, string> = {
 // lista de textos com adicionar/remover; linhas vazias ficam só na tela (o rascunho guarda só as preenchidas)
 function ListField({ label, hint, items, onChange }: { label: string; hint?: string; items: string[]; onChange: (v: string[]) => void }) {
   const [rows, setRows] = useState(items.length ? items : [""]);
-  const push = (next: string[]) => { setRows(next); onChange(next.map((s) => s.trim()).filter(Boolean)); };
+  const push = (next: string[]) => { setRows(next); onChange(next.filter((s) => s.trim())); };
   return (
     <div className="space-y-1.5">
       <span className="text-sm font-medium">{label}</span>

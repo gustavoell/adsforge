@@ -47,7 +47,7 @@ export function Campanha({ cfg, set, ui, lk }: StepProps) {
     const d = lk.presets.find((p) => p.id === id)?.data ?? {};
     const patch: Record<string, unknown> = {};
     for (const k of PRESET_KEYS) if (k in d) patch[k] = d[k];
-    if (patch.objective) patch.bidStrategy = coerceBid(patch.objective as typeof objective, (patch.bidStrategy ?? bid) as typeof bid);
+    if (patch.objective || patch.bidStrategy) patch.bidStrategy = coerceBid((patch.objective ?? objective) as typeof objective, (patch.bidStrategy ?? bid) as typeof bid);
     set(patch as Draft);
   };
   const setObjective = (o: typeof objective) => set({ objective: o, bidStrategy: coerceBid(o, bid) });
@@ -64,7 +64,7 @@ export function Campanha({ cfg, set, ui, lk }: StepProps) {
   return (
     <div className="space-y-4">
       <Section title="Objetivo">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div role="radiogroup" aria-label="Objetivo" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {OBJETIVOS.map(([v, l, t, Icon]) => <OptionCard key={v} on={objective === v} onClick={() => setObjective(v)} icon={Icon} title={l} text={t} />)}
         </div>
         <Field label="Aplicar preset de campanha (opcional)">
@@ -101,7 +101,7 @@ export function Campanha({ cfg, set, ui, lk }: StepProps) {
       </Section>
 
       <Section title="Orçamento e lance">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div role="radiogroup" aria-label="Tipo de orçamento" className="grid gap-3 sm:grid-cols-2">
           <OptionCard on={budget.mode === "CBO"} onClick={() => set({ budget: { ...budget, mode: "CBO" } })} icon={Coins} title="CBO · orçamento na campanha" text="A Meta distribui o valor entre os conjuntos." />
           <OptionCard on={budget.mode === "ABO"} onClick={() => set({ budget: { ...budget, mode: "ABO" } })} icon={Layers} title="ABO · orçamento no conjunto" text="Cada conjunto tem o seu próprio valor." />
         </div>
@@ -113,6 +113,7 @@ export function Campanha({ cfg, set, ui, lk }: StepProps) {
             <input type="number" min={0} step="0.01" className={`${field} w-40`} value={budget.amount || ""} onChange={(e) => set({ budget: { ...budget, amount: num(e.target.value) as number } })} />
           </Field>
         </div>
+        {currencies.length > 1 && <p className="text-xs text-amber-500">Há contas em moedas diferentes ({currencies.join(", ")}): o mesmo número vale em cada moeda (ex.: 50 = R$ 50 e US$ 50), sem conversão.</p>}
         <div className="space-y-2">
           <span className="text-sm font-medium">Estratégia de lance</span>
           <div><Segmented value={bid} onChange={(v) => set({ bidStrategy: v })} options={bidOptions(objective).map((v) => ({ value: v, label: BID_LABELS[v].label, hint: BID_LABELS[v].hint }))} /></div>

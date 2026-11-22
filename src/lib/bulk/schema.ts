@@ -51,6 +51,8 @@ export const bulkConfigSchema = z
     const fail: typeof bad = (m, p) => ((ok = false), bad(m, p));
 
     if ((c.bidStrategy === "COST_CAP" || c.bidStrategy === "LOWEST_COST_WITH_BID_CAP") && !c.bidAmount) fail("Informe o valor do teto de lance", ["bidAmount"]);
+    if (c.objective === "OUTCOME_AWARENESS" && c.bidStrategy !== "LOWEST_COST_WITHOUT_CAP") fail("Reconhecimento só aceita a estratégia \"Mais resultados\"", ["bidStrategy"]);
+    if (c.objective === "OUTCOME_LEADS" && c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS") fail("Cadastros não aceita ROAS mínimo", ["bidStrategy"]);
     if (c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" && !c.roasGoal) fail("Informe a meta de ROAS", ["roasGoal"]);
     if (c.budget.type === "lifetime" && !c.schedule?.end) fail("Orçamento vitalício exige data de término", ["schedule", "end"]);
     if (new Set(c.accounts.map((a) => a.adAccountId)).size !== c.accounts.length) fail("Há contas repetidas", ["accounts"]);

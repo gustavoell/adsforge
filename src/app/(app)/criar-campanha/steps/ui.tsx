@@ -32,7 +32,7 @@ export function Section({ title, hint, children }: { title: string; hint?: strin
 // cartão selecionável (objetivo, CBO/ABO, posicionamentos…)
 export function OptionCard({ on, onClick, icon: Icon, title, text, disabled }: { on: boolean; onClick: () => void; icon?: LucideIcon; title: string; text?: string; disabled?: boolean }) {
   return (
-    <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick} className={cn("flex w-full gap-3 rounded-xl border p-3 text-left transition-colors disabled:opacity-50", on ? "border-primary bg-primary/10" : "border-white/10 hover:bg-muted/40")}>
+    <button type="button" role="radio" aria-checked={on} disabled={disabled} onClick={onClick} className={cn("flex w-full gap-3 rounded-xl border p-3 text-left transition-colors disabled:opacity-50", on ? "border-primary bg-primary/10" : "border-white/10 hover:bg-muted/40")}>
       {Icon && <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", on ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}><Icon className="size-4" /></span>}
       <span className="min-w-0">
         <span className="block text-sm font-medium">{title}</span>
@@ -44,9 +44,9 @@ export function OptionCard({ on, onClick, icon: Icon, title, text, disabled }: {
 
 export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string; hint?: string }[] }) {
   return (
-    <div role="group" className="inline-flex flex-wrap gap-1 rounded-xl border border-white/10 bg-muted/20 p-1">
+    <div role="radiogroup" className="inline-flex flex-wrap gap-1 rounded-xl border border-white/10 bg-muted/20 p-1">
       {options.map((o) => (
-        <button key={o.value} type="button" aria-pressed={value === o.value} title={o.hint} onClick={() => onChange(o.value)} className={cn("rounded-lg px-3 py-1.5 text-sm transition-colors", value === o.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>{o.label}</button>
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} title={o.hint} onClick={() => onChange(o.value)} className={cn("rounded-lg px-3 py-1.5 text-sm transition-colors", value === o.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>{o.label}</button>
       ))}
     </div>
   );
@@ -61,7 +61,7 @@ export function Search({ placeholder, run, onPick }: { placeholder: string; run:
   const [res, setRes] = useState<Found[]>([]);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
-    if (q.trim().length < 2) { setRes([]); setErr(null); return; }
+    if (q.trim().length < 2) return;
     let vivo = true;
     const t = setTimeout(async () => {
       const r = await run(q);
@@ -70,13 +70,15 @@ export function Search({ placeholder, run, onPick }: { placeholder: string; run:
     }, 400);
     return () => { vivo = false; clearTimeout(t); };
   }, [q, run]);
+  const short = q.trim().length < 2; // resultados antigos não aparecem com busca curta
+  const shown = short ? [] : res;
   return (
     <div className="space-y-1">
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} className={`${field} w-full`} />
-      {err && <p className="text-xs text-destructive">{err}</p>}
-      {res.length > 0 && (
+      {!short && err && <p className="text-xs text-destructive">{err}</p>}
+      {shown.length > 0 && (
         <ul className="max-h-48 divide-y overflow-auto rounded-lg border text-sm">
-          {res.map((f) => (
+          {shown.map((f) => (
             <li key={f.key}>
               <button type="button" className="w-full px-2 py-1 text-left hover:bg-muted" onClick={() => { onPick(f); setQ(""); setRes([]); }}>
                 {f.name} {f.detail && <span className="text-xs text-muted-foreground">· {f.detail}</span>}

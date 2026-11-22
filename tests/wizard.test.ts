@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BulkConfig } from "@/lib/bulk/schema";
+import { bulkConfigSchema } from "@/lib/bulk/schema";
 import { bidOptions, coerceBid, createLabel, paginate, progressPct, savedAgo, stepIssue, structureSummary } from "@/lib/bulk/wizard";
 
 describe("wizard helpers", () => {
@@ -39,5 +40,15 @@ describe("wizard helpers", () => {
     const p = paginate([...Array(45).keys()], 9, 20);
     expect(p).toMatchObject({ pages: 3, page: 2 });
     expect(p.rows).toHaveLength(5);
+  });
+  it("schema recusa lance incompatível com o objetivo", () => {
+    const ok = { accounts: [{ adAccountId: "a", pageId: "p", pixelId: "x" }], objective: "OUTCOME_TRAFFIC", budget: { mode: "CBO", amount: 10, type: "daily" }, bidStrategy: "LOWEST_COST_WITHOUT_CAP", creativeLevel: "AD", creatives: ["m"], campaignCount: 1, campaignsPerCreative: 1, adSetsPerCampaign: 1, adsPerCreative: 1, texts: { primaryTexts: [], headlines: [], descriptions: [], url: "https://a.com", cta: "LEARN_MORE" }, targeting: {}, naming: { campaign: "c", adset: "s", ad: "a" }, activateOnPublish: false };
+    expect(bulkConfigSchema.safeParse(ok).success).toBe(true);
+    const aw = bulkConfigSchema.safeParse({ ...ok, objective: "OUTCOME_AWARENESS", bidStrategy: "COST_CAP", bidAmount: 5 });
+    expect(aw.success).toBe(false);
+    expect(aw.error?.issues[0].message).toMatch(/Reconhecimento/);
+    expect(bulkConfigSchema.safeParse({ ...ok, objective: "OUTCOME_AWARENESS" }).success).toBe(true);
+    const leads = bulkConfigSchema.safeParse({ ...ok, objective: "OUTCOME_LEADS", bidStrategy: "LOWEST_COST_WITH_MIN_ROAS", roasGoal: 2 });
+    expect(leads.error?.issues[0].message).toMatch(/Cadastros/);
   });
 });
