@@ -21,13 +21,13 @@ export default async function DashboardPage() {
   const sb = await createClient();
   // eslint-disable-next-line react-hooks/purity -- componente de servidor: roda uma vez por requisição
   const desde = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
-  const ads = () => sb.from("bulk_items").select("id", { count: "exact", head: true }).eq("level", "ad").eq("status", "done");
+  const ads = () => sb.from("bulk_items").select("id,bulk_jobs!inner(deleted_at)", { count: "exact", head: true }).is("bulk_jobs.deleted_at", null).eq("level", "ad").eq("status", "done");
   const [{ data: contas }, { data: conexoes }, { data: perDay }, { data: recentes }, { data: amostra }, { data: eu }, semanaQ, totalQ, filaQ] = await Promise.all([
     sb.from("ad_accounts").select("id,name,nickname,status,payment_state,archived,fb_account_id,connection_id"),
     sb.from("connections").select("id,name,status,last_error"),
     sb.rpc("created_per_day", { p_days: 90 }),
     sb.from("activity_log").select("id,action,target_type,result,created_at,actor_name").order("created_at", { ascending: false }).limit(8),
-    sb.from("bulk_items").select("fb_id,ad_account_id").eq("level", "ad").eq("status", "done").not("fb_id", "is", null).order("started_at", { ascending: false }).limit(SAMPLE),
+    sb.from("bulk_items").select("fb_id,ad_account_id,bulk_jobs!inner(deleted_at)").is("bulk_jobs.deleted_at", null).eq("level", "ad").eq("status", "done").not("fb_id", "is", null).order("started_at", { ascending: false }).limit(SAMPLE),
     sb.from("members").select("name").eq("user_id", me.userId).maybeSingle(),
     ads().gte("started_at", desde(7)),
     ads(),

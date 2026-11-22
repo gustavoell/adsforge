@@ -25,3 +25,6 @@ export const ERROR_KIND_LABEL: Record<string, string> = {
 };
 const KIND_MAP: Record<string, string> = { auth: "conexao", permission: "permissao", rate_limit: "limite", invalid: "invalido", temporary: "temporario" };
 export const errorKindOf = (metaKind?: string | null): string => (metaKind && KIND_MAP[metaKind]) || "outro";
+
+// lote na lixeira só aceita restaurar; qualquer outra ação é recusada
+export const jobActionAllowed = (deletedAt: string | null | undefined, allowDeleted = false): boolean => allowDeleted || !deletedAt;

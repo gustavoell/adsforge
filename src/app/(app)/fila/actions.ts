@@ -3,28 +3,29 @@ import { z } from "zod";
 import { logActivity } from "@/lib/activity";
 import { canAct } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
-import { canTrash, TRASHABLE, isStuckPublishing, RETRY_RESET } from "@/lib/bulk/queue";
+import { canTrash, jobActionAllowed, TRASHABLE, isStuckPublishing, RETRY_RESET } from "@/lib/bulk/queue";
 import type { ExportItem } from "@/lib/fila";
 import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 type R = { ok: true } | { ok: false; error: string };
-type Ctx = { me: Awaited<ReturnType<typeof requireMember>>; sb: Awaited<ReturnType<typeof createClient>>; job: { id: string; status: string; publishing_at: string | null } };
+type Ctx = { me: Awaited<ReturnType<typeof requireMember>>; sb: Awaited<ReturnType<typeof createClient>>; job: { id: string; status: string; publishing_at: string | null; deleted_at: string | null } };
 
 // só criador ou dono mexem no lote (o RLS reconfere); visualizador nunca
-async function ownJob(jobId: string): Promise<Ctx | string> {
+async function ownJob(jobId: string, allowDeleted = false): Promise<Ctx | string> {
   const me = await requireMember();
   if (me.role === "visualizador") return "Você não tem permissão para esta ação.";
   if (!z.uuid().safeParse(jobId).success) return "Lote inválido.";
   const sb = await createClient();
-  const { data: job } = await sb.from("bulk_jobs").select("id,status,created_by,publishing_at").eq("id", jobId).maybeSingle();
+  const { data: job } = await sb.from("bulk_jobs").select("id,status,created_by,publishing_at,deleted_at").eq("id", jobId).maybeSingle();
   if (!job) return "Lote não encontrado.";
   if (me.role !== "dono" && job.created_by !== me.userId) return "Só quem criou o lote (ou o dono) pode fazer isso.";
+  if (!jobActionAllowed(job.deleted_at, allowDeleted)) return "Este lote está na lixeira. Restaure-o para continuar.";
   return { me, sb, job: job as Ctx["job"] };
 }
 
-async function run(action: string, jobId: string, body: (c: Ctx) => Promise<string | null>): Promise<R> {
-  const c = await ownJob(jobId);
+async function run(action: string, jobId: string, body: (c: Ctx) => Promise<string | null>, allowDeleted = false): Promise<R> {
+  const c = await ownJob(jobId, allowDeleted);
   let error: string | null = typeof c === "string" ? c : null;
   if (typeof c !== "string") {
     try { error = await body(c); } catch (e) { error = e instanceof Error ? e.message : "Falha inesperada."; }
@@ -52,7 +53,7 @@ export async function retryFailed(jobId: string): Promise<R> {
 export async function cancelJob(jobId: string): Promise<R> {
   return run("lote.cancelar", jobId, async ({ sb }) => {
     // lote primeiro: o worker ignora lote cancelado; itens em andamento terminam sozinhos
-    const { data, error } = await sb.from("bulk_jobs").update({ status: "canceled" }).eq("id", jobId).in("status", ["queued", "running"]).select("id");
+    const { data, error } = await sb.from("bulk_jobs").update({ status: "canceled" }).eq("id", jobId).in("status", ["queued", "running"]).is("deleted_at", null).select("id");
     if (error || !data?.length) return "Só dá para cancelar lotes na fila ou em andamento.";
     const { error: e2 } = await admin().from("bulk_items").update({ status: "canceled" }).eq("job_id", jobId).eq("status", "pending");
     return e2 ? "Lote cancelado, mas alguns itens pendentes não foram marcados." : null;
@@ -69,10 +70,11 @@ export async function moverParaLixeira(jobId: string): Promise<R> {
 }
 
 export async function restaurarLote(jobId: string): Promise<R> {
-  return run("lote.restaurar", jobId, async ({ sb }) => {
-    const { data, error } = await sb.from("bulk_jobs").update({ deleted_at: null }).eq("id", jobId).not("deleted_at", "is", null).select("id");
+  return run("lote.restaurar", jobId, async ({ sb, job }) => {
+    if (!job.deleted_at || !canTrash(job.status)) return "Este lote não pode ser restaurado.";
+    const { data, error } = await sb.from("bulk_jobs").update({ deleted_at: null }).eq("id", jobId).in("status", [...TRASHABLE]).not("deleted_at", "is", null).select("id");
     return error || !data?.length ? "Não foi possível restaurar o lote." : null;
-  });
+  }, true);
 }
 
 export async function backToDraft(jobId: string): Promise<R> {

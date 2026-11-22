@@ -13,7 +13,7 @@ export default async function FilaPage({ searchParams }: { searchParams: Promise
   const sb = await createClient(); // RLS: só lotes e itens que o membro pode ver
   const { data } = await sb.from("bulk_jobs").select("id,name,status,config,total,done,failed,created_by,created_at,publishing_at,deleted_at").order("created_at", { ascending: false }).limit(200);
   const jobs = data ?? [];
-  const count = (status: string) => sb.from("bulk_items").select("id", { count: "exact", head: true }).eq("status", status);
+  const count = (status: string) => sb.from("bulk_items").select("id,bulk_jobs!inner(deleted_at)", { count: "exact", head: true }).is("bulk_jobs.deleted_at", null).eq("status", status);
   // o PostgREST corta em ~1000 linhas por resposta: busca em páginas (até 20 mil itens)
   const ids = jobs.map((j) => j.id);
   const pairs: (ItemRow & { job_id: string })[] = [];

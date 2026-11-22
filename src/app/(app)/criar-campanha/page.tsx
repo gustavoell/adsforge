@@ -21,7 +21,7 @@ export default async function CriarCampanhaPage({ searchParams }: { searchParams
     sb.from("pixels").select("ad_account_id,fb_pixel_id,name"),
     sb.from("media").select("id,name,kind,storage_path").eq("status", "ready").order("name").limit(300),
     sb.from("presets").select("id,kind,name,data").order("name"),
-    rascunho && /^[0-9a-f-]{36}$/i.test(rascunho) ? sb.from("bulk_jobs").select("id,config,status").eq("id", rascunho).maybeSingle() : Promise.resolve({ data: null }),
+    rascunho && /^[0-9a-f-]{36}$/i.test(rascunho) ? sb.from("bulk_jobs").select("id,config,status").eq("id", rascunho).is("deleted_at", null).maybeSingle() : Promise.resolve({ data: null }),
   ]);
 
   const imgs = (media ?? []).filter((m) => m.kind === "image");

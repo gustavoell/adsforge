@@ -39,7 +39,7 @@ export async function saveDraft(config: Partial<BulkConfig>, jobId?: string): Pr
   let error: string | null = null;
   if (jobId) {
     // só rascunho; o RLS limita a criador ou dono
-    const { data, error: e } = await sb.from("bulk_jobs").update({ config: p.data }).eq("id", jobId).eq("status", "draft").select("id");
+    const { data, error: e } = await sb.from("bulk_jobs").update({ config: p.data }).eq("id", jobId).eq("status", "draft").is("deleted_at", null).select("id");
     if (e || !data?.length) error = "Não foi possível atualizar o rascunho.";
   } else {
     const { data, error: e } = await sb.from("bulk_jobs").insert({ name, config: p.data, status: "draft", created_by: me.userId }).select("id").single();
@@ -94,7 +94,7 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
   if (confirm.activateOnPublish && confirm.confirmActivate !== true) return fail("Confirme a ativação ao publicar.");
 
   const sb = await createClient();
-  const { data: job } = await sb.from("bulk_jobs").select("id,status,config").eq("id", jobId).maybeSingle();
+  const { data: job } = await sb.from("bulk_jobs").select("id,status,config").eq("id", jobId).is("deleted_at", null).maybeSingle();
   if (!job) return fail("Rascunho não encontrado.");
   if (job.status !== "draft") return fail("Este lote já foi publicado.");
 
@@ -131,7 +131,7 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
   // trava draft -> publishing, grava campanhas, conjuntos e anúncios, e só então enfileira
   const store: PublishStore = {
     lock: async (id) => {
-      const { data } = await sb.from("bulk_jobs").update({ status: "publishing", publishing_at: new Date().toISOString() }).eq("id", id).eq("status", "draft").select("id");
+      const { data } = await sb.from("bulk_jobs").update({ status: "publishing", publishing_at: new Date().toISOString() }).eq("id", id).eq("status", "draft").is("deleted_at", null).select("id");
       return !!data?.length;
     },
     // bulk_items só é gravado pelo servidor (service role), depois das checagens acima; sempre preso ao lote

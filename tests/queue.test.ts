@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RETRY_RESET, canTrash, errorKindOf, hasActiveJob, isStuckPublishing } from "@/lib/bulk/queue";
+import { RETRY_RESET, canTrash, errorKindOf, hasActiveJob, isStuckPublishing, jobActionAllowed } from "@/lib/bulk/queue";
 import { approvalRate, budgetUpdate, copyBlock, effectiveFilter, levelMatches, periodPreset, resultsOf, reviewReasons } from "@/lib/meta/manage";
 
 describe("fila", () => {
@@ -18,6 +18,11 @@ describe("fila", () => {
   it("lixeira só para lote parado", () => {
     for (const s of ["draft", "done", "partial", "failed", "canceled"]) expect(canTrash(s)).toBe(true);
     for (const s of ["queued", "running", "publishing"]) expect(canTrash(s)).toBe(false);
+  });
+  it("lote na lixeira recusa tudo menos restaurar", () => {
+    expect(jobActionAllowed(null)).toBe(true);
+    expect(jobActionAllowed("2026-01-01T00:00:00Z")).toBe(false);
+    expect(jobActionAllowed("2026-01-01T00:00:00Z", true)).toBe(true);
   });
   it("classe de erro a partir do kind da Meta", () => {
     expect(["auth", "permission", "rate_limit", "invalid", "temporary", "unknown", undefined].map(errorKindOf))
