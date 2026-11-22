@@ -94,7 +94,7 @@ export function UserMenu({ name, email, isDono }: { name: string; email: string;
           </div>
           <div className="my-1 border-t border-border" />
           <button type="button" className={item} onClick={tema}><Moon className="size-4 text-muted-foreground" /> Tema claro/escuro</button>
-          <Link href="/conexoes" onClick={close} className={item}><User className="size-4 text-muted-foreground" /> Conexões</Link>
+          <Link href="/conexoes" onClick={close} className={item}><User className="size-4 text-muted-foreground" /> Perfis</Link>
           {isDono && <Link href="/configuracoes" onClick={close} className={item}><Settings className="size-4 text-muted-foreground" /> Configurações</Link>}
           <div className="my-1 border-t border-border" />
           <button type="button" className={cn(item, "text-red-400")} onClick={() => void sair()}><LogOut className="size-4" /> Sair</button>

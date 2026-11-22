@@ -6,7 +6,7 @@ export type Tema = { id: string; titulo: string; sub: string; icon: LucideIcon }
 
 export const temas: Tema[] = [
   { id: "primeiros-passos", titulo: "Primeiros passos", sub: "Do login à primeira campanha.", icon: Compass },
-  { id: "conexoes", titulo: "Conexões com a Meta", sub: "Perfil, usuário do sistema e app.", icon: PlugZap },
+  { id: "conexoes", titulo: "Perfis da Meta", sub: "Perfil, usuário do sistema e app.", icon: PlugZap },
   { id: "ativos", titulo: "Contas e ativos", sub: "Contas de anúncio, páginas, catálogos e pixels.", icon: Boxes },
   { id: "criar", titulo: "Criar campanhas", sub: "O assistente de 4 passos.", icon: Rocket },
   { id: "fila", titulo: "Fila de processamento", sub: "Acompanhe e corrija envios.", icon: Loader },
@@ -17,7 +17,7 @@ export const temas: Tema[] = [
 export const artigos: Artigo[] = [
   { slug: "visao-geral", titulo: "Conhecer as telas do AdsForge", tema: "primeiros-passos", body: [
     "O AdsForge cria campanhas do Meta Ads em massa a partir de uma única tela e acompanha o envio até o fim. O menu lateral é dividido em grupos:",
-    "- Contas: Conexões e os ativos (contas de anúncio, páginas, catálogos e pixels).",
+    "- Contas: Perfis e os ativos (contas de anúncio, páginas, catálogos e pixels).",
     "- Gestão de anúncios: Campanhas, Fila de processamento, Biblioteca de mídia, Públicos e Presets.",
     "- Aprendizado: Tutoriais e esta Central de ajuda.",
     "- Relatórios: Métricas e Histórico. Configurações aparece só para o dono da equipe.",
@@ -25,7 +25,7 @@ export const artigos: Artigo[] = [
   ] },
   { slug: "primeira-campanha", titulo: "Criar sua primeira campanha em 5 passos", tema: "primeiros-passos", body: [
     "Um caminho curto para sair do zero:",
-    "- Conecte uma conexão da Meta em Conexões.",
+    "- Conecte uma conexão da Meta em Perfis.",
     "- Confira se suas contas de anúncio, páginas e pixels apareceram nas telas de ativos.",
     "- Envie um criativo para a Biblioteca de mídia (ou envie direto no assistente).",
     "- Clique em Criar campanha e percorra os 4 passos.",
@@ -34,20 +34,20 @@ export const artigos: Artigo[] = [
   ] },
   { slug: "o-que-e-conexao", titulo: "O que é uma conexão", tema: "conexoes", body: [
     "Uma conexão é a credencial que permite ao AdsForge falar com a Meta em seu nome. Sem ela, nenhuma conta, página ou pixel aparece e não é possível publicar.",
-    "Há três peças que você vai encontrar na tela Conexões:",
+    "Há três peças que você vai encontrar na tela Perfis:",
     "- Perfil: o perfil pessoal do Facebook que tem acesso aos seus ativos.",
     "- Usuário do sistema: um usuário técnico do Gerenciador de Negócios, ideal para uso contínuo porque o token não depende de uma pessoa logada.",
     "- App: o aplicativo da Meta através do qual as chamadas são feitas.",
     "Os tokens ficam guardados somente no servidor; o navegador nunca recebe esse valor.",
   ] },
   { slug: "conectar-perfil", titulo: "Conectar um perfil ou usuário do sistema", tema: "conexoes", body: [
-    "Abra Conexões e adicione uma nova conexão. Informe o app e as credenciais pedidas pelo formulário, na ordem das etapas mostradas à esquerda da janela.",
+    "Abra Perfis e adicione um novo perfil. Informe o app e as credenciais pedidas pelo formulário, na ordem das etapas mostradas à esquerda da janela.",
     "Depois de salvar, use a ação de sincronizar: o AdsForge busca as contas de anúncio, páginas, catálogos e pixels liberados para aquela conexão.",
     "Se algo não aparecer, normalmente o ativo não foi compartilhado com o perfil ou usuário do sistema no Gerenciador de Negócios. Compartilhe lá e sincronize de novo.",
   ] },
   { slug: "token-expirado", titulo: "Token expirado ou conexão com erro", tema: "conexoes", body: [
     "Se uma conexão mostrar erro, o token pode ter expirado, sido revogado ou perdido permissões. É comum depois de trocar a senha do Facebook ou remover o acesso ao app.",
-    "Gere um novo token (ou reconecte) e atualize a conexão em Conexões. Em seguida sincronize para confirmar que os ativos voltam a aparecer.",
+    "Gere um novo token (ou reconecte) e atualize a conexão em Perfis. Em seguida sincronize para confirmar que os ativos voltam a aparecer.",
     "Itens já na fila que falharam por causa do token podem ser repetidos depois que a conexão voltar a funcionar.",
   ] },
   { slug: "contas-de-anuncio", titulo: "Contas de anúncio: o que cada coluna mostra", tema: "ativos", body: [

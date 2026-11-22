@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ArrowRight, Search } from "lucide-react";
 import { artigos, artigosDoTema, norm, temas } from "./conteudo";
 
-const atalhos = ["Conexão", "Fila", "Criar campanha", "Presets", "Equipe"];
+const atalhos = ["Perfis", "Fila", "Criar campanha", "Presets", "Equipe"];
 
 export function AjudaBusca() {
   const [q, setQ] = useState("");

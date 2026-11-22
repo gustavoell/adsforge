@@ -4,7 +4,7 @@ import { MENU_GROUPS, menuItems } from "@/lib/menu";
 describe("menuItems", () => {
   it("ordem do menu (botão Criar campanha primeiro)", () => {
     expect(menuItems.map((i) => i.label)).toEqual([
-      "Criar campanha", "Dashboard", "Conexões", "Contas de anúncio", "Páginas", "Catálogo", "Pixels",
+      "Criar campanha", "Dashboard", "Perfis", "Contas de anúncio", "Páginas", "Catálogo", "Pixels",
       "Campanhas", "Fila de processamento", "Biblioteca de mídia", "Públicos", "Presets",
       "Tutoriais", "Central de ajuda", "Métricas", "Histórico", "Configurações",
     ]);

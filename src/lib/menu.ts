@@ -12,7 +12,7 @@ export const MENU_GROUPS: Record<string, LucideIcon> = { Ativos: Boxes };
 export const menuItems: MenuItem[] = [
   { label: "Criar campanha", href: "/criar-campanha", icon: Plus, primary: true },
   { label: "Dashboard", href: "/dashboard", icon: Gauge },
-  { label: "Conexões", href: "/conexoes", icon: PlugZap, section: "Contas" },
+  { label: "Perfis", href: "/conexoes", icon: PlugZap, section: "Contas" },
   { label: "Contas de anúncio", href: "/contas", icon: Wallet, section: "Contas", group: "Ativos" },
   { label: "Páginas", href: "/paginas", icon: FileText, section: "Contas", group: "Ativos" },
   { label: "Catálogo", href: "/catalogo", icon: ShoppingBag, section: "Contas", group: "Ativos" },

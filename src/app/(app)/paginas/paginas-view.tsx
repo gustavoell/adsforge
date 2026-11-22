@@ -47,7 +47,7 @@ export function PaginasView({ rows, dono }: { rows: PaginaRow[]; dono: boolean }
     },
     { id: "anunciar", header: "Pode anunciar", sortable: true, sortValue: (r) => Number(r.canAdvertise), cell: (r) => pill(r.canAdvertise, "Sim", "Não") },
     { id: "ig", header: "Instagram ligado", sortable: true, sortValue: (r) => r.ig, cell: (r) => r.ig ?? "Não" },
-    { id: "conexao", header: "Conexão", sortable: true, sortValue: (r) => r.connection, cell: (r) => r.connection },
+    { id: "conexao", header: "Perfil", sortable: true, sortValue: (r) => r.connection, cell: (r) => r.connection },
     { id: "acesso", header: "Tipo de acesso", sortable: true, sortValue: (r) => r.access, cell: (r) => r.access },
   ];
 
@@ -71,7 +71,7 @@ export function PaginasView({ rows, dono }: { rows: PaginaRow[]; dono: boolean }
               <option value="nao">Não pode anunciar</option>
             </select>
             <select aria-label="Origem" className={selectClass} value={origem} onChange={(e) => setOrigem(e.target.value)}>
-              <option value="">Todas as conexões</option>
+              <option value="">Todos os perfis</option>
               {conexoes.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
             </select>
           </FilterBar>

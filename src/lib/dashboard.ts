@@ -28,7 +28,7 @@ export function montarAlertas(
   contas: { id: string; name: string; nickname: string | null; status: string | null; payment_state: string | null; archived: boolean }[],
 ): Alerta[] {
   return [
-    ...conexoes.filter((c) => c.status !== "ok").map((c) => ({ k: `c${c.id}`, t: `Conexão “${c.name}” ${c.status === "expired" ? "vencida" : "com erro"}${c.last_error ? `: ${c.last_error}` : ""}`, href: "/conexoes" })),
+    ...conexoes.filter((c) => c.status !== "ok").map((c) => ({ k: `c${c.id}`, t: `Perfil “${c.name}” ${c.status === "expired" ? "vencido" : "com erro"}${c.last_error ? `: ${c.last_error}` : ""}`, href: "/conexoes" })),
     ...contas.filter((c) => !c.archived).flatMap((c) => {
       const nome = c.nickname || c.name;
       if (c.status !== "ativa") return [{ k: `a${c.id}`, t: `Conta “${nome}”: ${!c.status || /^\d+$/.test(c.status) ? "situação irregular" : c.status}${c.payment_state ? ` (${c.payment_state})` : ""}`, href: "/contas" }];

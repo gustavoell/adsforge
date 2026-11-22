@@ -7,7 +7,7 @@ export function RemoverButton({ id, nome, action }: { id: string; nome: string; 
     <form
       action={action}
       onSubmit={(e) => {
-        if (!window.confirm(`Remover a conexão "${nome}"? As contas e o histórico continuam salvos, mas deixam de ser sincronizados.`)) e.preventDefault();
+        if (!window.confirm(`Remover o perfil "${nome}"? As contas e o histórico continuam salvos, mas deixam de ser sincronizados.`)) e.preventDefault();
       }}
     >
       <input type="hidden" name="id" value={id} />

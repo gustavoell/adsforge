@@ -56,7 +56,7 @@ export function ConexoesView({ rows, dono, erro }: { rows: ConexaoRow[]; dono: b
     : <Button variant="outline" size="sm" onClick={() => setConectar({ kind: c.kind, businessId: c.businessId ?? "", appId: c.appId ?? "" })}><RotateCw /> Reconectar</Button>);
 
   const colunas: Column<ConexaoRow>[] = [
-    { id: "name", header: "Conexão", sortable: true, sortValue: (c) => c.name, cell: (c) => <span className="font-medium">{c.name}</span> },
+    { id: "name", header: "Perfil", sortable: true, sortValue: (c) => c.name, cell: (c) => <span className="font-medium">{c.name}</span> },
     { id: "status", header: "Status", sortable: true, sortValue: (c) => STATUS[c.status].label, cell: (c) => <Badge cls={STATUS[c.status].cls}>{STATUS[c.status].label}</Badge> },
     { id: "tipo", header: "Tipo", sortable: true, sortValue: (c) => TIPO[c.kind], cell: (c) => TIPO[c.kind] },
     { id: "contas", header: "Contas", sortable: true, sortValue: (c) => c.accounts, cell: (c) => c.accounts },
@@ -79,18 +79,18 @@ export function ConexoesView({ rows, dono, erro }: { rows: ConexaoRow[]; dono: b
     <div className="space-y-4">
       {erro && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{erro}</p>}
       <PageCard
-        icon={PlugZap} title="Conexões" subtitle={`${rows.length} ${rows.length === 1 ? "conexão" : "conexões"}`}
+        icon={PlugZap} title="Perfis" subtitle={`${rows.length} ${rows.length === 1 ? "perfil" : "perfis"}`}
         actions={<>
           <div className="flex rounded-lg border border-border p-0.5" role="group" aria-label="Modo de exibição">
             {([["cards", "Cartões", LayoutGrid], ["lista", "Lista", List]] as const).map(([id, label, Icon]) => (
               <Button key={id} size="sm" variant={view === id ? "secondary" : "ghost"} aria-pressed={view === id} onClick={() => setView(id)}><Icon /> {label}</Button>
             ))}
           </div>
-          {dono && <Button onClick={() => setConectar({})}><Plus /> Adicionar conexão</Button>}
+          {dono && <Button onClick={() => setConectar({})}><Plus /> Adicionar perfil</Button>}
         </>}
       >
         {!rows.length ? (
-          <EmptyState icon={Unplug} title="Nenhuma conexão ainda" text="Conecte um perfil, um usuário do sistema ou um app para sincronizar contas e páginas." action={dono ? <Button onClick={() => setConectar({})}><Plus /> Adicionar conexão</Button> : undefined} />
+          <EmptyState icon={Unplug} title="Nenhum perfil ainda" text="Conecte um perfil, um usuário do sistema ou um app para sincronizar contas e páginas." action={dono ? <Button onClick={() => setConectar({})}><Plus /> Adicionar perfil</Button> : undefined} />
         ) : view === "lista" ? (
           <div className="space-y-4">
             <FilterBar value={q} onChange={setQ} placeholder="Buscar por nome ou tipo">
@@ -151,7 +151,7 @@ function Renomear({ c, onClose, onDone }: { c: ConexaoRow | null; onClose: () =>
   if (c && c.id !== lastId) { setLastId(c.id); setName(c.name); setError(null); } // reinicia o campo a cada conexão aberta
   return (
     <Modal
-      open={!!c} onClose={onClose} title="Renomear conexão" finishLabel="Salvar" busy={busy} error={error}
+      open={!!c} onClose={onClose} title="Renomear perfil" finishLabel="Salvar" busy={busy} error={error}
       finishDisabled={!name.trim()}
       onFinish={() => start(async () => {
         const r = await renomearConexao({ id: c!.id, name });

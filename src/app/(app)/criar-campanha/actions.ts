@@ -159,7 +159,7 @@ async function tokenOf(accountId: string): Promise<{ token: string; appSecret: s
 }
 
 const erroMeta = (e: unknown) =>
-  e instanceof MetaError ? (e.kind === "auth" ? "A conexão expirou; reconecte em Conexões." : e.kind === "rate_limit" ? "A Meta limitou as buscas; aguarde um instante." : "A Meta recusou a busca.") : "Falha ao buscar na Meta.";
+  e instanceof MetaError ? (e.kind === "auth" ? "O perfil expirou; reconecte em Perfis." : e.kind === "rate_limit" ? "A Meta limitou as buscas; aguarde um instante." : "A Meta recusou a busca.") : "Falha ao buscar na Meta.";
 
 export type Found = { key: string; name: string; detail?: string };
 type SearchResult = { ok: true; results: Found[] } | { ok: false; error: string };
@@ -272,9 +272,9 @@ export async function sincronizarContas(accountIds: string[]): Promise<{ ok: tru
   const { data } = await (await createClient()).from("ad_accounts").select("connection_id").in("id", ids);
   // supabase-js preenche com null as chaves ausentes de linhas de formato misto; por isso o filtro
   const conns = [...new Set((data ?? []).map((a) => a.connection_id as string | null).filter((c): c is string => !!c))];
-  if (!conns.length) return { ok: false, error: "As contas escolhidas não têm conexão." };
+  if (!conns.length) return { ok: false, error: "As contas escolhidas não têm perfil conectado." };
   const erros: string[] = [];
   for (const c of conns) { const e = await syncAndLog(c); if (e) erros.push(e); }
   await logActivity({ action: "conta.sincronizar_criador", targetType: "ad_account", targetId: ids.join(",").slice(0, 200), result: erros.length ? "erro" : "ok", detail: { contas: ids.length, conexoes: conns.length, erros: erros.length } });
-  return erros.length ? { ok: false, error: `${erros.length} de ${conns.length} conexões falharam: ${erros[0]}` } : { ok: true };
+  return erros.length ? { ok: false, error: `${erros.length} de ${conns.length} perfis falharam: ${erros[0]}` } : { ok: true };
 }

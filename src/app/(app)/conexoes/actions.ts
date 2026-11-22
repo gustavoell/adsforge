@@ -77,7 +77,7 @@ export async function adicionarApp(input: { appId: string; appSecret: string; to
 async function concluir(id: string): Promise<Resultado> {
   const erro = await syncAndLog(id);
   revalidatePath("/conexoes");
-  return erro ? falha(`Conexão salva, mas a sincronização falhou: ${erro}`) : { ok: true };
+  return erro ? falha(`Perfil salvo, mas a sincronização falhou: ${erro}`) : { ok: true };
 }
 
 export async function renomearConexao(input: { id: string; name: string }): Promise<Resultado> {
@@ -105,5 +105,5 @@ export async function removerConexao(fd: FormData) {
   // só a conexão: contas ficam (connection_id vira null) e o histórico é preservado
   const { error } = await admin().from("connections").delete().eq("id", id.data);
   await logActivity({ action: "conexao.remover", targetType: "connection", targetId: id.data, result: error ? "erro" : "ok" });
-  fim(error ? "Não foi possível remover a conexão." : undefined);
+  fim(error ? "Não foi possível remover o perfil." : undefined);
 }

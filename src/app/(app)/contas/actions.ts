@@ -75,6 +75,6 @@ export async function sincronizarTodas(): Promise<Res> {
   revalidatePath("/contas");
   revalidatePath("/paginas");
   revalidatePath("/conexoes");
-  if (erros.length) return { ok: false, error: `${erros.length} de ${data?.length ?? 0} conexões falharam: ${erros[0]}` };
+  if (erros.length) return { ok: false, error: `${erros.length} de ${data?.length ?? 0} perfis falharam: ${erros[0]}` };
   return { ok: true, msg: "Sincronização concluída." };
 }

@@ -26,14 +26,14 @@ export default async function MetricasPage({ searchParams }: { searchParams: Pro
   await Promise.all(alvo.map(async (c) => {
     const t = await accountToken(c.id, me, false);
     if (typeof t === "string") return void errors.push(`${c.name}: ${t}`);
-    if (!t.currency) return void errors.push(`${c.name}: moeda da conta desconhecida; sincronize as contas em Conexões.`);
+    if (!t.currency) return void errors.push(`${c.name}: moeda da conta desconhecida; sincronize as contas em Perfis.`);
     try {
       const rows = await graphPaged<InsRow>(t.token, `act_${t.fb.replace(/^act_/, "")}/insights`, {
         fields: "spend,impressions,clicks,actions", time_increment: 1, date_preset: periodPreset(periodo), limit: 100,
       }, { appSecret: t.appSecret });
       dados.push({ currency: t.currency, rows });
     } catch (e) {
-      errors.push(`${c.name}: ${e instanceof MetaError ? (e.kind === "auth" ? "conexão expirada; reconecte em Conexões." : e.userMessage) : "falha ao buscar na Meta."}`);
+      errors.push(`${c.name}: ${e instanceof MetaError ? (e.kind === "auth" ? "perfil expirado; reconecte em Perfis." : e.userMessage) : "falha ao buscar na Meta."}`);
     }
   }));
 

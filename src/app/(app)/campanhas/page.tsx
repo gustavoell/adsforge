@@ -44,7 +44,7 @@ export default async function CampanhasPage({ searchParams }: { searchParams: Pr
     const t = await accountToken(c.id, me, false);
     if (typeof t === "string") return void errors.push(`${c.name}: ${t}`);
     const cur = t.currency;
-    if (!cur) return void errors.push(`${c.name}: moeda da conta desconhecida; sincronize as contas em Conexões.`);
+    if (!cur) return void errors.push(`${c.name}: moeda da conta desconhecida; sincronize as contas em Perfis.`);
     const act = `act_${t.fb.replace(/^act_/, "")}`;
     const filtering = (l: Level) => [{ field: "effective_status", operator: "IN", value: effectiveFilter(l) }];
     // contagem barata dos níveis (limit 0 + summary); falha aqui só zera o contador
@@ -77,7 +77,7 @@ export default async function CampanhasPage({ searchParams }: { searchParams: Pr
         });
       }
     } catch (e) {
-      errors.push(`${c.name}: ${e instanceof MetaError ? (e.kind === "auth" ? "conexão expirada; reconecte em Conexões." : e.userMessage) : "falha ao buscar na Meta."}`);
+      errors.push(`${c.name}: ${e instanceof MetaError ? (e.kind === "auth" ? "perfil expirado; reconecte em Perfis." : e.userMessage) : "falha ao buscar na Meta."}`);
     }
   }));
   rows.sort((a, b) => b.spend - a.spend);

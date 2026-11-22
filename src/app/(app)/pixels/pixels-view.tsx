@@ -77,7 +77,7 @@ export function PixelsView({ rows }: { rows: PixelRow[] }) {
         ))}
         {!pixels.length && (
           <div className="p-6">
-            <EmptyState icon={Radar} title={rows.length ? "Nada encontrado" : "Nenhum pixel ainda"} text={rows.length ? "Ajuste a busca ou os filtros." : "Os pixels aparecem aqui depois de sincronizar as conexões."} />
+            <EmptyState icon={Radar} title={rows.length ? "Nada encontrado" : "Nenhum pixel ainda"} text={rows.length ? "Ajuste a busca ou os filtros." : "Os pixels aparecem aqui depois de sincronizar os perfis."} />
           </div>
         )}
       </section>

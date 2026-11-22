@@ -135,8 +135,8 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
             <select aria-label="Classe de erro" className={selectClass} value={erro} onChange={(e) => setErro(e.target.value)}>
               <option value="">Classe de erro: todas</option>{Object.entries(ERROR_KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </select>
-            <select aria-label="Conexão" className={selectClass} value={conexao} onChange={(e) => setConexao(e.target.value)}>
-              <option value="">Conexão: todas</option>{connections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            <select aria-label="Perfil" className={selectClass} value={conexao} onChange={(e) => setConexao(e.target.value)}>
+              <option value="">Perfil: todos</option>{connections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
             <select aria-label="Ordenar" className={`${selectClass} ml-auto`} value={ordem} onChange={(e) => setOrdem(e.target.value as "novos" | "antigos")}>
               <option value="novos">Mais recentes</option>

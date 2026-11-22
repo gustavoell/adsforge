@@ -13,7 +13,7 @@ const TIPOS: { id: Tipo; title: string; text: string; icon: typeof LogIn }[] = [
   { id: "system_user", title: "Usuário do sistema", text: "Apenas o token", icon: KeyRound },
   { id: "app", title: "App do Facebook", text: "App ID + Secret + token", icon: Boxes },
 ];
-const STEPS = [{ title: "Tipo de conexão", subtitle: "Como conectar" }, { title: "Credenciais", subtitle: "Dados do acesso" }];
+const STEPS = [{ title: "Tipo de perfil", subtitle: "Como conectar" }, { title: "Credenciais", subtitle: "Dados do acesso" }];
 const input = "h-9 w-full rounded-lg border border-white/8 bg-background px-3 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 export function ConectarModal({ preset, onClose, onDone }: { preset: Preset | null; onClose: () => void; onDone: () => void }) {
@@ -49,12 +49,12 @@ export function ConectarModal({ preset, onClose, onDone }: { preset: Preset | nu
 
   return (
     <Modal
-      open={preset !== null} onClose={onClose} title="Adicionar conexão" steps={STEPS} step={step} busy={busy} error={error}
+      open={preset !== null} onClose={onClose} title="Adicionar perfil" steps={STEPS} step={step} busy={busy} error={error}
       onBack={() => { setStep(0); setError(null); }} onNext={() => setStep(1)}
       finishLabel={tipo === "profile" ? "Continuar com o Facebook" : "Validar e sincronizar"} finishDisabled={!pronto} onFinish={enviar}
     >
       {step === 0 ? (
-        <div role="radiogroup" aria-label="Tipo de conexão" className="grid gap-3 sm:grid-cols-3">
+        <div role="radiogroup" aria-label="Tipo de perfil" className="grid gap-3 sm:grid-cols-3">
           {TIPOS.map((t) => (
             <button
               key={t.id} type="button" role="radio" aria-checked={tipo === t.id} onClick={() => setTipo(t.id)}
