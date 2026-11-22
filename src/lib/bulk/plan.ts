@@ -52,8 +52,8 @@ export function buildTargeting(t: TForm): Record<string, unknown> {
   return {
     geo_locations: {
       ...(of("country").length ? { countries: of("country").map((g) => g.key) } : {}),
-      ...(of("region").length ? { regions: of("region").map((g) => ({ key: g.key })) } : {}),
-      ...(of("city").length ? { cities: of("city").map((g) => ({ key: g.key })) } : {}),
+      ...(of("region").length ? { regions: of("region").map((g) => ({ key: g.key, name: g.name })) } : {}),
+      ...(of("city").length ? { cities: of("city").map((g) => ({ key: g.key, name: g.name })) } : {}),
     },
     age_min: t.ageMin,
     age_max: t.ageMax,

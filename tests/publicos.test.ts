@@ -44,3 +44,21 @@ describe("parseGeoKey", () => {
     expect(parseGeoKey("country")).toBeNull();
   });
 });
+
+describe("correções de edição", () => {
+  it("genders [1,2] vale como todos", () => {
+    expect(paraForm({ genders: [1, 2] }).gender).toBe("all");
+    expect(paraForm({ genders: [1] }).gender).toBe("1");
+  });
+  it("editar preserva location_types e excluded_geo_locations; troca tipos de local do formulário", () => {
+    const orig = { geo_locations: { countries: ["US"], cities: [{ key: "1" }], location_types: ["home"] }, excluded_geo_locations: { regions: [{ key: "9" }] } };
+    const t = mesclar(orig, { ...defaultTForm }) as { geo_locations: Record<string, unknown>; excluded_geo_locations: unknown };
+    expect(t.geo_locations).toEqual({ countries: ["BR"], location_types: ["home"] });
+    expect(t.excluded_geo_locations).toEqual(orig.excluded_geo_locations);
+  });
+  it("regiões e cidades guardam o nome", () => {
+    const t = mesclar(null, { ...defaultTForm, geo: [{ type: "city", key: "5", name: "Recife" }] });
+    expect((t.geo_locations as { cities: unknown }).cities).toEqual([{ key: "5", name: "Recife" }]);
+    expect(paraForm(t).geo[0].name).toBe("Recife");
+  });
+});

@@ -1,4 +1,4 @@
-import { canAct } from "@/lib/auth/permissions";
+import { canAct, canView } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
 import { lanceLabel } from "@/lib/campanhas";
 import { accountToken } from "@/lib/meta/account-token";
@@ -28,11 +28,11 @@ export default async function CampanhasPage({ searchParams }: { searchParams: Pr
   const periodo: Period = sp.periodo && sp.periodo in PERIODS ? (sp.periodo as Period) : "7d";
   const me = await requireMember();
   const sb = await createClient(); // RLS: só as contas que o membro pode ver
-  const { data: accts } = await sb.from("ad_accounts").select("id,name,nickname,currency,connection_id").eq("archived", false).not("connection_id", "is", null).order("name");
+  const { data: accts } = await sb.from("ad_accounts").select("id,name,nickname,connection_id").eq("archived", false).not("connection_id", "is", null).order("name");
   const contas = (accts ?? []).map((a) => ({ id: a.id as string, name: (a.nickname || a.name) as string }));
   const pedidas = new Set((sp.contas ?? "").split(",").filter(Boolean));
-  const selecionadas = contas.filter((a) => pedidas.has(a.id)).map((a) => a.id);
-  const alvo = (selecionadas.length ? contas.filter((a) => pedidas.has(a.id)) : contas).slice(0, MAX_ACCOUNTS);
+  const selecionadas = contas.filter((a) => pedidas.has(a.id) && canView(me.role, a.id, me.allowedAccountIds)).map((a) => a.id);
+  const alvo = (selecionadas.length ? contas.filter((a) => selecionadas.includes(a.id)) : contas).slice(0, MAX_ACCOUNTS);
 
   const L = LEVELS[level];
   const errors: string[] = [];

@@ -23,7 +23,11 @@ const GERENCIADAS = ["geo_locations", "age_min", "age_max", "genders", "flexible
 // shortcut: flexible_spec é substituído por inteiro (só interesses); comportamentos/demografia do preset original se perdem ao editar
 export function mesclar(original: Record<string, unknown> | null, form: TForm): Record<string, unknown> {
   const resto = Object.fromEntries(Object.entries(original ?? {}).filter(([k]) => !GERENCIADAS.includes(k)));
-  return { ...resto, ...buildTargeting(form) };
+  const built = buildTargeting(form);
+  // geo_locations: mantém location_types etc.; países/regiões/cidades vêm só do formulário
+  const { countries, regions, cities, ...geoExtra } = ((original?.geo_locations ?? {}) as Json);
+  void countries; void regions; void cities;
+  return { ...resto, ...built, geo_locations: { ...geoExtra, ...(built.geo_locations as Json) } };
 }
 
 type Json = Record<string, unknown>;
@@ -37,7 +41,8 @@ export function paraForm(data: Json): TForm {
     ...arr(g.regions).map((k) => ({ type: "region" as const, key: keyOf(k), name: String((k as Json)?.name ?? keyOf(k)) })),
     ...arr(g.cities).map((k) => ({ type: "city" as const, key: keyOf(k), name: String((k as Json)?.name ?? keyOf(k)) })),
   ];
-  const genero = arr(data.genders)[0];
+  const gs = arr(data.genders);
+  const genero = gs.length === 1 ? gs[0] : null; // [1,2] = todos
   return {
     geo, ageMin: Number(data.age_min) || defaultTForm.ageMin, ageMax: Number(data.age_max) || defaultTForm.ageMax,
     gender: genero === 1 ? "1" : genero === 2 ? "2" : "all",
