@@ -67,9 +67,14 @@ export const effectiveFilter = (level: "campaign" | "adset" | "ad"): string[] =>
 
 // duplicação síncrona só aguenta poucos filhos
 export const MAX_COPY_CHILDREN = 3;
-export const copyBlock = (children: number): string | null =>
-  children > MAX_COPY_CHILDREN ? "Esta campanha tem muitos conjuntos/anúncios para duplicar de uma vez. A duplicação em massa chega na próxima fase; por enquanto use o Gerenciador da Meta." : null;
+export const copyBlock = (...totals: unknown[]): string | null =>
+  // falha fechada: contagem ausente ou não numérica também recusa
+  totals.some((t) => typeof t !== "number" || !Number.isFinite(t)) || totals.reduce<number>((s, t) => s + (t as number), 0) > MAX_COPY_CHILDREN
+    ? "Esta campanha tem muitos conjuntos/anúncios para duplicar de uma vez. A duplicação em massa chega na próxima fase; por enquanto use o Gerenciador da Meta." : null;
 
-// tipo devolvido por `metadata=1` precisa bater com o nível pedido ("AdSet", "adset", "ad_set" valem igual)
-export const typeMatches = (level: "campaign" | "adset" | "ad", type: unknown): boolean =>
-  typeof type === "string" && type.toLowerCase().replace(/[^a-z]/g, "") === level;
+// campo que só existe no tipo certo de nó (a Meta erra se o nó não o tem); aqui confere que veio preenchido
+export const LEVEL_FIELD = { campaign: "objective", adset: "campaign_id", ad: "adset_id" } as const;
+export const levelMatches = (level: "campaign" | "adset" | "ad", obj: Record<string, unknown>): boolean => {
+  const v = obj[LEVEL_FIELD[level]];
+  return (typeof v === "string" && v.length > 0) || (level !== "campaign" && typeof v === "number");
+};

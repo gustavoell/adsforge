@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RETRY_RESET, hasActiveJob, isStuckPublishing } from "@/lib/bulk/queue";
-import { approvalRate, budgetUpdate, copyBlock, effectiveFilter, typeMatches, periodPreset, resultsOf, reviewReasons } from "@/lib/meta/manage";
+import { approvalRate, budgetUpdate, copyBlock, effectiveFilter, levelMatches, periodPreset, resultsOf, reviewReasons } from "@/lib/meta/manage";
 
 describe("fila", () => {
   it("retry zera tentativas mas não toca needs_check nem fb_id", () => {
@@ -63,10 +63,19 @@ describe("campanhas", () => {
     expect(copyBlock(3)).toBeNull();
     expect(copyBlock(4)).toContain("Gerenciador da Meta");
   });
-  it("tipo do objeto precisa bater com o nível", () => {
-    for (const [l, t] of [["campaign", "campaign"], ["campaign", "Campaign"], ["adset", "adset"], ["adset", "AdSet"], ["adset", "ad_set"], ["ad", "Ad"]] as const) expect(typeMatches(l, t)).toBe(true);
-    expect(typeMatches("adset", "ad")).toBe(false);
-    expect(typeMatches("campaign", "AdSet")).toBe(false);
-    expect(typeMatches("adset", undefined)).toBe(false);
+  it("duplicar falha fechada sem contagem numérica", () => {
+    expect(copyBlock(1, 2)).toBeNull();
+    expect(copyBlock(undefined, 1)).toContain("Gerenciador");
+    expect(copyBlock(1, "2")).toContain("Gerenciador");
+    expect(copyBlock(1, NaN)).toContain("Gerenciador");
+  });
+  it("nível confere pelo campo próprio do nó", () => {
+    expect(levelMatches("campaign", { objective: "OUTCOME_SALES" })).toBe(true);
+    expect(levelMatches("campaign", { objective: "" })).toBe(false);
+    expect(levelMatches("campaign", {})).toBe(false);
+    expect(levelMatches("adset", { campaign_id: "123" })).toBe(true);
+    expect(levelMatches("adset", {})).toBe(false);
+    expect(levelMatches("ad", { adset_id: "9" })).toBe(true);
+    expect(levelMatches("ad", { campaign_id: "1" })).toBe(false);
   });
 });

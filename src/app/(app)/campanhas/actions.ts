@@ -4,7 +4,7 @@ import { logActivity } from "@/lib/activity";
 import { requireMember } from "@/lib/auth/require-member";
 import { accountToken } from "@/lib/meta/account-token";
 import { graph, MetaError } from "@/lib/meta/client";
-import { budgetUpdate, copyBlock, typeMatches, type BudgetKind } from "@/lib/meta/manage";
+import { budgetUpdate, copyBlock, LEVEL_FIELD, levelMatches, type BudgetKind } from "@/lib/meta/manage";
 
 type R = { ok: true } | { ok: false; error: string };
 type Level = "campaign" | "adset" | "ad";
@@ -36,11 +36,11 @@ async function act(
       const t = await accountToken(accountId, me);
       if (typeof t === "string") error = t;
       else {
-        // metadata=1 traz o tipo real do objeto: não deixa mexer numa campanha passando como anúncio
-        const obj = await graph<Record<string, any>>(t.token, fbId, { params: { fields: `account_id,${fields}`, metadata: 1 } }); // eslint-disable-line @typescript-eslint/no-explicit-any
+        // o campo do nível só existe no tipo certo de nó: não deixa tratar uma campanha como anúncio
+        const obj = await graph<Record<string, any>>(t.token, fbId, { params: { fields: `account_id,${LEVEL_FIELD[level]},${fields}` } }); // eslint-disable-line @typescript-eslint/no-explicit-any
         const fb = t.fb.replace(/^act_/, "");
         if (String(obj.account_id) !== fb) error = "Este objeto não pertence à conta selecionada.";
-        else if (!typeMatches(level, obj.metadata?.type)) error = "O objeto não é do tipo informado.";
+        else if (!levelMatches(level, obj)) error = "O objeto não é do tipo informado.";
         else {
           // moeda do cadastro; se faltar, pergunta à Meta; sem moeda não mexe em orçamento
           const currency = t.currency ?? (await graph<{ currency?: string }>(t.token, `act_${fb}`, { params: { fields: "currency" } }).catch(() => ({}) as { currency?: string })).currency ?? null;
@@ -76,7 +76,7 @@ export async function setBudget(accountId: string, level: "campaign" | "adset", 
 export async function duplicateCampaign(accountId: string, fbId: string): Promise<R> {
   return act("campanha.duplicar", accountId, "campaign", fbId, "name,adsets.limit(0).summary(true),ads.limit(0).summary(true)", async ({ token, obj }) => {
     // cópia síncrona só aguenta poucos filhos: conta conjuntos + anúncios antes
-    const block = copyBlock(Number(obj.adsets?.summary?.total_count ?? 0) + Number(obj.ads?.summary?.total_count ?? 0));
+    const block = copyBlock(obj.adsets?.summary?.total_count, obj.ads?.summary?.total_count);
     if (block) return block;
     await graph(token, `${fbId}/copies`, { method: "POST", params: { deep_copy: true, status_option: "PAUSED" } });
     return null;
