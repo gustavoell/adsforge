@@ -19,6 +19,23 @@ describe("renderName", () => {
   });
 });
 
+describe("fuso e grafemas", () => {
+  const d = new Date("2026-11-23T01:30:00Z");
+  it("{data} respeita o fuso", () => {
+    expect(renderName("{data}", { ...vars, data: d }).name).toBe("22/11");
+    expect(renderName("{data}", { ...vars, data: d, timeZone: "UTC" }).name).toBe("23/11");
+  });
+  it("não parte emoji ZWJ", () => {
+    const fam = "👨‍👩‍👧";
+    for (let pad = 380; pad <= 400; pad++) {
+      const r = renderName("x".repeat(pad) + fam.repeat(3), vars);
+      expect(Buffer.byteLength(r.name)).toBeLessThanOrEqual(400);
+      const tail = r.name.slice(pad);
+      expect(tail.split(fam).join("")).toBe("");
+    }
+  });
+});
+
 describe("unknownVars", () => {
   it("lista só as desconhecidas", () => {
     expect(unknownVars("{xyz} {n}")).toEqual(["xyz"]);

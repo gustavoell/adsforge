@@ -14,9 +14,11 @@ async function requireWriter() {
   return m;
 }
 
+const kindSchema = z.enum(["campaign", "naming", "text", "targeting"]);
+
 function fim(kind: string, erro?: string): never {
   revalidatePath("/presets");
-  redirect(`/presets?aba=${kind}${erro ? `&erro=${encodeURIComponent(erro)}` : ""}`);
+  redirect(`/presets?aba=${encodeURIComponent(kindSchema.safeParse(kind).data ?? "naming")}${erro ? `&erro=${encodeURIComponent(erro)}` : ""}`);
 }
 
 const base = z.object({
@@ -46,9 +48,11 @@ export async function salvarPreset(fd: FormData) {
 
 export async function excluirPreset(fd: FormData) {
   await requireWriter();
-  const p = z.object({ id: z.uuid(), kind: z.string() }).safeParse(Object.fromEntries(fd));
+  const p = z.object({ id: z.uuid(), kind: kindSchema }).safeParse(Object.fromEntries(fd));
   if (!p.success) fim("naming", "Dados inválidos.");
-  const { error } = await admin().from("presets").delete().eq("id", p.data.id);
-  await logActivity({ action: "preset.excluir", targetType: "preset", targetId: p.data.id, result: error ? "erro" : "ok" });
+  const db = admin();
+  const { data: antes } = await db.from("presets").select("name").eq("id", p.data.id).maybeSingle();
+  const { error } = await db.from("presets").delete().eq("id", p.data.id);
+  await logActivity({ action: "preset.excluir", targetType: "preset", targetId: p.data.id, result: error ? "erro" : "ok", detail: { kind: p.data.kind, name: antes?.name } });
   fim(p.data.kind, error ? "Não foi possível excluir." : undefined);
 }

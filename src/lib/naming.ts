@@ -8,27 +8,30 @@ export type NameVars = {
   criativo: string;
   objetivo: string;
   pais: string;
+  timeZone?: string; // fuso da conta; padrão America/Sao_Paulo
 };
 
 export const NAME_VARS = ["conta", "data", "n", "campanha_n", "conjunto_n", "anuncio_n", "criativo", "objetivo", "pais"] as const;
 export const MAX_NAME_BYTES = 400;
 
-const pad = (n: number) => String(n).padStart(2, "0");
+const enc = new TextEncoder(); // client-safe (sem Buffer)
+const bytes = (s: string) => enc.encode(s).length;
 
 export function renderName(template: string, vars: NameVars): { name: string; truncated: boolean } {
   const full = template.replace(/\{(\w+)\}/g, (m, k: string) => {
     if (!(NAME_VARS as readonly string[]).includes(k)) return m;
-    if (k === "data") return `${pad(vars.data.getDate())}/${pad(vars.data.getMonth() + 1)}`;
-    return String(vars[k as keyof NameVars]);
+    if (k === "data") return new Intl.DateTimeFormat("pt-BR", { timeZone: vars.timeZone ?? "America/Sao_Paulo", day: "2-digit", month: "2-digit" }).format(vars.data);
+    return String(vars[k as Exclude<keyof NameVars, "timeZone">]);
   });
-  if (Buffer.byteLength(full) <= MAX_NAME_BYTES) return { name: full, truncated: false };
+  if (bytes(full) <= MAX_NAME_BYTES) return { name: full, truncated: false };
   let name = "";
-  let bytes = 0;
-  for (const ch of full) { // itera por code point: nunca parte par substituto
-    const b = Buffer.byteLength(ch);
-    if (bytes + b > MAX_NAME_BYTES) break;
-    name += ch;
-    bytes += b;
+  let used = 0;
+  // por grafema: não parte emoji ZWJ, bandeira, tom de pele nem acento combinado
+  for (const { segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(full)) {
+    const b = bytes(segment);
+    if (used + b > MAX_NAME_BYTES) break;
+    name += segment;
+    used += b;
   }
   return { name, truncated: true };
 }
