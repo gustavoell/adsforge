@@ -1,7 +1,7 @@
 import { BarChart3, Boxes, Compass, FolderOpen, Loader, PlugZap, Rocket, type LucideIcon } from "lucide-react";
 
 // body: cada item é um parágrafo; os que começam com "- " viram itens de lista
-export type Artigo = { slug: string; titulo: string; tema: string; body: string[] };
+export type Artigo = { slug: string; titulo: string; tema: string; body: string[]; video?: string };
 export type Tema = { id: string; titulo: string; sub: string; icon: LucideIcon };
 
 export const temas: Tema[] = [
@@ -15,7 +15,7 @@ export const temas: Tema[] = [
 ];
 
 export const artigos: Artigo[] = [
-  { slug: "visao-geral", titulo: "Conhecer as telas do AdsForge", tema: "primeiros-passos", body: [
+  { slug: "visao-geral", titulo: "Conhecer as telas do AdsForge", tema: "primeiros-passos", video: "/tutoriais/visao-geral.webm", body: [
     "O AdsForge cria campanhas do Meta Ads em massa a partir de uma única tela e acompanha o envio até o fim. O menu lateral é dividido em grupos:",
     "- Contas: Perfis e os ativos (contas de anúncio, páginas, catálogos e pixels).",
     "- Gestão de anúncios: Campanhas, Fila de processamento, Biblioteca de mídia, Públicos e Presets.",

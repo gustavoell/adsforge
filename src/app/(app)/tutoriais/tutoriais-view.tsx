@@ -38,7 +38,7 @@ export function TutoriaisView() {
           </header>
           <div className="grid gap-5 p-5 md:grid-cols-2 xl:grid-cols-3">
             {videos.map((a) => (
-              <Link key={a.slug} href={`/ajuda/${a.slug}`} className="group block">
+              <Link key={a.slug} href={`/tutoriais/${a.slug}`} className="group block">
                 <div className="relative flex aspect-video items-center justify-center rounded-xl border border-border bg-gradient-to-br from-muted to-background">
                   <t.icon className="h-10 w-10 text-primary/40 group-hover:text-primary/70" />
                   <span className="absolute bottom-2 right-2 rounded bg-black/60 px-1.5 py-0.5 text-[11px] text-muted-foreground">Em breve</span>

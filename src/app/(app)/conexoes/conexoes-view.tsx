@@ -2,15 +2,15 @@
 import { Building2, Clock, FileText, LayoutGrid, List, Pencil, PlugZap, Plus, RefreshCw, RotateCw, Unplug } from "lucide-react";
 import { OnboardingVideo } from "@/components/onboarding-video";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import { DataTable, type Column } from "@/components/app/data-table";
 import { EmptyState } from "@/components/app/empty-state";
 import { FilterBar, selectClass } from "@/components/app/filter-bar";
-import { Modal } from "@/components/app/modal";
 import { PageCard } from "@/components/app/page-card";
 import { Button } from "@/components/ui/button";
-import { conectarPerfil, removerConexao, renomearConexao, sincronizar } from "./actions";
+import { conectarPerfil, removerConexao, sincronizar } from "./actions";
 import { ConectarModal, type Preset } from "./conectar-modal";
+import { EditarModal } from "./editar-modal";
 import { RemoverButton } from "./remover-button";
 
 export type ConexaoRow = {
@@ -141,30 +141,7 @@ export function ConexoesView({ rows, dono, erro }: { rows: ConexaoRow[]; dono: b
       <OnboardingVideo className="max-w-[560px]" />
 
       <ConectarModal preset={conectar} onClose={() => setConectar(null)} onDone={() => { setConectar(null); router.refresh(); }} />
-      <Renomear c={editar} onClose={() => setEditar(null)} onDone={() => { setEditar(null); router.refresh(); }} />
+      <EditarModal c={editar} permLabel={(p) => PERM[p] ?? p} onClose={() => setEditar(null)} onDone={() => { setEditar(null); router.refresh(); }} onReconectar={(c) => { setEditar(null); setConectar({ kind: c.kind, businessId: c.businessId ?? "", appId: c.appId ?? "" }); }} />
     </div>
-  );
-}
-
-function Renomear({ c, onClose, onDone }: { c: ConexaoRow | null; onClose: () => void; onDone: () => void }) {
-  const [name, setName] = useState("");
-  const [lastId, setLastId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, start] = useTransition();
-  if (c && c.id !== lastId) { setLastId(c.id); setName(c.name); setError(null); } // reinicia o campo a cada conexão aberta
-  return (
-    <Modal
-      open={!!c} onClose={onClose} title="Renomear perfil" finishLabel="Salvar" busy={busy} error={error}
-      finishDisabled={!name.trim()}
-      onFinish={() => start(async () => {
-        const r = await renomearConexao({ id: c!.id, name });
-        if (r.ok) onDone(); else setError(r.error);
-      })}
-    >
-      <label className="block space-y-1.5 text-sm">
-        Nome
-        <input data-autofocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} className="h-9 w-full rounded-lg border border-white/8 bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" />
-      </label>
-    </Modal>
   );
 }
