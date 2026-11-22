@@ -188,6 +188,34 @@ export async function searchInterests(accountId: string, q: string): Promise<Sea
   } catch (e) { return { ok: false, error: erroMeta(e) }; }
 }
 
+export async function searchLocales(accountId: string, q: string): Promise<SearchResult> {
+  const t = await tokenOf(accountId);
+  if (typeof t === "string") return { ok: false, error: t };
+  const query = q.trim().slice(0, 80);
+  if (query.length < 2) return { ok: true, results: [] };
+  try {
+    const r = await graph<{ data: { key: number; name: string }[] }>(t.token, "search", { params: { type: "adlocale", q: query, limit: 12 }, appSecret: t.appSecret });
+    return { ok: true, results: (r.data ?? []).map((l) => ({ key: String(l.key), name: l.name })) };
+  } catch (e) { return { ok: false, error: erroMeta(e) }; }
+}
+
+// alcance estimado da segmentação (leitura; exige poder operar a conta)
+export async function calcularAlcance(accountId: string, targeting: Record<string, unknown>): Promise<{ ok: true; lower: number; upper: number } | { ok: false; error: string }> {
+  const spec = z.record(z.string(), z.unknown()).refine((d) => JSON.stringify(d).length < 20_000).safeParse(targeting);
+  if (!spec.success) return { ok: false, error: "Segmentação inválida." };
+  const t = await tokenOf(accountId);
+  if (typeof t === "string") return { ok: false, error: t };
+  try {
+    const r = await graph<{ data?: { users_lower_bound?: number; users_upper_bound?: number; users?: number } }>(t.token, `act_${t.fb.replace(/^act_/, "")}/reachestimate`, { params: { targeting_spec: spec.data }, appSecret: t.appSecret });
+    const lower = Number(r.data?.users_lower_bound ?? r.data?.users);
+    const upper = Number(r.data?.users_upper_bound ?? r.data?.users);
+    if (!Number.isFinite(lower) || !Number.isFinite(upper)) return { ok: false, error: "A Meta não devolveu uma estimativa para este público." };
+    return { ok: true, lower, upper };
+  } catch (e) {
+    return { ok: false, error: e instanceof MetaError && e.kind === "invalid" ? "A Meta não conseguiu estimar este público; revise a segmentação." : erroMeta(e) };
+  }
+}
+
 export async function listAudiences(accountId: string): Promise<SearchResult> {
   const t = await tokenOf(accountId);
   if (typeof t === "string") return { ok: false, error: t };

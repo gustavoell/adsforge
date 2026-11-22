@@ -45,6 +45,8 @@ export function stepIssue(step: number, c: Draft, existingPending = false): stri
     if (c.existingCampaign?.lifetime && !c.schedule?.end) return "A campanha existente tem orçamento total: informe a data de término.";
     if (c.budget?.type === "lifetime" && !c.schedule?.end) return "Orçamento total exige data de término.";
     if (c.schedule?.start && c.schedule.end && c.schedule.end <= c.schedule.start) return "O término deve ser depois do início.";
+    if (c.schedule?.hours && (c.budget?.type !== "lifetime" || !c.schedule.end)) return "Horários de veiculação exigem orçamento total e data de término.";
+    if (c.schedule?.hours && c.schedule.hours.endHour <= c.schedule.hours.startHour) return "O fim do horário de veiculação deve ser depois do início.";
     if ((c.objective === "OUTCOME_SALES" || c.objective === "OUTCOME_LEADS") && c.accounts?.some((a) => !a.pixelId)) return "Selecione o pixel de todas as contas.";
     return null;
   }

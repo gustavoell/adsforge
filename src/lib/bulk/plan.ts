@@ -46,24 +46,47 @@ export type Geo = { type: "country" | "region" | "city"; key: string; name: stri
 export type TForm = {
   geo: Geo[]; ageMin: number; ageMax: number; gender: "all" | "1" | "2";
   interests: { id: string; name: string }[]; advantage: boolean; platforms: string[]; // platforms vazio = posicionamentos automáticos
+  // opcionais: rascunhos e públicos antigos não os têm
+  excludedGeo?: Geo[]; locales?: { id: number; name: string }[]; excludedInterests?: { id: string; name: string }[];
+  ageRange?: [number, number]; // faixa sugerida: só vale com Advantage+
+  devices?: ("mobile" | "desktop")[]; // ausente/vazio = todos
+  os?: "all" | "android" | "ios"; wifiOnly?: boolean; // sistema e Wi-Fi só existem em celular
 };
 export const defaultTForm: TForm = { geo: [{ type: "country", key: "BR", name: "Brasil" }], ageMin: 18, ageMax: 65, gender: "all", interests: [], advantage: false, platforms: [] };
 
-export function buildTargeting(t: TForm): Record<string, unknown> {
-  const of = (type: Geo["type"]) => t.geo.filter((g) => g.type === type);
+const geoSpec = (list: Geo[]) => {
+  const of = (type: Geo["type"]) => list.filter((g) => g.type === type);
   return {
-    geo_locations: {
-      ...(of("country").length ? { countries: of("country").map((g) => g.key) } : {}),
-      ...(of("region").length ? { regions: of("region").map((g) => ({ key: g.key, name: g.name })) } : {}),
-      ...(of("city").length ? { cities: of("city").map((g) => ({ key: g.key, name: g.name })) } : {}),
-    },
+    ...(of("country").length ? { countries: of("country").map((g) => g.key) } : {}),
+    ...(of("region").length ? { regions: of("region").map((g) => ({ key: g.key, name: g.name })) } : {}),
+    ...(of("city").length ? { cities: of("city").map((g) => ({ key: g.key, name: g.name })) } : {}),
+  };
+};
+
+export function buildTargeting(t: TForm): Record<string, unknown> {
+  const mobileOnly = (!!t.os && t.os !== "all") || !!t.wifiOnly; // sistema móvel e Wi-Fi exigem celular
+  const devices = mobileOnly ? ["mobile"] : t.devices?.length === 1 ? t.devices : null;
+  return {
+    geo_locations: geoSpec(t.geo),
+    ...(t.excludedGeo?.length ? { excluded_geo_locations: geoSpec(t.excludedGeo) } : {}),
     age_min: t.ageMin,
     age_max: t.ageMax,
+    ...(t.advantage && t.ageRange ? { age_range: t.ageRange } : {}),
     ...(t.gender !== "all" ? { genders: [Number(t.gender)] } : {}),
+    ...(t.locales?.length ? { locales: t.locales.map((l) => l.id) } : {}),
     ...(t.interests.length ? { flexible_spec: [{ interests: t.interests.map(({ id, name }) => ({ id, name })) }] } : {}),
+    ...(t.excludedInterests?.length ? { exclusions: { interests: t.excludedInterests.map(({ id, name }) => ({ id, name })) } } : {}),
     targeting_automation: { advantage_audience: t.advantage ? 1 : 0 },
     ...(t.platforms.length ? { publisher_platforms: t.platforms } : {}),
+    ...(devices ? { device_platforms: devices } : {}),
+    ...(t.os === "android" ? { user_os: ["Android"] } : t.os === "ios" ? { user_os: ["iOS"] } : {}),
+    ...(t.wifiOnly ? { wireless_carrier: ["Wifi"] } : {}),
   };
+}
+
+// pré-seleciona o pixel nas outras contas (ainda sem pixel) cuja lista contém o mesmo pixel
+export function propagatePixel<A extends { adAccountId: string; pixelId?: string }>(accounts: A[], pixelsOf: (id: string) => string[], from: string, pixelId: string | undefined): A[] {
+  return accounts.map((a) => (a.adAccountId === from ? { ...a, pixelId } : pixelId && !a.pixelId && pixelsOf(a.adAccountId).includes(pixelId) ? { ...a, pixelId } : a));
 }
 
 // grupos na ordem do número do grupo; dentro, na ordem da seleção

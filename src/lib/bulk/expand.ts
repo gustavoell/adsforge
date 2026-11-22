@@ -1,5 +1,6 @@
 import { renderName, type NameVars } from "@/lib/naming";
 import { toMinorUnits } from "@/lib/meta/money";
+import { wallToIso } from "@/lib/tz";
 import { planShape, type BulkConfig } from "./schema";
 
 export type PlannedItem = {
@@ -27,6 +28,8 @@ export type ExpandCtx = {
 };
 
 const OBJETIVOS = { OUTCOME_SALES: "Vendas", OUTCOME_TRAFFIC: "Tráfego", OUTCOME_AWARENESS: "Reconhecimento", OUTCOME_LEADS: "Cadastros" } as const;
+const SINGLE_TZ = "America/Sao_Paulo";
+const WINDOWS = [["click", "CLICK_THROUGH"], ["view", "VIEW_THROUGH"], ["engagedView", "ENGAGED_VIDEO_VIEW"]] as const;
 const GOALS = { OUTCOME_SALES: "OFFSITE_CONVERSIONS", OUTCOME_LEADS: "OFFSITE_CONVERSIONS", OUTCOME_TRAFFIC: "LINK_CLICKS", OUTCOME_AWARENESS: "REACH" } as const;
 
 export function expand(config: BulkConfig, ctx: ExpandCtx) {
@@ -46,7 +49,16 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
   const estrutura = `${shape.length}-${adsetsPerAccount}-${adsPerAccount}`;
   const lote = ctx.jobId ? ctx.jobId.slice(0, 8) : "lote";
   const seqGlobal = { campaign: 0, adset: 0, ad: 0 };
-  const start = config.schedule?.start ? new Date(config.schedule.start) : null;
+  const sch = config.schedule;
+  // tz ausente: start/end já são instantes ISO; senão são hora de parede, lida no fuso da conta (ou em São Paulo)
+  const when = (v: string | undefined, accId: string) => {
+    if (!v || !sch?.tz) return v;
+    const zone = sch.tz === "single" ? SINGLE_TZ : ctx.accountTimezones[accId] ?? SINGLE_TZ;
+    try { return wallToIso(v, zone); } catch { return wallToIso(v, SINGLE_TZ); }
+  };
+  const conversion = config.objective === "OUTCOME_SALES" || config.objective === "OUTCOME_LEADS";
+  const value = config.objective === "OUTCOME_SALES" && config.performanceGoal === "VALUE";
+  const start = sch?.start ? new Date(when(sch.start, config.accounts[0].adAccountId) ?? sch.start) : null;
   const data = start && !Number.isNaN(start.getTime()) ? start : ctx.now;
   const mode = ex ? ex.budgetMode : budget.mode; // com campanha existente quem manda é o tipo dela
   // campanha existente com CBO: o orçamento já está na Meta, nada a gastar daqui
@@ -97,19 +109,22 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
       camp.adsets.forEach((set, si) => {
         const skey = `${ckey}:s${si + 1}`;
         const creative = set.creative ?? camp.creative;
-        const event = config.conversionEvent || (config.objective === "OUTCOME_LEADS" ? "LEAD" : "PURCHASE");
-        const targeting = acc.customAudienceIds?.length
-          ? { ...structuredClone(config.targeting), custom_audiences: [...((config.targeting.custom_audiences as { id: string }[] | undefined) ?? []), ...acc.customAudienceIds.map((x) => ({ id: x }))] }
-          : structuredClone(config.targeting);
+        const event = value ? "PURCHASE" : config.conversionEvent || (config.objective === "OUTCOME_LEADS" ? "LEAD" : "PURCHASE");
+        const targeting: Record<string, unknown> = structuredClone(config.targeting);
+        for (const [key, ids] of [["custom_audiences", acc.customAudienceIds], ["excluded_custom_audiences", acc.excludedAudienceIds]] as const) {
+          if (ids?.length) targeting[key] = [...((targeting[key] as { id: string }[] | undefined) ?? []), ...ids.map((x) => ({ id: x }))];
+        }
         push("adset", config.naming.adset, { campanha_n: ci + 1, conjunto_n: si + 1, anuncio_n: 0, criativo: cname(creative) }, {
           key: skey,
           parentKey: ckey,
           creativeId: creative,
           payload: {
-            name: "", status, targeting, billing_event: "IMPRESSIONS", optimization_goal: GOALS[config.objective],
-            ...(config.objective === "OUTCOME_SALES" || config.objective === "OUTCOME_LEADS" ? { promoted_object: { pixel_id: acc.pixelId, custom_event_type: event } } : {}),
-            ...(config.schedule?.start ? { start_time: config.schedule.start } : {}),
-            ...(config.schedule?.end ? { end_time: config.schedule.end } : {}),
+            name: "", status, targeting, billing_event: "IMPRESSIONS", optimization_goal: value ? "VALUE" : GOALS[config.objective],
+            ...(conversion ? { promoted_object: { pixel_id: acc.pixelId, custom_event_type: event } } : {}),
+            ...(conversion && config.attribution ? { attribution_spec: WINDOWS.flatMap(([k, event_type]) => (config.attribution![k] ? [{ event_type, window_days: config.attribution![k] }] : [])) } : {}),
+            ...(sch?.start ? { start_time: when(sch.start, id) } : {}),
+            ...(sch?.end ? { end_time: when(sch.end, id) } : {}),
+            ...(sch?.hours ? { pacing_type: ["day_parting"], adset_schedule: [{ start_minute: sch.hours.startHour * 60, end_minute: sch.hours.endHour * 60, days: sch.hours.days, timezone_type: "ADVERTISER" }] } : {}),
             ...(mode === "ABO" ? budgetFields() : {}),
             ...adsetBid(),
           },

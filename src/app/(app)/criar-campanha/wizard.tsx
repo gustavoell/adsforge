@@ -23,6 +23,8 @@ const DEFAULTS: Draft = {
   objective: "OUTCOME_SALES",
   budget: { mode: "CBO", amount: 50, type: "daily" },
   bidStrategy: "LOWEST_COST_WITHOUT_CAP",
+  performanceGoal: "CONVERSIONS",
+  attribution: { click: 7, view: 1, engagedView: 0 },
   creativeLevel: "AD",
   campaignCount: 1, campaignsPerCreative: 1, adSetsPerCampaign: 1, adsPerCreative: 1,
   naming: { campaign: "{objetivo} | {conta} | {n}", adset: "Conjunto {conjunto_n}", ad: "{criativo} | {anuncio_n}" },
@@ -34,6 +36,9 @@ const DEFAULTS: Draft = {
 const normalize = (c: Draft): Draft => ({
   ...c,
   ...(c.existingCampaign && (c.accounts?.length !== 1 || c.creativeLevel === "CAMPAIGN") ? { existingCampaign: undefined } : {}),
+  ...(c.performanceGoal === "VALUE" && c.objective !== "OUTCOME_SALES" ? { performanceGoal: "CONVERSIONS" as const } : {}),
+  // horários de veiculação só existem com orçamento total + término
+  ...(c.schedule?.hours && (c.budget?.type !== "lifetime" || !c.schedule.end) ? { schedule: { ...c.schedule, hours: undefined } } : {}),
   ...(c.objective && c.bidStrategy ? { bidStrategy: coerceBid(c.objective, c.bidStrategy) } : {}),
   ...(c.texts ? { texts: { ...c.texts, primaryTexts: c.texts.primaryTexts.map((s) => s.trim()), headlines: c.texts.headlines.map((s) => s.trim()), descriptions: c.texts.descriptions.map((s) => s.trim()) } } : {}),
 });

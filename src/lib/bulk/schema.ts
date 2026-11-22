@@ -20,12 +20,16 @@ export const bulkConfigSchema = z
           url: z.union([z.literal(""), httpUrl]).optional(),
           nameOverride: z.string().optional(),
           customAudienceIds: z.array(z.string()).optional(),
+          excludedAudienceIds: z.array(z.string()).optional(),
         }),
       )
       .min(1, "Selecione ao menos 1 conta")
       .max(100, "Máximo de 100 contas por lote"),
     objective: z.enum(["OUTCOME_SALES", "OUTCOME_TRAFFIC", "OUTCOME_AWARENESS", "OUTCOME_LEADS"]),
     conversionEvent: z.string().optional(),
+    performanceGoal: z.enum(["CONVERSIONS", "VALUE"]).optional(), // ausente = CONVERSIONS; VALUE só em Vendas
+    // janelas de atribuição (Vendas/Cadastros); ausente = padrão da Meta (clique 7 dias, visualização 1 dia)
+    attribution: z.object({ click: z.union([z.literal(1), z.literal(7)]), view: z.union([z.literal(0), z.literal(1)]), engagedView: z.union([z.literal(0), z.literal(1)]) }).optional(),
     budget: z.object({
       mode: z.enum(["CBO", "ABO"]),
       amount: z.number().positive("O orçamento deve ser maior que zero"),
@@ -44,7 +48,11 @@ export const bulkConfigSchema = z
     texts: textPresetSchema.extend({ url: httpUrl }),
     targeting: targetingPresetSchema,
     naming: namingPresetSchema,
-    schedule: z.object({ start: z.string().optional(), end: z.string().optional() }).optional(),
+    // tz ausente = start/end são instantes ISO (rascunhos antigos); "account"/"single" = hora de parede "YYYY-MM-DDTHH:mm" no fuso de cada conta / America/Sao_Paulo
+    schedule: z.object({
+      start: z.string().optional(), end: z.string().optional(), tz: z.enum(["account", "single"]).optional(),
+      hours: z.object({ days: z.array(z.number().int().min(0).max(6)).min(1, "Escolha ao menos um dia"), startHour: z.number().int().min(0).max(23), endHour: z.number().int().min(1).max(24) }).optional(),
+    }).optional(),
     activateOnPublish: z.boolean(),
     specialAdCategories: z.array(z.enum(SPECIAL_CATEGORIES)).max(6).optional(), // ausente = []
     specialAdCategoryCountry: z.array(z.string().regex(/^[A-Z]{2}$/, "País inválido")).max(250).optional(), // obrigatório com categoria especial
@@ -61,6 +69,11 @@ export const bulkConfigSchema = z
     if (c.objective === "OUTCOME_LEADS" && c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS") fail("Cadastros não aceita ROAS mínimo", ["bidStrategy"]);
     if (c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" && !c.roasGoal) fail("Informe a meta de ROAS", ["roasGoal"]);
     if (c.budget.type === "lifetime" && !c.schedule?.end) fail("Orçamento vitalício exige data de término", ["schedule", "end"]);
+    if (c.performanceGoal === "VALUE" && c.objective !== "OUTCOME_SALES") fail("Maximizar valor só vale para Vendas", ["performanceGoal"]);
+    if (c.schedule?.hours) {
+      if (c.budget.type !== "lifetime" || !c.schedule.end) fail("Horários de veiculação exigem orçamento total e data de término", ["schedule", "hours"]);
+      if (c.schedule.hours.endHour <= c.schedule.hours.startHour) fail("O fim do horário deve ser depois do início", ["schedule", "hours"]);
+    }
     if (new Set(c.accounts.map((a) => a.adAccountId)).size !== c.accounts.length) fail("Há contas repetidas", ["accounts"]);
     if (c.existingCampaign && c.accounts.length !== 1) fail("Campanha existente só funciona com uma conta de anúncio", ["existingCampaign"]);
     if (c.specialAdCategories?.length && !c.specialAdCategoryCountry?.length) fail("Informe ao menos um país para a categoria especial", ["specialAdCategoryCountry"]);
