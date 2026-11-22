@@ -1,0 +1,130 @@
+import { describe, expect, it, vi } from "vitest";
+import { graph, graphPaged, MetaError, META_API_VERSION } from "@/lib/meta/client";
+
+const TOKEN = "SEGREDO_TOKEN_123";
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers });
+const err = (code: number, extra: Record<string, unknown> = {}, status = 400) =>
+  json({ error: { message: "msg Meta", code, ...extra } }, status);
+
+function setup(responses: Response[]) {
+  const fetchImpl = vi.fn(async () => responses.shift()!) as unknown as typeof fetch & ReturnType<typeof vi.fn>;
+  const sleep = vi.fn(async () => {});
+  return { fetchImpl, sleep };
+}
+
+describe("graph", () => {
+  it("versão", () => expect(META_API_VERSION).toBe("v27.0"));
+
+  it("GET manda params na query com access_token", async () => {
+    const { fetchImpl, sleep } = setup([json({ ok: 1 })]);
+    const r = await graph<{ ok: number }>(TOKEN, "me", { params: { fields: "id" }, fetchImpl, sleep });
+    expect(r.ok).toBe(1);
+    const url = String((fetchImpl as any).mock.calls[0][0]);
+    expect(url).toContain("https://graph.facebook.com/v27.0/me?");
+    expect(url).toContain("fields=id");
+    expect(url).toContain(`access_token=${TOKEN}`);
+  });
+
+  it("POST manda form com token e JSON em objetos", async () => {
+    const { fetchImpl, sleep } = setup([json({ id: "1" })]);
+    await graph(TOKEN, "act_1/campaigns", { method: "POST", params: { name: "x", targeting: { a: 1 } }, fetchImpl, sleep });
+    const [url, init] = (fetchImpl as any).mock.calls[0];
+    expect(String(url)).not.toContain("access_token");
+    expect(init.method).toBe("POST");
+    expect(init.headers["Content-Type"]).toBe("application/x-www-form-urlencoded");
+    const body = new URLSearchParams(init.body);
+    expect(body.get("access_token")).toBe(TOKEN);
+    expect(body.get("name")).toBe("x");
+    expect(body.get("targeting")).toBe('{"a":1}');
+  });
+
+  it("190 -> auth, sem token na mensagem, userMessage de error_user_msg", async () => {
+    const { fetchImpl, sleep } = setup([err(190, { error_user_msg: "Token expirou", error_subcode: 463 })]);
+    const e = await graph<never>(TOKEN, "me", { fetchImpl, sleep }).catch((x) => x as MetaError);
+    expect(e).toBeInstanceOf(MetaError);
+    expect(e.kind).toBe("auth");
+    expect(e.code).toBe(190);
+    expect(e.subcode).toBe(463);
+    expect(e.userMessage).toBe("Token expirou");
+    expect(e.message).not.toContain(TOKEN);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it.each([4, 17, 32, 613, 80004])("código %i repete 3 vezes e vira rate_limit", async (code) => {
+    const { fetchImpl, sleep } = setup([err(code), err(code), err(code), err(code)]);
+    const e = await graph<never>(TOKEN, "me", { fetchImpl, sleep }).catch((x) => x as MetaError);
+    expect(e.kind).toBe("rate_limit");
+    expect((fetchImpl as any).mock.calls).toHaveLength(4);
+    expect((sleep as any).mock.calls.map((c: number[]) => c[0])).toEqual([2000, 4000, 8000]);
+  });
+
+  it("recupera depois de erro temporário", async () => {
+    const { fetchImpl, sleep } = setup([err(2, {}, 500), json({ ok: 1 })]);
+    expect(await graph(TOKEN, "me", { fetchImpl, sleep })).toEqual({ ok: 1 });
+    expect(sleep).toHaveBeenCalledTimes(1);
+  });
+
+  it("erro de rede -> temporary sem token", async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new Error(`boom https://x?access_token=${TOKEN}`);
+    }) as unknown as typeof fetch;
+    const sleep = vi.fn(async () => {});
+    const e = await graph<never>(TOKEN, "me", { fetchImpl, sleep }).catch((x) => x as MetaError);
+    expect(e.kind).toBe("temporary");
+    expect(e.message).not.toContain(TOKEN);
+  });
+
+  it.each([
+    [10, "permission"],
+    [200, "permission"],
+    [299, "permission"],
+    [100, "invalid"],
+    [999, "unknown"],
+  ])("código %i -> %s", async (code, kind) => {
+    const { fetchImpl, sleep } = setup([err(code)]);
+    const e = await graph<never>(TOKEN, "me", { fetchImpl, sleep }).catch((x) => x as MetaError);
+    expect(e.kind).toBe(kind);
+  });
+
+  it("userMessage genérico quando não há mensagem", async () => {
+    const { fetchImpl, sleep } = setup([json({}, 400)]);
+    const e = await graph<never>(TOKEN, "me", { fetchImpl, sleep }).catch((x) => x as MetaError);
+    expect(e.userMessage).toBe("Erro ao falar com a Meta.");
+  });
+
+  it("x-business-use-case-usage com call_count 80 dorme antes de devolver", async () => {
+    const usage = JSON.stringify({ "123": [{ call_count: 80, total_cputime: 1, total_time: 1, estimated_time_to_regain_access: 0 }] });
+    const { fetchImpl, sleep } = setup([json({ ok: 1 }, 200, { "x-business-use-case-usage": usage })]);
+    await graph(TOKEN, "me", { fetchImpl, sleep });
+    expect(sleep).toHaveBeenCalledWith(60_000);
+  });
+
+  it("usa estimated_time_to_regain_access em minutos", async () => {
+    const usage = JSON.stringify({ "123": [{ call_count: 90, estimated_time_to_regain_access: 2 }] });
+    const { fetchImpl, sleep } = setup([json({ ok: 1 }, 200, { "x-business-use-case-usage": usage })]);
+    await graph(TOKEN, "me", { fetchImpl, sleep });
+    expect(sleep).toHaveBeenCalledWith(120_000);
+  });
+
+  it("x-ad-account-usage alto dorme; baixo não", async () => {
+    const hi = setup([json({}, 200, { "x-ad-account-usage": JSON.stringify({ acc_id_util_pct: 80 }) })]);
+    await graph(TOKEN, "me", hi);
+    expect(hi.sleep).toHaveBeenCalledWith(60_000);
+    const lo = setup([json({}, 200, { "x-ad-account-usage": JSON.stringify({ acc_id_util_pct: 10 }) })]);
+    await graph(TOKEN, "me", lo);
+    expect(lo.sleep).not.toHaveBeenCalled();
+  });
+});
+
+describe("graphPaged", () => {
+  it("segue paging.next e concatena", async () => {
+    const { fetchImpl, sleep } = setup([
+      json({ data: [1, 2], paging: { next: "https://graph.facebook.com/v27.0/x?after=A" } }),
+      json({ data: [3] }),
+    ]);
+    const r = await graphPaged<number>(TOKEN, "x", { limit: 2 }, { fetchImpl, sleep });
+    expect(r).toEqual([1, 2, 3]);
+    expect(String((fetchImpl as any).mock.calls[1][0])).toContain("after=A");
+  });
+});

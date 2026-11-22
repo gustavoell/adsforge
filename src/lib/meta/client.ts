@@ -1,0 +1,133 @@
+export const META_API_VERSION = "v27.0";
+const BASE = `https://graph.facebook.com/${META_API_VERSION}/`;
+const GENERIC = "Erro ao falar com a Meta.";
+const MAX_RETRIES = 3;
+const MAX_PAGES = 100;
+const USAGE_LIMIT = 75;
+const DEFAULT_WAIT_MS = 60_000;
+
+export type MetaErrorKind = "auth" | "rate_limit" | "permission" | "invalid" | "temporary" | "unknown";
+
+export class MetaError extends Error {
+  constructor(
+    message: string,
+    public code: number,
+    public kind: MetaErrorKind,
+    public userMessage: string,
+    public subcode?: number,
+  ) {
+    super(message);
+    this.name = "MetaError";
+  }
+}
+
+function kindOf(code: number, status: number): MetaErrorKind {
+  if (code === 190 || code === 102) return "auth";
+  if ([4, 17, 32, 613].includes(code) || (code >= 80000 && code <= 80014)) return "rate_limit";
+  if (code === 10 || (code >= 200 && code <= 299)) return "permission";
+  if (code === 100) return "invalid";
+  if (code === 1 || code === 2 || status >= 500) return "temporary";
+  return "unknown";
+}
+
+export type GraphOpts = {
+  method?: "GET" | "POST" | "DELETE";
+  params?: Record<string, unknown>;
+  fetchImpl?: typeof fetch;
+  sleep?: (ms: number) => Promise<void>;
+};
+
+const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+function toParams(token: string, params: Record<string, unknown> = {}) {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v === undefined || v === null) continue;
+    p.set(k, typeof v === "object" ? JSON.stringify(v) : String(v));
+  }
+  p.set("access_token", token);
+  return p;
+}
+
+// Lê os cabeçalhos de uso e devolve quanto esperar (ms), ou 0.
+function usageWait(h: Headers): number {
+  let wait = 0;
+  try {
+    const biz = h.get("x-business-use-case-usage");
+    if (biz) {
+      for (const arr of Object.values(JSON.parse(biz) as Record<string, Record<string, number>[]>)) {
+        for (const u of arr) {
+          const pct = Math.max(u.call_count ?? 0, u.total_cputime ?? 0, u.total_time ?? 0);
+          if (pct >= USAGE_LIMIT) wait = Math.max(wait, u.estimated_time_to_regain_access > 0 ? u.estimated_time_to_regain_access * 60_000 : DEFAULT_WAIT_MS);
+        }
+      }
+    }
+    const acc = h.get("x-ad-account-usage");
+    if (acc && Number((JSON.parse(acc) as Record<string, number>).acc_id_util_pct ?? 0) >= USAGE_LIMIT) {
+      wait = Math.max(wait, DEFAULT_WAIT_MS);
+    }
+  } catch {
+    // cabeçalho malformado: ignora
+  }
+  return wait;
+}
+
+async function request<T>(url: string, init: RequestInit | undefined, opts: GraphOpts): Promise<T> {
+  const doFetch = opts.fetchImpl ?? fetch;
+  const sleep = opts.sleep ?? defaultSleep;
+  for (let attempt = 0; ; attempt++) {
+    let err: MetaError;
+    try {
+      const res = await doFetch(url, init);
+      const body = (await res.json().catch(() => ({}))) as { error?: Record<string, unknown> } & Record<string, unknown>;
+      if (res.ok && !body.error) {
+        const wait = usageWait(res.headers);
+        if (wait > 0) await sleep(wait);
+        return body as T;
+      }
+      const e = body.error ?? {};
+      const code = Number(e.code ?? 0);
+      const msg = typeof e.message === "string" ? e.message : "";
+      err = new MetaError(
+        `Meta ${code || res.status}: ${msg || GENERIC}`,
+        code,
+        kindOf(code, res.status),
+        (typeof e.error_user_msg === "string" && e.error_user_msg) || msg || GENERIC,
+        e.error_subcode === undefined ? undefined : Number(e.error_subcode),
+      );
+    } catch (e) {
+      if (e instanceof MetaError) throw e;
+      // a mensagem original pode conter a URL (com token): não propaga
+      err = new MetaError("Falha de rede ao falar com a Meta", 0, "temporary", GENERIC);
+    }
+    if ((err.kind !== "rate_limit" && err.kind !== "temporary") || attempt >= MAX_RETRIES) throw err;
+    await sleep(2000 * 2 ** attempt);
+  }
+}
+
+export function graph<T>(token: string, path: string, opts: GraphOpts = {}): Promise<T> {
+  const method = opts.method ?? "GET";
+  const p = toParams(token, opts.params);
+  if (method === "GET") return request<T>(`${BASE}${path}?${p}`, undefined, opts);
+  return request<T>(`${BASE}${path}`, {
+    method,
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: p.toString(),
+  }, opts);
+}
+
+export async function graphPaged<T>(
+  token: string,
+  path: string,
+  params: Record<string, unknown> = {},
+  opts: Omit<GraphOpts, "method" | "params"> = {},
+): Promise<T[]> {
+  const out: T[] = [];
+  let url: string | undefined = `${BASE}${path}?${toParams(token, params)}`;
+  for (let i = 0; url && i < MAX_PAGES; i++) {
+    const page: { data?: T[]; paging?: { next?: string } } = await request(url, undefined, opts);
+    out.push(...(page.data ?? []));
+    url = page.paging?.next;
+  }
+  return out;
+}
