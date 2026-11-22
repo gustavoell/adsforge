@@ -28,8 +28,8 @@ export type AdAccount = {
   currency: string | null;
   timezone: string | null;
   status: string | null;
-  amount_spent: number | null;
-  balance: number | null;
+  amount_spent: number | null; // unidades menores da moeda (centavos), como a Meta devolve
+  balance: number | null; // idem
   payment_state: string | null;
   ownership: "propria" | "cliente" | "indefinida";
   archived: boolean;

@@ -1,0 +1,76 @@
+import { timingSafeEqual } from "node:crypto";
+import { encrypt } from "@/lib/crypto";
+import type { Connection } from "@/lib/db-types";
+import { env } from "@/lib/env";
+import { graph, META_API_VERSION } from "./client";
+import type { Store } from "./store";
+
+export const STATE_COOKIE = "meta_oauth_state";
+export const redirectUri = () => `${env.APP_URL}/api/meta/oauth/callback`;
+const SCOPES = "ads_management,ads_read,business_management,pages_show_list,pages_read_engagement,pages_manage_ads,instagram_basic";
+
+export function buildLoginUrl(state: string): string {
+  const p = new URLSearchParams({ client_id: env.META_APP_ID, redirect_uri: redirectUri(), state, scope: SCOPES, response_type: "code" });
+  return `https://www.facebook.com/${META_API_VERSION}/dialog/oauth?${p}`;
+}
+
+// comparação em tempo constante; recusa ausente ou de tamanho diferente
+export function verifyState(cookie: string | undefined, param: string | null): boolean {
+  if (!cookie || !param) return false;
+  const a = Buffer.from(cookie);
+  const b = Buffer.from(param);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+type Token = { access_token: string; expires_in?: number };
+
+export async function exchangeCode(code: string, deps: { graph?: typeof graph } = {}) {
+  const g = deps.graph ?? graph;
+  const appToken = `${env.META_APP_ID}|${env.META_APP_SECRET}`;
+  const base = { client_id: env.META_APP_ID, client_secret: env.META_APP_SECRET };
+  const short = await g<Token>(appToken, "oauth/access_token", { params: { ...base, redirect_uri: redirectUri(), code } });
+  const long = await g<Token>(appToken, "oauth/access_token", { params: { ...base, grant_type: "fb_exchange_token", fb_exchange_token: short.access_token } });
+  return { token: long.access_token, expiresAt: long.expires_in ? new Date(Date.now() + long.expires_in * 1000) : null };
+}
+
+async function getStore(db?: Store) {
+  return db ?? (await import("./store")).supabaseStore();
+}
+
+// grava (ou reconecta, se o mesmo perfil/usuário/BM já existe) uma conexão
+async function upsertConnection(
+  row: { kind: Connection["kind"]; name: string; fbUserId: string; fbBusinessId: string | null; token: string; expiresAt: Date | null; createdBy: string | null },
+  db: Store,
+): Promise<Connection> {
+  const token_enc = encrypt(row.token);
+  const token_expires_at = row.expiresAt?.toISOString() ?? null;
+  const found = await db.findConnection(row.kind, row.fbUserId, row.fbBusinessId);
+  if (found) {
+    await db.patchConnection(found.id, { name: row.name, token_enc, token_expires_at, status: "ok", last_error: null });
+    return { ...found, name: row.name, token_expires_at, status: "ok", last_error: null };
+  }
+  return db.insertConnection({ kind: row.kind, name: row.name, fb_user_id: row.fbUserId, fb_business_id: row.fbBusinessId, token_enc, token_expires_at, created_by: row.createdBy });
+}
+
+export async function saveProfile(
+  p: { fbUserId: string; name: string; token: string; expiresAt: Date | null; createdBy: string | null },
+  db?: Store,
+) {
+  return upsertConnection({ kind: "profile", name: p.name, fbUserId: p.fbUserId, fbBusinessId: null, token: p.token, expiresAt: p.expiresAt, createdBy: p.createdBy }, await getStore(db));
+}
+
+// confere o token (/me) e o acesso à BM antes de salvar; lança MetaError se algo falhar
+export async function addSystemUser(
+  token: string,
+  businessId: string,
+  deps: { graph?: typeof graph; db?: Store; createdBy?: string | null } = {},
+): Promise<Connection> {
+  const g = deps.graph ?? graph;
+  const me = await g<{ id: string; name?: string }>(token, "me", { params: { fields: "id,name" } });
+  const bm = await g<{ name: string }>(token, businessId, { params: { fields: "name" } });
+  const db = await getStore(deps.db);
+  return upsertConnection(
+    { kind: "system_user", name: bm.name, fbUserId: me.id, fbBusinessId: businessId, token, expiresAt: null, createdBy: deps.createdBy ?? null },
+    db,
+  );
+}

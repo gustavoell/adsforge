@@ -34,6 +34,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to authenticated, anon, service_role;
   `);
   await db.exec(readFileSync("supabase/migrations/0001_init.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/0003_sync_uniques.sql", "utf8"));
   await db.exec(`
     insert into auth.users values ('${DONO}','d@x'),('${GESTOR}','g@x'),('${GESTOR2}','g2@x'),('${VIS}','v@x');
     insert into members values ('${DONO}','Dono','dono'),('${GESTOR}','Gestor','gestor'),
