@@ -13,12 +13,14 @@ async function Shell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen">
       <Sidebar isDono={role === "dono"} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center justify-end gap-3 border-b px-4">
-          <span className="text-sm text-muted-foreground">{m?.name}</span>
+        <header className="sticky top-0 z-10 flex h-14 items-center justify-end gap-2 border-b bg-background/80 px-6 backdrop-blur">
           <ThemeToggle />
           <SignOutButton />
+          <span className="bg-brand ml-1 flex size-8 items-center justify-center rounded-full text-xs font-semibold text-white" title={m?.name ?? ""}>
+            {(m?.name ?? "?").split(/\s+/).map((p: string) => p[0]).slice(0, 2).join("").toUpperCase()}
+          </span>
         </header>
-        <main className="flex-1 p-6">{children}</main>
+        <main className="flex-1 p-6 lg:p-8">{children}</main>
       </div>
     </div>
   );

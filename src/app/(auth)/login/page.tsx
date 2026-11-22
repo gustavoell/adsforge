@@ -5,7 +5,7 @@ import { Logo } from "@/components/logo";
 import { createClient } from "@/lib/supabase/browser";
 import { reivindicarDono } from "./actions";
 
-const inputCls = "h-9 w-full rounded-lg border bg-background px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+const inputCls = "h-10 w-full rounded-lg border bg-background/60 px-3 text-sm outline-none focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-ring/30";
 
 export default function LoginPage() {
   const [esqueci, setEsqueci] = useState(false);
@@ -40,10 +40,15 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <form onSubmit={enviar} className="w-full max-w-sm space-y-4 rounded-xl border bg-card p-6">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden p-4">
+      {/* brilho de fundo */}
+      <div aria-hidden className="bg-brand pointer-events-none absolute -top-40 left-1/2 size-[520px] -translate-x-1/2 rounded-full opacity-20 blur-3xl" />
+      <form onSubmit={enviar} className="relative w-full max-w-sm space-y-5 rounded-2xl border bg-card/80 p-8 shadow-2xl backdrop-blur">
         <Logo />
-        <h1 className="text-lg font-semibold">{esqueci ? "Redefinir senha" : "Entrar"}</h1>
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold">{esqueci ? "Redefinir senha" : "Entrar na sua conta"}</h1>
+          <p className="text-sm text-muted-foreground">{esqueci ? "Enviaremos um link para o seu e-mail." : "Crie campanhas em massa em todas as suas contas."}</p>
+        </div>
         <label className="block space-y-1 text-sm">
           E-mail
           <input name="email" type="email" required autoComplete="email" className={inputCls} />
@@ -55,7 +60,7 @@ export default function LoginPage() {
           </label>
         )}
         {msg && <p className={msg.tipo === "erro" ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{msg.texto}</p>}
-        <Button type="submit" className="w-full" disabled={busy}>{esqueci ? "Enviar link" : "Entrar"}</Button>
+        <Button type="submit" className="bg-brand h-10 w-full text-white hover:brightness-110" disabled={busy}>{esqueci ? "Enviar link" : "Entrar"}</Button>
         <button type="button" onClick={() => { setEsqueci(!esqueci); setMsg(null); }} className="text-sm text-primary hover:underline">
           {esqueci ? "Voltar ao login" : "Esqueci a senha"}
         </button>
