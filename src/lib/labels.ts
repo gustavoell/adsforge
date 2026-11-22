@@ -10,7 +10,7 @@ export const ACTIONS: Record<string, string> = {
   "conexao.adicionar": "Conexão adicionada", "conexao.remover": "Conexão removida", "conexao.sincronizar": "Conexão sincronizada",
   "conta.editar": "Conta editada", "equipe.convidar": "Membro convidado", "equipe.liberar_contas": "Contas liberadas", "equipe.mudar_papel": "Papel alterado", "equipe.remover": "Membro removido",
   "midia.enviar": "Mídia enviada", "midia.excluir": "Mídia excluída", "midia.importar": "Mídia importada", "midia.mover": "Mídia movida",
-  "preset.excluir": "Preset excluído",
+  "preset.excluir": "Preset excluído", "publico.criar": "Público criado", "publico.editar": "Público editado", "publico.excluir": "Público excluído",
 };
 export const tipoLabel = (t: string | null) => (t ? TIPOS[t] ?? "Outro" : "—");
 export const actionLabel = (a: string) => ACTIONS[a] ?? (a.startsWith("midia.") ? "Ação de mídia" : "Outra ação");

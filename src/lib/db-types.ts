@@ -80,6 +80,7 @@ export type Preset = {
   name: string;
   data: Record<string, unknown>;
   created_by: string | null;
+  created_at?: string; // migração 0010
 };
 
 export type BulkJob = {

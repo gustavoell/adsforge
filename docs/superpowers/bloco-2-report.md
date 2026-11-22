@@ -13,3 +13,8 @@ Telas refeitas com o kit (PageCard, KpiCard, FilterBar, DataTable, Modal): Conta
 - Gasto hoje/ontem e teto de gastos omitidos: exigem insights por conta a cada abertura e o spend_cap não é sincronizado hoje.
 - Reutilizar configuração copia a config como está; contas fora do alcance de quem copia só são barradas na prévia/publicação.
 - Não foi feito teste manual no navegador (sem login/Supabase aqui).
+
+## Revisão do controlador (pendente de correção)
+- Important: midia-view.tsx sel stale ao trocar pasta/página/filtro → excluir/mover age em itens invisíveis. Fix: key no MidiaView ou reset de sel/anchor.
+- Minor a incluir: csv.ts separador pela 1ª linha não vazia (empate → ';' se começa com \d+;); contas.ts noPayment só se lastSyncAt.
+- Minor deferido: importarApelidos sequencial (até 2000 updates); sincronizarTodas sequencial; export CSV truncado em 20000 sem aviso; âncora do Shift não limpa ao ordenar.

@@ -1,4 +1,4 @@
-import { FolderOpen, Gauge, History, ListChecks, Megaphone, PlugZap, Plus, Settings, SlidersHorizontal, Wallet, FileText, type LucideIcon } from "lucide-react";
+import { BarChart3, FolderOpen, Gauge, History, ListChecks, Megaphone, PlugZap, Plus, Settings, SlidersHorizontal, Target, Wallet, FileText, type LucideIcon } from "lucide-react";
 
 export type MenuItem = { label: string; href: string; icon: LucideIcon; primary?: boolean; donoOnly?: boolean; section?: string };
 
@@ -12,7 +12,9 @@ export const menuItems: MenuItem[] = [
   { label: "Páginas", href: "/paginas", icon: FileText, section: "Gestão de anúncios" },
   { label: "Fila", href: "/fila", icon: ListChecks, section: "Gestão de anúncios" },
   { label: "Biblioteca de mídia", href: "/midia", icon: FolderOpen, section: "Gestão de anúncios" },
+  { label: "Públicos", href: "/publicos", icon: Target, section: "Gestão de anúncios" },
   { label: "Presets", href: "/presets", icon: SlidersHorizontal, section: "Gestão de anúncios" },
+  { label: "Métricas", href: "/metricas", icon: BarChart3, section: "Relatórios" },
   { label: "Histórico", href: "/historico", icon: History, section: "Relatórios" },
   { label: "Configurações", href: "/configuracoes", icon: Settings, donoOnly: true, section: "Sistema" },
 ];

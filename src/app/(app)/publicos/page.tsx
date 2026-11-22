@@ -1,0 +1,18 @@
+import { canAct } from "@/lib/auth/permissions";
+import { requireMember } from "@/lib/auth/require-member";
+import type { Preset } from "@/lib/db-types";
+import { createClient } from "@/lib/supabase/server";
+import { PublicosView, type PublicoRow } from "./publicos-view";
+
+export default async function PublicosPage() {
+  const me = await requireMember();
+  const sb = await createClient();
+  const [{ data }, { data: accts }] = await Promise.all([
+    sb.from("presets").select("*").eq("kind", "targeting").order("name"),
+    sb.from("ad_accounts").select("id").eq("archived", false).not("connection_id", "is", null).order("name"),
+  ]);
+  const rows: PublicoRow[] = ((data ?? []) as Preset[]).map((p) => ({ id: p.id, name: p.name, data: p.data, createdAt: p.created_at ?? null }));
+  // as buscas de local/interesse usam o token de uma conta em que o membro pode agir
+  const buscaConta = (accts ?? []).map((a) => a.id as string).find((id) => canAct(me.role, id, me.allowedAccountIds)) ?? null;
+  return <PublicosView rows={rows} canWrite={me.role !== "visualizador"} buscaConta={buscaConta} />;
+}
