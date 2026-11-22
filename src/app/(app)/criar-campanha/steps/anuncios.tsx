@@ -1,98 +1,126 @@
 "use client";
+import { Film, Plus, ThumbsUp, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { previewJob, type Preview } from "../actions";
 import type { Draft, StepProps } from "../types";
-import { area, field, Field, Section } from "./ui";
+import { field, Field, Section } from "./ui";
 
-const CTAS = ["LEARN_MORE", "SHOP_NOW", "SIGN_UP", "CONTACT_US", "GET_OFFER", "BOOK_TRAVEL", "DOWNLOAD", "SUBSCRIBE", "WATCH_MORE", "NO_BUTTON"];
-const linhas = (v: string) => v.split("\n");
-const PAGE = 50;
-const NIVEL = { campaign: "Campanha", adset: "Conjunto", ad: "Anúncio" } as const;
+const CTAS: Record<string, string> = {
+  LEARN_MORE: "Saiba mais", SHOP_NOW: "Comprar agora", SIGN_UP: "Cadastre-se", CONTACT_US: "Fale conosco", GET_OFFER: "Obter oferta",
+  BOOK_TRAVEL: "Reservar", DOWNLOAD: "Baixar", SUBSCRIBE: "Inscrever-se", WATCH_MORE: "Assistir mais", NO_BUTTON: "Sem botão",
+};
 
-export function Anuncios({ cfg, set, lk, preview, setPreview, buildConfig }: StepProps & { preview: Preview | null; setPreview: (p: Preview | null) => void; buildConfig: () => Draft }) {
+// lista de textos com adicionar/remover; linhas vazias ficam só na tela (o rascunho guarda só as preenchidas)
+function ListField({ label, hint, items, onChange }: { label: string; hint?: string; items: string[]; onChange: (v: string[]) => void }) {
+  const [rows, setRows] = useState(items.length ? items : [""]);
+  const push = (next: string[]) => { setRows(next); onChange(next.map((s) => s.trim()).filter(Boolean)); };
+  return (
+    <div className="space-y-1.5">
+      <span className="text-sm font-medium">{label}</span>
+      {rows.map((r, i) => (
+        <div key={i} className="flex gap-2">
+          <textarea rows={2} aria-label={`${label} ${i + 1}`} value={r} onChange={(e) => push(rows.map((x, j) => (j === i ? e.target.value : x)))} className="min-h-12 w-full rounded-lg border border-white/10 bg-background px-2 py-1 text-sm" />
+          <Button type="button" size="icon-sm" variant="ghost" aria-label={`Remover ${label} ${i + 1}`} disabled={rows.length === 1 && !r} onClick={() => push(rows.length === 1 ? [""] : rows.filter((_, j) => j !== i))}><X /></Button>
+        </div>
+      ))}
+      <Button type="button" size="xs" variant="outline" onClick={() => push([...rows, ""])}><Plus /> Adicionar</Button>
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+export function Anuncios({ cfg, set, lk }: StepProps) {
   const t = cfg.texts ?? { primaryTexts: [], headlines: [], descriptions: [], url: "", cta: "LEARN_MORE" };
   const setT = (p: Partial<typeof t>) => set({ texts: { ...t, ...p } });
-  const [busy, setBusy] = useState(false);
-  const [pg, setPg] = useState(0);
-  const [ver, setVer] = useState(0); // remonta as caixas de texto quando um preset as substitui
-  const [aberto, setAberto] = useState(false);
+  const [ver, setVer] = useState(0); // remonta as listas quando um preset as substitui
   const accounts = cfg.accounts ?? [];
+  const patchAcc = (id: string, p: Partial<NonNullable<Draft["accounts"]>[number]>) => set({ accounts: accounts.map((a) => (a.adAccountId === id ? { ...a, ...p } : a)) });
 
-  async function gerar() {
-    setBusy(true);
-    setPreview(await previewJob(buildConfig()));
-    setPg(0);
-    setBusy(false);
-  }
-  const lista = preview?.ok ? preview.names : [];
-  const ordenado = (txt: string) => txt.split("\n").map((s) => s.trim()).filter(Boolean);
+  const a0 = accounts[0];
+  const info0 = lk.accounts.find((x) => x.id === a0?.adAccountId);
+  const page0 = lk.pages.find((p) => p.fbPageId === a0?.pageId && p.connectionId === info0?.connectionId);
+  const media0 = lk.media.find((m) => m.id === cfg.creatives?.[0]);
 
   return (
-    <div className="space-y-4">
-      <Section title="Preset de textos">
-        <select className={`${field} w-full sm:w-72`} value="" onChange={(e) => { const p = lk.presets.find((x) => x.id === e.target.value); if (p) { set({ texts: p.data as Draft["texts"] }); setVer(ver + 1); } }}>
-          <option value="">Aplicar preset…</option>
-          {lk.presets.filter((p) => p.kind === "text").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-      </Section>
-
-      <Section title="Textos do anúncio">
-        <p className="text-xs text-muted-foreground">Uma opção por linha; a Meta testa as combinações.</p>
-        <Field label="Textos principais"><textarea className={area} defaultValue={t.primaryTexts.join("\n")} key={ver} onChange={(e) => setT({ primaryTexts: ordenado(e.target.value) })} /></Field>
-        <Field label="Títulos"><textarea className={area} defaultValue={t.headlines.join("\n")} key={ver} onChange={(e) => setT({ headlines: ordenado(e.target.value) })} /></Field>
-        <Field label="Descrições"><textarea className={area} defaultValue={t.descriptions.join("\n")} key={ver} onChange={(e) => setT({ descriptions: ordenado(e.target.value) })} /></Field>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="URL de destino (padrão)"><input type="url" className={`${field} w-full`} value={t.url} onChange={(e) => setT({ url: e.target.value })} placeholder="https://" /></Field>
-          <Field label="Link exibido"><input className={`${field} w-full`} value={t.displayLink ?? ""} onChange={(e) => setT({ displayLink: e.target.value || undefined })} /></Field>
-          <Field label="Botão (CTA)">
-            <select className={`${field} w-full`} value={t.cta} onChange={(e) => setT({ cta: e.target.value })}>{CTAS.map((c) => <option key={c}>{c}</option>)}</select>
-          </Field>
-        </div>
-      </Section>
-
-      {accounts.length > 0 && (
-        <Section title="URL por conta (opcional)">
+    <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
+      <div className="space-y-4">
+        <Section title="Página e Instagram por conta">
+          {accounts.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma conta selecionada.</p>}
           <ul className="space-y-2">
-            {accounts.map((a) => (
-              <li key={a.adAccountId} className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="w-56 truncate">{lk.accounts.find((x) => x.id === a.adAccountId)?.name ?? a.adAccountId}</span>
-                <input type="url" placeholder="Usar a URL padrão" className={`${field} min-w-64 flex-1`} value={a.url ?? ""} onChange={(e) => set({ accounts: accounts.map((x) => (x.adAccountId === a.adAccountId ? { ...x, url: e.target.value } : x)) })} />
-              </li>
-            ))}
+            {accounts.map((a) => {
+              const info = lk.accounts.find((x) => x.id === a.adAccountId);
+              const pages = lk.pages.filter((p) => p.connectionId === info?.connectionId);
+              return (
+                <li key={a.adAccountId} className="space-y-2 rounded-lg border border-white/10 p-3">
+                  <div className="text-sm font-medium">{info?.name ?? a.adAccountId}</div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <Field label="Página">
+                      <select className={`${field} w-full`} value={a.pageId} onChange={(e) => { const p = pages.find((x) => x.fbPageId === e.target.value); patchAcc(a.adAccountId, { pageId: e.target.value, instagramId: p?.igId ?? undefined }); }}>
+                        <option value="">Selecione…</option>
+                        {pages.map((p) => <option key={p.id} value={p.fbPageId}>{p.name}</option>)}
+                      </select>
+                    </Field>
+                    <Field label="Instagram">
+                      <select className={`${field} w-full`} value={a.instagramId ?? ""} onChange={(e) => patchAcc(a.adAccountId, { instagramId: e.target.value || undefined })}>
+                        <option value="">Nenhum</option>
+                        {pages.filter((p) => p.igId).map((p) => <option key={p.id} value={p.igId!}>{p.igUser ?? p.igId}</option>)}
+                      </select>
+                    </Field>
+                  </div>
+                  <Field label="URL de destino desta conta (opcional)" hint="Vazio = usa a URL padrão abaixo">
+                    <input type="url" placeholder="Usar a URL padrão" className={`${field} w-full`} value={a.url ?? ""} onChange={(e) => patchAcc(a.adAccountId, { url: e.target.value })} />
+                  </Field>
+                </li>
+              );
+            })}
           </ul>
         </Section>
-      )}
 
-      <Section title="Prévia do que será criado">
-        <Button type="button" variant="outline" disabled={busy} onClick={() => void gerar()}>{busy ? "Calculando…" : preview ? "Atualizar prévia" : "Gerar prévia"}</Button>
-        {preview && !preview.ok && (
-          <ul className="list-disc space-y-1 pl-5 text-sm text-destructive">{preview.errors.map((e) => <li key={e}>{e}</li>)}</ul>
-        )}
-        {preview?.ok && (
-          <div className="space-y-3">
-            <p className="text-sm"><b>{preview.totals.campaigns}</b> campanhas · <b>{preview.totals.adsets}</b> conjuntos · <b>{preview.totals.ads}</b> anúncios</p>
-            <div>
-              <div className="text-sm font-medium">Orçamento somado por conta</div>
-              <ul className="text-sm">{preview.budgets.map((b) => <li key={b.id}>{b.name}: {b.label} {cfg.budget?.type === "lifetime" ? "no total" : "por dia"}</li>)}</ul>
-            </div>
-            {preview.warnings.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-amber-600">{preview.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
-            <button type="button" className="text-sm underline" onClick={() => setAberto(!aberto)}>{aberto ? "Ocultar nomes" : `Ver os ${lista.length} nomes`}</button>
-            {aberto && (
-              <div className="space-y-2">
-                <ul className="max-h-80 overflow-auto rounded-lg border text-xs">
-                  {lista.slice(pg * PAGE, (pg + 1) * PAGE).map((n, i) => <li key={i} className="border-b px-2 py-1 last:border-0"><span className="text-muted-foreground">{NIVEL[n.level as keyof typeof NIVEL]} · {n.account}</span><br />{n.name}</li>)}
-                </ul>
-                <div className="flex items-center gap-2 text-sm">
-                  <Button type="button" size="xs" variant="outline" disabled={pg === 0} onClick={() => setPg(pg - 1)}>Anterior</Button>
-                  <span>{pg + 1} / {Math.ceil(lista.length / PAGE)}</span>
-                  <Button type="button" size="xs" variant="outline" disabled={(pg + 1) * PAGE >= lista.length} onClick={() => setPg(pg + 1)}>Próxima</Button>
-                </div>
-              </div>
-            )}
+        <Section title="Textos do anúncio" hint="Adicione mais de uma opção; a Meta testa as combinações.">
+          <select aria-label="Preset de textos" className={`${field} w-full sm:w-72`} value="" onChange={(e) => { const p = lk.presets.find((x) => x.id === e.target.value); if (p) { set({ texts: p.data as Draft["texts"] }); setVer(ver + 1); } }}>
+            <option value="">Aplicar preset de textos…</option>
+            {lk.presets.filter((p) => p.kind === "text").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <ListField key={`p${ver}`} label="Texto principal" items={t.primaryTexts} onChange={(primaryTexts) => setT({ primaryTexts })} />
+          <ListField key={`h${ver}`} label="Título" items={t.headlines} onChange={(headlines) => setT({ headlines })} />
+          <ListField key={`d${ver}`} label="Descrição" items={t.descriptions} onChange={(descriptions) => setT({ descriptions })} />
+        </Section>
+
+        <Section title="Destino">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="URL de destino (padrão)"><input type="url" className={`${field} w-full`} value={t.url} onChange={(e) => setT({ url: e.target.value })} placeholder="https://" /></Field>
+            <Field label="Link de exibição (opcional)"><input className={`${field} w-full`} value={t.displayLink ?? ""} onChange={(e) => setT({ displayLink: e.target.value || undefined })} placeholder="seusite.com.br" /></Field>
+            <Field label="Botão (CTA)">
+              <select className={`${field} w-full`} value={t.cta} onChange={(e) => setT({ cta: e.target.value })}>{Object.entries(CTAS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+            </Field>
           </div>
-        )}
-      </Section>
+        </Section>
+      </div>
+
+      <aside aria-label="Prévia do anúncio" className="lg:sticky lg:top-4 lg:self-start">
+        <div className="overflow-hidden rounded-xl border border-white/10 bg-card">
+          <div className="flex items-center gap-2 p-3">
+            <span className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground"><ThumbsUp className="size-4" /></span>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-medium">{page0?.name ?? "Nome da página"}</div>
+              <div className="text-xs text-muted-foreground">Patrocinado</div>
+            </div>
+          </div>
+          <p className="whitespace-pre-wrap px-3 pb-2 text-sm">{t.primaryTexts[0] ?? "O texto principal aparece aqui."}</p>
+          <div className="flex aspect-square items-center justify-center bg-muted text-muted-foreground">
+            {media0?.thumb ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={media0.thumb} alt={media0.name} className="size-full object-cover" /> : <Film className="size-8" />}
+          </div>
+          <div className="flex items-center justify-between gap-2 bg-muted/30 p-3">
+            <div className="min-w-0">
+              <div className="truncate text-xs uppercase text-muted-foreground">{t.displayLink || (t.url ? t.url.replace(/^https?:\/\//, "").split("/")[0] : "seusite.com.br")}</div>
+              <div className="truncate text-sm font-medium">{t.headlines[0] ?? "Título do anúncio"}</div>
+              {t.descriptions[0] && <div className="truncate text-xs text-muted-foreground">{t.descriptions[0]}</div>}
+            </div>
+            {t.cta !== "NO_BUTTON" && <span className="shrink-0 rounded-md bg-white/10 px-3 py-1.5 text-xs font-medium">{CTAS[t.cta] ?? t.cta}</span>}
+          </div>
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">Prévia ilustrativa com o primeiro criativo e os primeiros textos.</p>
+      </aside>
     </div>
   );
 }

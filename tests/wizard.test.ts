@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import type { BulkConfig } from "@/lib/bulk/schema";
+import { bidOptions, coerceBid, createLabel, paginate, progressPct, savedAgo, stepIssue, structureSummary } from "@/lib/bulk/wizard";
+
+describe("wizard helpers", () => {
+  it("progresso por passo", () => expect([0, 1, 2, 3].map(progressPct)).toEqual([25, 50, 75, 100]));
+  it("lances por objetivo", () => {
+    expect(bidOptions("OUTCOME_AWARENESS")).toEqual(["LOWEST_COST_WITHOUT_CAP"]);
+    expect(bidOptions("OUTCOME_LEADS")).not.toContain("LOWEST_COST_WITH_MIN_ROAS");
+    expect(bidOptions("OUTCOME_SALES")).toHaveLength(4);
+    expect(coerceBid("OUTCOME_AWARENESS", "COST_CAP")).toBe("LOWEST_COST_WITHOUT_CAP");
+    expect(coerceBid("OUTCOME_SALES", "COST_CAP")).toBe("COST_CAP");
+  });
+  it("validade dos passos", () => {
+    expect(stepIssue(0, {})).toMatch(/criativo/);
+    expect(stepIssue(0, { creatives: ["a"] })).toBeNull();
+    const base: Partial<BulkConfig> = { accounts: [{ adAccountId: "a", pageId: "p" }], budget: { mode: "CBO", amount: 10, type: "daily" }, bidStrategy: "LOWEST_COST_WITHOUT_CAP", creativeLevel: "AD", campaignCount: 1, adSetsPerCampaign: 1, adsPerCreative: 1 };
+    expect(stepIssue(1, base)).toBeNull();
+    expect(stepIssue(1, { ...base, bidStrategy: "COST_CAP" })).toMatch(/lance/);
+    expect(stepIssue(1, { ...base, budget: { mode: "CBO", type: "daily", amount: 0 } })).toMatch(/orçamento/);
+    expect(stepIssue(2, { ...base, objective: "OUTCOME_SALES" })).toMatch(/pixel/);
+    expect(stepIssue(2, { ...base, objective: "OUTCOME_TRAFFIC", budget: { mode: "CBO", amount: 1, type: "lifetime" } })).toMatch(/término/);
+    expect(stepIssue(3, { ...base, texts: { primaryTexts: [], headlines: [], descriptions: [], url: "x", cta: "A" } })).toMatch(/URL/);
+    expect(stepIssue(3, { ...base, texts: { primaryTexts: [], headlines: [], descriptions: [], url: "https://a.com", cta: "A" } })).toBeNull();
+  });
+  it("resumo da estrutura", () => {
+    const c: Partial<BulkConfig> = { accounts: [{ adAccountId: "a", pageId: "p" }, { adAccountId: "b", pageId: "p" }], creatives: ["m1", "m2"], creativeLevel: "AD", campaignCount: 3, campaignsPerCreative: 1, adSetsPerCampaign: 1, adsPerCreative: 1 };
+    const s = structureSummary(c)!;
+    expect(s).toMatchObject({ campaigns: 6, adsets: 6, ads: 12 });
+    expect(s.line).toBe("2 contas × 3 campanhas por conta = 6 campanhas · 6 conjuntos · 12 anúncios");
+    expect(structureSummary({ ...c, campaignCount: 0 })).toBeNull();
+    expect(createLabel(1)).toBe("Criar campanha");
+    expect(createLabel(6)).toBe("Criar 6 campanhas");
+  });
+  it("salvo há e paginação", () => {
+    expect(savedAgo(null, 5)).toBeNull();
+    expect(savedAgo(0, 3000)).toBe("salvo agora");
+    expect(savedAgo(0, 125_000)).toBe("salvo há 2 min");
+    const p = paginate([...Array(45).keys()], 9, 20);
+    expect(p).toMatchObject({ pages: 3, page: 2 });
+    expect(p.rows).toHaveLength(5);
+  });
+});

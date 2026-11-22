@@ -1,10 +1,12 @@
 "use client";
+import { RefreshCw } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { buildTargeting, type Geo, type TForm } from "@/lib/bulk/plan";
-import { listAudiences, searchGeo, searchInterests, type Found } from "../actions";
-import type { Draft, StepProps } from "../types";
-import { field, Field, Search, Section } from "./ui";
+import { listAudiences, recarregarPixels, searchGeo, searchInterests, type Found } from "../actions";
+import type { Draft, PixelOpt, StepProps } from "../types";
+import { field, Field, num, OptionCard, Search, Section } from "./ui";
 
 const PLATAFORMAS = [["facebook", "Facebook"], ["instagram", "Instagram"], ["audience_network", "Audience Network"], ["messenger", "Messenger"]] as const;
 const EVENTOS = ["PURCHASE", "LEAD", "COMPLETE_REGISTRATION", "ADD_TO_CART", "INITIATE_CHECKOUT", "VIEW_CONTENT"];
@@ -32,21 +34,76 @@ export function Conjuntos({ cfg, set, ui, setUI, lk }: StepProps) {
     const r = await listAudiences(id);
     setAud((x) => ({ ...x, [id]: r.ok ? r.results : r.error }));
   };
+  // pixels recarregados da Meta por conta (sobrepõem a lista vinda do servidor)
+  const [pix, setPix] = useState<Record<string, PixelOpt[]>>({});
+  const [pixMsg, setPixMsg] = useState<Record<string, string>>({});
+  const [pixBusy, setPixBusy] = useState<string | null>(null);
+  const recarregar = async (id: string) => {
+    setPixBusy(id);
+    const r = await recarregarPixels(id);
+    setPixBusy(null);
+    if (!r.ok) return setPixMsg((m) => ({ ...m, [id]: r.error }));
+    setPix((p) => ({ ...p, [id]: r.pixels.map((x) => ({ adAccountId: id, ...x })) }));
+    setPixMsg((m) => ({ ...m, [id]: `${r.pixels.length} pixel(s) encontrado(s).` }));
+  };
+  const pixelsOf = (id: string) => pix[id] ?? lk.pixels.filter((p) => p.adAccountId === id);
   const sch = cfg.schedule ?? {};
   const precisaPixel = cfg.objective === "OUTCOME_SALES" || cfg.objective === "OUTCOME_LEADS";
+  const auto = t.platforms.length === 0;
 
   return (
     <div className="space-y-4">
       {!first && <p className="rounded-lg border border-amber-500/50 p-3 text-sm">Selecione ao menos uma conta no passo Campanha para buscar locais e interesses.</p>}
 
-      <Section title="Segmentação">
-        <Field label="Preset de segmentação">
-          <select className={`${field} w-full`} value="" onChange={(e) => { const p = lk.presets.find((x) => x.id === e.target.value); if (p) { set({ targeting: p.data }); setUI({ customTargeting: p.name }); } }}>
-            <option value="">Aplicar preset…</option>
-            {lk.presets.filter((p) => p.kind === "targeting").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-        </Field>
-        {ui.customTargeting && <p className="text-sm">Usando o preset “{ui.customTargeting}”. Alterar qualquer campo abaixo substitui a segmentação do preset.</p>}
+      <Section title="Estrutura">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Conjuntos por campanha"><input type="number" min={1} className={`${field} w-full`} value={cfg.adSetsPerCampaign ?? ""} onChange={(e) => set({ adSetsPerCampaign: num(e.target.value) as number })} /></Field>
+          <Field label="Cópias de cada anúncio" hint="Quantos anúncios iguais por criativo em cada conjunto"><input type="number" min={1} className={`${field} w-full`} value={cfg.adsPerCreative ?? ""} onChange={(e) => set({ adsPerCreative: num(e.target.value) as number })} /></Field>
+        </div>
+      </Section>
+
+      <Section title="Conversão" hint={precisaPixel ? "Vendas e Cadastros precisam de um pixel por conta." : "Pixel é opcional para este objetivo."}>
+        {precisaPixel && (
+          <Field label="Evento de conversão">
+            <select className={`${field} w-full sm:w-72`} value={cfg.conversionEvent ?? ""} onChange={(e) => set({ conversionEvent: e.target.value || undefined })}>
+              <option value="">Padrão do objetivo</option>
+              {EVENTOS.map((v) => <option key={v}>{v}</option>)}
+            </select>
+          </Field>
+        )}
+        {accounts.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma conta selecionada.</p>}
+        <ul className="space-y-2">
+          {accounts.map((a) => {
+            const info = lk.accounts.find((x) => x.id === a.adAccountId);
+            const pode = !info?.block; // block já embute canAct (dono/gestor com a conta liberada)
+            return (
+              <li key={a.adAccountId} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 p-3 text-sm">
+                <span className="w-56 truncate font-medium">{info?.name ?? a.adAccountId}</span>
+                <select aria-label={`Pixel de ${info?.name ?? a.adAccountId}`} className={`${field} min-w-56 flex-1`} value={a.pixelId ?? ""} onChange={(e) => patchAcc(a.adAccountId, { pixelId: e.target.value || undefined })}>
+                  <option value="">{precisaPixel ? "Selecione o pixel…" : "Nenhum"}</option>
+                  {pixelsOf(a.adAccountId).map((p) => <option key={p.fbPixelId} value={p.fbPixelId}>{p.name}</option>)}
+                </select>
+                <Button type="button" size="sm" variant="outline" disabled={!pode || pixBusy === a.adAccountId} title={pode ? undefined : "Sem permissão nesta conta"} onClick={() => void recarregar(a.adAccountId)}>
+                  <RefreshCw className={pixBusy === a.adAccountId ? "animate-spin" : ""} /> Recarregar
+                </Button>
+                {pixMsg[a.adAccountId] && <span className="text-xs text-muted-foreground">{pixMsg[a.adAccountId]}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      </Section>
+
+      <Section title="Público" hint="Escolha um público salvo ou monte a segmentação aqui.">
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="Público salvo">
+            <select className={`${field} w-72`} value="" onChange={(e) => { const p = lk.presets.find((x) => x.id === e.target.value); if (p) { set({ targeting: p.data }); setUI({ customTargeting: p.name }); } }}>
+              <option value="">Escolher da página Públicos…</option>
+              {lk.presets.filter((p) => p.kind === "targeting").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </Field>
+          <Link href="/publicos" target="_blank" className="pb-1.5 text-sm underline">Gerenciar públicos</Link>
+        </div>
+        {ui.customTargeting && <p className="rounded-lg bg-primary/10 px-3 py-2 text-sm">Usando o público “{ui.customTargeting}”. Alterar qualquer campo abaixo substitui a segmentação dele.</p>}
 
         <Field label="Locais (país, região ou cidade)">
           <Search placeholder="Digite ao menos 2 letras" run={(q) => searchGeo(first, q)} onPick={addGeo} />
@@ -70,86 +127,57 @@ export function Conjuntos({ cfg, set, ui, setUI, lk }: StepProps) {
 
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={t.advantage} onChange={(e) => edit({ advantage: e.target.checked })} /> Público Advantage+ (a Meta pode ampliar o público)</label>
 
-        <fieldset className="space-y-1">
-          <legend className="text-sm font-medium">Posicionamentos</legend>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={t.platforms.length === 0} onChange={(e) => edit({ platforms: e.target.checked ? [] : ["facebook", "instagram"] })} /> Automáticos (recomendado)</label>
-          {t.platforms.length > 0 && (
-            <div className="flex flex-wrap gap-3">
-              {PLATAFORMAS.map(([v, l]) => (
-                <label key={v} className="flex items-center gap-1 text-sm">
-                  <input type="checkbox" checked={t.platforms.includes(v)} onChange={(e) => { const p = e.target.checked ? [...t.platforms, v] : t.platforms.filter((x) => x !== v); if (p.length) edit({ platforms: p }); }} /> {l}
-                </label>
-              ))}
-            </div>
-          )}
-        </fieldset>
-      </Section>
-
-      <Section title="Otimização e agenda">
-        {precisaPixel && (
-          <Field label="Evento de conversão">
-            <select className={`${field} w-full sm:w-72`} value={cfg.conversionEvent ?? ""} onChange={(e) => set({ conversionEvent: e.target.value || undefined })}>
-              <option value="">Padrão do objetivo</option>
-              {EVENTOS.map((v) => <option key={v}>{v}</option>)}
-            </select>
-          </Field>
+        {accounts.length > 0 && (
+          <details className="text-sm">
+            <summary className="cursor-pointer text-muted-foreground">Públicos personalizados por conta</summary>
+            <ul className="mt-2 space-y-2">
+              {accounts.map((a) => {
+                const au = aud[a.adAccountId];
+                return (
+                  <li key={a.adAccountId} className="rounded-lg border border-white/10 p-3">
+                    <div className="mb-1 font-medium">{lk.accounts.find((x) => x.id === a.adAccountId)?.name ?? a.adAccountId}</div>
+                    <Button type="button" size="xs" variant="outline" onClick={() => void carregarAud(a.adAccountId)}>Carregar públicos da conta</Button>
+                    {typeof au === "string" && <span className="ml-2 text-destructive">{au}</span>}
+                    {Array.isArray(au) && au.length === 0 && <span className="ml-2 text-muted-foreground">Nenhum público encontrado.</span>}
+                    {Array.isArray(au) && (
+                      <ul className="mt-1 grid max-h-32 gap-1 overflow-auto sm:grid-cols-2">
+                        {au.map((x) => (
+                          <li key={x.key}><label className="flex items-center gap-1">
+                            <input type="checkbox" checked={a.customAudienceIds?.includes(x.key) ?? false} onChange={(e) => patchAcc(a.adAccountId, { customAudienceIds: e.target.checked ? [...(a.customAudienceIds ?? []), x.key] : (a.customAudienceIds ?? []).filter((i) => i !== x.key) })} /> {x.name}
+                          </label></li>
+                        ))}
+                      </ul>
+                    )}
+                    {!!a.customAudienceIds?.length && <p className="text-xs text-muted-foreground">{a.customAudienceIds.length} público(s) selecionado(s).</p>}
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
         )}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Início"><input type="datetime-local" className={`${field} w-full`} value={toLocal(sch.start)} onChange={(e) => set({ schedule: { ...sch, start: toIso(e.target.value) } })} /></Field>
-          <Field label="Término" hint="Obrigatório para orçamento total"><input type="datetime-local" className={`${field} w-full`} value={toLocal(sch.end)} onChange={(e) => set({ schedule: { ...sch, end: toIso(e.target.value) } })} /></Field>
-        </div>
       </Section>
 
-      <Section title="Por conta: página, Instagram, pixel e públicos">
-        {accounts.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma conta selecionada.</p>}
-        <ul className="space-y-3">
-          {accounts.map((a) => {
-            const info = lk.accounts.find((x) => x.id === a.adAccountId);
-            const pages = lk.pages.filter((p) => p.connectionId === info?.connectionId);
-            const pixels = lk.pixels.filter((p) => p.adAccountId === a.adAccountId);
-            const au = aud[a.adAccountId];
-            return (
-              <li key={a.adAccountId} className="space-y-2 rounded-lg border p-3">
-                <div className="text-sm font-medium">{info?.name ?? a.adAccountId}</div>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <Field label="Página">
-                    <select className={`${field} w-full`} value={a.pageId} onChange={(e) => { const p = pages.find((x) => x.fbPageId === e.target.value); patchAcc(a.adAccountId, { pageId: e.target.value, instagramId: p?.igId ?? undefined }); }}>
-                      <option value="">Selecione…</option>
-                      {pages.map((p) => <option key={p.id} value={p.fbPageId}>{p.name}</option>)}
-                    </select>
-                  </Field>
-                  <Field label="Instagram">
-                    <select className={`${field} w-full`} value={a.instagramId ?? ""} onChange={(e) => patchAcc(a.adAccountId, { instagramId: e.target.value || undefined })}>
-                      <option value="">Nenhum</option>
-                      {pages.filter((p) => p.igId).map((p) => <option key={p.id} value={p.igId!}>{p.igUser ?? p.igId}</option>)}
-                    </select>
-                  </Field>
-                  <Field label={precisaPixel ? "Pixel" : "Pixel (opcional)"}>
-                    <select className={`${field} w-full`} value={a.pixelId ?? ""} onChange={(e) => patchAcc(a.adAccountId, { pixelId: e.target.value || undefined })}>
-                      <option value="">Nenhum</option>
-                      {pixels.map((p) => <option key={p.fbPixelId} value={p.fbPixelId}>{p.name}</option>)}
-                    </select>
-                  </Field>
-                </div>
-                <div className="text-sm">
-                  <Button type="button" size="xs" variant="outline" onClick={() => void carregarAud(a.adAccountId)}>Carregar públicos da conta</Button>
-                  {typeof au === "string" && <span className="ml-2 text-destructive">{au}</span>}
-                  {Array.isArray(au) && au.length === 0 && <span className="ml-2 text-muted-foreground">Nenhum público encontrado.</span>}
-                  {Array.isArray(au) && (
-                    <ul className="mt-1 grid max-h-32 gap-1 overflow-auto sm:grid-cols-2">
-                      {au.map((x) => (
-                        <li key={x.key}><label className="flex items-center gap-1">
-                          <input type="checkbox" checked={a.customAudienceIds?.includes(x.key) ?? false} onChange={(e) => patchAcc(a.adAccountId, { customAudienceIds: e.target.checked ? [...(a.customAudienceIds ?? []), x.key] : (a.customAudienceIds ?? []).filter((i) => i !== x.key) })} /> {x.name}
-                        </label></li>
-                      ))}
-                    </ul>
-                  )}
-                  {!!a.customAudienceIds?.length && <p className="text-xs text-muted-foreground">{a.customAudienceIds.length} público(s) selecionado(s).</p>}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+      <Section title="Posicionamentos">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <OptionCard on={auto} onClick={() => edit({ platforms: [] })} title="Automáticos (recomendado)" text="A Meta escolhe onde o anúncio rende mais." />
+          <OptionCard on={!auto} onClick={() => auto && edit({ platforms: ["facebook", "instagram"] })} title="Manuais" text="Você escolhe as plataformas." />
+        </div>
+        {!auto && (
+          <div className="flex flex-wrap gap-4">
+            {PLATAFORMAS.map(([v, l]) => (
+              <label key={v} className="flex items-center gap-1.5 text-sm">
+                <input type="checkbox" checked={t.platforms.includes(v)} onChange={(e) => { const p = e.target.checked ? [...t.platforms, v] : t.platforms.filter((x) => x !== v); if (p.length) edit({ platforms: p }); }} /> {l}
+              </label>
+            ))}
+          </div>
+        )}
+      </Section>
+
+      <Section title="Agendamento">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Início" hint="Vazio = começa ao ativar"><input type="datetime-local" className={`${field} w-full`} value={toLocal(sch.start)} onChange={(e) => set({ schedule: { ...sch, start: toIso(e.target.value) } })} /></Field>
+          <Field label="Término" hint={cfg.budget?.type === "lifetime" ? "Obrigatório para orçamento total" : "Opcional"}><input type="datetime-local" className={`${field} w-full`} value={toLocal(sch.end)} onChange={(e) => set({ schedule: { ...sch, end: toIso(e.target.value) } })} /></Field>
+        </div>
       </Section>
     </div>
   );
@@ -159,7 +187,7 @@ function Chips({ items, onRemove }: { items: { k: string; l: string }[]; onRemov
   return (
     <div className="flex flex-wrap gap-1">
       {items.map((i) => (
-        <span key={i.k} className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs">
+        <span key={i.k} className="inline-flex items-center gap-1 rounded-full border border-white/15 px-2 py-0.5 text-xs">
           {i.l}<button type="button" aria-label={`Remover ${i.l}`} onClick={() => onRemove(i.k)}>×</button>
         </span>
       ))}

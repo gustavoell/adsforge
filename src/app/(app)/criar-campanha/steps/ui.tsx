@@ -1,5 +1,7 @@
 "use client";
+import type { LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
+import { cn } from "@/lib/utils";
 import type { Found } from "../actions";
 
 export const field = "h-8 rounded-lg border bg-background px-2 text-sm";
@@ -15,12 +17,40 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   );
 }
 
-export const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
-  <section className="space-y-3 rounded-xl border p-4">
-    <h2 className="font-medium">{title}</h2>
-    {children}
-  </section>
-);
+export function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-4 rounded-xl border border-white/8 bg-card p-5">
+      <div>
+        <h2 className="font-medium">{title}</h2>
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+// cartão selecionável (objetivo, CBO/ABO, posicionamentos…)
+export function OptionCard({ on, onClick, icon: Icon, title, text, disabled }: { on: boolean; onClick: () => void; icon?: LucideIcon; title: string; text?: string; disabled?: boolean }) {
+  return (
+    <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick} className={cn("flex w-full gap-3 rounded-xl border p-3 text-left transition-colors disabled:opacity-50", on ? "border-primary bg-primary/10" : "border-white/10 hover:bg-muted/40")}>
+      {Icon && <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", on ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}><Icon className="size-4" /></span>}
+      <span className="min-w-0">
+        <span className="block text-sm font-medium">{title}</span>
+        {text && <span className="block text-xs text-muted-foreground">{text}</span>}
+      </span>
+    </button>
+  );
+}
+
+export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string; hint?: string }[] }) {
+  return (
+    <div role="group" className="inline-flex flex-wrap gap-1 rounded-xl border border-white/10 bg-muted/20 p-1">
+      {options.map((o) => (
+        <button key={o.value} type="button" aria-pressed={value === o.value} title={o.hint} onClick={() => onChange(o.value)} className={cn("rounded-lg px-3 py-1.5 text-sm transition-colors", value === o.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>{o.label}</button>
+      ))}
+    </div>
+  );
+}
 
 // número opcional: campo vazio vira undefined
 export const num = (v: string): number | undefined => (v.trim() === "" || Number.isNaN(Number(v)) ? undefined : Number(v));

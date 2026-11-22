@@ -1,16 +1,19 @@
 "use client";
+import { Megaphone, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { PageCard } from "@/components/app/page-card";
 import { Button } from "@/components/ui/button";
 import { buildTargeting, groupsOf } from "@/lib/bulk/plan";
-import { publishJob, saveDraft, type Preview } from "./actions";
+import { createLabel, savedAgo, stepIssue } from "@/lib/bulk/wizard";
+import { previewJob, publishJob, saveDraft, type Preview } from "./actions";
+import { Stepper } from "./stepper";
 import { Anuncios } from "./steps/anuncios";
 import { Campanha } from "./steps/campanha";
 import { Conjuntos } from "./steps/conjuntos";
 import { Criativos } from "./steps/criativos";
+import { Resumo } from "./steps/resumo";
 import type { Draft, Lookups, UI } from "./types";
-
-const PASSOS = ["Criativos", "Campanha", "Conjuntos", "Anúncios"] as const;
 
 const DEFAULTS: Draft = {
   objective: "OUTCOME_SALES",
@@ -30,9 +33,12 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
   const [ui, setUi] = useState<UI>(initialUI);
   const [jobId, setJobId] = useState(jobInicial);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   const set = (p: Draft) => { setCfg((c) => ({ ...c, ...p })); setPreview(null); };
   const setUI = (p: Partial<UI>) => { setUi((u) => ({ ...u, ...p })); setPreview(null); };
@@ -40,13 +46,31 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
   const buildConfig = (): Draft => ({ ...cfg, activateOnPublish: cfg.activateOnPublish ?? false, groups: cfg.creativeLevel === "GROUPS" ? groupsOf(cfg.creatives ?? [], ui.groupOf) : undefined });
   const ativar = cfg.activateOnPublish ?? false;
 
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(t); }, []);
+
+  // no último passo o resumo se calcula sozinho; qualquer edição zera `preview` e recalcula
+  useEffect(() => {
+    if (step !== 3 || preview) return;
+    let vivo = true;
+    const t = setTimeout(async () => {
+      setPreviewBusy(true);
+      const r = await previewJob(buildConfig());
+      if (vivo) { setPreview(r); setPreviewBusy(false); }
+    }, 300);
+    return () => { vivo = false; clearTimeout(t); };
+    // buildConfig depende só de cfg/ui, já listados
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, preview, cfg, ui]);
+
   async function salvar(): Promise<string | null> {
     setBusy(true);
     const r = await saveDraft({ ...buildConfig(), _ui: ui } as Draft, jobId);
     setBusy(false);
     if (!r.ok) { setMsg({ ok: false, text: r.error }); return null; }
     setJobId(r.id);
-    setMsg({ ok: true, text: "Rascunho salvo." });
+    setSavedAt(Date.now());
+    setNow(Date.now());
+    setMsg(null);
     if (!jobId) router.replace(`/criar-campanha?rascunho=${r.id}`);
     return r.id;
   }
@@ -59,45 +83,45 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
     const r = await publishJob(id, ativar ? { activateOnPublish: true, confirmActivate: true } : { activateOnPublish: false });
     setBusy(false);
     if (!r.ok) return setMsg({ ok: false, text: r.error });
-    router.push("/fila");
+    router.push(`/fila?job=${id}`);
   }
 
+  const last = step === 3;
+  const issue = stepIssue(step, cfg) ?? (last ? (preview?.ok ? null : preview ? preview.errors[0] : "Calculando o resumo…") : null);
   const props = { cfg, set, ui, setUI, lk };
+  const saved = savedAgo(savedAt, now);
+
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Criar campanha</h1>
-      <ol className="flex flex-wrap gap-2">
-        {PASSOS.map((p, i) => (
-          <li key={p}>
-            <button type="button" onClick={() => setStep(i)} aria-current={i === step ? "step" : undefined} className={`rounded-full border px-3 py-1 text-sm ${i === step ? "bg-primary text-primary-foreground" : ""}`}>{i + 1}. {p}</button>
-          </li>
-        ))}
-      </ol>
+      <PageCard icon={Megaphone} title="Criar campanha" subtitle="Monte o lote em 4 passos; nada é publicado até o último." />
+      <Stepper step={step} onGo={(i) => i <= step && setStep(i)} />
 
-      {step === 0 && <Criativos {...props} />}
-      {step === 1 && <Campanha {...props} />}
-      {step === 2 && <Conjuntos {...props} />}
-      {step === 3 && <Anuncios {...props} preview={preview} setPreview={setPreview} buildConfig={buildConfig} />}
-
-      {step === 3 && (
-        <div className="space-y-2 rounded-xl border p-4">
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={ativar} onChange={(e) => set({ activateOnPublish: e.target.checked })} /> Ativar ao publicar
-          </label>
-          <p className="text-xs text-muted-foreground">Desmarcado, tudo é criado pausado na Meta.</p>
-        </div>
-      )}
-
-      {msg && <p role="status" className={`text-sm ${msg.ok ? "" : "text-destructive"}`}>{msg.text}</p>}
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" disabled={step === 0} onClick={() => setStep(step - 1)}>Voltar</Button>
-        {step < 3 && <Button type="button" onClick={() => setStep(step + 1)}>Avançar</Button>}
-        <Button type="button" variant="outline" disabled={busy} onClick={() => void salvar()}>Salvar rascunho</Button>
+      <div key={step} className="animate-in fade-in-0 slide-in-from-right-2 space-y-4 duration-200">
+        {step === 0 && <Criativos {...props} />}
+        {step === 1 && <Campanha {...props} />}
+        {step === 2 && <Conjuntos {...props} />}
         {step === 3 && (
-          <Button type="button" disabled={busy || !preview?.ok} onClick={() => (ativar ? setConfirmando(true) : void publicar())}>Publicar</Button>
+          <>
+            <Anuncios {...props} />
+            <Resumo preview={preview} busy={previewBusy} cfg={cfg} onRefresh={() => setPreview(null)} />
+          </>
         )}
-        {step === 3 && !preview?.ok && <span className="text-xs text-muted-foreground">Gere a prévia sem erros para publicar.</span>}
+      </div>
+
+      {msg && <p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "" : "text-destructive"}`}>{msg.text}</p>}
+
+      <div className="sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-card/95 px-4 py-3 shadow-lg backdrop-blur">
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" disabled={busy} onClick={() => void salvar()}><Save /> Salvar rascunho</Button>
+          {saved && <span className="text-xs text-muted-foreground" aria-live="polite">{saved}</span>}
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-3">
+          {issue && <span className="text-xs text-muted-foreground" role="note">{issue}</span>}
+          <Button type="button" variant="outline" disabled={step === 0 || busy} onClick={() => setStep(step - 1)}>Voltar</Button>
+          {last
+            ? <Button type="button" disabled={busy || previewBusy || !!issue} onClick={() => (ativar ? setConfirmando(true) : void publicar())}>{busy ? "Aguarde..." : createLabel(preview?.ok ? preview.totals.campaigns : undefined)}</Button>
+            : <Button type="button" disabled={!!issue} onClick={() => setStep(step + 1)}>Próximo</Button>}
+        </div>
       </div>
 
       {confirmando && (

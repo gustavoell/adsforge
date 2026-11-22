@@ -10,6 +10,7 @@ import { runPublish, type PublishStore } from "@/lib/bulk/publish";
 import { bulkConfigSchema, type BulkConfig } from "@/lib/bulk/schema";
 import { graph, MetaError } from "@/lib/meta/client";
 import { accountToken } from "@/lib/meta/account-token";
+import { supabaseStore } from "@/lib/meta/store";
 import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -184,4 +185,19 @@ export async function listAudiences(accountId: string): Promise<SearchResult> {
     const r = await graph<{ data: { id: string; name: string }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/customaudiences`, { params: { fields: "id,name", limit: 100 }, appSecret: t.appSecret });
     return { ok: true, results: (r.data ?? []).map((a) => ({ key: a.id, name: a.name })) };
   } catch (e) { return { ok: false, error: erroMeta(e) }; }
+}
+
+// re-sincroniza só os pixels desta conta (dono/gestor com a conta liberada, via accountToken)
+export async function recarregarPixels(accountId: string): Promise<{ ok: true; pixels: { fbPixelId: string; name: string }[] } | { ok: false; error: string }> {
+  const t = await tokenOf(accountId);
+  if (typeof t === "string") return { ok: false, error: t };
+  try {
+    const r = await graph<{ data: { id: string; name?: string }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/adspixels`, { params: { fields: "id,name", limit: 100 }, appSecret: t.appSecret });
+    const pixels = (r.data ?? []).map((p) => ({ fbPixelId: p.id, name: p.name ?? p.id }));
+    await supabaseStore().savePixels(pixels.map((p) => ({ fb_account_id: t.fb, fb_pixel_id: p.fbPixelId, name: p.name })));
+    await logActivity({ action: "conta.pixels", targetType: "ad_account", targetId: accountId, result: "ok", detail: { total: pixels.length } });
+    return { ok: true, pixels };
+  } catch (e) {
+    return { ok: false, error: erroMeta(e) };
+  }
 }
