@@ -80,7 +80,7 @@ export function liveSummary(c: Draft, groups?: string[][]) {
   const amount = c.budget?.amount ?? 0;
   // existente + CBO: o orçamento já está na campanha da Meta
   const perCampaign = c.existingCampaign?.budgetMode === "CBO" ? null : mode === "CBO" ? amount : (amount * adsetsPerAccount) / campaignsPerAccount;
-  return { adsets: adsetsPerAccount, adsPerAdset: t.adsets ? t.ads / t.adsets : 0, ads: t.ads / n, totalCampaigns: t.campaigns, totalAds: t.ads, perCampaign };
+  return { adsets: adsetsPerAccount, adsPerAdset: t.adsets ? t.ads / t.adsets : 0, ads: t.ads / n, totalCampaigns: t.campaigns, totalAdsets: t.adsets, totalAds: t.ads, perCampaign };
 }
 
 export const createLabel = (campaigns?: number) => (campaigns && campaigns > 1 ? `Criar ${campaigns} campanhas` : "Criar campanha");

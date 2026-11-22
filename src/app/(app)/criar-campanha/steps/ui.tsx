@@ -4,25 +4,25 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { Found } from "../actions";
 
-export const field = "h-8 rounded-lg border bg-background px-2 text-sm";
-export const area = "min-h-20 w-full rounded-lg border bg-background px-2 py-1 text-sm";
+export const field = "h-[34px] rounded-lg border bg-background px-2 text-[13px]";
+export const area = "min-h-20 w-full rounded-lg border bg-background px-2 py-1 text-[13px]";
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <label className="block space-y-1">
-      <span className="text-sm font-medium">{label}</span>
+      <span className="text-xs font-medium">{label}</span>
       {children}
-      {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
+      {hint && <span className="block text-[11px] text-muted-foreground">{hint}</span>}
     </label>
   );
 }
 
 export function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <section className="space-y-4 rounded-xl border border-white/8 bg-card p-5">
+    <section className="space-y-3 rounded-xl border border-white/8 bg-card p-4">
       <div>
-        <h2 className="font-medium">{title}</h2>
-        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+        <h2 className="text-sm font-semibold">{title}</h2>
+        {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
       </div>
       {children}
     </section>
@@ -32,11 +32,11 @@ export function Section({ title, hint, children }: { title: string; hint?: strin
 // cartão selecionável (objetivo, CBO/ABO, posicionamentos…)
 export function OptionCard({ on, onClick, icon: Icon, title, text, disabled }: { on: boolean; onClick: () => void; icon?: LucideIcon; title: string; text?: string; disabled?: boolean }) {
   return (
-    <button type="button" role="radio" aria-checked={on} disabled={disabled} onClick={onClick} className={cn("flex w-full gap-3 rounded-xl border p-3 text-left transition-colors disabled:opacity-50", on ? "border-primary bg-primary/10" : "border-white/10 hover:bg-muted/40")}>
-      {Icon && <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", on ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}><Icon className="size-4" /></span>}
+    <button type="button" role="radio" aria-checked={on} disabled={disabled} onClick={onClick} className={cn("flex w-full gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors disabled:opacity-50", on ? "border-primary bg-primary/10" : "border-white/10 hover:bg-muted/40")}>
+      {Icon && <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", on ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}><Icon className="size-4" /></span>}
       <span className="min-w-0">
-        <span className="block text-sm font-medium">{title}</span>
-        {text && <span className="block text-xs text-muted-foreground">{text}</span>}
+        <span className="block text-[13px] font-semibold">{title}</span>
+        {text && <span className="block text-[11px] text-muted-foreground">{text}</span>}
       </span>
     </button>
   );
@@ -46,7 +46,7 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
   return (
     <div role="radiogroup" className="inline-flex flex-wrap gap-1 rounded-xl border border-white/10 bg-muted/20 p-1">
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} title={o.hint} onClick={() => onChange(o.value)} className={cn("rounded-lg px-3 py-1.5 text-sm transition-colors", value === o.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>{o.label}</button>
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} title={o.hint} onClick={() => onChange(o.value)} className={cn("rounded-lg px-3 py-1 text-[13px] transition-colors", value === o.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>{o.label}</button>
       ))}
     </div>
   );
@@ -92,7 +92,7 @@ export function Search({ placeholder, run, onPick }: { placeholder: string; run:
 }
 
 // rótulo pequeno em caixa alta que abre uma seção dentro do cartão
-export const Eyebrow = ({ children }: { children: React.ReactNode }) => <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{children}</h3>;
+export const Eyebrow = ({ children }: { children: React.ReactNode }) => <h3 className="mt-3 font-mono text-[10px] font-semibold uppercase tracking-wider text-subtle-foreground first:mt-0">{children}</h3>;
 
 export function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (

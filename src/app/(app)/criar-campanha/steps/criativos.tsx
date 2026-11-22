@@ -42,13 +42,13 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
     return (
       <EmptyState
         icon={Images} title="Sua biblioteca está vazia" text="Envie arquivos, importe do Google Drive ou abra a biblioteca para organizar sua mídia."
-        action={<div className="flex flex-wrap items-center justify-center gap-2"><Uploader pasta={null} /><Link href="/midia" className="text-sm underline">Ir para a biblioteca</Link></div>}
+        action={<div className="flex flex-wrap items-center justify-center gap-2"><Uploader pasta={null} /><Link href="/midia" className="text-[13px] underline">Ir para a biblioteca</Link></div>}
       />
     );
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <Section title="Escolha os criativos" hint="A ordem da seleção define a ordem dos anúncios.">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
@@ -66,7 +66,7 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
           </div>
         </div>
 
-        {filtered.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Nenhum criativo encontrado para esse filtro.</p>}
+        {filtered.length === 0 && <p className="py-6 text-center text-[13px] text-muted-foreground">Nenhum criativo encontrado para esse filtro.</p>}
 
         {view === "grid" ? (
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
@@ -89,11 +89,11 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
               const i = sel.indexOf(m.id);
               return (
                 <li key={m.id}>
-                  <button type="button" onClick={() => toggle(m.id)} aria-pressed={i >= 0} className={cn("flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-muted/40", i >= 0 && "bg-primary/10")}>
+                  <button type="button" onClick={() => toggle(m.id)} aria-pressed={i >= 0} className={cn("flex w-full items-center gap-3 px-3 py-2 text-left text-[13px] hover:bg-muted/40", i >= 0 && "bg-primary/10")}>
                     <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full border text-xs", i >= 0 ? "border-primary bg-primary text-primary-foreground" : "border-white/20")}>{i >= 0 ? i + 1 : ""}</span>
                     <Thumb m={m} className="size-10 shrink-0 overflow-hidden rounded-lg" />
                     <span className="min-w-0 flex-1 truncate">{m.name}</span>
-                    <span className="text-xs text-muted-foreground">{m.kind === "video" ? "Vídeo" : "Imagem"}</span>
+                    <span className="text-[11px] text-muted-foreground">{m.kind === "video" ? "Vídeo" : "Imagem"}</span>
                   </button>
                 </li>
               );
@@ -102,7 +102,7 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
         )}
 
         {page.pages > 1 && (
-          <div className="flex items-center justify-center gap-3 text-sm">
+          <div className="flex items-center justify-center gap-3 text-[13px]">
             <Button type="button" size="xs" variant="outline" disabled={page.page === 0} onClick={() => setPg(page.page - 1)}>Anterior</Button>
             <span className="tabular-nums">{page.page + 1} / {page.pages}</span>
             <Button type="button" size="xs" variant="outline" disabled={page.page >= page.pages - 1} onClick={() => setPg(page.page + 1)}>Próxima</Button>
@@ -114,7 +114,7 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
         <Section title="Ordem e grupos" hint="Os grupos só valem quando o nível do criativo for “Grupos” (passo Campanha): criativos do mesmo grupo vão juntos no mesmo conjunto.">
           <ol className="space-y-1">
             {sel.map((id, i) => (
-              <li key={id} className="flex items-center gap-2 text-sm">
+              <li key={id} className="flex items-center gap-2 text-[13px]">
                 <span className="w-6 text-right text-muted-foreground">{i + 1}.</span>
                 <span className="min-w-0 flex-1 truncate">{byId.get(id)?.name ?? id}</span>
                 <label className="flex items-center gap-1 text-xs">Grupo

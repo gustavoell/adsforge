@@ -16,15 +16,15 @@ function ListField({ label, hint, items, onChange }: { label: string; hint?: str
   const push = (next: string[]) => { setRows(next); onChange(next.filter((s) => s.trim())); };
   return (
     <div className="space-y-1.5">
-      <span className="text-sm font-medium">{label}</span>
+      <span className="text-xs font-medium">{label}</span>
       {rows.map((r, i) => (
         <div key={i} className="flex gap-2">
-          <textarea rows={2} aria-label={`${label} ${i + 1}`} value={r} onChange={(e) => push(rows.map((x, j) => (j === i ? e.target.value : x)))} className="min-h-12 w-full rounded-lg border border-white/10 bg-background px-2 py-1 text-sm" />
+          <textarea rows={2} aria-label={`${label} ${i + 1}`} value={r} onChange={(e) => push(rows.map((x, j) => (j === i ? e.target.value : x)))} className="min-h-12 w-full rounded-lg border border-white/10 bg-background px-2 py-1 text-[13px]" />
           <Button type="button" size="icon-sm" variant="ghost" aria-label={`Remover ${label} ${i + 1}`} disabled={rows.length === 1 && !r} onClick={() => push(rows.length === 1 ? [""] : rows.filter((_, j) => j !== i))}><X /></Button>
         </div>
       ))}
       <Button type="button" size="xs" variant="outline" onClick={() => push([...rows, ""])}><Plus /> Adicionar</Button>
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
     </div>
   );
 }
@@ -43,16 +43,16 @@ export function Anuncios({ cfg, set, lk }: StepProps) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
-      <div className="space-y-4">
+      <div className="space-y-3">
         <Section title="Página e Instagram por conta">
-          {accounts.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma conta selecionada.</p>}
+          {accounts.length === 0 && <p className="text-[13px] text-muted-foreground">Nenhuma conta selecionada.</p>}
           <ul className="space-y-2">
             {accounts.map((a) => {
               const info = lk.accounts.find((x) => x.id === a.adAccountId);
               const pages = lk.pages.filter((p) => p.connectionId === info?.connectionId);
               return (
                 <li key={a.adAccountId} className="space-y-2 rounded-lg border border-white/10 p-3">
-                  <div className="text-sm font-medium">{info?.name ?? a.adAccountId}</div>
+                  <div className="text-[13px] font-medium">{info?.name ?? a.adAccountId}</div>
                   <div className="grid gap-2 sm:grid-cols-2">
                     <Field label="Página">
                       <select className={`${field} w-full`} value={a.pageId} onChange={(e) => { const p = pages.find((x) => x.fbPageId === e.target.value); patchAcc(a.adAccountId, { pageId: e.target.value, instagramId: p?.igId ?? undefined }); }}>
@@ -102,24 +102,24 @@ export function Anuncios({ cfg, set, lk }: StepProps) {
           <div className="flex items-center gap-2 p-3">
             <span className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground"><ThumbsUp className="size-4" /></span>
             <div className="min-w-0">
-              <div className="truncate text-sm font-medium">{page0?.name ?? "Nome da página"}</div>
-              <div className="text-xs text-muted-foreground">Patrocinado</div>
+              <div className="truncate text-[13px] font-medium">{page0?.name ?? "Nome da página"}</div>
+              <div className="text-[11px] text-muted-foreground">Patrocinado</div>
             </div>
           </div>
-          <p className="whitespace-pre-wrap px-3 pb-2 text-sm">{t.primaryTexts[0] ?? "O texto principal aparece aqui."}</p>
+          <p className="whitespace-pre-wrap px-3 pb-2 text-[13px]">{t.primaryTexts[0] ?? "O texto principal aparece aqui."}</p>
           <div className="flex aspect-square items-center justify-center bg-muted text-muted-foreground">
             {media0?.thumb ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={media0.thumb} alt={media0.name} className="size-full object-cover" /> : <Film className="size-8" />}
           </div>
           <div className="flex items-center justify-between gap-2 bg-muted/30 p-3">
             <div className="min-w-0">
               <div className="truncate text-xs uppercase text-muted-foreground">{t.displayLink || (t.url ? t.url.replace(/^https?:\/\//, "").split("/")[0] : "seusite.com.br")}</div>
-              <div className="truncate text-sm font-medium">{t.headlines[0] ?? "Título do anúncio"}</div>
-              {t.descriptions[0] && <div className="truncate text-xs text-muted-foreground">{t.descriptions[0]}</div>}
+              <div className="truncate text-[13px] font-medium">{t.headlines[0] ?? "Título do anúncio"}</div>
+              {t.descriptions[0] && <div className="truncate text-[11px] text-muted-foreground">{t.descriptions[0]}</div>}
             </div>
             {t.cta !== "NO_BUTTON" && <span className="shrink-0 rounded-md bg-white/10 px-3 py-1.5 text-xs font-medium">{CTAS[t.cta] ?? t.cta}</span>}
           </div>
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">Prévia ilustrativa com o primeiro criativo e os primeiros textos.</p>
+        <p className="mt-2 text-[11px] text-muted-foreground">Prévia ilustrativa com o primeiro criativo e os primeiros textos.</p>
       </aside>
     </div>
   );

@@ -19,30 +19,30 @@ export function Resumo({ preview, busy, cfg, onRefresh }: { preview: Preview | n
     <Section title="Resumo antes de publicar">
       <div className="flex items-center gap-2">
         <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onRefresh}><RefreshCw className={busy ? "animate-spin" : ""} /> {busy ? "Calculando…" : "Atualizar resumo"}</Button>
-        <span className="text-xs text-muted-foreground">{cfg.activateOnPublish ? "Será publicado ATIVO." : "Será publicado pausado."}</span>
+        <span className="text-[11px] text-muted-foreground">{cfg.activateOnPublish ? "Será publicado ATIVO." : "Será publicado pausado."}</span>
       </div>
-      {preview && !preview.ok && <ul className="list-disc space-y-1 pl-5 text-sm text-destructive">{preview.errors.map((e) => <li key={e}>{e}</li>)}</ul>}
+      {preview && !preview.ok && <ul className="list-disc space-y-1 pl-5 text-[13px] text-destructive">{preview.errors.map((e) => <li key={e}>{e}</li>)}</ul>}
       {preview?.ok && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           <div className="grid grid-cols-3 gap-3">
             {([["Campanhas", preview.totals.campaigns], ["Conjuntos", preview.totals.adsets], ["Anúncios", preview.totals.ads]] as const).map(([l, v]) => (
-              <div key={l} className="rounded-xl border border-white/10 p-3 text-center"><div className="text-2xl font-semibold tabular-nums">{v}</div><div className="text-xs text-muted-foreground">{l}</div></div>
+              <div key={l} className="rounded-xl border border-white/10 p-3 text-center"><div className="text-2xl font-semibold tabular-nums">{v}</div><div className="text-[11px] text-muted-foreground">{l}</div></div>
             ))}
           </div>
           <div>
-            <div className="text-sm font-medium">Orçamento somado por conta</div>
-            <ul className="text-sm">{preview.budgets.map((b) => <li key={b.id}>{b.name}: {b.label} {cfg.budget?.type === "lifetime" ? "no total" : "por dia"}</li>)}</ul>
+            <div className="text-[13px] font-medium">Orçamento somado por conta</div>
+            <ul className="text-[13px]">{preview.budgets.map((b) => <li key={b.id}>{b.name}: {b.label} {cfg.budget?.type === "lifetime" ? "no total" : "por dia"}</li>)}</ul>
           </div>
           {preview.warnings.length > 0 && (
-            <ul className="space-y-1 text-sm text-amber-500">{preview.warnings.map((w, i) => <li key={i} className="flex gap-2"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{w}</li>)}</ul>
+            <ul className="space-y-1 text-[13px] text-amber-500">{preview.warnings.map((w, i) => <li key={i} className="flex gap-2"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{w}</li>)}</ul>
           )}
-          <button type="button" aria-expanded={aberto} className="text-sm underline" onClick={() => setAberto(!aberto)}>{aberto ? "Ocultar nomes" : `Ver os ${lista.length} nomes`}</button>
+          <button type="button" aria-expanded={aberto} className="text-[13px] underline" onClick={() => setAberto(!aberto)}>{aberto ? "Ocultar nomes" : `Ver os ${lista.length} nomes`}</button>
           {aberto && (
             <div className="space-y-2">
               <ul className="max-h-80 overflow-auto rounded-lg border border-white/10 text-xs">
                 {page.rows.map((n, i) => <li key={i} className="border-b border-white/8 px-2 py-1 last:border-0"><span className="text-muted-foreground">{NIVEL[n.level as keyof typeof NIVEL]} · {n.account}</span><br />{n.name}</li>)}
               </ul>
-              <div className="flex items-center gap-2 text-sm">
+              <div className="flex items-center gap-2 text-[13px]">
                 <Button type="button" size="xs" variant="outline" disabled={page.page === 0} onClick={() => setPg(page.page - 1)}>Anterior</Button>
                 <span>{page.page + 1} / {page.pages}</span>
                 <Button type="button" size="xs" variant="outline" disabled={page.page >= page.pages - 1} onClick={() => setPg(page.page + 1)}>Próxima</Button>

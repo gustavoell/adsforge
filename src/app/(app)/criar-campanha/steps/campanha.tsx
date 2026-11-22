@@ -3,10 +3,9 @@ import { ChevronRight, Coins, Eye, Layers, Megaphone, MousePointerClick, Refresh
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { formatBudget, groupsOf } from "@/lib/bulk/plan";
-import { MAX_ADS_PER_JOB, SPECIAL_CATEGORIES } from "@/lib/bulk/schema";
+import { SPECIAL_CATEGORIES } from "@/lib/bulk/schema";
 import { MAX_NAME_BYTES, renderName } from "@/lib/naming";
-import { BID_LABELS, bidOptions, coerceBid, liveSummary, structureSummary } from "@/lib/bulk/wizard";
+import { BID_LABELS, bidOptions, coerceBid } from "@/lib/bulk/wizard";
 import { cn } from "@/lib/utils";
 import { listExistingCampaigns, sincronizarContas, type ExistingCampaign } from "../actions";
 import type { Draft, StepProps } from "../types";
@@ -19,7 +18,6 @@ const OBJETIVOS = [
   ["OUTCOME_LEADS", "Cadastros", UserPlus],
 ] as const;
 type Obj = (typeof OBJETIVOS)[number][0];
-const NIVEIS = [["AD", "Anúncio (todos os criativos no mesmo conjunto)"], ["ADSET", "Conjunto (um conjunto por criativo)"], ["CAMPAIGN", "Campanha (uma campanha por criativo)"], ["GROUPS", "Grupos (um conjunto por grupo)"]] as const;
 const CATEGORIAS: [string, string][] = [["", "Nenhuma"], ["FINANCIAL_PRODUCTS_SERVICES", "Produtos e serviços financeiros"], ["EMPLOYMENT", "Emprego"], ["HOUSING", "Moradia"], ["ISSUES_ELECTIONS_POLITICS", "Questões sociais, eleições ou política"], ["ONLINE_GAMBLING_AND_GAMING", "Jogos de azar online"]]
 const PAISES = ["BR", "US", "PT", "AR", "MX", "CO", "CL", "ES"];
 const bytes = (s: string) => new TextEncoder().encode(s).length;
@@ -38,9 +36,6 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
   const naming = cfg.naming ?? { campaign: "", adset: "", ad: "" };
   const lista = lk.accounts.filter((a) => a.name.toLowerCase().includes(filtro.toLowerCase()));
   const currencies = [...new Set(accounts.map((a) => lk.accounts.find((x) => x.id === a.adAccountId)?.currency).filter((c): c is string => !!c))];
-  const groups = nivel === "GROUPS" ? groupsOf(cfg.creatives ?? [], ui.groupOf) : undefined;
-  const resumo = structureSummary(cfg, groups);
-  const live = liveSummary(cfg, groups);
   const namingPresets = lk.presets.filter((p) => p.kind === "naming");
   const [nIdx, setNIdx] = useState(0);
   const [hoje] = useState(() => new Date());
@@ -90,23 +85,23 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
   };
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
-      <section className="space-y-6 rounded-xl border border-white/8 bg-card p-5">
+    <>
+      <section className="space-y-3 rounded-xl border border-white/8 bg-card p-4">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="font-medium">Configuração da campanha</h2>
+          <h2 className="text-sm font-semibold">Configuração da campanha</h2>
           <ObjectivePicker value={objective} onChange={setObjective} disabled={!!ex} />
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-2">
           <Eyebrow>Identificação</Eyebrow>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-medium">Contas de anúncio ({accounts.length}/100)</span>
+            <span className="text-xs font-medium">Contas de anúncio ({accounts.length}/100)</span>
             <Button type="button" size="sm" variant="outline" disabled={syncing} onClick={() => void sincronizar()}><RefreshCw className={syncing ? "animate-spin" : ""} /> Sincronizar</Button>
           </div>
           {syncMsg && <p role={syncMsg.ok ? "status" : "alert"} className={`text-xs ${syncMsg.ok ? "text-muted-foreground" : "text-destructive"}`}>{syncMsg.text}</p>}
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-2 top-2 size-4 text-muted-foreground" />
+              <Search className="pointer-events-none absolute left-2 top-[9px] size-4 text-muted-foreground" />
               <input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Buscar contas" aria-label="Buscar contas" className={`${field} w-56 pl-8`} />
             </div>
             <Button type="button" size="sm" variant="outline" onClick={todas}>Selecionar disponíveis</Button>
@@ -115,7 +110,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
           <ul className="grid max-h-60 gap-2 overflow-auto sm:grid-cols-2">
             {lista.map((a) => (
               <li key={a.id}>
-                <label className={`flex items-start gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm ${a.block ? "opacity-50" : chosen.has(a.id) ? "border-primary bg-primary/10" : "cursor-pointer hover:bg-muted/40"}`}>
+                <label className={`flex items-start gap-2 rounded-lg border border-white/10 px-3 py-2 text-[13px] ${a.block ? "opacity-50" : chosen.has(a.id) ? "border-primary bg-primary/10" : "cursor-pointer hover:bg-muted/40"}`}>
                   <input type="checkbox" className="mt-1" disabled={!!a.block || (!chosen.has(a.id) && accounts.length >= 100)} checked={chosen.has(a.id)} onChange={() => toggle(a.id)} />
                   <span className="min-w-0">
                     <span className="block truncate">{a.name}</span>
@@ -130,7 +125,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
           <div className="space-y-3 rounded-lg border border-white/10 px-3 py-2.5">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <span className="text-sm font-medium">Adicionar a uma campanha existente</span>
+                <span className="text-[13px] font-medium">Adicionar a uma campanha existente</span>
                 <p className="text-xs text-muted-foreground">{multi ? "Disponível só com uma conta de anúncio selecionada." : !accounts.length ? "Selecione uma conta para escolher a campanha." : "Cria só os conjuntos e anúncios, dentro de uma campanha que já existe na Meta."}</p>
               </div>
               <Switch on={exOn} onChange={toggleExisting} label="Adicionar a uma campanha existente" disabled={multi || !accounts.length} />
@@ -147,7 +142,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
         </div>
 
         {!ex && (
-          <div className="space-y-3">
+          <div className="space-y-2">
             <Eyebrow>Nome da campanha</Eyebrow>
             <div className="flex flex-wrap items-center gap-2">
               <input aria-label="Nome da campanha" className={`${field} min-w-64 flex-1`} value={naming.campaign} onChange={(e) => set({ naming: { ...naming, campaign: e.target.value } })} />
@@ -170,9 +165,9 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
           </div>
         )}
 
-        <div className="space-y-3">
+        <div className="space-y-2">
           <Eyebrow>Tipo de campanha</Eyebrow>
-          <div role="radiogroup" aria-label="Tipo de campanha" className="grid gap-3 sm:grid-cols-3">
+          <div role="radiogroup" aria-label="Tipo de campanha" className="grid gap-2 sm:grid-cols-3">
             <OptionCard on={mode === "CBO"} disabled={!!ex} onClick={() => set({ budget: { ...budget, mode: "CBO" } })} icon={Coins} title="CBO" text="Orçamento na campanha" />
             <OptionCard on={mode === "ABO"} disabled={!!ex} onClick={() => set({ budget: { ...budget, mode: "ABO" } })} icon={Layers} title="ABO" text="Orçamento no conjunto" />
             <OptionCard on={false} disabled onClick={() => {}} icon={ShoppingBag} title="Catálogo" text="Em breve" />
@@ -195,26 +190,9 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
           )}
         </div>
 
-        <div className="space-y-3">
-          <Eyebrow>Estrutura do lote</Eyebrow>
-          <Field label="Nível do criativo">
-            <select className={`${field} w-full sm:w-96`} value={nivel} onChange={(e) => set({ creativeLevel: e.target.value as Draft["creativeLevel"] })}>
-              {NIVEIS.filter(([v]) => !(ex && v === "CAMPAIGN")).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
-          </Field>
-          <div className="grid gap-3 sm:grid-cols-3">
-            {ex ? null : nivel === "CAMPAIGN"
-              ? <Qtd label="Campanhas por criativo" v={cfg.campaignsPerCreative} on={(v) => set({ campaignsPerCreative: v })} />
-              : <Qtd label="Campanhas por conta" v={cfg.campaignCount} on={(v) => set({ campaignCount: v })} />}
-            <Qtd label="Conjuntos por campanha" v={cfg.adSetsPerCampaign} on={(v) => set({ adSetsPerCampaign: v })} />
-            <Qtd label="Cópias de cada anúncio" v={cfg.adsPerCreative} on={(v) => set({ adsPerCreative: v })} />
-          </div>
-          <p className="rounded-lg bg-muted/30 px-3 py-2 text-sm" aria-live="polite">{resumo ? resumo.line : "Complete contas, criativos e quantidades para ver o resumo."} <span className="text-xs text-muted-foreground">(limite de {MAX_ADS_PER_JOB} anúncios)</span></p>
-        </div>
-
-        <div className="space-y-3">
+        <div className="space-y-2">
           <Eyebrow>Estratégia de lance</Eyebrow>
-          <div role="radiogroup" aria-label="Estratégia de lance" className="grid gap-3 sm:grid-cols-2">
+          <div role="radiogroup" aria-label="Estratégia de lance" className="grid gap-2 sm:grid-cols-2">
             {bidOptions(objective).map((v) => <OptionCard key={v} on={bid === v} disabled={!!ex?.bidStrategy && ex.bidStrategy !== v} onClick={() => set({ bidStrategy: v })} title={BID_LABELS[v].label} text={BID_LABELS[v].hint} />)}
           </div>
           {(bid === "COST_CAP" || bid === "LOWEST_COST_WITH_BID_CAP") && (
@@ -230,7 +208,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
         </div>
 
         {!ex && (
-          <div className="space-y-3">
+          <div className="space-y-2">
             <Eyebrow>Categoria especial</Eyebrow>
             <select aria-label="Categoria especial" className={`${field} w-full`} value={cats[0] ?? ""} onChange={(e) => (SPECIAL_CATEGORIES as readonly string[]).includes(e.target.value) ? set({ specialAdCategories: [e.target.value as (typeof SPECIAL_CATEGORIES)[number]], specialAdCategoryCountry: cfg.specialAdCategoryCountry?.length ? cfg.specialAdCategoryCountry : ["BR"] }) : set({ specialAdCategories: [], specialAdCategoryCountry: undefined })}>
               {CATEGORIAS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -246,46 +224,17 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
           </div>
         )}
 
-        <div className={cn("flex items-center justify-between gap-3 rounded-xl border px-4 py-3", ativar ? "border-destructive/50 bg-destructive/10" : "border-amber-500/40 bg-amber-500/10")}>
+        <div className={cn("flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5", ativar ? "border-destructive/50 bg-destructive/10" : "border-amber-500/40 bg-amber-500/10")}>
           <div>
-            <span className="text-sm font-medium">{ativar ? "Publicar ativas" : "Publicar pausadas"}</span>
+            <span className="text-[13px] font-medium">{ativar ? "Publicar ativas" : "Publicar pausadas"}</span>
             <p className="flex items-center gap-2 text-xs text-muted-foreground"><Eye className="size-3.5" />{ativar ? "As campanhas começam a gastar assim que forem criadas; vamos pedir uma confirmação antes de publicar." : "Tudo é criado pausado na Meta; você ativa quando quiser."}</p>
           </div>
           <Switch on={ativar} onChange={(v) => set({ activateOnPublish: v })} label="Publicar ativas" />
         </div>
       </section>
-
-      <aside aria-label="Resumo" className="space-y-3 rounded-xl border border-white/8 bg-card p-4 lg:sticky lg:top-4">
-        <h2 className="font-medium">Resumo</h2>
-        {live ? (
-          <dl className="space-y-1.5 text-sm">
-            <Row k="Conjuntos" v={live.adsets} />
-            <Row k="Anúncios por conjunto" v={+live.adsPerAdset.toFixed(1)} />
-            <Row k="Anúncios" v={live.ads} />
-            <div className="my-2 border-t border-white/10" />
-            <Row k="Total de campanhas" v={live.totalCampaigns} strong />
-            <Row k="Total de anúncios" v={live.totalAds} strong />
-            <div className="my-2 border-t border-white/10" />
-            <dt className="text-xs text-muted-foreground">Orçamento por campanha</dt>
-            {live.perCampaign === null
-              ? <dd className="text-muted-foreground">Definido na campanha existente</dd>
-              : currencies.length
-                ? currencies.map((c) => <dd key={c} className="flex justify-between tabular-nums"><span className="text-muted-foreground">{c}</span><span>{formatBudget(live.perCampaign!, c)}</span></dd>)
-                : <dd className="text-muted-foreground">Selecione uma conta</dd>}
-          </dl>
-        ) : <p className="text-sm text-muted-foreground">Complete contas, criativos e quantidades para ver o resumo.</p>}
-      </aside>
-    </div>
+    </>
   );
 }
-
-const Row = ({ k, v, strong }: { k: string; v: number; strong?: boolean }) => (
-  <div className="flex justify-between"><dt className="text-muted-foreground">{k}</dt><dd className={cn("tabular-nums", strong && "font-semibold text-primary")}>{v}</dd></div>
-);
-
-const Qtd = ({ label, v, on }: { label: string; v?: number; on: (v: number) => void }) => (
-  <Field label={label}><input type="number" min={1} className={`${field} w-full`} value={v ?? ""} onChange={(e) => on(num(e.target.value) as number)} /></Field>
-);
 
 // objetivo compacto no canto do cartão: "Vendas ›"
 function ObjectivePicker({ value, onChange, disabled }: { value: Obj; onChange: (v: Obj) => void; disabled?: boolean }) {
@@ -293,7 +242,7 @@ function ObjectivePicker({ value, onChange, disabled }: { value: Obj; onChange: 
   const [, label, Cur] = OBJETIVOS.find((o) => o[0] === value)!;
   return (
     <div className="relative">
-      <button type="button" aria-haspopup="listbox" aria-expanded={open} disabled={disabled} title={disabled ? "Definido pela campanha existente" : "Objetivo"} onClick={() => setOpen(!open)} className="flex h-8 items-center gap-1.5 rounded-lg border border-white/10 bg-background px-2.5 text-sm hover:bg-muted/40 disabled:opacity-60">
+      <button type="button" aria-haspopup="listbox" aria-expanded={open} disabled={disabled} title={disabled ? "Definido pela campanha existente" : "Objetivo"} onClick={() => setOpen(!open)} className="flex h-[34px] items-center gap-1.5 rounded-lg border border-white/10 bg-background px-2.5 text-[13px] hover:bg-muted/40 disabled:opacity-60">
         <Cur className="size-4 text-primary" /> {label} <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} />
       </button>
       {open && (

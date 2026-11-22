@@ -63,7 +63,7 @@ describe("campanha existente", () => {
     expect(seen).toEqual(["campaign:done", "adset:pending", "ad:pending"]);
   });
   it("resumo ao vivo: 1 campanha mesmo com campaignCount 3", () => {
-    expect(liveSummary({ ...base, existingCampaign: ex("ABO") })).toMatchObject({ totalCampaigns: 1, adsets: 2, ads: 4, adsPerAdset: 2, perCampaign: 100 });
+    expect(liveSummary({ ...base, existingCampaign: ex("ABO") })).toMatchObject({ totalCampaigns: 1, totalAdsets: 2, adsets: 2, ads: 4, adsPerAdset: 2, perCampaign: 100 });
     expect(liveSummary({ ...base, existingCampaign: ex("CBO") })?.perCampaign).toBeNull();
     expect(liveSummary(base)).toMatchObject({ totalCampaigns: 3, perCampaign: 50 });
   });

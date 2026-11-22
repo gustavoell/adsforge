@@ -3,12 +3,15 @@ import { RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { buildTargeting, type Geo, type TForm } from "@/lib/bulk/plan";
+import { buildTargeting, groupsOf, type Geo, type TForm } from "@/lib/bulk/plan";
+import { MAX_ADS_PER_JOB } from "@/lib/bulk/schema";
+import { structureSummary } from "@/lib/bulk/wizard";
 import { listAudiences, recarregarPixels, searchGeo, searchInterests, type Found } from "../actions";
 import type { Draft, PixelOpt, StepProps } from "../types";
 import { field, Field, num, OptionCard, Search, Section } from "./ui";
 
 const PLATAFORMAS = [["facebook", "Facebook"], ["instagram", "Instagram"], ["audience_network", "Audience Network"], ["messenger", "Messenger"]] as const;
+const NIVEIS = [["AD", "Anúncio (todos os criativos no mesmo conjunto)"], ["ADSET", "Conjunto (um conjunto por criativo)"], ["CAMPAIGN", "Campanha (uma campanha por criativo)"], ["GROUPS", "Grupos (um conjunto por grupo)"]] as const;
 const EVENTOS = ["PURCHASE", "LEAD", "COMPLETE_REGISTRATION", "ADD_TO_CART", "INITIATE_CHECKOUT", "VIEW_CONTENT"];
 
 // ISO <-> valor de <input type="datetime-local"> (hora local do navegador)
@@ -17,6 +20,9 @@ const toIso = (v: string) => (v ? new Date(v).toISOString() : undefined);
 
 export function Conjuntos({ cfg, set, ui, setUI, lk }: StepProps) {
   const accounts = cfg.accounts ?? [];
+  const ex = cfg.existingCampaign;
+  const nivel = cfg.creativeLevel ?? "AD";
+  const resumo = structureSummary(cfg, nivel === "GROUPS" ? groupsOf(cfg.creatives ?? [], ui.groupOf) : undefined);
   const first = accounts[0]?.adAccountId ?? "";
   const t = ui.tform;
   const edit = (p: Partial<TForm>) => {
@@ -52,14 +58,23 @@ export function Conjuntos({ cfg, set, ui, setUI, lk }: StepProps) {
   const auto = t.platforms.length === 0;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {!first && <p className="rounded-lg border border-amber-500/50 p-3 text-sm">Selecione ao menos uma conta no passo Campanha para buscar locais e interesses.</p>}
 
       <Section title="Estrutura">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Conjuntos por campanha"><input type="number" min={1} className={`${field} w-full`} value={cfg.adSetsPerCampaign ?? ""} onChange={(e) => set({ adSetsPerCampaign: num(e.target.value) as number })} /></Field>
-          <Field label="Cópias de cada anúncio" hint="Quantos anúncios iguais por criativo em cada conjunto"><input type="number" min={1} className={`${field} w-full`} value={cfg.adsPerCreative ?? ""} onChange={(e) => set({ adsPerCreative: num(e.target.value) as number })} /></Field>
+        <Field label="Nível do criativo">
+          <select className={`${field} w-full sm:w-96`} value={nivel} onChange={(e) => set({ creativeLevel: e.target.value as Draft["creativeLevel"] })}>
+            {NIVEIS.filter(([v]) => !(ex && v === "CAMPAIGN")).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </Field>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {ex ? null : nivel === "CAMPAIGN"
+            ? <Qtd label="Campanhas por criativo" v={cfg.campaignsPerCreative} on={(v) => set({ campaignsPerCreative: v })} />
+            : <Qtd label="Campanhas por conta" v={cfg.campaignCount} on={(v) => set({ campaignCount: v })} />}
+          <Qtd label="Conjuntos por campanha" v={cfg.adSetsPerCampaign} on={(v) => set({ adSetsPerCampaign: v })} />
+          <Qtd label="Cópias de cada anúncio" v={cfg.adsPerCreative} on={(v) => set({ adsPerCreative: v })} />
         </div>
+        <p className="rounded-lg bg-muted/30 px-3 py-2 text-xs" aria-live="polite">{resumo ? resumo.line : "Complete contas, criativos e quantidades para ver o resumo."} <span className="text-[11px] text-muted-foreground">(limite de {MAX_ADS_PER_JOB} anúncios)</span></p>
       </Section>
 
       <Section title="Conversão" hint={precisaPixel ? "Vendas e Cadastros precisam de um pixel por conta." : "Pixel é opcional para este objetivo."}>
@@ -158,7 +173,7 @@ export function Conjuntos({ cfg, set, ui, setUI, lk }: StepProps) {
       </Section>
 
       <Section title="Posicionamentos">
-        <div role="radiogroup" aria-label="Posicionamentos" className="grid gap-3 sm:grid-cols-2">
+        <div role="radiogroup" aria-label="Posicionamentos" className="grid gap-2 sm:grid-cols-2">
           <OptionCard on={auto} onClick={() => edit({ platforms: [] })} title="Automáticos (recomendado)" text="A Meta escolhe onde o anúncio rende mais." />
           <OptionCard on={!auto} onClick={() => auto && edit({ platforms: ["facebook", "instagram"] })} title="Manuais" text="Você escolhe as plataformas." />
         </div>
@@ -182,6 +197,10 @@ export function Conjuntos({ cfg, set, ui, setUI, lk }: StepProps) {
     </div>
   );
 }
+
+const Qtd = ({ label, v, on }: { label: string; v?: number; on: (v: number) => void }) => (
+  <Field label={label}><input type="number" min={1} className={`${field} w-full`} value={v ?? ""} onChange={(e) => on(num(e.target.value) as number)} /></Field>
+);
 
 function Chips({ items, onRemove }: { items: { k: string; l: string }[]; onRemove: (k: string) => void }) {
   return (

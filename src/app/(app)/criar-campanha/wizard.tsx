@@ -1,8 +1,7 @@
 "use client";
-import { ArrowLeft, ArrowRight, Megaphone, Save } from "lucide-react";
+import { ArrowLeft, ArrowRight, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { PageCard } from "@/components/app/page-card";
 import { Button } from "@/components/ui/button";
 import { coerceBid } from "@/lib/bulk/wizard";
 import { buildTargeting, groupsOf } from "@/lib/bulk/plan";
@@ -14,6 +13,7 @@ import { Anuncios } from "./steps/anuncios";
 import { Campanha } from "./steps/campanha";
 import { Conjuntos } from "./steps/conjuntos";
 import { Criativos } from "./steps/criativos";
+import { Painel } from "./steps/painel";
 import { Resumo } from "./steps/resumo";
 import type { Draft, Lookups, UI } from "./types";
 
@@ -113,39 +113,43 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
   const saved = savedAgo(savedAt, now);
 
   return (
-    <div className="space-y-4">
-      <PageCard icon={Megaphone} title="Criar campanha" subtitle="Monte o lote em 4 passos; nada é publicado até o último." />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-muted-foreground">Passo {step + 1} de 4</p>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="pt-2 text-[11px] text-muted-foreground">Passo {step + 1} de 4</p>
         {/* única barra de ações do assistente */}
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {step === 1 && (
-            <select aria-label="Escolher preset" className={`${field} w-44`} value="" onChange={(e) => e.target.value && aplicarPreset(e.target.value)}>
-              <option value="">Escolher preset…</option>
-              {lk.presets.filter((p) => p.kind === "campaign").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          )}
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void salvar()}><Save /> Salvar rascunho</Button>
-          {saved && <span className="text-xs text-muted-foreground" aria-live="polite">{saved}</span>}
-          <Button type="button" variant="outline" disabled={step === 0 || busy} onClick={() => setStep(step - 1)}><ArrowLeft /> Voltar</Button>
-          {last
-            ? <Button type="button" disabled={busy || previewBusy || !!issue} onClick={() => (ativar ? setConfirmando(true) : void publicar())}>{busy ? "Aguarde..." : createLabel(preview?.ok ? preview.totals.campaigns : undefined)}</Button>
-            : <Button type="button" disabled={!!issue} onClick={() => setStep(step + 1)}>Continuar <ArrowRight /></Button>}
+        <div className="flex flex-col items-end gap-1">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {step === 1 && (
+              <select aria-label="Escolher preset" className={`${field} w-44`} value="" onChange={(e) => e.target.value && aplicarPreset(e.target.value)}>
+                <option value="">Escolher preset…</option>
+                {lk.presets.filter((p) => p.kind === "campaign").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            )}
+            <Button type="button" variant="outline" className="text-[13px]" disabled={busy} onClick={() => void salvar()}><Save /> Salvar rascunho</Button>
+            {saved && <span className="text-[11px] text-muted-foreground" aria-live="polite">{saved}</span>}
+            <Button type="button" variant="outline" className="text-[13px]" disabled={step === 0 || busy} onClick={() => setStep(step - 1)}><ArrowLeft /> Voltar</Button>
+            {last
+              ? <Button type="button" className="text-[13px]" disabled={busy || previewBusy || !!issue} onClick={() => (ativar ? setConfirmando(true) : void publicar())}>{busy ? "Aguarde..." : createLabel(preview?.ok ? preview.totals.campaigns : undefined)}</Button>
+              : <Button type="button" className="text-[13px]" disabled={!!issue} onClick={() => setStep(step + 1)}>Continuar <ArrowRight /></Button>}
+          </div>
+          {issue && <p className="text-right text-[11px] text-muted-foreground" role="note">{issue}</p>}
         </div>
       </div>
-      {issue && <p className="-mt-2 text-right text-xs text-muted-foreground" role="note">{issue}</p>}
       <Stepper step={step} onGo={(i) => i <= step && setStep(i)} />
 
-      <div key={step} className="animate-in fade-in-0 slide-in-from-right-2 space-y-4 duration-200">
-        {step === 0 && <Criativos {...props} />}
-        {step === 1 && <Campanha {...props} />}
-        {step === 2 && <Conjuntos {...props} />}
-        {step === 3 && (
-          <>
-            <Anuncios {...props} />
-            <Resumo preview={preview} busy={previewBusy} cfg={cfg} onRefresh={() => setPreview(null)} />
-          </>
-        )}
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_260px]">
+        <div key={step} className="animate-in fade-in-0 slide-in-from-right-2 min-w-0 space-y-3 duration-200">
+          {step === 0 && <Criativos {...props} />}
+          {step === 1 && <Campanha {...props} />}
+          {step === 2 && <Conjuntos {...props} />}
+          {step === 3 && (
+            <>
+              <Anuncios {...props} />
+              <Resumo preview={preview} busy={previewBusy} cfg={cfg} onRefresh={() => setPreview(null)} />
+            </>
+          )}
+        </div>
+        <Painel cfg={cfg} ui={ui} lk={lk} />
       </div>
 
       {msg && <p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "" : "text-destructive"}`}>{msg.text}</p>}
