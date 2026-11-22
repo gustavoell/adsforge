@@ -135,7 +135,7 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
           {issue && <p className="text-right text-[11px] text-muted-foreground" role="note">{issue}</p>}
         </div>
       </div>
-      <Stepper step={step} onGo={(i) => i <= step && setStep(i)} />
+      <Stepper step={step} onGo={setStep} ok={[0, 1, 2, 3].map((i) => !stepIssue(i, cfg, !!ui.existingOn && !cfg.existingCampaign))} />
 
       <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_260px]">
         <div key={step} className="animate-in fade-in-0 slide-in-from-right-2 min-w-0 space-y-3 duration-200">
