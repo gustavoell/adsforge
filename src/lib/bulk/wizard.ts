@@ -26,11 +26,14 @@ const okCount = (n?: number) => Number.isInteger(n) && (n as number) >= 1;
 const isUrl = (u?: string) => /^https?:\/\/\S+$/.test(u ?? "");
 
 // motivo (pt-BR) pelo qual o passo não pode avançar; null = válido
-export function stepIssue(step: number, c: Draft): string | null {
+export function stepIssue(step: number, c: Draft, existingPending = false): string | null {
   if (step === 0) return c.creatives?.length ? null : "Selecione ao menos 1 criativo.";
   if (step === 1) {
     if (!c.accounts?.length) return "Selecione ao menos 1 conta de anúncio.";
-    if (!((c.budget?.amount ?? 0) > 0)) return "Informe um orçamento maior que zero.";
+    if (existingPending) return "Escolha a campanha existente ou desative a opção.";
+    if (c.existingCampaign && c.accounts.length !== 1) return "Campanha existente só funciona com uma conta.";
+    if (c.existingCampaign && c.creativeLevel === "CAMPAIGN") return "Com campanha existente, escolha outro nível de criativo.";
+    if (!((c.budget?.amount ?? 0) > 0) && c.existingCampaign?.budgetMode !== "CBO") return "Informe um orçamento maior que zero.";
     if ((c.bidStrategy === "COST_CAP" || c.bidStrategy === "LOWEST_COST_WITH_BID_CAP") && !((c.bidAmount ?? 0) > 0)) return "Informe o valor do lance.";
     if (c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" && !((c.roasGoal ?? 0) > 0)) return "Informe a meta de ROAS.";
     const perCampaign = (c.creativeLevel ?? "AD") === "CAMPAIGN" ? c.campaignsPerCreative : c.campaignCount;
@@ -62,6 +65,20 @@ export function structureSummary(c: Draft, groups?: string[][]): { campaigns: nu
   const p = (v: number, one: string, many: string) => `${v} ${v === 1 ? one : many}`;
   const line = `${p(n, "conta", "contas")} × ${p(campaigns, "campanha", "campanhas")} por conta = ${p(n * campaigns, "campanha", "campanhas")} · ${p(n * adsets, "conjunto", "conjuntos")} · ${p(n * ads, "anúncio", "anúncios")}`;
   return { campaigns: n * campaigns, adsets: n * adsets, ads: n * ads, line };
+}
+
+// números do painel "Resumo" (por conta; totais de todas as contas); null enquanto a estrutura não vale
+export function liveSummary(c: Draft, groups?: string[][]) {
+  const t = structureSummary(c, groups);
+  if (!t) return null;
+  const n = c.accounts?.length ?? 1;
+  const campaignsPerAccount = t.campaigns / n;
+  const adsetsPerAccount = t.adsets / n;
+  const mode = c.existingCampaign?.budgetMode ?? c.budget?.mode ?? "CBO";
+  const amount = c.budget?.amount ?? 0;
+  // existente + CBO: o orçamento já está na campanha da Meta
+  const perCampaign = c.existingCampaign?.budgetMode === "CBO" ? null : mode === "CBO" ? amount : (amount * adsetsPerAccount) / campaignsPerAccount;
+  return { adsets: adsetsPerAccount, adsPerAdset: t.adsets ? t.ads / t.adsets : 0, ads: t.ads / n, totalCampaigns: t.campaigns, totalAds: t.ads, perCampaign };
 }
 
 export const createLabel = (campaigns?: number) => (campaigns && campaigns > 1 ? `Criar ${campaigns} campanhas` : "Criar campanha");

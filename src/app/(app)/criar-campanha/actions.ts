@@ -5,6 +5,7 @@ import { canAct } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
 import { loadCtx } from "@/lib/bulk/ctx";
 import { expand } from "@/lib/bulk/expand";
+import { verifyExistingCampaign } from "@/lib/bulk/existing";
 import { accountBlock, buildItemRows, formatBudget } from "@/lib/bulk/plan";
 import { runPublish, type PublishStore } from "@/lib/bulk/publish";
 import { bulkConfigSchema, type BulkConfig } from "@/lib/bulk/schema";
@@ -13,6 +14,7 @@ import { accountToken } from "@/lib/meta/account-token";
 import { supabaseStore } from "@/lib/meta/store";
 import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { syncAndLog } from "@/lib/meta/run-sync";
 
 // visualizador só lê; dono/gestor escrevem (o RLS reconfere)
 const SEM_PERMISSAO = "Você não tem permissão para esta ação.";
@@ -108,6 +110,14 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
     const a = accts?.find((x) => x.id === id);
     const motivo = a ? accountBlock(a, true) : "Conta não encontrada";
     if (motivo) return fail(`${a?.name ?? id}: ${motivo}.`);
+  }
+
+  // campanha existente: confere na Meta, com o token desta conta, que ela pertence mesmo a ela
+  if (config.existingCampaign) {
+    const t = await accountToken(ids[0], me);
+    if (typeof t === "string") return fail(t);
+    const erro = await verifyExistingCampaign(graph, t.token, t.appSecret, t.fb, config.existingCampaign, config.objective);
+    if (erro) return fail(erro);
   }
 
   let rows: ReturnType<typeof buildItemRows> & { all: number };
@@ -209,4 +219,33 @@ export async function recarregarPixels(accountId: string): Promise<{ ok: true; p
   }
   await logActivity({ action: "conta.pixels", targetType: "ad_account", targetId: accountId, result: "ok", detail: { total: pixels.length } });
   return { ok: true, pixels };
+}
+
+// ---------- campanha existente / sincronizar ----------
+export type ExistingCampaign = { id: string; name: string; objective: string; status: string; budgetMode: "CBO" | "ABO" };
+
+export async function listExistingCampaigns(accountId: string): Promise<{ ok: true; campaigns: ExistingCampaign[] } | { ok: false; error: string }> {
+  const t = await tokenOf(accountId);
+  if (typeof t === "string") return { ok: false, error: t };
+  try {
+    const r = await graph<{ data: { id: string; name: string; objective: string; status: string; daily_budget?: string; lifetime_budget?: string }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/campaigns`, {
+      params: { fields: "id,name,objective,status,daily_budget,lifetime_budget", limit: 200, effective_status: ["ACTIVE", "PAUSED"] }, appSecret: t.appSecret,
+    });
+    return { ok: true, campaigns: (r.data ?? []).map((c) => ({ id: c.id, name: c.name, objective: c.objective, status: c.status, budgetMode: Number(c.daily_budget) || Number(c.lifetime_budget) ? "CBO" : "ABO" })) };
+  } catch (e) { return { ok: false, error: erroMeta(e) }; }
+}
+
+// sincroniza as conexões das contas escolhidas (só as que o membro pode operar); o RLS limita a leitura das contas
+export async function sincronizarContas(accountIds: string[]): Promise<{ ok: true } | { ok: false; error: string }> {
+  const me = await getWriter();
+  if (!me) return { ok: false, error: SEM_PERMISSAO };
+  const ids = accountIds.filter((i) => z.uuid().safeParse(i).success && canAct(me.role, i, me.allowedAccountIds));
+  if (!ids.length) return { ok: false, error: "Selecione contas que você pode operar para sincronizar." };
+  const { data } = await (await createClient()).from("ad_accounts").select("connection_id").in("id", ids);
+  const conns = [...new Set((data ?? []).map((a) => a.connection_id as string | null).filter((c): c is string => !!c))];
+  if (!conns.length) return { ok: false, error: "As contas escolhidas não têm conexão." };
+  const erros: string[] = [];
+  for (const c of conns) { const e = await syncAndLog(c); if (e) erros.push(e); }
+  await logActivity({ action: "conta.sincronizar_criador", targetType: "ad_account", result: erros.length ? "erro" : "ok", detail: { contas: ids.length, conexoes: conns.length, erros: erros.length } });
+  return erros.length ? { ok: false, error: `${erros.length} de ${conns.length} conexões falharam: ${erros[0]}` } : { ok: true };
 }

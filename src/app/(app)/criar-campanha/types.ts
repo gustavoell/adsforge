@@ -3,7 +3,7 @@ import type { BulkConfig } from "@/lib/bulk/schema";
 
 export type Draft = Partial<BulkConfig>;
 // estado só da tela, guardado dentro do rascunho (o zod descarta ao publicar)
-export type UI = { groupOf: Record<string, number>; tform: TForm; customTargeting?: string };
+export type UI = { groupOf: Record<string, number>; tform: TForm; customTargeting?: string; existingOn?: boolean };
 
 export type AccountOpt = { id: string; name: string; currency: string | null; fbId: string; connectionId: string | null; block: string | null };
 export type PageOpt = { id: string; connectionId: string; fbPageId: string; name: string; igId: string | null; igUser: string | null };

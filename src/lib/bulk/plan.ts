@@ -17,6 +17,7 @@ export function accountBlock(a: { connection_id: string | null; status: string |
 export type ItemRow = {
   id: string; job_id: string; ad_account_id: string; level: PlannedItem["level"];
   parent_id: string | null; seq: number; name: string; payload: Record<string, unknown>;
+  status?: "done"; fb_id?: string; // campanha já existente na Meta: nasce concluída para liberar os filhos
 };
 
 // seq = posição na saída do expand; parent_id vem do mapa chave -> id (pai sempre vem antes do filho)
@@ -28,7 +29,7 @@ export function buildItemRows(jobId: string, items: PlannedItem[], newId: () => 
     if (it.parentKey && !parent) throw new Error(`Item ${it.key} aponta para um pai inexistente`);
     const id = newId();
     ids.set(it.key, id);
-    out[it.level].push({ id, job_id: jobId, ad_account_id: it.adAccountId, level: it.level, parent_id: parent ?? null, seq, name: it.name, payload: it.payload });
+    out[it.level].push({ id, job_id: jobId, ad_account_id: it.adAccountId, level: it.level, parent_id: parent ?? null, seq, name: it.name, payload: it.payload, ...(it.fbId ? { status: "done" as const, fb_id: it.fbId } : {}) });
   });
   return out;
 }

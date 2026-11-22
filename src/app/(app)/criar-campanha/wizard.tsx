@@ -1,5 +1,5 @@
 "use client";
-import { Megaphone, Save } from "lucide-react";
+import { ArrowLeft, ArrowRight, Megaphone, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PageCard } from "@/components/app/page-card";
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { coerceBid } from "@/lib/bulk/wizard";
 import { buildTargeting, groupsOf } from "@/lib/bulk/plan";
 import { createLabel, savedAgo, stepIssue } from "@/lib/bulk/wizard";
+import { field } from "./steps/ui";
 import { previewJob, publishJob, saveDraft, type Preview } from "./actions";
 import { Stepper } from "./stepper";
 import { Anuncios } from "./steps/anuncios";
@@ -15,6 +16,8 @@ import { Conjuntos } from "./steps/conjuntos";
 import { Criativos } from "./steps/criativos";
 import { Resumo } from "./steps/resumo";
 import type { Draft, Lookups, UI } from "./types";
+
+const PRESET_KEYS = ["objective", "conversionEvent", "budget", "bidStrategy", "bidAmount", "roasGoal", "creativeLevel", "campaignCount", "campaignsPerCreative", "adSetsPerCampaign", "adsPerCreative", "schedule"] as const;
 
 const DEFAULTS: Draft = {
   objective: "OUTCOME_SALES",
@@ -30,6 +33,7 @@ const DEFAULTS: Draft = {
 // estratégia de lance inválida para o objetivo (rascunho/preset antigo) volta a "Mais resultados"; textos sem espaços nas pontas
 const normalize = (c: Draft): Draft => ({
   ...c,
+  ...(c.existingCampaign && (c.accounts?.length !== 1 || c.creativeLevel === "CAMPAIGN") ? { existingCampaign: undefined } : {}),
   ...(c.objective && c.bidStrategy ? { bidStrategy: coerceBid(c.objective, c.bidStrategy) } : {}),
   ...(c.texts ? { texts: { ...c.texts, primaryTexts: c.texts.primaryTexts.map((s) => s.trim()), headlines: c.texts.headlines.map((s) => s.trim()), descriptions: c.texts.descriptions.map((s) => s.trim()) } } : {}),
 });
@@ -94,14 +98,42 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
     router.push(`/fila?job=${id}`);
   }
 
+  // preset de campanha: só copia os campos de campanha; lance volta a ser válido para o objetivo
+  const aplicarPreset = (id: string) => {
+    const d = lk.presets.find((p) => p.id === id)?.data ?? {};
+    const patch: Record<string, unknown> = {};
+    for (const k of PRESET_KEYS) if (k in d) patch[k] = d[k];
+    if (patch.objective || patch.bidStrategy) patch.bidStrategy = coerceBid((patch.objective ?? cfg.objective ?? "OUTCOME_SALES") as NonNullable<Draft["objective"]>, (patch.bidStrategy ?? cfg.bidStrategy ?? "LOWEST_COST_WITHOUT_CAP") as NonNullable<Draft["bidStrategy"]>);
+    set(patch as Draft);
+  };
+
   const last = step === 3;
-  const issue = stepIssue(step, cfg) ?? (last ? (preview?.ok ? null : preview ? preview.errors[0] : "Calculando o resumo…") : null);
+  const issue = stepIssue(step, cfg, !!ui.existingOn && !cfg.existingCampaign) ?? (last ? (preview?.ok ? null : preview ? preview.errors[0] : "Calculando o resumo…") : null);
   const props = { cfg, set, ui, setUI, lk };
   const saved = savedAgo(savedAt, now);
 
   return (
     <div className="space-y-4">
       <PageCard icon={Megaphone} title="Criar campanha" subtitle="Monte o lote em 4 passos; nada é publicado até o último." />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">Passo {step + 1} de 4</p>
+        {/* única barra de ações do assistente */}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {step === 1 && (
+            <select aria-label="Escolher preset" className={`${field} w-44`} value="" onChange={(e) => e.target.value && aplicarPreset(e.target.value)}>
+              <option value="">Escolher preset…</option>
+              {lk.presets.filter((p) => p.kind === "campaign").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          )}
+          <Button type="button" variant="outline" disabled={busy} onClick={() => void salvar()}><Save /> Salvar rascunho</Button>
+          {saved && <span className="text-xs text-muted-foreground" aria-live="polite">{saved}</span>}
+          <Button type="button" variant="outline" disabled={step === 0 || busy} onClick={() => setStep(step - 1)}><ArrowLeft /> Voltar</Button>
+          {last
+            ? <Button type="button" disabled={busy || previewBusy || !!issue} onClick={() => (ativar ? setConfirmando(true) : void publicar())}>{busy ? "Aguarde..." : createLabel(preview?.ok ? preview.totals.campaigns : undefined)}</Button>
+            : <Button type="button" disabled={!!issue} onClick={() => setStep(step + 1)}>Continuar <ArrowRight /></Button>}
+        </div>
+      </div>
+      {issue && <p className="-mt-2 text-right text-xs text-muted-foreground" role="note">{issue}</p>}
       <Stepper step={step} onGo={(i) => i <= step && setStep(i)} />
 
       <div key={step} className="animate-in fade-in-0 slide-in-from-right-2 space-y-4 duration-200">
@@ -117,20 +149,6 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
       </div>
 
       {msg && <p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "" : "text-destructive"}`}>{msg.text}</p>}
-
-      <div className="sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-card/95 px-4 py-3 shadow-lg backdrop-blur">
-        <div className="flex items-center gap-2">
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void salvar()}><Save /> Salvar rascunho</Button>
-          {saved && <span className="text-xs text-muted-foreground" aria-live="polite">{saved}</span>}
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-3">
-          {issue && <span className="text-xs text-muted-foreground" role="note">{issue}</span>}
-          <Button type="button" variant="outline" disabled={step === 0 || busy} onClick={() => setStep(step - 1)}>Voltar</Button>
-          {last
-            ? <Button type="button" disabled={busy || previewBusy || !!issue} onClick={() => (ativar ? setConfirmando(true) : void publicar())}>{busy ? "Aguarde..." : createLabel(preview?.ok ? preview.totals.campaigns : undefined)}</Button>
-            : <Button type="button" disabled={!!issue} onClick={() => setStep(step + 1)}>Próximo</Button>}
-        </div>
-      </div>
 
       {confirmando && (
         <div role="dialog" aria-modal="true" aria-label="Confirmar ativação" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

@@ -90,3 +90,14 @@ export function Search({ placeholder, run, onPick }: { placeholder: string; run:
     </div>
   );
 }
+
+// rótulo pequeno em caixa alta que abre uma seção dentro do cartão
+export const Eyebrow = ({ children }: { children: React.ReactNode }) => <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{children}</h3>;
+
+export function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} className={cn("relative h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-50", on ? "border-primary bg-primary" : "border-white/15 bg-muted")}>
+      <span className={cn("absolute top-0.5 size-4 rounded-full bg-white transition-all", on ? "left-6" : "left-0.5")} />
+    </button>
+  );
+}

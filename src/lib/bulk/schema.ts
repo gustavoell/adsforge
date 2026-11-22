@@ -3,6 +3,8 @@ import { namingPresetSchema, targetingPresetSchema, textPresetSchema } from "@/l
 
 export const MAX_ADS_PER_JOB = 5000;
 
+export const SPECIAL_CATEGORIES = ["CREDIT", "EMPLOYMENT", "HOUSING", "ISSUES_ELECTIONS_POLITICS"] as const;
+
 const count = z.number({ error: "Informe um número" }).int("Use um número inteiro").min(1, "Mínimo 1").max(MAX_ADS_PER_JOB, `Máximo ${MAX_ADS_PER_JOB}`);
 const httpUrl = z.string().regex(/^https?:\/\/\S+$/, "Informe uma URL começando com http:// ou https://");
 
@@ -44,6 +46,9 @@ export const bulkConfigSchema = z
     naming: namingPresetSchema,
     schedule: z.object({ start: z.string().optional(), end: z.string().optional() }).optional(),
     activateOnPublish: z.boolean(),
+    specialAdCategories: z.array(z.enum(SPECIAL_CATEGORIES)).max(4).optional(), // ausente = []
+    // adiciona conjuntos/anúncios a uma campanha que já existe na Meta (uma conta só)
+    existingCampaign: z.object({ id: z.string().regex(/^\d{5,25}$/, "Campanha existente inválida"), name: z.string().min(1).max(400), budgetMode: z.enum(["CBO", "ABO"]) }).optional(),
   })
   .superRefine((c, ctx) => {
     const bad = (message: string, path: (string | number)[] = []) => ctx.addIssue({ code: "custom", message, path });
@@ -56,6 +61,8 @@ export const bulkConfigSchema = z
     if (c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" && !c.roasGoal) fail("Informe a meta de ROAS", ["roasGoal"]);
     if (c.budget.type === "lifetime" && !c.schedule?.end) fail("Orçamento vitalício exige data de término", ["schedule", "end"]);
     if (new Set(c.accounts.map((a) => a.adAccountId)).size !== c.accounts.length) fail("Há contas repetidas", ["accounts"]);
+    if (c.existingCampaign && c.accounts.length !== 1) fail("Campanha existente só funciona com uma conta de anúncio", ["existingCampaign"]);
+    if (c.existingCampaign && c.creativeLevel === "CAMPAIGN") fail("Com campanha existente, o nível \"Campanha\" não é permitido", ["creativeLevel"]);
 
     if (c.objective === "OUTCOME_SALES" || c.objective === "OUTCOME_LEADS") {
       c.accounts.forEach((a, i) => !a.pixelId && fail(`A conta ${a.adAccountId} não tem pixel selecionado`, ["accounts", i, "pixelId"]));
@@ -71,7 +78,7 @@ export const bulkConfigSchema = z
 
     if (ok) {
       // aritmético: não aloca nada antes do limite
-      const perCreative = c.creativeLevel === "CAMPAIGN" ? c.campaignsPerCreative : c.campaignCount;
+      const perCreative = c.existingCampaign ? 1 : c.creativeLevel === "CAMPAIGN" ? c.campaignsPerCreative : c.campaignCount;
       const ads = perCreative * c.creatives.length * c.adSetsPerCampaign * c.adsPerCreative * c.accounts.length;
       if (ads > MAX_ADS_PER_JOB) bad(`O lote geraria ${ads} anúncios; o máximo é ${MAX_ADS_PER_JOB}`);
     }
@@ -84,19 +91,20 @@ export type PlannedCampaign = { creative?: string; adsets: { creative?: string; 
 // Estrutura de UMA conta (ids de criativo por anúncio); expand repete por conta.
 export function planShape(c: BulkConfig): PlannedCampaign[] {
   const rep = <T>(n: number, f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i));
+  const campaigns = c.existingCampaign ? 1 : c.campaignCount; // campanha existente: sempre 1 por conta
   const adsOf = (ids: string[]) => ids.flatMap((id) => rep(c.adsPerCreative, () => id));
   switch (c.creativeLevel) {
     case "CAMPAIGN":
       return c.creatives.flatMap((id) =>
-        rep(c.campaignsPerCreative, () => ({ creative: id, adsets: rep(c.adSetsPerCampaign, () => ({ ads: adsOf([id]) })) })),
+        rep(c.existingCampaign ? 1 : c.campaignsPerCreative, () => ({ creative: id, adsets: rep(c.adSetsPerCampaign, () => ({ ads: adsOf([id]) })) })),
       );
     case "ADSET":
-      return rep(c.campaignCount, () => ({ adsets: c.creatives.flatMap((id) => rep(c.adSetsPerCampaign, () => ({ creative: id, ads: adsOf([id]) }))) }));
+      return rep(campaigns, () => ({ adsets: c.creatives.flatMap((id) => rep(c.adSetsPerCampaign, () => ({ creative: id, ads: adsOf([id]) }))) }));
     case "AD":
-      return rep(c.campaignCount, () => ({ adsets: rep(c.adSetsPerCampaign, () => ({ ads: adsOf(c.creatives) })) }));
+      return rep(campaigns, () => ({ adsets: rep(c.adSetsPerCampaign, () => ({ ads: adsOf(c.creatives) })) }));
     case "GROUPS": {
       const g = c.groups ?? [];
-      return rep(c.campaignCount, () => ({ adsets: rep(g.length * c.adSetsPerCampaign, (i) => ({ ads: adsOf(g[i % g.length]) })) }));
+      return rep(campaigns, () => ({ adsets: rep(g.length * c.adSetsPerCampaign, (i) => ({ ads: adsOf(g[i % g.length]) })) }));
     }
   }
 }

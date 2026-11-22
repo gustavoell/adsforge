@@ -18,12 +18,12 @@ export function Stepper({ step, onGo }: { step: number; onGo: (i: number) => voi
                 type="button" disabled={i > step} onClick={() => onGo(i)} aria-current={i === step ? "step" : undefined}
                 className={cn("flex items-center gap-2 rounded-lg px-1 py-1 text-sm transition-colors", i > step ? "cursor-default text-muted-foreground" : "hover:bg-muted/40", i === step && "font-medium")}
               >
-                <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full border transition-colors", done ? "border-primary bg-primary text-primary-foreground" : i === step ? "border-primary bg-primary/15 text-primary" : "border-white/15")}>
+                <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full border transition-colors", done ? "border-emerald-500 bg-emerald-500 text-white" : i === step ? "border-primary bg-primary/15 text-primary" : "border-white/15")}>
                   {done ? <Check className="size-4" /> : <Icon className="size-4" />}
                 </span>
                 <span className="hidden sm:inline">{name}</span>
               </button>
-              {i < STEP_NAMES.length - 1 && <span aria-hidden className={cn("mx-2 h-0.5 min-w-4 flex-1 rounded transition-colors", done ? "bg-primary" : "bg-white/10")} />}
+              {i < STEP_NAMES.length - 1 && <span aria-hidden className={cn("mx-2 h-0.5 min-w-4 flex-1 rounded transition-colors", done ? "bg-emerald-500" : "bg-white/10")} />}
             </li>
           );
         })}

@@ -9,6 +9,7 @@ export type PlannedItem = {
   adAccountId: string;
   name: string;
   creativeId?: string;
+  fbId?: string; // já existe na Meta: o worker nunca cria
   payload: Record<string, unknown>;
 };
 
@@ -34,7 +35,10 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
   const pais = countries?.[0] ?? "";
   const shape = planShape(config);
   const adsetsPerAccount = shape.reduce((s, c) => s + c.adsets.length, 0);
-  totals.budgetPerAccount = budget.amount * (budget.mode === "CBO" ? shape.length : adsetsPerAccount);
+  const ex = config.existingCampaign;
+  const mode = ex ? ex.budgetMode : budget.mode; // com campanha existente quem manda é o tipo dela
+  // campanha existente com CBO: o orçamento já está na Meta, nada a gastar daqui
+  totals.budgetPerAccount = ex?.budgetMode === "CBO" ? 0 : budget.amount * (mode === "CBO" ? shape.length : adsetsPerAccount);
 
   for (const acc of config.accounts) {
     const id = acc.adAccountId;
@@ -64,11 +68,16 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
 
     shape.forEach((camp, ci) => {
       const ckey = `${id}:c${ci + 1}`;
+      const campPayload = ex
+        ? { name: ex.name, objective: config.objective, existing: true } // sem status/orçamento: a campanha não é tocada
+        : { name: "", objective: config.objective, status, special_ad_categories: config.specialAdCategories ?? [], ...(mode === "CBO" ? budgetFields() : { is_adset_budget_sharing_enabled: false }) };
       push("campaign", acc.nameOverride || config.naming.campaign, { campanha_n: ci + 1, conjunto_n: 0, anuncio_n: 0, criativo: cname(camp.creative) }, {
         key: ckey,
         creativeId: camp.creative,
-        payload: { name: "", objective: config.objective, status, special_ad_categories: [], ...(budget.mode === "CBO" ? budgetFields() : { is_adset_budget_sharing_enabled: false }) },
+        ...(ex ? { fbId: ex.id } : {}),
+        payload: campPayload,
       });
+      if (ex) items[items.length - 1].name = ex.name; // nome real da campanha, sem template
       camp.adsets.forEach((set, si) => {
         const skey = `${ckey}:s${si + 1}`;
         const creative = set.creative ?? camp.creative;
@@ -85,7 +94,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
             ...(config.objective === "OUTCOME_SALES" || config.objective === "OUTCOME_LEADS" ? { promoted_object: { pixel_id: acc.pixelId, custom_event_type: event } } : {}),
             ...(config.schedule?.start ? { start_time: config.schedule.start } : {}),
             ...(config.schedule?.end ? { end_time: config.schedule.end } : {}),
-            ...(budget.mode === "ABO" ? budgetFields() : {}),
+            ...(mode === "ABO" ? budgetFields() : {}),
             ...adsetBid(),
           },
         });

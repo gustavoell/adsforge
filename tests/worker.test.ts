@@ -128,6 +128,16 @@ describe("processItem", () => {
     expect(get(t.s, c.id)).toMatchObject({ status: "done", fb_id: "999" });
   });
 
+  it("campanha existente (já done com fb_id): só o conjunto é criado, sem POST de campanha", async () => {
+    const t = setup();
+    const c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", fb_id: "999", status: "done", payload: { existing: true } });
+    const a = mkItem({ job_id: "J1", ad_account_id: "A1", level: "adset", parent_id: c.id, payload: { name: "set", status: "PAUSED", targeting: {}, billing_event: "IMPRESSIONS", optimization_goal: "LINK_CLICKS" } });
+    t.s.items.push(c, a);
+    await t.run();
+    expect(posts(t.calls)).toEqual(["act_1/adsets"]);
+    expect(t.calls.find((x) => x.method === "POST")!.params.campaign_id).toBe("999");
+  });
+
   it("running órfão (>10 min) com objeto homônimo na Meta é adotado sem POST", async () => {
     const t = setup({
       "GET act_1/campaigns": () => ({ data: [
