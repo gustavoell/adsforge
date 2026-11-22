@@ -8,9 +8,8 @@ import { expand } from "@/lib/bulk/expand";
 import { accountBlock, buildItemRows, formatBudget } from "@/lib/bulk/plan";
 import { runPublish, type PublishStore } from "@/lib/bulk/publish";
 import { bulkConfigSchema, type BulkConfig } from "@/lib/bulk/schema";
-import { decrypt } from "@/lib/crypto";
 import { graph, MetaError } from "@/lib/meta/client";
-import { admin } from "@/lib/supabase/admin";
+import { accountToken } from "@/lib/meta/account-token";
 import { createClient } from "@/lib/supabase/server";
 
 // visualizador só lê; dono/gestor escrevem (o RLS reconfere)
@@ -120,11 +119,11 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
   // trava draft -> publishing, grava campanhas, conjuntos e anúncios, e só então enfileira
   const store: PublishStore = {
     lock: async (id) => {
-      const { data } = await sb.from("bulk_jobs").update({ status: "publishing" }).eq("id", id).eq("status", "draft").select("id");
+      const { data } = await sb.from("bulk_jobs").update({ status: "publishing", publishing_at: new Date().toISOString() }).eq("id", id).eq("status", "draft").select("id");
       return !!data?.length;
     },
     insert: async (r) => (await sb.from("bulk_items").insert(r)).error?.message ?? null,
-    deleteItems: async (ids) => void (await sb.from("bulk_items").delete().in("id", ids)),
+    deleteItems: async (ids) => !(await sb.from("bulk_items").delete().in("id", ids)).error,
     finish: async (id, total) => {
       const { data } = await sb.from("bulk_jobs").update({ config, status: "queued", total }).eq("id", id).eq("status", "publishing").select("id");
       return !!data?.length;
@@ -142,12 +141,8 @@ async function tokenOf(accountId: string): Promise<{ token: string; fb: string }
   const me = await getWriter();
   if (!me) return SEM_PERMISSAO;
   if (!z.uuid().safeParse(accountId).success) return "Selecione uma conta antes de buscar.";
-  if (!canAct(me.role, accountId, me.allowedAccountIds)) return "Sem permissão nesta conta.";
-  const { data: a } = await (await createClient()).from("ad_accounts").select("connection_id,fb_account_id").eq("id", accountId).maybeSingle();
-  if (!a?.connection_id) return "A conta não tem conexão.";
-  const { data: c } = await admin().from("connections").select("token_enc").eq("id", a.connection_id).maybeSingle();
-  if (!c) return "Conexão não encontrada.";
-  try { return { token: decrypt(c.token_enc), fb: a.fb_account_id as string }; } catch { return "Não foi possível usar a conexão."; }
+  const t = await accountToken(accountId, me);
+  return typeof t === "string" ? t : { token: t.token, fb: t.fb };
 }
 
 const erroMeta = (e: unknown) =>

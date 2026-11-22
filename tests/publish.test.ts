@@ -10,7 +10,7 @@ function fake(over: Partial<PublishStore> = {}) {
   const store: PublishStore = {
     lock: async () => (log.push("lock"), true),
     insert: async (r) => (log.push(`insert:${r.map((x) => x.id)}`), null),
-    deleteItems: async (ids) => void log.push(`delete:${ids}`),
+    deleteItems: async (ids) => (log.push(`delete:${ids}`), true),
     finish: async (_j, t) => (log.push(`finish:${t}`), true),
     revert: async () => void log.push("revert"),
     ...over,
@@ -40,5 +40,11 @@ describe("runPublish", () => {
     const { store, log } = fake({ finish: async () => false });
     expect((await runPublish(store, "j", rows, 3)).ok).toBe(false);
     expect(log.slice(-2)).toEqual(["delete:c1,s1,a1", "revert"]);
+  });
+  it("apagar falhou: não volta a rascunho e avisa", async () => {
+    const { store, log } = fake({ insert: async (r) => (r[0].id === "s1" ? "boom" : null), deleteItems: async () => false });
+    const r = await runPublish(store, "j", rows, 3);
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("Voltar a rascunho") });
+    expect(log).not.toContain("revert");
   });
 });

@@ -1,0 +1,34 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { Button } from "@/components/ui/button";
+
+type Run = () => Promise<{ ok: true } | { ok: false; error: string }>;
+
+// Botão que roda uma server action, confirma antes se pedido (pt-BR) e mostra o erro ao lado.
+export function ActionButton({ run, confirmText, variant = "outline", size = "sm", title, children }: {
+  run: Run; confirmText?: string; variant?: "outline" | "destructive" | "default" | "ghost"; size?: "sm" | "xs" | "default"; title?: string; children: React.ReactNode;
+}) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <span className="inline-flex flex-col items-start gap-1">
+      <Button
+        type="button" variant={variant} size={size} title={title} disabled={pending}
+        onClick={() => {
+          if (confirmText && !window.confirm(confirmText)) return;
+          setError(null);
+          start(async () => {
+            const r = await run();
+            if (!r.ok) setError(r.error);
+            router.refresh();
+          });
+        }}
+      >
+        {pending ? "..." : children}
+      </Button>
+      {error && <span className="max-w-xs text-xs text-destructive">{error}</span>}
+    </span>
+  );
+}

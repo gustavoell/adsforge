@@ -1,0 +1,81 @@
+"use server";
+import { z } from "zod";
+import { logActivity } from "@/lib/activity";
+import { requireMember } from "@/lib/auth/require-member";
+import { accountToken } from "@/lib/meta/account-token";
+import { graph, MetaError } from "@/lib/meta/client";
+import { budgetUpdate, type BudgetKind } from "@/lib/meta/manage";
+
+type R = { ok: true } | { ok: false; error: string };
+type Level = "campaign" | "adset" | "ad";
+const levelSchema = z.enum(["campaign", "adset", "ad"]);
+const fbIdSchema = z.string().regex(/^\d{5,25}$/, "Objeto inválido.");
+
+const erro = (e: unknown) =>
+  e instanceof MetaError
+    ? e.kind === "auth" ? "A conexão expirou; reconecte em Conexões."
+      : e.kind === "rate_limit" ? "A Meta limitou as chamadas; aguarde um instante."
+      : e.kind === "temporary" ? "A Meta não respondeu direito; confira no Gerenciador antes de repetir."
+      : e.userMessage
+    : "Falha ao falar com a Meta.";
+
+// Confere permissão (canAct na conta), usa o token da conexão e garante que o objeto pertence à conta informada
+// (o cliente só informa o id da conta; a Meta diz de quem é o objeto).
+async function act(
+  action: string, accountId: string, level: Level, fbId: string, fields: string,
+  body: (c: { token: string; currency: string; obj: Record<string, string> }) => Promise<string | null>,
+  detail?: Record<string, unknown>,
+): Promise<R> {
+  let error: string | null = null;
+  try {
+    const me = await requireMember();
+    const ids = z.object({ a: z.uuid(), l: levelSchema, f: fbIdSchema }).safeParse({ a: accountId, l: level, f: fbId });
+    if (me.role === "visualizador") error = "Você não tem permissão para esta ação.";
+    else if (!ids.success) error = "Objeto inválido.";
+    else {
+      const t = await accountToken(accountId, me);
+      if (typeof t === "string") error = t;
+      else {
+        const obj = await graph<Record<string, string>>(t.token, fbId, { params: { fields: `account_id,${fields}` } });
+        if (String(obj.account_id) !== t.fb.replace(/^act_/, "")) error = "Este objeto não pertence à conta selecionada.";
+        else error = await body({ token: t.token, currency: t.currency, obj });
+      }
+    }
+  } catch (e) {
+    error = erro(e);
+  }
+  await logActivity({ action, targetType: level, targetId: fbId, result: error ? "erro" : "ok", detail: { accountId, ...detail, ...(error ? { error } : {}) } });
+  return error ? { ok: false, error } : { ok: true };
+}
+
+export async function setStatus(accountId: string, level: Level, fbId: string, status: "ACTIVE" | "PAUSED"): Promise<R> {
+  if (status !== "ACTIVE" && status !== "PAUSED") return { ok: false, error: "Status inválido." };
+  return act("campanha.status", accountId, level, fbId, "status", async ({ token }) => {
+    await graph(token, fbId, { method: "POST", params: { status } });
+    return null;
+  }, { status });
+}
+
+export async function setBudget(accountId: string, level: "campaign" | "adset", fbId: string, kind: BudgetKind, amount: number): Promise<R> {
+  if (level !== "campaign" && level !== "adset") return { ok: false, error: "Só campanhas e conjuntos têm orçamento." };
+  return act("campanha.orcamento", accountId, level, fbId, "daily_budget,lifetime_budget", async ({ token, currency, obj }) => {
+    const u = budgetUpdate(obj, kind, Number(amount), currency);
+    if (!u.ok) return u.error;
+    await graph(token, fbId, { method: "POST", params: { [u.field]: u.minor } });
+    return null;
+  }, { kind, amount });
+}
+
+export async function duplicateCampaign(accountId: string, fbId: string): Promise<R> {
+  return act("campanha.duplicar", accountId, "campaign", fbId, "name", async ({ token }) => {
+    await graph(token, `${fbId}/copies`, { method: "POST", params: { deep_copy: true, status_option: "PAUSED" } });
+    return null;
+  });
+}
+
+export async function deleteObject(accountId: string, level: Level, fbId: string): Promise<R> {
+  return act("campanha.excluir", accountId, level, fbId, "name", async ({ token }) => {
+    await graph(token, fbId, { method: "DELETE" });
+    return null;
+  });
+}
