@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { requireMember } from "@/lib/auth/require-member";
 import type { AdAccount, BusinessRow } from "@/lib/db-types";
 import { createClient } from "@/lib/supabase/server";
-import { ContasView, type ContaRow } from "./contas-view";
+import { ContasView, type ContaRow, type LimpezaRow } from "./contas-view";
 
 // Gasto hoje/ontem ficou de fora: exigiria uma chamada de insights por conta a cada abertura da tela.
 export default async function ContasPage() {
@@ -20,5 +20,14 @@ export default async function ContasPage() {
     ownership: c.ownership, status: c.status, currency: c.currency, timezone: c.timezone, spent: c.amount_spent, balance: c.balance,
     paymentState: c.payment_state, archived: c.archived, lastSyncAt: c.last_sync_at,
   }));
-  return <ContasView rows={rows} dono={me.role === "dono"} />;
+  const dono = me.role === "dono";
+  const { data: logs } = dono
+    ? await sb.from("activity_log").select("id,actor_name,target_id,created_at,detail").eq("action", "conta.limpeza").order("created_at", { ascending: false }).limit(100)
+    : { data: [] };
+  const limpezas: LimpezaRow[] = (logs ?? []).map((l) => {
+    const d = (l.detail ?? {}) as Record<string, unknown>;
+    const n = (k: string) => Number(d[k]) || 0;
+    return { id: l.id as string, quando: l.created_at as string, contaId: (l.target_id as string | null) ?? null, quem: (l.actor_name as string | null) ?? "—", acao: String(d.acao ?? ""), total: n("total"), feitas: n("feitas"), puladas: n("puladas"), erros: n("erros") };
+  });
+  return <ContasView rows={rows} dono={dono} limpezas={limpezas} />;
 }

@@ -12,6 +12,7 @@ import { formatMinor } from "@/lib/naming";
 import { sincronizarTodas } from "./actions";
 import { ContaMenu, CopyId } from "./conta-menu";
 import { DetalhesConta, EditarApelido } from "./conta-modais";
+import { AnunciosRejeitados, FazerLimpeza, VerificarSetup } from "./ferramentas";
 import { ImportarApelidos } from "./importar-apelidos";
 
 export type ContaRow = {
@@ -20,9 +21,11 @@ export type ContaRow = {
   paymentState: string | null; archived: boolean; lastSyncAt: string | null;
 };
 
+export type LimpezaRow = { id: string; quando: string; contaId: string | null; quem: string; acao: string; total: number; feitas: number; puladas: number; erros: number };
+
 const quando = (d: string | null) => (d ? new Date(d).toLocaleString("pt-BR") : "nunca");
 
-export function ContasView({ rows, dono }: { rows: ContaRow[]; dono: boolean }) {
+export function ContasView({ rows, dono, limpezas }: { rows: ContaRow[]; dono: boolean; limpezas: LimpezaRow[] }) {
   const router = useRouter();
   const [tab, setTab] = useState("ativas");
   const [q, setQ] = useState("");
@@ -31,6 +34,9 @@ export function ContasView({ rows, dono }: { rows: ContaRow[]; dono: boolean }) 
   const [origem, setOrigem] = useState("");
   const [editando, setEditando] = useState<ContaRow | null>(null);
   const [detalhe, setDetalhe] = useState<ContaRow | null>(null);
+  const [rejeitados, setRejeitados] = useState<ContaRow | null>(null);
+  const [setup, setSetup] = useState<ContaRow | null>(null);
+  const [limpeza, setLimpeza] = useState<ContaRow | null>(null);
   const [syncing, startSync] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -73,8 +79,20 @@ export function ContasView({ rows, dono }: { rows: ContaRow[]; dono: boolean }) 
     { id: "sync", header: "Última sincronização", sortable: true, sortValue: (r) => r.lastSyncAt, cell: (r) => quando(r.lastSyncAt) },
     {
       id: "acoes", header: "",
-      cell: (r) => <ContaMenu id={r.id} archived={r.archived} ownership={r.ownership} dono={dono} onEdit={() => setEditando(r)} onDetails={() => setDetalhe(r)} />,
+      cell: (r) => <ContaMenu id={r.id} archived={r.archived} ownership={r.ownership} dono={dono} onEdit={() => setEditando(r)} onDetails={() => setDetalhe(r)} onRejeitados={() => setRejeitados(r)} onSetup={() => setSetup(r)} onLimpeza={() => setLimpeza(r)} />,
     },
+  ];
+
+  const nomeConta = (id: string | null) => { const c = rows.find((r) => r.id === id); return c ? c.nickname || c.name : "—"; };
+  const colLimpezas: Column<LimpezaRow>[] = [
+    { id: "data", header: "Data", sortable: true, sortValue: (l) => l.quando, cell: (l) => quando(l.quando) },
+    { id: "conta", header: "Conta", sortable: true, sortValue: (l) => nomeConta(l.contaId), cell: (l) => nomeConta(l.contaId) },
+    { id: "quem", header: "Quem", sortable: true, sortValue: (l) => l.quem, cell: (l) => l.quem },
+    { id: "acao", header: "Ação", sortable: true, sortValue: (l) => l.acao, cell: (l) => (l.acao === "excluir" ? "Excluir" : "Arquivar") },
+    { id: "total", header: "Selecionadas", sortable: true, sortValue: (l) => l.total, cell: (l) => l.total },
+    { id: "feitas", header: "Feitas", sortable: true, sortValue: (l) => l.feitas, cell: (l) => l.feitas },
+    { id: "puladas", header: "Puladas", sortable: true, sortValue: (l) => l.puladas, cell: (l) => l.puladas },
+    { id: "erros", header: "Erros", sortable: true, sortValue: (l) => l.erros, cell: (l) => l.erros },
   ];
 
   return (
@@ -82,7 +100,7 @@ export function ContasView({ rows, dono }: { rows: ContaRow[]; dono: boolean }) 
       <PageCard
         icon={Wallet} title="Contas de anúncio"
         subtitle={`${ativasTab.length} ${ativasTab.length === 1 ? "conta" : "contas"} • ${ativasTab.filter((r) => r.status === "ativa").length} ${ativasTab.filter((r) => r.status === "ativa").length === 1 ? "ativa" : "ativas"}`}
-        tabs={[{ id: "ativas", label: "Contas", count: ativasTab.length }, { id: "arquivadas", label: "Arquivadas", count: arquivadas.length }]} tab={tab} onTab={setTab}
+        tabs={[{ id: "ativas", label: "Contas", count: ativasTab.length }, { id: "arquivadas", label: "Arquivadas", count: arquivadas.length }, ...(dono ? [{ id: "limpezas", label: "Limpezas", count: limpezas.length }] : [])]} tab={tab} onTab={setTab}
         actions={dono && <>
           <ImportarApelidos contas={rows} />
           <Button
@@ -91,7 +109,7 @@ export function ContasView({ rows, dono }: { rows: ContaRow[]; dono: boolean }) 
           ><RefreshCw className={syncing ? "animate-spin" : ""} /> Sincronizar</Button>
         </>}
       >
-        <div className="space-y-4">
+        {tab === "limpezas" ? <DataTable id="contas-limpezas" columns={colLimpezas} rows={limpezas} rowKey={(l) => l.id} empty="Nenhuma limpeza realizada ainda" /> : <div className="space-y-4">
           {msg && <p role={msg.ok ? "status" : "alert"} className={`rounded-lg p-3 text-sm ${msg.ok ? "bg-emerald-500/10 text-emerald-400" : "bg-destructive/10 text-destructive"}`}>{msg.text}</p>}
           <div className="grid gap-3 sm:grid-cols-2">
             <KpiCard label="Total de contas" value={ativasTab.length} icon={Wallet2} />
@@ -115,10 +133,13 @@ export function ContasView({ rows, dono }: { rows: ContaRow[]; dono: boolean }) 
             </select>
           </FilterBar>
           <DataTable id="contas" columns={colunas} rows={shown} rowKey={(r) => r.id} empty="Nenhuma conta encontrada." />
-        </div>
+        </div>}
       </PageCard>
       <EditarApelido conta={editando} onClose={() => setEditando(null)} />
       <DetalhesConta conta={detalhe} onClose={() => setDetalhe(null)} />
+      <AnunciosRejeitados conta={rejeitados} onClose={() => setRejeitados(null)} />
+      <VerificarSetup conta={setup} onClose={() => setSetup(null)} />
+      {dono && <FazerLimpeza conta={limpeza} onClose={() => setLimpeza(null)} />}
     </div>
   );
 }

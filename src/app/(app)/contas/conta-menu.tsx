@@ -1,8 +1,9 @@
 "use client";
-import { Archive, ArchiveRestore, Check, Copy, Eye, Megaphone, MoreVertical, Pencil, Repeat } from "lucide-react";
+import { Archive, ArchiveRestore, Ban, Check, ClipboardCheck, Copy, Eye, Megaphone, MoreVertical, Pencil, Repeat, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
+import { cn } from "@/lib/utils";
 import { editarConta } from "./actions";
 
 const item = "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-secondary [&_svg]:size-4 [&_svg]:text-muted-foreground";
@@ -23,8 +24,9 @@ export function CopyId({ value }: { value: string }) {
   );
 }
 
-export function ContaMenu({ id, archived, ownership, dono, onEdit, onDetails }: {
+export function ContaMenu({ id, archived, ownership, dono, onEdit, onDetails, onRejeitados, onSetup, onLimpeza }: {
   id: string; archived: boolean; ownership: string; dono: boolean; onEdit: () => void; onDetails: () => void;
+  onRejeitados: () => void; onSetup: () => void; onLimpeza: () => void;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
@@ -63,10 +65,14 @@ export function ContaMenu({ id, archived, ownership, dono, onEdit, onDetails }: 
         >
           {dono && <button role="menuitem" className={item} onClick={() => { close(); onEdit(); }}><Pencil /> Editar apelido</button>}
           <Link role="menuitem" className={item} href={`/campanhas?contas=${id}`} onClick={close}><Megaphone /> Ver campanhas</Link>
+          <button role="menuitem" className={item} onClick={() => { close(); onRejeitados(); }}><Ban /> Ver anúncios rejeitados</button>
           <button role="menuitem" className={item} onClick={() => { close(); onDetails(); }}><Eye /> Ver detalhes</button>
+          <button role="menuitem" className={item} onClick={() => { close(); onSetup(); }}><ClipboardCheck /> Verificar setup</button>
           {dono && <>
             <button role="menuitem" className={item} onClick={() => patch({ ownership: ownership === "propria" ? "cliente" : "propria" })}><Repeat /> Marcar como {ownership === "propria" ? "cliente" : "própria"}</button>
             <button role="menuitem" className={item} onClick={() => patch({ archived: String(!archived) })}>{archived ? <ArchiveRestore /> : <Archive />} {archived ? "Desarquivar" : "Arquivar"}</button>
+            <div role="separator" className="my-1 h-px bg-white/8" />
+            <button role="menuitem" className={cn(item, "text-destructive hover:bg-destructive/10 [&_svg]:text-destructive")} onClick={() => { close(); onLimpeza(); }}><Trash2 /> Fazer limpeza</button>
           </>}
         </div>,
         document.body,
