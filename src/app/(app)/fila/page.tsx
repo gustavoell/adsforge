@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { requireMember } from "@/lib/auth/require-member";
 import { hasActiveJob, isStuckPublishing } from "@/lib/bulk/queue";
+import { summarizeItems, type ItemRow } from "@/lib/fila";
 import { createClient } from "@/lib/supabase/server";
 import { AutoRefresh } from "./auto-refresh";
 import { FilaView, type FilaItem, type FilaJob } from "./fila-view";
@@ -10,35 +11,56 @@ export default async function FilaPage({ searchParams }: { searchParams: Promise
   const me = await requireMember();
   const { job: open } = await searchParams;
   const sb = await createClient(); // RLS: só lotes e itens que o membro pode ver
-  const { data } = await sb.from("bulk_jobs").select("id,name,status,total,done,failed,created_by,created_at,publishing_at").order("created_at", { ascending: false }).limit(200);
+  const { data } = await sb.from("bulk_jobs").select("id,name,status,config,total,done,failed,created_by,created_at,publishing_at,deleted_at").order("created_at", { ascending: false }).limit(200);
   const jobs = data ?? [];
   const count = (status: string) => sb.from("bulk_items").select("id", { count: "exact", head: true }).eq("status", status);
-  const [pend, run, done, fail, { data: pairs }, { data: accts }] = await Promise.all([
-    count("pending"), count("running"), count("done"), count("failed"),
-    jobs.length ? sb.from("bulk_items").select("job_id,ad_account_id").in("job_id", jobs.map((j) => j.id)).limit(10000) : Promise.resolve({ data: [] }),
-    sb.from("ad_accounts").select("id,name,nickname"),
+  // o PostgREST corta em ~1000 linhas por resposta: busca em páginas (até 20 mil itens)
+  const ids = jobs.map((j) => j.id);
+  const pairs: (ItemRow & { job_id: string })[] = [];
+  const allItems = async () => {
+    for (let p = 0; p < 20 && ids.length; p++) {
+      const { data: page } = await sb.from("bulk_items").select("job_id,ad_account_id,level,status,error_kind,started_at").in("job_id", ids).order("id").range(p * 1000, p * 1000 + 999);
+      pairs.push(...((page ?? []) as (ItemRow & { job_id: string })[]));
+      if ((page?.length ?? 0) < 1000) break;
+    }
+  };
+  const [pend, run, done, fail, , { data: accts }, { data: conns }] = await Promise.all([
+    count("pending"), count("running"), count("done"), count("failed"), allItems(),
+    sb.from("ad_accounts").select("id,name,nickname,connection_id"),
+    sb.from("connections").select("id,name,kind"),
   ]);
-  const acct = new Map((accts ?? []).map((a) => [a.id as string, `${a.name}${a.nickname ? ` ${a.nickname}` : ""}`]));
+  const acct = new Map((accts ?? []).map((a) => [a.id as string, a]));
   const names = new Map((accts ?? []).map((a) => [a.id as string, a.name as string]));
-  const accountsOf = new Map<string, Set<string>>();
-  for (const p of pairs ?? []) {
-    const n = acct.get(p.ad_account_id as string);
-    if (n) accountsOf.set(p.job_id as string, (accountsOf.get(p.job_id as string) ?? new Set()).add(n));
-  }
+  const conn = new Map((conns ?? []).map((c) => [c.id as string, c]));
+  const rowsOf = new Map<string, ItemRow[]>();
+  for (const p of pairs) { const a = rowsOf.get(p.job_id) ?? []; a.push(p); rowsOf.set(p.job_id, a); }
+
   // criador ou dono (gestor); visualizador não vê botões
-  const lotes: FilaJob[] = jobs.map((j) => ({
-    id: j.id, name: j.name, status: j.status, total: j.total, done: j.done, failed: j.failed, createdAt: j.created_at, stuck: isStuckPublishing(j.status, j.publishing_at),
-    accounts: [...(accountsOf.get(j.id) ?? [])].join(" "), mine: me.role === "dono" || (me.role === "gestor" && j.created_by === me.userId),
-  }));
+  const lotes: FilaJob[] = jobs.map((j) => {
+    const sum = summarizeItems(rowsOf.get(j.id) ?? []);
+    const accs = sum.accountIds.map((id) => acct.get(id)).filter((a) => !!a);
+    const cids = [...new Set(accs.map((a) => a!.connection_id as string | null).filter((c): c is string => !!c))];
+    const c = conn.get(cids[0] ?? "");
+    const cfg = (j.config ?? {}) as { bidStrategy?: string; existingCampaign?: unknown };
+    return {
+      id: j.id, name: j.name, status: j.status, total: j.total, done: j.done, failed: j.failed, createdAt: j.created_at, stuck: isStuckPublishing(j.status, j.publishing_at),
+      accounts: accs.map((a) => `${a!.name}${a!.nickname ? ` ${a!.nickname}` : ""}`).join(" "), accountIds: sum.accountIds,
+      mine: me.role === "dono" || (me.role === "gestor" && j.created_by === me.userId),
+      deleted: !!j.deleted_at, existing: !!cfg.existingCampaign, bid: cfg.bidStrategy ?? null,
+      connectionIds: cids, connectionName: (c?.name as string) ?? null, connectionKind: (c?.kind as string) ?? null,
+      levels: sum.levels, kinds: sum.kinds, durationMs: sum.durationMs,
+    };
+  });
   const aberto = lotes.find((j) => j.id === open && j.status !== "draft");
-  const { data: rows } = aberto ? await sb.from("bulk_items").select("id,level,name,status,error,ad_account_id").eq("job_id", aberto.id).order("seq").limit(1000) : { data: null };
-  const items: FilaItem[] = (rows ?? []).map((i) => ({ id: i.id, level: i.level, name: i.name, status: i.status, error: i.error, account: names.get(i.ad_account_id) ?? "—" }));
+  const { data: rows } = aberto ? await sb.from("bulk_items").select("id,level,name,status,error,error_kind,ad_account_id").eq("job_id", aberto.id).order("seq").limit(1000) : { data: null };
+  const items: FilaItem[] = (rows ?? []).map((i) => ({ id: i.id, level: i.level, name: i.name, status: i.status, error: i.error, errorKind: i.error_kind, account: names.get(i.ad_account_id) ?? "—" }));
+  const connections = (conns ?? []).map((c) => ({ id: c.id as string, name: c.name as string }));
 
   return (
     <>
       <AutoRefresh active={hasActiveJob(jobs)} />
       <FilaView
-        jobs={lotes} openId={aberto?.id ?? null} items={items} canWrite={me.role !== "visualizador"}
+        jobs={lotes} openId={aberto?.id ?? null} items={items} canWrite={me.role !== "visualizador"} connections={connections}
         kpis={{ queued: pend.count ?? 0, running: run.count ?? 0, done: done.count ?? 0, failed: fail.count ?? 0 }}
       />
     </>

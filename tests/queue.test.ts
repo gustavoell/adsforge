@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { RETRY_RESET, hasActiveJob, isStuckPublishing } from "@/lib/bulk/queue";
+import { RETRY_RESET, canTrash, errorKindOf, hasActiveJob, isStuckPublishing } from "@/lib/bulk/queue";
 import { approvalRate, budgetUpdate, copyBlock, effectiveFilter, levelMatches, periodPreset, resultsOf, reviewReasons } from "@/lib/meta/manage";
 
 describe("fila", () => {
   it("retry zera tentativas mas não toca needs_check nem fb_id", () => {
-    expect(RETRY_RESET).toEqual({ status: "pending", attempts: 0, next_attempt_at: null, error: null });
+    expect(RETRY_RESET).toEqual({ status: "pending", attempts: 0, next_attempt_at: null, error: null, error_kind: null });
     expect(Object.keys(RETRY_RESET)).not.toContain("needs_check");
     expect(Object.keys(RETRY_RESET)).not.toContain("fb_id");
   });
@@ -14,6 +14,14 @@ describe("fila", () => {
     expect(isStuckPublishing("publishing", "2026-01-01T11:57:00Z", now)).toBe(false);
     expect(isStuckPublishing("publishing", null, now)).toBe(true);
     expect(isStuckPublishing("queued", "2026-01-01T11:00:00Z", now)).toBe(false);
+  });
+  it("lixeira só para lote parado", () => {
+    for (const s of ["draft", "done", "partial", "failed", "canceled"]) expect(canTrash(s)).toBe(true);
+    for (const s of ["queued", "running", "publishing"]) expect(canTrash(s)).toBe(false);
+  });
+  it("classe de erro a partir do kind da Meta", () => {
+    expect(["auth", "permission", "rate_limit", "invalid", "temporary", "unknown", undefined].map(errorKindOf))
+      .toEqual(["conexao", "permissao", "limite", "invalido", "temporario", "outro", "outro"]);
   });
   it("polling só com lote ativo", () => {
     expect(hasActiveJob([{ status: "done" }, { status: "failed" }])).toBe(false);

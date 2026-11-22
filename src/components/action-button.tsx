@@ -7,7 +7,7 @@ type Run = () => Promise<{ ok: true } | { ok: false; error: string }>;
 
 // Botão que roda uma server action, confirma antes se pedido (pt-BR) e mostra o erro ao lado.
 export function ActionButton({ run, confirmText, variant = "outline", size = "sm", title, children }: {
-  run: Run; confirmText?: string; variant?: "outline" | "destructive" | "default" | "ghost"; size?: "sm" | "xs" | "default"; title?: string; children: React.ReactNode;
+  run: Run; confirmText?: string; variant?: "outline" | "destructive" | "default" | "ghost"; size?: "sm" | "xs" | "icon-sm" | "default"; title?: string; children: React.ReactNode;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();

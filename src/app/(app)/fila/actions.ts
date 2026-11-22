@@ -3,7 +3,7 @@ import { z } from "zod";
 import { logActivity } from "@/lib/activity";
 import { canAct } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
-import { isStuckPublishing, RETRY_RESET } from "@/lib/bulk/queue";
+import { canTrash, TRASHABLE, isStuckPublishing, RETRY_RESET } from "@/lib/bulk/queue";
 import type { ExportItem } from "@/lib/fila";
 import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -59,6 +59,22 @@ export async function cancelJob(jobId: string): Promise<R> {
   });
 }
 
+// lixeira: lote parado, criador ou dono (o RLS reconfere); restaurar limpa deleted_at
+export async function moverParaLixeira(jobId: string): Promise<R> {
+  return run("lote.lixeira", jobId, async ({ sb, job }) => {
+    if (!canTrash(job.status)) return "Só dá para mover para a lixeira lotes que não estão na fila nem em andamento.";
+    const { data, error } = await sb.from("bulk_jobs").update({ deleted_at: new Date().toISOString() }).eq("id", jobId).in("status", [...TRASHABLE]).is("deleted_at", null).select("id");
+    return error || !data?.length ? "Não foi possível mover o lote para a lixeira." : null;
+  });
+}
+
+export async function restaurarLote(jobId: string): Promise<R> {
+  return run("lote.restaurar", jobId, async ({ sb }) => {
+    const { data, error } = await sb.from("bulk_jobs").update({ deleted_at: null }).eq("id", jobId).not("deleted_at", "is", null).select("id");
+    return error || !data?.length ? "Não foi possível restaurar o lote." : null;
+  });
+}
+
 export async function backToDraft(jobId: string): Promise<R> {
   return run("lote.voltar_rascunho", jobId, async ({ sb, job }) => {
     if (!isStuckPublishing(job.status, job.publishing_at)) return "O lote só pode voltar a rascunho depois de 5 minutos publicando.";
@@ -99,10 +115,10 @@ export async function itensParaExportar(jobIds: string[]): Promise<{ ok: true; i
   const [{ data: jobs }, { data: accts }, { data: items, error }] = await Promise.all([
     sb.from("bulk_jobs").select("id,name").in("id", ids.data),
     sb.from("ad_accounts").select("id,name"),
-    sb.from("bulk_items").select("job_id,level,name,status,error,ad_account_id,seq").in("job_id", ids.data).order("seq").limit(20000),
+    sb.from("bulk_items").select("job_id,level,name,status,error,error_kind,ad_account_id,seq").in("job_id", ids.data).order("seq").limit(20000),
   ]);
   if (error) return { ok: false, error: "Não foi possível ler os itens." };
   const job = new Map((jobs ?? []).map((j) => [j.id as string, j.name as string]));
   const acct = new Map((accts ?? []).map((a) => [a.id as string, a.name as string]));
-  return { ok: true, items: (items ?? []).map((i) => ({ job: job.get(i.job_id) ?? "", level: i.level, name: i.name, account: acct.get(i.ad_account_id) ?? "", status: i.status, error: i.error })) };
+  return { ok: true, items: (items ?? []).map((i) => ({ job: job.get(i.job_id) ?? "", level: i.level, name: i.name, account: acct.get(i.ad_account_id) ?? "", status: i.status, error: i.error, errorKind: i.error_kind })) };
 }

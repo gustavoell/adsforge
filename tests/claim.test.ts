@@ -25,7 +25,7 @@ beforeAll(async () => {
     grant usage on schema public to authenticated, anon, service_role;
     alter default privileges in schema public grant all on tables to authenticated, anon, service_role;
   `);
-  for (const f of ["0001_init", "0003_sync_uniques", "0004_media", "0005_worker", "0006_publishing"]) {
+  for (const f of ["0001_init", "0003_sync_uniques", "0004_media", "0005_worker", "0006_publishing", "0011_fila_lixeira"]) {
     await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   }
   await db.exec(`
@@ -110,5 +110,12 @@ describe("claim_bulk_item", () => {
     } finally {
       await db.exec("reset role");
     }
+  });
+
+  it("lote na lixeira (deleted_at) nunca é pego", async () => {
+    await db.exec(`update bulk_items set status='pending', next_attempt_at = null where id='${id(22)}'; update bulk_jobs set deleted_at = now() where id='${J1}'`);
+    expect(await claim()).toBeNull();
+    await db.exec(`update bulk_jobs set deleted_at = null where id='${J1}'`);
+    expect((await claim())?.id).toBe(id(22));
   });
 });

@@ -104,9 +104,9 @@ describe("processItem", () => {
     expect(it.id).toBe(c1.id);
     await processItem(it, t.deps);
     const msg = "Reconecte a conexão Perfil Ana";
-    expect(get(t.s, c1.id)).toMatchObject({ status: "failed", error: msg });
+    expect(get(t.s, c1.id)).toMatchObject({ status: "failed", error: msg, error_kind: "conexao" });
     expect(get(t.s, a1.id)).toMatchObject({ status: "failed" });
-    expect(get(t.s, outro.id)).toMatchObject({ status: "failed", error: msg });
+    expect(get(t.s, outro.id)).toMatchObject({ status: "failed", error: msg, error_kind: "conexao" });
     expect(get(t.s, c2.id).status).toBe("pending");
     expect(t.s.conns[0]).toMatchObject({ status: "expired" });
     expect(t.s.conns[1].status).toBe("ok");
@@ -116,7 +116,7 @@ describe("processItem", () => {
     const t = setup({ "POST act_1/campaigns": new MetaError("x", 100, "invalid", "Orçamento baixo demais") });
     const [c] = tree(t.s);
     await t.run();
-    expect(get(t.s, c.id)).toMatchObject({ status: "failed", error: "Orçamento baixo demais" });
+    expect(get(t.s, c.id)).toMatchObject({ status: "failed", error: "Orçamento baixo demais", error_kind: "invalido" });
   });
 
   it("item com fb_id não chama a Meta de novo", async () => {
@@ -277,7 +277,7 @@ describe("processItem", () => {
     t.s.items.push(c);
     await t.run();
     expect(t.calls).toEqual([]);
-    expect(get(t.s, c.id)).toMatchObject({ status: "failed", error: "Esta conta não tem mais conexão. Reconecte e tente de novo." });
+    expect(get(t.s, c.id)).toMatchObject({ status: "failed", error: "Esta conta não tem mais conexão. Reconecte e tente de novo.", error_kind: "outro" });
   });
 
   it("status vem só do payload: ACTIVE se escolhido, PAUSED se ausente", async () => {

@@ -54,16 +54,16 @@ export function fakeDb(now: () => Date) {
       i.started_at = now().toISOString();
       return true;
     },
-    async failDescendants(id, error) {
+    async failDescendants(id, error, errorKind = "outro") {
       for (const c of s.items.filter((i) => i.parent_id === id && i.status === "pending")) {
-        Object.assign(c, { status: "failed", error });
-        await db.failDescendants(c.id, error);
+        Object.assign(c, { status: "failed", error, error_kind: errorKind });
+        await db.failDescendants(c.id, error, errorKind);
       }
     },
-    async failPendingByConnection(connectionId, error) {
+    async failPendingByConnection(connectionId, error, errorKind = "conexao") {
       const accs = s.accounts.filter((a) => a.connection_id === connectionId).map((a) => a.id);
       const hit = s.items.filter((i) => i.status === "pending" && accs.includes(i.ad_account_id));
-      for (const i of hit) Object.assign(i, { status: "failed", error });
+      for (const i of hit) Object.assign(i, { status: "failed", error, error_kind: errorKind });
       return [...new Set(hit.map((i) => i.job_id))];
     },
     async getAccount(id) {
@@ -102,6 +102,6 @@ export function mkItem(p: Partial<BulkItem> & Pick<BulkItem, "job_id" | "ad_acco
   n++;
   return {
     id: `item${n}`, parent_id: null, seq: n, name: `nome ${n}`, payload: {}, status: "pending", fb_id: null, error: null,
-    attempts: 0, next_attempt_at: null, started_at: null, claim_token: null, needs_check: false, ...p,
+    attempts: 0, next_attempt_at: null, started_at: null, claim_token: null, error_kind: null, needs_check: false, ...p,
   };
 }

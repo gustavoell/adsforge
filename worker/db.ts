@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { env } from "@/lib/env";
 import type { BulkItem, BulkJob, Media, MediaUpload } from "@/lib/db-types";
 
-export type ItemPatch = Partial<Pick<BulkItem, "status" | "fb_id" | "error" | "attempts" | "next_attempt_at" | "needs_check" | "payload">>;
+export type ItemPatch = Partial<Pick<BulkItem, "status" | "fb_id" | "error" | "error_kind" | "attempts" | "next_attempt_at" | "needs_check" | "payload">>;
 
 // Tudo o que o worker lê/grava. A implementação Supabase usa a service role (fora do Next).
 export interface WorkerDb {
@@ -15,9 +15,9 @@ export interface WorkerDb {
   updateItem(id: string, claimToken: string | null, patch: ItemPatch): Promise<boolean>;
   // heartbeat antes de cada escrita na Meta: renova started_at; false = outro claim pegou o item
   touch(id: string, claimToken: string | null): Promise<boolean>;
-  failDescendants(id: string, error: string): Promise<void>;
+  failDescendants(id: string, error: string, errorKind?: string): Promise<void>;
   // devolve os jobs afetados
-  failPendingByConnection(connectionId: string, error: string): Promise<string[]>;
+  failPendingByConnection(connectionId: string, error: string, errorKind?: string): Promise<string[]>;
   getAccount(adAccountId: string): Promise<{ fb_account_id: string; connection: { id: string; name: string; kind: string; token_enc: string; app_secret_enc?: string | null } | null }>;
   markConnectionExpired(id: string, error: string): Promise<void>;
   getMedia(id: string): Promise<Pick<Media, "id" | "kind" | "storage_path"> | null>;
@@ -64,17 +64,17 @@ export function supabaseWorkerDb(): WorkerDb {
     async touch(id, claimToken) {
       return ok(await sb.rpc("touch_bulk_item", { p_id: id, p_token: claimToken })) === true;
     },
-    async failDescendants(id, error) {
+    async failDescendants(id, error, errorKind = "outro") {
       let parents = [id];
       while (parents.length) {
-        const rows = ok(await sb.from("bulk_items").update({ status: "failed", error }).in("parent_id", parents).eq("status", "pending").select("id")) as { id: string }[];
+        const rows = ok(await sb.from("bulk_items").update({ status: "failed", error, error_kind: errorKind }).in("parent_id", parents).eq("status", "pending").select("id")) as { id: string }[];
         parents = rows.map((r) => r.id);
       }
     },
-    async failPendingByConnection(connectionId, error) {
+    async failPendingByConnection(connectionId, error, errorKind = "conexao") {
       const accs = (ok(await sb.from("ad_accounts").select("id").eq("connection_id", connectionId)) as { id: string }[]).map((a) => a.id);
       if (!accs.length) return [];
-      const rows = ok(await sb.from("bulk_items").update({ status: "failed", error }).in("ad_account_id", accs).eq("status", "pending").select("job_id")) as { job_id: string }[];
+      const rows = ok(await sb.from("bulk_items").update({ status: "failed", error, error_kind: errorKind }).in("ad_account_id", accs).eq("status", "pending").select("job_id")) as { job_id: string }[];
       return [...new Set(rows.map((r) => r.job_id))];
     },
     async getAccount(id) {

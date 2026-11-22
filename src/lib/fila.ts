@@ -1,25 +1,84 @@
+import { ERROR_KIND_LABEL } from "@/lib/bulk/queue";
 // regras puras da Fila (tests/fila.test.ts)
 export const TABS = [
   { id: "todos", label: "Todos" }, { id: "rascunhos", label: "Rascunhos" }, { id: "fila", label: "Na fila" },
-  { id: "processando", label: "Processando" }, { id: "concluidos", label: "Concluídos" }, { id: "falha", label: "Com falha" }, { id: "cancelados", label: "Cancelados" },
+  { id: "processando", label: "Processando" }, { id: "concluidos", label: "Concluídos" }, { id: "falha", label: "Com falha" }, { id: "lixeira", label: "Lixeira" },
 ] as const;
 export type TabId = (typeof TABS)[number]["id"];
 
 const GROUP: Record<string, TabId> = {
   draft: "rascunhos", queued: "fila", publishing: "fila", running: "processando",
-  done: "concluidos", partial: "concluidos", failed: "falha", canceled: "cancelados",
+  done: "concluidos", partial: "concluidos", failed: "falha",
 };
 export const tabOf = (status: string): TabId | null => GROUP[status] ?? null;
-export const inTab = (status: string, tab: TabId) => tab === "todos" || GROUP[status] === tab;
+// lixeira só mostra lotes apagados; as outras abas os escondem. Cancelados aparecem só em Todos.
+export const inTab = (status: string, tab: TabId, deleted = false) =>
+  tab === "lixeira" ? deleted : !deleted && (tab === "todos" || GROUP[status] === tab);
 
 export const LEVEL_LABEL = { campaign: "Campanha", adset: "Conjunto", ad: "Anúncio" } as const;
 export const ITEM_LABEL = { pending: "Pendente", running: "Executando", done: "Criado", failed: "Falhou", canceled: "Cancelado" } as const;
 
-export type ExportItem = { job: string; level: string; name: string; account: string; status: string; error: string | null };
-export const EXPORT_HEADER = ["Lote", "Nível", "Nome", "Conta", "Status", "Erro"];
+export type ExportItem = { job: string; level: string; name: string; account: string; status: string; error: string | null; errorKind?: string | null };
+export const EXPORT_HEADER = ["Lote", "Nível", "Nome", "Conta", "Status", "Erro", "Classe do erro"];
 export const exportRows = (items: ExportItem[]) => [
   EXPORT_HEADER,
   ...items.map((i) => [
-    i.job, LEVEL_LABEL[i.level as keyof typeof LEVEL_LABEL] ?? i.level, i.name, i.account, ITEM_LABEL[i.status as keyof typeof ITEM_LABEL] ?? i.status, i.error ?? "",
+    i.job, LEVEL_LABEL[i.level as keyof typeof LEVEL_LABEL] ?? i.level, i.name, i.account, ITEM_LABEL[i.status as keyof typeof ITEM_LABEL] ?? i.status, i.error ?? "", (i.errorKind && ERROR_KIND_LABEL[i.errorKind]) || "",
   ]),
 ];
+
+export const BID_LABEL: Record<string, string> = {
+  LOWEST_COST_WITHOUT_CAP: "Mais resultados", COST_CAP: "Limite de custo", LOWEST_COST_WITH_BID_CAP: "Limite de lance", LOWEST_COST_WITH_MIN_ROAS: "ROAS mínimo",
+};
+export const CONN_KIND_LABEL: Record<string, string> = { profile: "Perfil", system_user: "Usuário do sistema", app: "App" };
+
+// cor da borda lateral do cartão
+export const accentOf = (status: string): string =>
+  status === "done" ? "border-l-emerald-500" : status === "failed" ? "border-l-red-500" : status === "partial" ? "border-l-amber-500"
+  : ["running", "queued", "publishing"].includes(status) ? "border-l-blue-500" : "border-l-zinc-500";
+
+export type ItemRow = { ad_account_id: string; level: string; status: string; error_kind: string | null; started_at: string | null };
+export type Level = "campaign" | "adset" | "ad";
+// agrega os itens de um lote: contas, done/total por nível, classes de erro e duração (aprox.: started_at é renovado a cada escrita, então o último vale como fim)
+export function summarizeItems(rows: ItemRow[]) {
+  const levels = { campaign: { done: 0, total: 0 }, adset: { done: 0, total: 0 }, ad: { done: 0, total: 0 } };
+  const accountIds = new Set<string>();
+  const kinds = new Set<string>();
+  let first = Infinity, last = -Infinity;
+  for (const r of rows) {
+    accountIds.add(r.ad_account_id);
+    const l = levels[r.level as Level];
+    if (l) { l.total++; if (r.status === "done") l.done++; }
+    if (r.error_kind) kinds.add(r.error_kind);
+    if (r.started_at) { const t = Date.parse(r.started_at); first = Math.min(first, t); last = Math.max(last, t); }
+  }
+  return { levels, accountIds: [...accountIds], kinds: [...kinds], durationMs: last >= first ? last - first : null };
+}
+
+export function formatDuration(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return s % 60 ? `${m}min ${s % 60}s` : `${m}min`;
+  const h = Math.floor(m / 60);
+  return m % 60 ? `${h}h ${m % 60}min` : `${h}h`;
+}
+
+export function relativeTime(iso: string, now = Date.now()): string {
+  const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
+  if (s < 60) return "agora";
+  const m = Math.floor(s / 60);
+  if (m < 60) return `há ${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `há ${h} ${h === 1 ? "hora" : "horas"}`;
+  const d = Math.floor(h / 24);
+  return `há ${d} ${d === 1 ? "dia" : "dias"}`;
+}
+
+// larguras (%) da barra: verde = criados, vermelho = falhas; pct = trabalho terminado
+export function progressSegments(done: number, failed: number, total: number) {
+  if (!total) return { donePct: 0, failPct: 0, pct: 0 };
+  const donePct = Math.min(100, (done / total) * 100);
+  const failPct = Math.min(100 - donePct, (failed / total) * 100);
+  return { donePct, failPct, pct: Math.min(100, Math.round(((done + failed) / total) * 100)) };
+}

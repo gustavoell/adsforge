@@ -93,6 +93,7 @@ export type BulkJob = {
   failed: number;
   created_by: string | null;
   created_at: string;
+  deleted_at?: string | null; // lixeira (migração 0011)
 };
 
 export type BulkItem = {
@@ -111,6 +112,7 @@ export type BulkItem = {
   next_attempt_at: string | null;
   started_at: string | null;
   claim_token: string | null; // dono da execução atual (worker)
+  error_kind: string | null; // classe do erro (migração 0011)
   needs_check: boolean; // conferir na Meta pelo nome antes de criar (escrita incerta)
 };
 

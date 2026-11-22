@@ -1,6 +1,7 @@
 import { decrypt } from "@/lib/crypto";
 import { appSecretOf } from "@/lib/meta/app-secret";
 import { MetaError, type GraphOpts } from "@/lib/meta/client";
+import { errorKindOf } from "@/lib/bulk/queue";
 import type { BulkItem, BulkJob } from "@/lib/db-types";
 import type { WorkerDb } from "./db";
 
@@ -48,8 +49,8 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
     if (!(await db.touch(item.id, item.claim_token))) throw new Lost();
   };
   // needs_check só é limpo em sucesso/adoção ou após lookup vazio; falhar nunca o limpa
-  const fail = async (error: string, needsCheck = false) => {
-    await finish({ status: "failed", error, ...(needsCheck ? { needs_check: true } : {}) });
+  const fail = async (error: string, needsCheck = false, metaKind?: string | null) => {
+    await finish({ status: "failed", error, error_kind: errorKindOf(metaKind), ...(needsCheck ? { needs_check: true } : {}) });
     await db.failDescendants(item.id, PARENT_FAILED);
     return `failed: ${error}`;
   };
@@ -71,26 +72,27 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
       if (e instanceof Fail) return await fail(e.message);
       else if (e instanceof MetaError && e.kind === "auth" && conn) {
         const msg = `Reconecte a conexão ${conn.name}`;
-        const out = await fail(msg);
+        const out = await fail(msg, false, e.kind);
         await db.markConnectionExpired(conn.id, msg);
-        for (const j of await db.failPendingByConnection(conn.id, msg)) if (j !== job.id) await recompute(j);
+        for (const j of await db.failPendingByConnection(conn.id, msg, errorKindOf(e.kind))) if (j !== job.id) await recompute(j);
         return out;
       } else if (e instanceof Uncertain || !(e instanceof MetaError) || e.kind === "rate_limit" || e.kind === "temporary") {
         const meta = e instanceof Uncertain ? e.cause : e instanceof MetaError ? e : null;
         const attempts = item.attempts + 1;
         // erro fora da Meta (ex.: banco) pode ter vindo depois de um POST bem-sucedido
         const check = item.needs_check || e instanceof Uncertain || !meta;
-        if (attempts >= MAX_ATTEMPTS) return await fail(meta?.userMessage ?? GENERIC, check);
+        if (attempts >= MAX_ATTEMPTS) return await fail(meta?.userMessage ?? GENERIC, check, meta?.kind);
         const backoff = 30_000 * 2 ** item.attempts;
         await finish({
           status: "pending", attempts,
           next_attempt_at: new Date(now().getTime() + (check ? Math.max(CHECK_DELAY_MS, backoff) : backoff)).toISOString(),
           needs_check: check,
           error: meta?.userMessage ?? GENERIC,
+          error_kind: errorKindOf(meta?.kind),
         });
         return `retry ${attempts}: ${meta ? `${meta.kind} ${meta.code}` : String((e as Error)?.message ?? e)}`;
       }
-      return await fail((e as MetaError).userMessage);
+      return await fail((e as MetaError).userMessage, false, (e as MetaError).kind);
     }
   }
 
@@ -108,7 +110,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
 
   async function run(): Promise<string> {
     if (item.fb_id) {
-      await finish({ status: "done", error: null, needs_check: false });
+      await finish({ status: "done", error: null, error_kind: null, needs_check: false });
       return `done (já tinha fb_id ${item.fb_id})`;
     }
     const acc = await db.getAccount(item.ad_account_id);
@@ -126,7 +128,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
     const adopt = async () => {
       const id = await lookup(lookupPath);
       if (!id) return null;
-      await finish({ status: "done", fb_id: id, error: null, needs_check: false });
+      await finish({ status: "done", fb_id: id, error: null, error_kind: null, needs_check: false });
       return `done (adotado ${id})`;
     };
 
@@ -153,7 +155,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
       if (adopted) return adopted;
       throw new Uncertain(e);
     }
-    await finish({ status: "done", fb_id: res.id, error: null, needs_check: false });
+    await finish({ status: "done", fb_id: res.id, error: null, error_kind: null, needs_check: false });
     return `done ${res.id}`;
 
     async function lookup(edge: string) {
