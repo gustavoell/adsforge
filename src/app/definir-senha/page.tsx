@@ -4,17 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/logo";
 import { createClient } from "@/lib/supabase/browser";
 
-// Destino dos links de convite e de "esqueci a senha": o cliente do Supabase troca o token da URL por sessão.
+// Chega aqui por /auth/confirm, que já gravou a sessão em cookie; sem sessão o link é inválido.
 export default function DefinirSenhaPage() {
-  const [pronto, setPronto] = useState(false);
+  const [pronto, setPronto] = useState<boolean | null>(null);
   const [erro, setErro] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const sb = createClient();
-    sb.auth.getSession().then(({ data }) => data.session && setPronto(true));
-    const { data } = sb.auth.onAuthStateChange((_e, s) => s && setPronto(true));
-    return () => data.subscription.unsubscribe();
+    createClient().auth.getSession().then(({ data }) => setPronto(!!data.session));
   }, []);
 
   async function enviar(e: React.FormEvent<HTMLFormElement>) {
@@ -36,8 +33,10 @@ export default function DefinirSenhaPage() {
       <form onSubmit={enviar} className="w-full max-w-sm space-y-4 rounded-xl border bg-card p-6">
         <Logo />
         <h1 className="text-lg font-semibold">Definir senha</h1>
-        {!pronto ? (
+        {pronto === null ? (
           <p className="text-sm text-muted-foreground">Validando o link...</p>
+        ) : !pronto ? (
+          <p className="text-sm text-muted-foreground">Link inválido ou expirado. Peça um novo convite ou use "Esqueci a senha".</p>
         ) : (
           <>
             <label className="block space-y-1 text-sm">

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/logo";
 import { createClient } from "@/lib/supabase/browser";
@@ -12,6 +12,10 @@ export default function LoginPage() {
   const [msg, setMsg] = useState<{ tipo: "erro" | "ok"; texto: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("erro") === "link") setMsg({ tipo: "erro", texto: "Link inválido ou expirado. Peça um novo convite ou use Esqueci a senha." });
+  }, []);
+
   async function enviar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -20,7 +24,7 @@ export default function LoginPage() {
     setMsg(null);
     const sb = createClient();
     if (esqueci) {
-      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/definir-senha` });
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/auth/confirm` });
       setMsg(error ? { tipo: "erro", texto: "Não foi possível enviar o e-mail. Tente de novo." } : { tipo: "ok", texto: "Se o e-mail existir, enviamos um link para redefinir a senha." });
       setBusy(false);
       return;

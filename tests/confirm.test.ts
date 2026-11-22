@@ -1,0 +1,19 @@
+import { describe, expect, it } from "vitest";
+import { confirmTarget, parseConfirm } from "@/lib/auth/confirm";
+
+const q = (s: string) => new URLSearchParams(s);
+
+describe("parseConfirm", () => {
+  it("aceita invite e recovery", () => {
+    expect(parseConfirm(q("token_hash=abc&type=invite"))).toEqual({ tokenHash: "abc", type: "invite" });
+    expect(parseConfirm(q("token_hash=abc&type=recovery"))?.type).toBe("recovery");
+  });
+  it("rejeita tipo desconhecido ou token ausente", () => {
+    expect(parseConfirm(q("token_hash=abc&type=magiclink"))).toBeNull();
+    expect(parseConfirm(q("type=invite"))).toBeNull();
+  });
+  it("destino", () => {
+    expect(confirmTarget(true)).toBe("/definir-senha");
+    expect(confirmTarget(false)).toBe("/login?erro=link");
+  });
+});

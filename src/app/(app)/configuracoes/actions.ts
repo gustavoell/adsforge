@@ -28,7 +28,7 @@ export async function convidar(fd: FormData) {
   const { email, nome, papel } = p.data;
   const sb = admin();
   const { data, error } = await sb.auth.admin.inviteUserByEmail(email, {
-    redirectTo: `${env.APP_URL}/definir-senha`,
+    redirectTo: `${env.APP_URL}/auth/confirm`,
     data: { name: nome },
   });
   if (error || !data.user) {
@@ -37,6 +37,7 @@ export async function convidar(fd: FormData) {
   }
   const { error: e2 } = await sb.from("members").insert({ user_id: data.user.id, name: nome, role: papel });
   if (e2) {
+    // data.user foi criado por esta chamada (convite de e-mail já cadastrado falha antes)
     await sb.auth.admin.deleteUser(data.user.id);
     await logActivity({ action: "equipe.convidar", targetType: "member", result: "erro", detail: { email, erro: e2.message } });
     fim("Não foi possível registrar o membro (e-mail já cadastrado?).");
@@ -60,9 +61,13 @@ export async function remover(fd: FormData) {
   const p = z.object({ userId: z.uuid() }).safeParse(Object.fromEntries(fd));
   if (!p.success) fim("Dados inválidos.");
   if (p.data.userId === me.userId) fim("Você não pode remover a si mesmo.");
-  const { error } = await admin().from("members").delete().eq("user_id", p.data.userId);
-  await logActivity({ action: "equipe.remover", targetType: "member", targetId: p.data.userId, result: error ? "erro" : "ok" });
-  fim(error ? "Não foi possível remover." : undefined);
+  const sb = admin();
+  const { error } = await sb.from("members").delete().eq("user_id", p.data.userId);
+  // apaga também o usuário de auth, senão o mesmo e-mail nunca poderia ser convidado de novo
+  const { error: e2 } = error ? { error: null } : await sb.auth.admin.deleteUser(p.data.userId);
+  const falha = error ?? e2;
+  await logActivity({ action: "equipe.remover", targetType: "member", targetId: p.data.userId, result: falha ? "erro" : "ok", detail: falha ? { erro: falha.message } : undefined });
+  fim(falha ? "Não foi possível remover." : undefined);
 }
 
 export async function liberarContas(fd: FormData) {
