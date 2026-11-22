@@ -107,6 +107,7 @@ export type BulkItem = {
   attempts: number;
   next_attempt_at: string | null;
   started_at: string | null;
+  claim_token: string | null; // dono da execução atual (worker)
   needs_check: boolean; // conferir na Meta pelo nome antes de criar (escrita incerta)
 };
 

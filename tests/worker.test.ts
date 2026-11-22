@@ -191,11 +191,63 @@ describe("processItem", () => {
     const c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", name: "camp", payload: { status: "PAUSED" } });
     t.s.items.push(c);
     await t.run();
-    expect(get(t.s, c.id)).toMatchObject({ status: "pending", attempts: 1, needs_check: true });
+    // re-checagem só depois de 3 min (lista da Meta é eventualmente consistente)
+    expect(get(t.s, c.id)).toMatchObject({ status: "pending", attempts: 1, needs_check: true, next_attempt_at: new Date(T0.getTime() + 180_000).toISOString() });
     t.advance(31_000);
+    await t.run();
+    expect(t.calls).toHaveLength(2);
+    t.advance(150_000);
     await t.run();
     expect(t.calls.map((x) => `${x.method} ${x.path}`)).toEqual(["POST act_1/campaigns", "GET act_1/campaigns", "GET act_1/campaigns", "POST act_1/campaigns"]);
     expect(get(t.s, c.id)).toMatchObject({ status: "done", fb_id: "novo" });
+  });
+
+  it("escrita incerta que esgota as tentativas mantém needs_check: retry do usuário confere antes do POST", async () => {
+    const t = setup({ "POST act_1/campaigns": new MetaError("x", 2, "temporary", "Instável") });
+    const c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", name: "camp", attempts: 4, payload: { status: "PAUSED" } });
+    t.s.items.push(c);
+    await t.run();
+    expect(get(t.s, c.id)).toMatchObject({ status: "failed", error: "Instável", needs_check: true });
+    Object.assign(get(t.s, c.id), { status: "pending", attempts: 0, error: null });
+    t.calls.length = 0;
+    await t.run();
+    expect(t.calls[0]).toMatchObject({ method: "GET", path: "act_1/campaigns" });
+  });
+
+  it("auth durante o lookup de item needs_check mantém needs_check para o retry", async () => {
+    let auth = true;
+    const t = setup({ "GET act_1/campaigns": () => { if (auth) { auth = false; throw new MetaError("x", 190, "auth", "Token"); } return { data: [] }; } });
+    const c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", name: "camp", needs_check: true, payload: { status: "PAUSED" } });
+    t.s.items.push(c);
+    await t.run();
+    expect(get(t.s, c.id)).toMatchObject({ status: "failed", needs_check: true });
+    Object.assign(get(t.s, c.id), { status: "pending", error: null });
+    t.calls.length = 0;
+    await t.run();
+    expect(t.calls.map((x) => `${x.method} ${x.path}`)).toEqual(["GET act_1/campaigns", "POST act_1/campaigns"]);
+  });
+
+  it("execução cujo item foi pego por outro claim antes do POST não faz POST", async () => {
+    const t = setup();
+    const c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", payload: { status: "PAUSED" } });
+    t.s.items.push(c);
+    const it = (await t.db.claimNext([]))!;
+    const orig = t.db.getAccount;
+    t.db.getAccount = async (id) => { get(t.s, c.id).claim_token = "outra"; return orig(id); };
+    expect(await processItem(it, t.deps)).toMatch(/abandonado/);
+    expect(t.calls).toEqual([]);
+  });
+
+  it("finish de execução velha não sobrescreve o resultado da nova", async () => {
+    let c: BulkItem | undefined;
+    const t = setup({ "POST act_1/campaigns": () => {
+      Object.assign(get(t.s, c!.id), { claim_token: "B", status: "done", fb_id: "deB" });
+      return { id: "deA" };
+    } });
+    c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", payload: { status: "PAUSED" } });
+    t.s.items.push(c);
+    await t.run();
+    expect(get(t.s, c.id)).toMatchObject({ status: "done", fb_id: "deB", claim_token: "B" });
   });
 
   it("conta sem conexão falha sem chamar a Meta", async () => {
@@ -261,6 +313,18 @@ describe("processItem", () => {
       video_id: "v1", image_url: "https://pic.test/p.jpg", message: "Texto", title: "Título", link_description: "Desc",
       call_to_action: { type: "SHOP_NOW", value: { link: "https://loja.test" } },
     } });
+    expect(get(t.s, d.id).status).toBe("done");
+  });
+
+  it("vídeo pronto mas sem miniatura ainda espera, sem falhar", async () => {
+    let pic: string | undefined;
+    const t = setup({ "POST act_1/advideos": () => ({ id: "v1" }), "GET v1": () => ({ status: { video_status: "ready" }, picture: pic }) });
+    const [, , d] = tree(t.s, "A1", { creativeId: "MV" });
+    await t.run();
+    expect(get(t.s, d.id)).toMatchObject({ status: "pending", attempts: 0 });
+    pic = "https://pic.test/p.jpg";
+    t.advance(30_000);
+    await t.run();
     expect(get(t.s, d.id).status).toBe("done");
   });
 

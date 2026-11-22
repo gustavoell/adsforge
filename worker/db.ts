@@ -10,7 +10,10 @@ export interface WorkerDb {
   getJob(id: string): Promise<BulkJob>;
   getItem(id: string): Promise<BulkItem | null>;
   fbIdsInJob(jobId: string): Promise<string[]>;
-  updateItem(id: string, patch: ItemPatch): Promise<void>;
+  // só grava se o item ainda pertence a esta execução (claim_token); devolve se gravou
+  updateItem(id: string, claimToken: string | null, patch: ItemPatch): Promise<boolean>;
+  // heartbeat antes de cada escrita na Meta: renova started_at; false = outro claim pegou o item
+  touch(id: string, claimToken: string | null): Promise<boolean>;
   failDescendants(id: string, error: string): Promise<void>;
   // devolve os jobs afetados
   failPendingByConnection(connectionId: string, error: string): Promise<string[]>;
@@ -49,8 +52,11 @@ export function supabaseWorkerDb(): WorkerDb {
     async fbIdsInJob(jobId) {
       return (ok(await sb.from("bulk_items").select("fb_id").eq("job_id", jobId).not("fb_id", "is", null)) as { fb_id: string }[]).map((r) => r.fb_id);
     },
-    async updateItem(id, patch) {
-      ok(await sb.from("bulk_items").update(patch).eq("id", id));
+    async updateItem(id, claimToken, patch) {
+      return (ok(await sb.from("bulk_items").update(patch).eq("id", id).eq("claim_token", claimToken!).select("id")) as unknown[]).length > 0;
+    },
+    async touch(id, claimToken) {
+      return (ok(await sb.from("bulk_items").update({ started_at: new Date().toISOString() }).eq("id", id).eq("claim_token", claimToken!).eq("status", "running").select("id")) as unknown[]).length > 0;
     },
     async failDescendants(id, error) {
       let parents = [id];

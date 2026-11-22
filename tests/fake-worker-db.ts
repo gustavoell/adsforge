@@ -17,6 +17,7 @@ export function fakeDb(now: () => Date) {
     activity: [] as Record<string, unknown>[],
     downloads: [] as string[],
   };
+  let claims = 0;
   const item = (id: string) => s.items.find((i) => i.id === id)!;
   const db: WorkerDb = {
     async claimNext(exclude) {
@@ -28,17 +29,30 @@ export function fakeDb(now: () => Date) {
         .filter((i) =>
           (i.status === "pending" && (!i.next_attempt_at || Date.parse(i.next_attempt_at) <= t)) ||
           (i.status === "running" && !!i.started_at && Date.parse(i.started_at) < t - 10 * 60_000))
+        .filter((i) => s.items.filter((r) => r.ad_account_id === i.ad_account_id && r.status === "running" &&
+          !!r.started_at && Date.parse(r.started_at) >= t - 10 * 60_000).length < 2)
         .sort((a, b) => jobOf(a).created_at.localeCompare(jobOf(b).created_at) || a.seq - b.seq)[0];
       if (!ok) return null;
       ok.needs_check = ok.needs_check || ok.status === "running";
       ok.status = "running";
       ok.started_at = now().toISOString();
+      ok.claim_token = `claim${++claims}`;
       return structuredClone(ok);
     },
     async getJob(id) { return structuredClone(s.jobs.find((j) => j.id === id)!); },
     async getItem(id) { return structuredClone(s.items.find((i) => i.id === id) ?? null); },
     async fbIdsInJob(jobId) { return s.items.filter((i) => i.job_id === jobId && i.fb_id).map((i) => i.fb_id!); },
-    async updateItem(id, patch) { Object.assign(item(id), structuredClone(patch)); },
+    async updateItem(id, tok, patch) {
+      if (item(id).claim_token !== tok) return false;
+      Object.assign(item(id), structuredClone(patch));
+      return true;
+    },
+    async touch(id, tok) {
+      const i = item(id);
+      if (i.claim_token !== tok || i.status !== "running") return false;
+      i.started_at = now().toISOString();
+      return true;
+    },
     async failDescendants(id, error) {
       for (const c of s.items.filter((i) => i.parent_id === id && i.status === "pending")) {
         Object.assign(c, { status: "failed", error });
@@ -87,6 +101,6 @@ export function mkItem(p: Partial<BulkItem> & Pick<BulkItem, "job_id" | "ad_acco
   n++;
   return {
     id: `item${n}`, parent_id: null, seq: n, name: `nome ${n}`, payload: {}, status: "pending", fb_id: null, error: null,
-    attempts: 0, next_attempt_at: null, started_at: null, needs_check: false, ...p,
+    attempts: 0, next_attempt_at: null, started_at: null, claim_token: null, needs_check: false, ...p,
   };
 }

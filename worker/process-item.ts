@@ -13,8 +13,11 @@ const NO_CONN = "Esta conta não tem mais conexão. Reconecte e tente de novo.";
 const PARENT_FAILED = "Item pai falhou";
 const VIDEO_TIMEOUT = "O vídeo não terminou de processar na Meta.";
 const GENERIC = "Falha inesperada no worker.";
+const CHECK_DELAY_MS = 3 * 60_000; // listas da Meta demoram a mostrar o que acabou de ser criado
 
 class Fail extends Error {}
+// outro claim pegou o item (esta execução ficou velha): para sem gravar nada
+class Lost extends Error {}
 // a escrita pode ter sido executada na Meta: confere pelo nome antes de tentar de novo
 class Uncertain extends Error {
   constructor(public cause: MetaError) { super(cause.message); }
@@ -36,40 +39,58 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
   let outcome: string;
   let conn = null as { id: string; name: string } | null; // preenchida em run(); `as` evita o TS estreitar para null
 
-  const finish = async (patch: Parameters<WorkerDb["updateItem"]>[1]) => db.updateItem(item.id, patch);
-  const fail = async (error: string) => {
-    await finish({ status: "failed", error, needs_check: false });
+  const finish = async (patch: Parameters<WorkerDb["updateItem"]>[2]) => {
+    if (!(await db.updateItem(item.id, item.claim_token, patch))) throw new Lost();
+  };
+  const own = async () => {
+    if (!(await db.touch(item.id, item.claim_token))) throw new Lost();
+  };
+  // needs_check só é limpo em sucesso/adoção ou após lookup vazio; falhar nunca o limpa
+  const fail = async (error: string, needsCheck = false) => {
+    await finish({ status: "failed", error, ...(needsCheck ? { needs_check: true } : {}) });
     await db.failDescendants(item.id, PARENT_FAILED);
     return `failed: ${error}`;
   };
 
   try {
-    outcome = await run();
+    outcome = await handle();
   } catch (e) {
-    if (e instanceof Fail) outcome = await fail(e.message);
-    else if (e instanceof MetaError && e.kind === "auth" && conn) {
-      const msg = `Reconecte a conexão ${conn.name}`;
-      outcome = await fail(msg);
-      await db.markConnectionExpired(conn.id, msg);
-      for (const j of await db.failPendingByConnection(conn.id, msg)) if (j !== job.id) await recompute(j);
-    } else if (e instanceof Uncertain || !(e instanceof MetaError) || e.kind === "rate_limit" || e.kind === "temporary") {
-      const meta = e instanceof Uncertain ? e.cause : e instanceof MetaError ? e : null;
-      const attempts = item.attempts + 1;
-      if (attempts >= MAX_ATTEMPTS) outcome = await fail(meta?.userMessage ?? GENERIC);
-      else {
-        await finish({
-          status: "pending", attempts,
-          next_attempt_at: new Date(now().getTime() + 30_000 * 2 ** item.attempts).toISOString(),
-          // erro fora da Meta (ex.: banco) pode ter vindo depois de um POST bem-sucedido
-          needs_check: item.needs_check || e instanceof Uncertain || !meta,
-          error: meta?.userMessage ?? GENERIC,
-        });
-        outcome = `retry ${attempts}: ${meta ? `${meta.kind} ${meta.code}` : String((e as Error)?.message ?? e)}`;
-      }
-    } else outcome = await fail((e as MetaError).userMessage);
+    if (e instanceof Lost) return "abandonado: item pego por outra execução";
+    throw e;
   }
   await recompute(job.id, job);
   return outcome;
+
+  async function handle(): Promise<string> {
+    try {
+      return await run();
+    } catch (e) {
+      if (e instanceof Lost) throw e;
+      if (e instanceof Fail) return await fail(e.message);
+      else if (e instanceof MetaError && e.kind === "auth" && conn) {
+        const msg = `Reconecte a conexão ${conn.name}`;
+        const out = await fail(msg);
+        await db.markConnectionExpired(conn.id, msg);
+        for (const j of await db.failPendingByConnection(conn.id, msg)) if (j !== job.id) await recompute(j);
+        return out;
+      } else if (e instanceof Uncertain || !(e instanceof MetaError) || e.kind === "rate_limit" || e.kind === "temporary") {
+        const meta = e instanceof Uncertain ? e.cause : e instanceof MetaError ? e : null;
+        const attempts = item.attempts + 1;
+        // erro fora da Meta (ex.: banco) pode ter vindo depois de um POST bem-sucedido
+        const check = item.needs_check || e instanceof Uncertain || !meta;
+        if (attempts >= MAX_ATTEMPTS) return await fail(meta?.userMessage ?? GENERIC, check);
+        const backoff = 30_000 * 2 ** item.attempts;
+        await finish({
+          status: "pending", attempts,
+          next_attempt_at: new Date(now().getTime() + (check ? Math.max(CHECK_DELAY_MS, backoff) : backoff)).toISOString(),
+          needs_check: check,
+          error: meta?.userMessage ?? GENERIC,
+        });
+        return `retry ${attempts}: ${meta ? `${meta.kind} ${meta.code}` : String((e as Error)?.message ?? e)}`;
+      }
+      return await fail((e as MetaError).userMessage);
+    }
+  }
 
   async function recompute(jobId: string, before?: BulkJob) {
     const prev = before ?? (await db.getJob(jobId));
@@ -120,6 +141,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
 
     const path = `${act}/${item.level === "campaign" ? "campaigns" : item.level === "adset" ? "adsets" : "ads"}`;
     let res: { id: string };
+    await own();
     try {
       res = await graph<{ id: string }>(token, path, { method: "POST", params });
     } catch (e) {
@@ -155,10 +177,12 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
       if (!(isVideo ? up?.fb_video_id : up?.fb_hash)) {
         if (isVideo) {
           const url = await db.signedMediaUrl(media.storage_path, 3600);
+          await own();
           const r = await graph<{ id: string }>(token, `${act}/advideos`, { method: "POST", params: { file_url: url } });
           up = { media_id: media.id, ad_account_id: item.ad_account_id, fb_hash: up?.fb_hash ?? null, fb_video_id: r.id };
         } else {
           const bytes = (await db.downloadMedia(media.storage_path)).toString("base64");
+          await own();
           const r = await graph<{ images?: Record<string, { hash: string }> }>(token, `${act}/adimages`, { method: "POST", params: { bytes } });
           const hash = Object.values(r.images ?? {})[0]?.hash;
           if (!hash) throw new Fail("A Meta não devolveu o hash da imagem.");
@@ -170,7 +194,8 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
       if (isVideo) {
         const v = await graph<{ status?: string | { video_status?: string }; picture?: string }>(token, up!.fb_video_id!, { params: { fields: "status,picture" } });
         const vs = typeof v.status === "string" ? v.status : v.status?.video_status;
-        if (vs !== "ready") {
+        // sem miniatura ainda também é "não pronto": o criativo de vídeo precisa dela
+        if (vs !== "ready" || !v.picture) {
           const waits = p.video_waits ?? 0;
           if (waits >= MAX_VIDEO_WAITS) throw new Fail(VIDEO_TIMEOUT);
           await finish({ status: "pending", next_attempt_at: new Date(now().getTime() + VIDEO_WAIT_MS).toISOString(), payload: { ...item.payload, video_waits: waits + 1 } });
@@ -178,6 +203,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
         }
         picture = v.picture;
       }
+      await own();
       const r = await graph<{ id: string }>(token, `${act}/adcreatives`, {
         method: "POST",
         params: { name: item.name, ...creativeSpec(p, isVideo ? { video_id: up!.fb_video_id!, picture } : { hash: up!.fb_hash! }) },

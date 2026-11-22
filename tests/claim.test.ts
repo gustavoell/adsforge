@@ -10,7 +10,7 @@ const id = (n: number) => `40000000-0000-0000-0000-${String(n).padStart(12, "0")
 let db: PGlite;
 
 const claim = async (exclude: string[] = []) =>
-  (await db.query<{ id: string; status: string; needs_check: boolean }>(`select * from claim_bulk_item($1::uuid[])`, [exclude])).rows[0] ?? null;
+  (await db.query<{ id: string; status: string; needs_check: boolean; claim_token: string }>(`select * from claim_bulk_item($1::uuid[])`, [exclude])).rows[0] ?? null;
 
 beforeAll(async () => {
   db = new PGlite();
@@ -51,7 +51,7 @@ describe("claim_bulk_item", () => {
 
   it("pega por ordem, nunca o mesmo duas vezes, pula filho de pai não done e job cancelado", async () => {
     const a = await claim();
-    expect(a).toMatchObject({ id: id(1), status: "running", needs_check: false });
+    expect(a).toMatchObject({ id: id(1), status: "running", needs_check: false, claim_token: expect.any(String) });
     const b = await claim();
     expect(b?.id).toBe(id(3)); // id(2) espera o pai
     expect(await claim()).toBeNull();
@@ -77,5 +77,16 @@ describe("claim_bulk_item", () => {
     await db.exec(`update bulk_items set status='done' where id in ('${id(1)}','${id(2)}'); update bulk_items set status='failed' where id='${id(3)}'`);
     const r = await db.query<{ status: string; done: number; failed: number }>(`select status, done, failed from recompute_bulk_job('${J1}')`);
     expect(r.rows[0]).toEqual({ status: "partial", done: 2, failed: 1 });
+  });
+
+  it("não pega item de conta que já tem 2 running recentes", async () => {
+    await db.exec(`update bulk_items set status='done' where job_id='${J1}';
+      insert into bulk_items(id,job_id,ad_account_id,level,seq,name,status,started_at) values
+        ('${id(20)}','${J1}','${ACC2}','campaign',20,'r1','running',now()),
+        ('${id(21)}','${J1}','${ACC2}','campaign',21,'r2','running',now()),
+        ('${id(22)}','${J1}','${ACC2}','campaign',22,'p','pending',null)`);
+    expect(await claim()).toBeNull();
+    await db.exec(`update bulk_items set status='done' where id='${id(21)}'`);
+    expect((await claim())?.id).toBe(id(22));
   });
 });
