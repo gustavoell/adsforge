@@ -78,6 +78,7 @@ describe("oauth", () => {
     await saveProfile({ fbUserId: "u1", name: "Eu", token: "t", expiresAt: null, createdBy: "d" }, db);
     expect(db.insertConnection).not.toHaveBeenCalled();
     expect(db.patchConnection).toHaveBeenCalledWith("c9", expect.objectContaining({ status: "ok", last_error: null }));
+    expect((db.patchConnection as ReturnType<typeof vi.fn>).mock.calls[0][1]).not.toHaveProperty("name"); // nome personalizado preservado
   });
 
   it("verifyState recusa state diferente do cookie ou ausente", () => {

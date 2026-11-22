@@ -12,14 +12,18 @@ const proof = (secret: string, token: string) => createHmac("sha256", secret).up
 function fakeFetch(routes: Record<string, unknown> = {}) {
   const seen: URLSearchParams[] = [];
   const paths: string[] = [];
+  const methods: string[] = [];
+  const urls: string[] = [];
   const fetchImpl = (async (url: string, init?: RequestInit) => {
+    methods.push(init?.method ?? "GET");
+    urls.push(url);
     const u = new URL(url);
     seen.push(init?.body ? new URLSearchParams(String(init.body)) : u.searchParams);
     const path = u.pathname.replace(/^\/v[\d.]+\//, "");
     paths.push(path);
     return new Response(JSON.stringify(routes[path] ?? { data: [] }), { status: 200 });
   }) as typeof fetch;
-  return { fetchImpl, seen, paths };
+  return { fetchImpl, seen, paths, methods, urls };
 }
 
 describe("conexão kind 'app'", () => {
@@ -52,6 +56,8 @@ describe("conexão kind 'app'", () => {
       { db, graph: ((t, p, o) => graph(t, p, { ...o, fetchImpl: f.fetchImpl })) as typeof graph, createdBy: "d" },
     );
     expect(f.seen[0].get("appsecret_proof")).toBe(proof("segredo-do-app", "curto"));
+    expect(f.methods[1]).toBe("POST"); // segredo no corpo
+    expect(f.urls[1]).not.toContain("segredo-do-app");
     expect(f.seen[1].get("grant_type")).toBe("fb_exchange_token");
     expect(f.seen[1].get("client_id")).toBe("123456");
     expect(f.seen[1].get("client_secret")).toBe("segredo-do-app");

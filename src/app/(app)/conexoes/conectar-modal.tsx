@@ -70,7 +70,7 @@ export function ConectarModal({ preset, onClose, onDone }: { preset: Preset | nu
       ) : tipo === "system_user" ? (
         <div className="space-y-4">
           <Field label="ID da BM"><input data-autofocus inputMode="numeric" value={f.businessId} onChange={(e) => set("businessId")(e.target.value)} className={input} placeholder="Só números" /></Field>
-          <Field label="Token do usuário do sistema"><Secret value={f.token} onChange={set("token")} multiline /></Field>
+          <Field label="Token do usuário do sistema"><Secret value={f.token} onChange={set("token")} /></Field>
         </div>
       ) : (
         <div className="space-y-4">
@@ -80,7 +80,7 @@ export function ConectarModal({ preset, onClose, onDone }: { preset: Preset | nu
           </p>
           <Field label="App ID"><input data-autofocus inputMode="numeric" value={f.appId} onChange={(e) => set("appId")(e.target.value)} className={input} /></Field>
           <Field label="App Secret"><Secret value={f.appSecret} onChange={set("appSecret")} /></Field>
-          <Field label="Token de acesso"><Secret value={f.token} onChange={set("token")} multiline /></Field>
+          <Field label="Token de acesso"><Secret value={f.token} onChange={set("token")} /></Field>
           <p className="text-xs text-muted-foreground">Gere o token no Graph API Explorer escolhendo este app e as permissões de anúncios. Ele é trocado por um de longa duração e guardado cifrado.</p>
         </div>
       )}
@@ -93,19 +93,12 @@ const Ajuda = ({ href, children }: { href: string; children: ReactNode }) => (
   <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">{children}<ExternalLink className="size-3" /></a>
 );
 
-// campo sigiloso com olho para mostrar/ocultar; multiline = textarea (máscara por CSS enquanto oculto)
-function Secret({ value, onChange, multiline }: { value: string; onChange: (v: string) => void; multiline?: boolean }) {
+// campo sigiloso: sempre input de uma linha (type=password mascara em qualquer navegador), com olho para mostrar/ocultar
+function Secret({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [show, setShow] = useState(false);
   return (
     <span className="relative block">
-      {multiline ? (
-        <textarea
-          value={value} onChange={(e) => onChange(e.target.value)} rows={3} autoComplete="off" spellCheck={false}
-          className={cn(input, "h-auto resize-none py-2 pr-10 font-mono text-xs", !show && "[-webkit-text-security:disc]")}
-        />
-      ) : (
-        <input type={show ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value)} autoComplete="off" className={cn(input, "pr-10")} />
-      )}
+      <input type={show ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value)} autoComplete="new-password" spellCheck={false} className={cn(input, "pr-10")} />
       <button type="button" aria-label={show ? "Ocultar" : "Mostrar"} onClick={() => setShow(!show)} className="absolute right-2 top-2 text-muted-foreground transition-colors hover:text-foreground">
         {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
       </button>

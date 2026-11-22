@@ -2,6 +2,7 @@
 import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, ChevronsUpDown, Columns3 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { rangeSelect } from "@/lib/selection";
 import { loadVisible, PAGE_SIZES, paginate, saveVisible, sortRows, type SortDir } from "@/lib/table";
 import { selectClass } from "./filter-bar";
 
@@ -16,10 +17,11 @@ export type Column<T> = {
 };
 
 export function DataTable<T>({
-  id, columns, rows, rowKey, selectable, selected, onSelectedChange, empty,
+  id, columns, rows, rowKey, selectable, selected, onSelectedChange, empty, hidePager,
 }: {
   id: string; columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string;
   selectable?: boolean; selected?: string[]; onSelectedChange?: (keys: string[]) => void; empty?: ReactNode;
+  /** linhas já paginadas por quem chama: esconde "por página" e o paginador */ hidePager?: boolean;
 }) {
   const all = useMemo(() => columns.map((c) => c.id), [columns]);
   const defaults = useMemo(() => columns.filter((c) => c.defaultVisible !== false).map((c) => c.id), [columns]);
@@ -27,6 +29,7 @@ export function DataTable<T>({
   const [perPage, setPerPage] = useState<number>(PAGE_SIZES[0]);
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<{ col: string; dir: SortDir } | null>(null);
+  const anchor = useRef<string | null>(null); // última linha clicada, base do Shift+clique
   const [inner, setInner] = useState<string[]>([]);
   const sel = selected ?? inner;
   const pick = (keys: string[]) => (onSelectedChange ? onSelectedChange(keys) : setInner(keys));
@@ -35,21 +38,23 @@ export function DataTable<T>({
   const allKey = all.join("|");
   const defKey = defaults.join("|");
   useEffect(() => {
+    let store: Storage | null = null;
+    try { store = window.localStorage; } catch { /* acesso bloqueado (modo privado/política) */ }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage só existe no navegador
-    setVisible(loadVisible(window.localStorage, id, allKey.split("|"), defKey.split("|")));
+    setVisible(loadVisible(store, id, allKey.split("|"), defKey.split("|")));
   }, [id, allKey, defKey]);
   const toggleCol = (col: string) => {
     const next = visible.includes(col) ? visible.filter((c) => c !== col) : all.filter((c) => c === col || visible.includes(c));
     if (!next.length) return;
     setVisible(next);
-    saveVisible(window.localStorage, id, next);
+    try { saveVisible(window.localStorage, id, next); } catch { /* acesso bloqueado */ }
   };
 
   const sorted = useMemo(() => {
     const c = columns.find((x) => x.id === sort?.col);
     return c && sort ? sortRows(rows, c.sortValue ?? (() => null), sort.dir) : rows;
   }, [rows, columns, sort]);
-  const pg = paginate(sorted.length, page, perPage);
+  const pg = hidePager ? paginate(sorted.length, 1, Math.max(1, sorted.length)) : paginate(sorted.length, page, perPage);
   const pageRows = sorted.slice(pg.start, pg.end);
   const cols = columns.filter((c) => visible.includes(c.id));
   const pageKeys = pageRows.map(rowKey);
@@ -61,12 +66,12 @@ export function DataTable<T>({
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
         <span>{pg.from} a {pg.to} de {sorted.length}</span>
         <div className="flex items-center gap-3">
-          <label className="flex items-center gap-2">
+          {!hidePager && <label className="flex items-center gap-2">
             Por página
             <select className={selectClass} value={perPage} onChange={(e) => { setPerPage(Number(e.target.value)); setPage(1); }}>
               {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
-          </label>
+          </label>}
           <ColumnsMenu columns={columns} visible={visible} onToggle={toggleCol} />
         </div>
       </div>
@@ -99,7 +104,10 @@ export function DataTable<T>({
                 <tr key={k} className="border-b border-white/5 transition-colors last:border-0 hover:bg-muted/30">
                   {selectable && (
                     <td className="px-3 py-2.5">
-                      <input type="checkbox" aria-label="Selecionar linha" checked={sel.includes(k)} onChange={() => pick(sel.includes(k) ? sel.filter((x) => x !== k) : [...sel, k])} />
+                      <input
+                        type="checkbox" aria-label="Selecionar linha" checked={sel.includes(k)} onChange={() => {}}
+                        onClick={(e) => { pick(rangeSelect(pageKeys, sel, anchor.current, k, e.shiftKey)); anchor.current = k; }}
+                      />
                     </td>
                   )}
                   {cols.map((c) => <td key={c.id} className="px-3 py-2.5 align-middle">{c.cell(r)}</td>)}
@@ -111,11 +119,11 @@ export function DataTable<T>({
         </table>
       </div>
 
-      <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
+      {!hidePager && <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
         <Button variant="outline" size="icon-sm" aria-label="Página anterior" disabled={pg.page <= 1} onClick={() => setPage(pg.page - 1)}><ChevronLeft /></Button>
         <span className="tabular-nums">{pg.page}/{pg.pages}</span>
         <Button variant="outline" size="icon-sm" aria-label="Próxima página" disabled={pg.page >= pg.pages} onClick={() => setPage(pg.page + 1)}><ChevronRight /></Button>
-      </div>
+      </div>}
     </div>
   );
 }

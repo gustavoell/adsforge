@@ -4,6 +4,7 @@ import { logActivity } from "@/lib/activity";
 import { canAct } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
 import { isStuckPublishing, RETRY_RESET } from "@/lib/bulk/queue";
+import type { ExportItem } from "@/lib/fila";
 import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -69,4 +70,39 @@ export async function backToDraft(jobId: string): Promise<R> {
     const { data } = await sb.from("bulk_jobs").update({ status: "draft", publishing_at: null }).eq("id", jobId).eq("status", "publishing").select("id");
     return data?.length ? null : "O lote mudou de estado; recarregue a página.";
   });
+}
+
+// novo rascunho com a configuração de um lote (qualquer status); criador ou dono, como as outras ações do lote
+export async function reutilizarConfig(jobId: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const c = await ownJob(jobId);
+  let id: string | null = null;
+  let error: string | null = typeof c === "string" ? c : null;
+  if (typeof c !== "string") {
+    const { data: src } = await c.sb.from("bulk_jobs").select("name,config").eq("id", jobId).maybeSingle();
+    if (!src) error = "Lote não encontrado.";
+    else {
+      const { data, error: e } = await c.sb.from("bulk_jobs").insert({ name: `Cópia de ${src.name}`.slice(0, 120), config: src.config, status: "draft", created_by: c.me.userId }).select("id").single();
+      if (e || !data) error = "Não foi possível criar o rascunho.";
+      else id = data.id as string;
+    }
+  }
+  await logActivity({ action: "lote.reutilizar", targetType: "bulk_job", targetId: id ?? jobId, result: error ? "erro" : "ok", detail: { origem: jobId } });
+  return error || !id ? { ok: false, error: error ?? "Falha inesperada." } : { ok: true, id };
+}
+
+// itens dos lotes pedidos, só o que o RLS deixa o membro ver (a CSV é montada no navegador)
+export async function itensParaExportar(jobIds: string[]): Promise<{ ok: true; items: ExportItem[] } | { ok: false; error: string }> {
+  await requireMember();
+  const ids = z.array(z.uuid()).max(200).safeParse(jobIds);
+  if (!ids.success || !ids.data.length) return { ok: false, error: "Nenhum lote para exportar." };
+  const sb = await createClient();
+  const [{ data: jobs }, { data: accts }, { data: items, error }] = await Promise.all([
+    sb.from("bulk_jobs").select("id,name").in("id", ids.data),
+    sb.from("ad_accounts").select("id,name"),
+    sb.from("bulk_items").select("job_id,level,name,status,error,ad_account_id,seq").in("job_id", ids.data).order("seq").limit(20000),
+  ]);
+  if (error) return { ok: false, error: "Não foi possível ler os itens." };
+  const job = new Map((jobs ?? []).map((j) => [j.id as string, j.name as string]));
+  const acct = new Map((accts ?? []).map((a) => [a.id as string, a.name as string]));
+  return { ok: true, items: (items ?? []).map((i) => ({ job: job.get(i.job_id) ?? "", level: i.level, name: i.name, account: acct.get(i.ad_account_id) ?? "", status: i.status, error: i.error })) };
 }
