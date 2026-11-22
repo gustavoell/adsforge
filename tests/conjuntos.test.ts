@@ -136,3 +136,36 @@ describe("propagatePixel", () => {
     expect(propagatePixel(list, pix, "c", undefined).map((x) => x.pixelId)).toEqual([undefined, undefined, undefined, undefined]);
   });
 });
+
+describe("revisão: meta x lance, Advantage+, agendamento", () => {
+  const ok = (o: object) => bulkConfigSchema.safeParse({ ...base, ...o }).success;
+  it("ROAS mínimo exige VALUE; VALUE exige Mais resultados ou ROAS", () => {
+    expect(ok({ bidStrategy: "LOWEST_COST_WITH_MIN_ROAS", roasGoal: 2 })).toBe(false);
+    expect(ok({ bidStrategy: "LOWEST_COST_WITH_MIN_ROAS", roasGoal: 2, performanceGoal: "VALUE" })).toBe(true);
+    expect(ok({ bidStrategy: "COST_CAP", bidAmount: 5, performanceGoal: "VALUE" })).toBe(false);
+    expect(ok({ bidStrategy: "COST_CAP", bidAmount: 5, performanceGoal: "CONVERSIONS" })).toBe(true);
+    expect(stepIssue(1, { bidStrategy: "LOWEST_COST_WITH_MIN_ROAS", roasGoal: 2, accounts: base.accounts, creatives: ["a"], campaignCount: 1, adSetsPerCampaign: 1, adsPerCreative: 1 })).toMatch(/ROAS mínimo exige/);
+    expect(stepIssue(1, { bidStrategy: "COST_CAP", bidAmount: 5, performanceGoal: "VALUE", accounts: base.accounts, creatives: ["a"], campaignCount: 1, adSetsPerCampaign: 1, adsPerCreative: 1 })).toMatch(/só aceita/);
+  });
+  it("Advantage+: idade mínima até 25 e faixa ordenada", () => {
+    const adv = { targeting_automation: { advantage_audience: 1 } };
+    expect(ok({ targeting: { ...adv, age_min: 30 } })).toBe(false);
+    expect(ok({ targeting: { ...adv, age_min: 25, age_range: [30, 20] } })).toBe(false);
+    expect(ok({ targeting: { ...adv, age_min: 25, age_range: [25, 40] } })).toBe(true);
+    expect(ok({ targeting: { targeting_automation: { advantage_audience: 0 }, age_min: 30 } })).toBe(true);
+  });
+  it("agendamento com tz valida formato e término > início", () => {
+    expect(ok({ schedule: { tz: "account", start: "2026-12-01T09:00" } })).toBe(true);
+    expect(ok({ schedule: { tz: "account", start: "2026-12-01T09:00:00Z" } })).toBe(false);
+    expect(ok({ schedule: { tz: "single", end: "amanhã" } })).toBe(false);
+    expect(ok({ schedule: { tz: "single", start: "2026-12-02T09:00", end: "2026-12-01T09:00" } })).toBe(false);
+  });
+  it("conta sem fuso: aviso nomeando a conta e uso de São Paulo", () => {
+    const r = expand({ ...base, schedule: { tz: "account", start: "2026-12-01T09:00" } }, { ...ctx, accountTimezones: {} });
+    expect(r.warnings).toEqual(["L1: sem fuso cadastrado, usando America/Sao_Paulo."]);
+    expect(r.items.find((i) => i.level === "adset")!.payload.start_time).toBe("2026-12-01T09:00:00-03:00");
+  });
+  it("expand não lança com data inválida", () => {
+    expect(() => expand({ ...base, schedule: { tz: "account", start: "lixo" } }, ctx)).not.toThrow();
+  });
+});

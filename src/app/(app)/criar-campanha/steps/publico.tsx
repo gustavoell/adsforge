@@ -59,7 +59,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
   return (
     <>
       <Section title="Público-alvo" icon={Users}
-        right={<label className="flex items-center gap-2 text-[13px]">Advantage+ público<InfoTip text="A Meta pode ampliar o público além das suas sugestões para achar mais resultados. Idade e locais continuam como limites." /><Switch on={t.advantage} onChange={(v) => edit({ advantage: v, ...(v ? { ageMax: 65 } : {}) })} label="Advantage+ público" /></label>}>
+        right={<label className="flex items-center gap-2 text-[13px]">Advantage+ público<InfoTip text="A Meta pode ampliar o público além das suas sugestões para achar mais resultados. Idade e locais continuam como limites." /><Switch on={t.advantage} onChange={(v) => edit({ advantage: v, ...(v ? { ageMax: 65, ageMin: Math.min(t.ageMin, 25) } : {}) })} label="Advantage+ público" /></label>}>
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Usar público salvo">
             <select className={`${field} w-72`} value="" onChange={(e) => { const p = lk.presets.find((x) => x.id === e.target.value); if (p) { set({ targeting: p.data }); setUI({ customTargeting: p.name }); } }}>
@@ -82,7 +82,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
         <Chips items={(t.excludedGeo ?? []).map((g) => ({ k: g.type + g.key, l: g.name }))} onRemove={(k) => edit({ excludedGeo: (t.excludedGeo ?? []).filter((g) => g.type + g.key !== k) })} />
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Idade mínima" hint={t.advantage ? "Com Advantage+ a idade máxima fica em 65." : undefined}><input type="number" min={13} max={65} className={`${field} w-full`} value={t.ageMin} onChange={(e) => edit({ ageMin: Number(e.target.value) || 18 })} /></Field>
+          <Field label="Idade mínima" hint={t.advantage ? "Com Advantage+ a idade mínima vai até 25 e a máxima fica em 65." : undefined}><input type="number" min={13} max={t.advantage ? 25 : 65} className={`${field} w-full`} value={t.ageMin} onChange={(e) => edit({ ageMin: Math.min(Number(e.target.value) || 18, t.advantage ? 25 : 65) })} /></Field>
           {!t.advantage && <Field label="Idade máxima"><input type="number" min={13} max={65} className={`${field} w-full`} value={t.ageMax} onChange={(e) => edit({ ageMax: Number(e.target.value) || 65 })} /></Field>}
         </div>
 
@@ -99,9 +99,9 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
         {t.advantage && (
           <Field label="Faixa etária sugerida" hint="A Meta começa por essa faixa e pode ir além.">
             <span className="flex items-center gap-2">
-              <input type="number" aria-label="Idade sugerida mínima" min={18} max={65} className={`${field} w-24`} value={t.ageRange?.[0] ?? t.ageMin} onChange={(e) => edit({ ageRange: [Number(e.target.value) || 18, t.ageRange?.[1] ?? t.ageMax] })} />
+              <input type="number" aria-label="Idade sugerida mínima" min={18} max={65} className={`${field} w-24`} value={t.ageRange?.[0] ?? t.ageMin} onChange={(e) => edit({ ageRange: [Number(e.target.value) || 18, Math.max(t.ageRange?.[1] ?? t.ageMax, Number(e.target.value) || 18)] })} />
               <span className="text-sm">a</span>
-              <input type="number" aria-label="Idade sugerida máxima" min={18} max={65} className={`${field} w-24`} value={t.ageRange?.[1] ?? t.ageMax} onChange={(e) => edit({ ageRange: [t.ageRange?.[0] ?? t.ageMin, Number(e.target.value) || 65] })} />
+              <input type="number" aria-label="Idade sugerida máxima" min={18} max={65} className={`${field} w-24`} value={t.ageRange?.[1] ?? t.ageMax} onChange={(e) => edit({ ageRange: [Math.min(t.ageRange?.[0] ?? t.ageMin, Number(e.target.value) || 65), Number(e.target.value) || 65] })} />
             </span>
           </Field>
         )}

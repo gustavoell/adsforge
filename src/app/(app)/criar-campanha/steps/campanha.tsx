@@ -156,7 +156,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
         <div className="space-y-2">
           <Eyebrow>Estratégia de lance <InfoTip text="Como a Meta gasta o orçamento nos leilões. Mais resultados busca o maior volume; as demais limitam custo, lance ou retorno e pedem um valor." /></Eyebrow>
           <div role="radiogroup" aria-label="Estratégia de lance" className="grid gap-2 sm:grid-cols-2">
-            {bidOptions(objective).map((v) => <RadioCard key={v} on={bid === v} disabled={!!ex?.bidStrategy && ex.bidStrategy !== v} onClick={() => set({ bidStrategy: v })} title={BID_LABELS[v].label} text={BID_LABELS[v].hint} />)}
+            {bidOptions(objective).map((v) => <RadioCard key={v} on={bid === v} disabled={!!ex?.bidStrategy && ex.bidStrategy !== v} onClick={() => set({ bidStrategy: v, ...(v === "LOWEST_COST_WITH_MIN_ROAS" ? { performanceGoal: "VALUE" as const } : v === "COST_CAP" || v === "LOWEST_COST_WITH_BID_CAP" ? { performanceGoal: "CONVERSIONS" as const } : {}) })} title={BID_LABELS[v].label} text={BID_LABELS[v].hint} />)}
           </div>
           {(bid === "COST_CAP" || bid === "LOWEST_COST_WITH_BID_CAP") && (
             <div className="space-y-1 rounded-[10px] border border-white/10 bg-white/[0.03] p-3">

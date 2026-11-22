@@ -29,6 +29,8 @@ export function Conjuntos(props: StepProps) {
   const precisaPixel = cfg.objective === "OUTCOME_SALES" || cfg.objective === "OUTCOME_LEADS";
   const vendas = cfg.objective === "OUTCOME_SALES";
   const valor = vendas && cfg.performanceGoal === "VALUE";
+  const roas = cfg.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS";
+  const teto = cfg.bidStrategy === "COST_CAP" || cfg.bidStrategy === "LOWEST_COST_WITH_BID_CAP";
   const naming = cfg.naming ?? { campaign: "", adset: "", ad: "" };
 
   // nome do conjunto
@@ -121,8 +123,8 @@ export function Conjuntos(props: StepProps) {
             <div className="space-y-1.5">
               <span className="text-xs font-medium">Meta de desempenho</span>
               <div role="radiogroup" aria-label="Meta de desempenho" className="grid gap-2 sm:grid-cols-2">
-                <RadioCard on={!valor} onClick={() => set({ performanceGoal: "CONVERSIONS" })} title="Maximizar conversões" badge="Recomendado" text="Busca o maior número de conversões pelo orçamento." />
-                {vendas && <RadioCard on={valor} onClick={() => set({ performanceGoal: "VALUE" })} title="Maximizar valor das conversões" text="Busca as compras de maior valor. Usa o evento Compra." />}
+                <RadioCard on={!valor} disabled={roas} onClick={() => set({ performanceGoal: "CONVERSIONS" })} title="Maximizar conversões" badge="Recomendado" text={roas ? "Indisponível com ROAS mínimo." : "Busca o maior número de conversões pelo orçamento."} />
+                {vendas && <RadioCard on={valor} disabled={teto} onClick={() => set({ performanceGoal: "VALUE" })} title="Maximizar valor das conversões" text={teto ? "Indisponível com custo-alvo ou lance máximo; mude a estratégia no passo Campanha." : "Busca as compras de maior valor. Usa o evento Compra."} />}
               </div>
             </div>
             {!valor && (

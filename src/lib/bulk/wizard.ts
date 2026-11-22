@@ -18,12 +18,19 @@ export const BID_LABELS: Record<Bid, { label: string; hint: string }> = {
 export function bidOptions(objective: Objective): Bid[] {
   if (objective === "OUTCOME_AWARENESS") return ["LOWEST_COST_WITHOUT_CAP"];
   const all = Object.keys(BID_LABELS) as Bid[];
-  return objective === "OUTCOME_LEADS" ? all.filter((b) => b !== "LOWEST_COST_WITH_MIN_ROAS") : all;
+  return objective === "OUTCOME_SALES" ? all : all.filter((b) => b !== "LOWEST_COST_WITH_MIN_ROAS"); // ROAS mínimo só em Vendas (exige "Maximizar valor")
 }
 export const coerceBid = (objective: Objective, bid: Bid): Bid => (bidOptions(objective).includes(bid) ? bid : "LOWEST_COST_WITHOUT_CAP");
 
 const okCount = (n?: number) => Number.isInteger(n) && (n as number) >= 1;
 const isUrl = (u?: string) => /^https?:\/\/\S+$/.test(u ?? "");
+
+// meta de desempenho x estratégia de lance (a Meta só combina VALUE com "Mais resultados" ou ROAS mínimo)
+export function goalBidIssue(c: Draft): string | null {
+  if (c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" && c.performanceGoal !== "VALUE") return "ROAS mínimo exige a meta \"Maximizar valor das conversões\".";
+  if (c.performanceGoal === "VALUE" && c.bidStrategy && c.bidStrategy !== "LOWEST_COST_WITHOUT_CAP" && c.bidStrategy !== "LOWEST_COST_WITH_MIN_ROAS") return "\"Maximizar valor\" só aceita a estratégia \"Mais resultados\" ou ROAS mínimo.";
+  return null;
+}
 
 // motivo (pt-BR) pelo qual o passo não pode avançar; null = válido
 export function stepIssue(step: number, c: Draft, existingPending = false): string | null {
@@ -36,6 +43,8 @@ export function stepIssue(step: number, c: Draft, existingPending = false): stri
     if (c.existingCampaign && c.creativeLevel === "CAMPAIGN") return "Com campanha existente, escolha outro nível de criativo.";
     if ((c.bidStrategy === "COST_CAP" || c.bidStrategy === "LOWEST_COST_WITH_BID_CAP") && !((c.bidAmount ?? 0) > 0)) return "Informe o valor do lance.";
     if (c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" && !((c.roasGoal ?? 0) > 0)) return "Informe a meta de ROAS.";
+    const g = goalBidIssue(c);
+    if (g) return g;
     const perCampaign = (c.creativeLevel ?? "AD") === "CAMPAIGN" ? c.campaignsPerCreative : c.campaignCount;
     if (![perCampaign, c.adSetsPerCampaign, c.adsPerCreative].every(okCount)) return "As quantidades devem ser números inteiros a partir de 1.";
     return null;
@@ -44,6 +53,7 @@ export function stepIssue(step: number, c: Draft, existingPending = false): stri
     if (!((c.budget?.amount ?? 0) > 0) && c.existingCampaign?.budgetMode !== "CBO") return "Informe um orçamento maior que zero.";
     if (c.existingCampaign?.lifetime && !c.schedule?.end) return "A campanha existente tem orçamento total: informe a data de término.";
     if (c.budget?.type === "lifetime" && !c.schedule?.end) return "Orçamento total exige data de término.";
+    if (c.schedule?.tz && [c.schedule.start, c.schedule.end].some((v) => v && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v))) return "Data ou hora inválida no agendamento.";
     if (c.schedule?.start && c.schedule.end && c.schedule.end <= c.schedule.start) return "O término deve ser depois do início.";
     if (c.schedule?.hours && (c.budget?.type !== "lifetime" || !c.schedule.end)) return "Horários de veiculação exigem orçamento total e data de término.";
     if (c.schedule?.hours && c.schedule.hours.endHour <= c.schedule.hours.startHour) return "O fim do horário de veiculação deve ser depois do início.";

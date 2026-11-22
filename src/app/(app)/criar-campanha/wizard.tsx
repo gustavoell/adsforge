@@ -36,6 +36,9 @@ const DEFAULTS: Draft = {
 const normalize = (c: Draft): Draft => ({
   ...c,
   ...(c.existingCampaign && (c.accounts?.length !== 1 || c.creativeLevel === "CAMPAIGN") ? { existingCampaign: undefined } : {}),
+  // meta x lance: ROAS mínimo => valor; teto de custo/lance => conversões
+  ...(c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" && c.objective === "OUTCOME_SALES" ? { performanceGoal: "VALUE" as const } : {}),
+  ...(c.performanceGoal === "VALUE" && (c.bidStrategy === "COST_CAP" || c.bidStrategy === "LOWEST_COST_WITH_BID_CAP") ? { performanceGoal: "CONVERSIONS" as const } : {}),
   ...(c.performanceGoal === "VALUE" && c.objective !== "OUTCOME_SALES" ? { performanceGoal: "CONVERSIONS" as const } : {}),
   // horários de veiculação só existem com orçamento total + término
   ...(c.schedule?.hours && (c.budget?.type !== "lifetime" || !c.schedule.end) ? { schedule: { ...c.schedule, hours: undefined } } : {}),

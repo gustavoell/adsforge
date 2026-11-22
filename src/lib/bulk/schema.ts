@@ -70,6 +70,20 @@ export const bulkConfigSchema = z
     if (c.objective === "OUTCOME_LEADS" && c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS") fail("Cadastros não aceita ROAS mínimo", ["bidStrategy"]);
     if (c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" && !c.roasGoal) fail("Informe a meta de ROAS", ["roasGoal"]);
     if (c.budget.type === "lifetime" && !c.schedule?.end) fail("Orçamento vitalício exige data de término", ["schedule", "end"]);
+    if (c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" && c.performanceGoal !== "VALUE") fail("ROAS mínimo exige a meta \"Maximizar valor das conversões\"", ["performanceGoal"]);
+    if (c.performanceGoal === "VALUE" && c.bidStrategy !== "LOWEST_COST_WITHOUT_CAP" && c.bidStrategy !== "LOWEST_COST_WITH_MIN_ROAS") fail("Maximizar valor só aceita \"Mais resultados\" ou ROAS mínimo", ["bidStrategy"]);
+    if ((c.targeting.targeting_automation as { advantage_audience?: number } | undefined)?.advantage_audience === 1) {
+      if (Number(c.targeting.age_min) > 25) fail("Com Advantage+ a idade mínima deve ser no máximo 25", ["targeting", "age_min"]);
+      const r = c.targeting.age_range as number[] | undefined;
+      if (r && !(r.length === 2 && r[0] <= r[1])) fail("Faixa etária sugerida inválida: o mínimo deve ser menor ou igual ao máximo", ["targeting", "age_range"]);
+    }
+    const sch = c.schedule;
+    if (sch?.tz) {
+      const wall = (v: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}:00Z`));
+      if (sch.start && !wall(sch.start)) fail("Data de início inválida", ["schedule", "start"]);
+      if (sch.end && !wall(sch.end)) fail("Data de término inválida", ["schedule", "end"]);
+      else if (sch.start && sch.end && wall(sch.start) && sch.end <= sch.start) fail("O término deve ser depois do início", ["schedule", "end"]);
+    }
     if (c.performanceGoal === "VALUE" && c.objective !== "OUTCOME_SALES") fail("Maximizar valor só vale para Vendas", ["performanceGoal"]);
     if (c.schedule?.hours) {
       if (c.budget.type !== "lifetime" || !c.schedule.end) fail("Horários de veiculação exigem orçamento total e data de término", ["schedule", "hours"]);

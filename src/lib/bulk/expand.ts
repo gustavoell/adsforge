@@ -54,7 +54,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
   const when = (v: string | undefined, accId: string) => {
     if (!v || !sch?.tz) return v;
     const zone = sch.tz === "single" ? SINGLE_TZ : ctx.accountTimezones[accId] ?? SINGLE_TZ;
-    try { return wallToIso(v, zone); } catch { return wallToIso(v, SINGLE_TZ); }
+    try { return wallToIso(v, zone); } catch { return undefined; } // o schema já rejeita formato inválido; nunca lança aqui
   };
   const conversion = config.objective === "OUTCOME_SALES" || config.objective === "OUTCOME_LEADS";
   const value = config.objective === "OUTCOME_SALES" && config.performanceGoal === "VALUE";
@@ -71,6 +71,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
     const conta = ctx.accountRealNames?.[id] ?? ctx.accountNames[id] ?? id;
     const apelido = ctx.accountNicknames?.[id] ?? conta;
     const contaId = (ctx.accountFbIds?.[id] ?? id).replace(/\D/g, "").slice(-6);
+    if (sch?.tz === "account" && (sch.start || sch.end) && !ctx.accountTimezones[id]) warnings.push(`${conta}: sem fuso cadastrado, usando ${SINGLE_TZ}.`);
     const money = (v: number) => toMinorUnits(v, currency);
     const counters = { campaign: 0, adset: 0, ad: 0 };
 
