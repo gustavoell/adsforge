@@ -16,6 +16,24 @@ const LEVEL_LABEL: Record<Level, string> = { campaign: "Campanha", adset: "Conju
 const OBJ: Record<string, string> = { OUTCOME_SALES: "Vendas", OUTCOME_TRAFFIC: "Tráfego", OUTCOME_AWARENESS: "Reconhecimento", OUTCOME_LEADS: "Cadastros" };
 
 type Chip = { label: string; token: string };
+// cor por grupo de variável (chip, destaque no modelo)
+type Tone = "sky" | "violet" | "emerald" | "cyan" | "amber" | "slate";
+const TONE: Record<Tone, string> = {
+  sky: "border-sky-400/40 bg-sky-400/10 text-sky-300 hover:bg-sky-400/20",
+  violet: "border-violet-400/40 bg-violet-400/10 text-violet-300 hover:bg-violet-400/20",
+  emerald: "border-emerald-400/40 bg-emerald-400/10 text-emerald-300 hover:bg-emerald-400/20",
+  cyan: "border-cyan-400/40 bg-cyan-400/10 text-cyan-300 hover:bg-cyan-400/20",
+  amber: "border-amber-400/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25",
+  slate: "border-white/15 bg-white/5 text-foreground hover:bg-white/10",
+};
+const MARK: Record<Tone, string> = { sky: "bg-sky-400/30", violet: "bg-violet-400/30", emerald: "bg-emerald-400/30", cyan: "bg-cyan-400/30", amber: "bg-amber-400/30", slate: "bg-white/15" };
+const toneOf = (t: string): Tone =>
+  /^{(conta|apelido|conta_id)}$/.test(t) ? "sky"
+  : /^{(orcamento|estrutura|seq_global|pixel|objetivo|lote|pais|paises)}$/.test(t) ? "violet"
+  : t === "{criativo}" ? "emerald"
+  : /^{(n|campanha_n|conjunto_n|anuncio_n)}$/.test(t) ? "cyan"
+  : /^{(data|hoje|ano|ano2|mes|dia)/.test(t) ? "amber"
+  : "slate";
 const chip = (label: string, key: string): Chip => ({ label, token: `{${key}}` });
 const GROUPS: { title: string; chips: Chip[] }[] = [
   { title: "Conta", chips: [chip("Nome", "conta"), chip("Apelido", "apelido"), chip("ID (6 dígitos)", "conta_id")] },
@@ -36,7 +54,12 @@ const bytes = (s: string) => new TextEncoder().encode(s).length;
 function Group({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between"><h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>{right}</div>
+      <div className="flex items-center gap-2">
+        <span className="h-px flex-1 bg-border" />
+        <h3 className="text-[10px] font-semibold uppercase tracking-[0.12em] text-subtle-foreground">{title}</h3>
+        <span className="h-px flex-1 bg-border" />
+        {right}
+      </div>
       <div className="flex flex-wrap gap-1.5">{children}</div>
     </div>
   );
@@ -148,9 +171,18 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
 
   const chipEl = (c: Chip, example?: string) => (
     <button key={c.token} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(c.token)} title={c.token}
-      className="flex max-w-full flex-col rounded-lg border border-white/10 px-2 py-1 text-left hover:border-primary hover:bg-primary/10">
-      <span className="text-xs font-medium">{c.label}</span>
-      <span className="max-w-[9rem] truncate font-mono text-[10px] text-muted-foreground">{(example ?? ex(c.token)) || "—"}</span>
+      className={cn("inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-left text-[12px] font-medium transition-colors duration-150", TONE[toneOf(c.token)])}>
+      {/^{(data|hoje):/.test(c.token) ? (
+        <>
+          <span className="font-mono text-[11px]">{(example ?? ex(c.token)) || "—"}</span>
+          <span className="rounded bg-rose-500/25 px-1 font-mono text-[9px] text-rose-200">{c.label}</span>
+        </>
+      ) : (
+        <>
+          <span>{c.label}</span>
+          <span className="max-w-[7rem] truncate font-mono text-[10px] opacity-60">{(example ?? ex(c.token)) || "—"}</span>
+        </>
+      )}
     </button>
   );
   return (
@@ -229,7 +261,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
             <div className="relative rounded-lg border bg-background font-mono text-[13px] leading-5">
               {/* camada de destaque: define a altura; o texto real é o da textarea por cima */}
               <div aria-hidden className="pointer-events-none min-h-[88px] whitespace-pre-wrap break-words px-2 py-1.5 text-transparent">
-                {tpl.split(TOKEN_SPLIT).map((p, i) => (i % 2 ? <mark key={i} className="rounded bg-primary/25 text-transparent">{p}</mark> : p))}
+                {tpl.split(TOKEN_SPLIT).map((p, i) => (i % 2 ? <mark key={i} className={cn("rounded text-transparent", MARK[toneOf(p)])}>{p}</mark> : p))}
                 {"​\n"}
               </div>
               <textarea
