@@ -56,8 +56,8 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
         right={
           <div className="flex items-center gap-2">
             <div className="flex rounded-[8px] border border-border p-0.5">
-              <button type="button" aria-label="Ver em grade" aria-pressed={view === "grid"} onClick={() => setView("grid")} className={cn("flex size-7 items-center justify-center rounded-[6px] transition-colors", view === "grid" ? "bg-primary text-white" : "text-muted-foreground hover:text-foreground")}><LayoutGrid className="size-4" /></button>
-              <button type="button" aria-label="Ver em lista" aria-pressed={view === "list"} onClick={() => setView("list")} className={cn("flex size-7 items-center justify-center rounded-[6px] transition-colors", view === "list" ? "bg-primary text-white" : "text-muted-foreground hover:text-foreground")}><List className="size-4" /></button>
+              <button type="button" aria-label="Ver em grade" aria-pressed={view === "grid"} onClick={() => setView("grid")} className={cn("flex size-8 items-center justify-center rounded-[6px] transition-colors", view === "grid" ? "bg-primary text-white" : "text-muted-foreground hover:text-foreground")}><LayoutGrid className="size-4" /></button>
+              <button type="button" aria-label="Ver em lista" aria-pressed={view === "list"} onClick={() => setView("list")} className={cn("flex size-8 items-center justify-center rounded-[6px] transition-colors", view === "list" ? "bg-primary text-white" : "text-muted-foreground hover:text-foreground")}><List className="size-4" /></button>
             </div>
             <Uploader pasta={null} uploadLabel="Fazer Upload" uploadClassName="bg-gradient-to-r from-fuchsia-500 to-violet-600 text-white shadow-md shadow-fuchsia-600/25 hover:brightness-110" />
           </div>
@@ -96,12 +96,12 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
               const i = sel.indexOf(m.id);
               return (
                 <li key={m.id}>
-                  <label className={cn("flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border bg-background px-3 py-2.5 text-[14px] transition-colors hover:border-primary/50", i >= 0 && "border-primary bg-primary/10")}>
+                  <label className={cn("flex w-full cursor-pointer items-center gap-4 rounded-[14px] border border-border bg-background px-4 py-3.5 text-[14px] transition-colors hover:border-primary/50", i >= 0 && "border-primary bg-primary/10")}>
                     <input type="checkbox" checked={i >= 0} onChange={() => toggle(m.id)} aria-label={`Selecionar ${m.name}`} className="size-4 shrink-0 accent-primary" />
-                    <Thumb m={m} className="size-11 shrink-0 overflow-hidden rounded-lg" />
+                    <Thumb m={m} className="size-12 shrink-0 overflow-hidden rounded-lg" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-semibold">{m.name}</span>
-                      <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">{m.kind === "video" ? <Film className="size-3.5" /> : <ImageIcon className="size-3.5" />}{mediaLine(m)}</span>
+                      <span className="block truncate text-[16px] font-medium">{m.name}</span>
+                      <span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-muted-foreground">{m.kind === "video" ? <Film className="size-3.5" /> : <ImageIcon className="size-3.5" />}{mediaLine(m)}</span>
                     </span>
                     {i >= 0 && <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white">{i + 1}</span>}
                   </label>

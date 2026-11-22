@@ -73,7 +73,7 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
   }
 
   return (
-    <aside className={cn("sticky top-0 flex h-screen shrink-0 flex-col bg-sidebar transition-[width] duration-200", collapsed ? "w-[64px]" : "w-[264px]")}>
+    <aside className={cn("sticky top-0 flex h-screen shrink-0 flex-col bg-sidebar transition-[width] duration-200", collapsed ? "w-[64px]" : "w-[280px]")}>
       <div className="flex h-12 items-center justify-between px-4">
         <Logo compact={collapsed} />
         {!collapsed && (

@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import type { Found } from "../actions";
 
 const ctl = "rounded-[8px] border border-white/13 bg-white/[0.04] text-[14px] outline-none transition-[color,background-color,border-color,box-shadow] duration-150 placeholder:text-muted-foreground hover:border-white/25 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:opacity-50";
-export const field = `h-[34px] px-2.5 ${ctl}`;
+export const field = `h-9 px-3 ${ctl}`;
 export const area = `min-h-20 w-full px-2.5 py-1.5 ${ctl}`;
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
@@ -31,11 +31,11 @@ export function InfoTip({ text }: { text: string }) {
 // cartão de seção: título com ícone, (i) opcional e ação à direita
 export function Section({ title, hint, icon: Icon, info, right, children }: { title: React.ReactNode; hint?: string; icon?: LucideIcon; info?: string; right?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="space-y-3 rounded-[14px] border border-border bg-card p-4">
+    <section className="space-y-4 rounded-[14px] border border-border bg-card px-6 py-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-sm font-semibold">{Icon && <Icon className="size-4 text-primary" />}{title}{info && <InfoTip text={info} />}</h2>
-          {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
+          <h2 className="flex items-center gap-2 text-[16px] font-semibold">{Icon && <Icon className="size-[18px] text-primary" />}{title}{info && <InfoTip text={info} />}</h2>
+          {hint && <p className="mt-0.5 text-[13px] text-muted-foreground">{hint}</p>}
         </div>
         {right}
       </div>

@@ -152,9 +152,9 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
       </div>
       <Stepper step={step} onGo={setStep} ok={[0, 1, 2, 3].map((i) => !stepIssue(i, cfg, !!ui.existingOn && !cfg.existingCampaign))} />
 
-      {/* sem criativo escolhido no 1º passo não há resumo: o cartão fica sozinho e mais estreito */}
-      <div className={showSide ? "grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_300px]" : "grid max-w-[700px] items-start gap-3"}>
-        <div key={step} className="animate-in fade-in-0 slide-in-from-right-2 min-w-0 space-y-3 duration-200">
+      {/* 4 colunas: passo em 3, resumo na 4ª (vazia no 1º passo enquanto nada foi escolhido) */}
+      <div className="grid items-start gap-6 lg:grid-cols-4">
+        <div key={step} className="animate-in fade-in-0 slide-in-from-right-2 min-w-0 space-y-4 duration-200 lg:col-span-3">
           {step === 0 && <Criativos {...props} />}
           {step === 1 && <Campanha {...props} />}
           {step === 2 && <Conjuntos {...props} />}
@@ -165,7 +165,7 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
             </>
           )}
         </div>
-        {showSide && <div className="space-y-3 lg:sticky lg:top-4">
+        {showSide && <div className="space-y-4 lg:sticky lg:top-16">
           <Painel cfg={cfg} ui={ui} lk={lk} />
           <CriativosSelecionados cfg={cfg} lk={lk} onRemove={(id) => set({ creatives: (cfg.creatives ?? []).filter((x) => x !== id) })} />
         </div>}
