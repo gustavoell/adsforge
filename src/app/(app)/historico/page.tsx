@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { requireMember } from "@/lib/auth/require-member";
+import { actionLabel, TIPOS, tipoLabel } from "@/lib/labels";
 import { createClient } from "@/lib/supabase/server";
 
 const PAGE = 50;
 const sel = "h-8 rounded-lg border bg-background px-2 text-sm";
-const TIPOS = { bulk_job: "Lote", campaign: "Campanha", adset: "Conjunto", ad: "Anúncio", connection: "Conexão", ad_account: "Conta", media: "Mídia", preset: "Preset", member: "Membro" } as const;
 
 export default async function HistoricoPage({ searchParams }: { searchParams: Promise<{ q?: string; tipo?: string; membro?: string; p?: string }> }) {
   const sp = await searchParams;
@@ -51,8 +51,8 @@ export default async function HistoricoPage({ searchParams }: { searchParams: Pr
               <tr key={r.id} className="border-t align-top">
                 <td className="whitespace-nowrap px-3 py-2">{new Date(r.created_at).toLocaleString("pt-BR")}</td>
                 <td className="px-3 py-2">{nome.get(r.user_id) ?? "—"}</td>
-                <td className="px-3 py-2">{r.action}</td>
-                <td className="px-3 py-2">{TIPOS[r.target_type as keyof typeof TIPOS] ?? r.target_type ?? "—"}{r.target_id ? <span className="block max-w-40 truncate text-xs text-muted-foreground">{r.target_id}</span> : null}</td>
+                <td className="px-3 py-2">{actionLabel(r.action)}</td>
+                <td className="px-3 py-2">{tipoLabel(r.target_type)}{r.target_id ? <span className="block max-w-40 truncate text-xs text-muted-foreground">{r.target_id}</span> : null}</td>
                 <td className="px-3 py-2"><span className={`rounded-full px-2 py-0.5 text-xs ${r.result === "erro" ? "bg-destructive/10 text-destructive" : "bg-muted"}`}>{r.result === "erro" ? "Erro" : "Ok"}</span></td>
                 <td className="max-w-xs break-words px-3 py-2 text-xs text-muted-foreground">{r.detail ? JSON.stringify(r.detail).slice(0, 200) : ""}</td>
               </tr>

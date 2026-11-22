@@ -4,7 +4,7 @@ import { logActivity } from "@/lib/activity";
 import { requireMember } from "@/lib/auth/require-member";
 import { accountToken } from "@/lib/meta/account-token";
 import { graph, MetaError } from "@/lib/meta/client";
-import { budgetUpdate, type BudgetKind } from "@/lib/meta/manage";
+import { budgetUpdate, copyBlock, typeMatches, type BudgetKind } from "@/lib/meta/manage";
 
 type R = { ok: true } | { ok: false; error: string };
 type Level = "campaign" | "adset" | "ad";
@@ -23,12 +23,12 @@ const erro = (e: unknown) =>
 // (o cliente só informa o id da conta; a Meta diz de quem é o objeto).
 async function act(
   action: string, accountId: string, level: Level, fbId: string, fields: string,
-  body: (c: { token: string; currency: string; obj: Record<string, string> }) => Promise<string | null>,
+  body: (c: { token: string; currency: string | null; obj: Record<string, any> }) => Promise<string | null>, // eslint-disable-line @typescript-eslint/no-explicit-any
   detail?: Record<string, unknown>,
 ): Promise<R> {
+  const me = await requireMember(); // fora do try: redirect() não pode ser engolido
   let error: string | null = null;
   try {
-    const me = await requireMember();
     const ids = z.object({ a: z.uuid(), l: levelSchema, f: fbIdSchema }).safeParse({ a: accountId, l: level, f: fbId });
     if (me.role === "visualizador") error = "Você não tem permissão para esta ação.";
     else if (!ids.success) error = "Objeto inválido.";
@@ -36,9 +36,16 @@ async function act(
       const t = await accountToken(accountId, me);
       if (typeof t === "string") error = t;
       else {
-        const obj = await graph<Record<string, string>>(t.token, fbId, { params: { fields: `account_id,${fields}` } });
-        if (String(obj.account_id) !== t.fb.replace(/^act_/, "")) error = "Este objeto não pertence à conta selecionada.";
-        else error = await body({ token: t.token, currency: t.currency, obj });
+        // metadata=1 traz o tipo real do objeto: não deixa mexer numa campanha passando como anúncio
+        const obj = await graph<Record<string, any>>(t.token, fbId, { params: { fields: `account_id,${fields}`, metadata: 1 } }); // eslint-disable-line @typescript-eslint/no-explicit-any
+        const fb = t.fb.replace(/^act_/, "");
+        if (String(obj.account_id) !== fb) error = "Este objeto não pertence à conta selecionada.";
+        else if (!typeMatches(level, obj.metadata?.type)) error = "O objeto não é do tipo informado.";
+        else {
+          // moeda do cadastro; se faltar, pergunta à Meta; sem moeda não mexe em orçamento
+          const currency = t.currency ?? (await graph<{ currency?: string }>(t.token, `act_${fb}`, { params: { fields: "currency" } }).catch(() => ({}) as { currency?: string })).currency ?? null;
+          error = await body({ token: t.token, currency, obj });
+        }
       }
     }
   } catch (e) {
@@ -67,7 +74,10 @@ export async function setBudget(accountId: string, level: "campaign" | "adset", 
 }
 
 export async function duplicateCampaign(accountId: string, fbId: string): Promise<R> {
-  return act("campanha.duplicar", accountId, "campaign", fbId, "name", async ({ token }) => {
+  return act("campanha.duplicar", accountId, "campaign", fbId, "name,adsets.limit(0).summary(true),ads.limit(0).summary(true)", async ({ token, obj }) => {
+    // cópia síncrona só aguenta poucos filhos: conta conjuntos + anúncios antes
+    const block = copyBlock(Number(obj.adsets?.summary?.total_count ?? 0) + Number(obj.ads?.summary?.total_count ?? 0));
+    if (block) return block;
     await graph(token, `${fbId}/copies`, { method: "POST", params: { deep_copy: true, status_option: "PAUSED" } });
     return null;
   });

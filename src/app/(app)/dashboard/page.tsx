@@ -3,6 +3,7 @@ import { requireMember } from "@/lib/auth/require-member";
 import { accountToken } from "@/lib/meta/account-token";
 import { graph } from "@/lib/meta/client";
 import { approvalRate } from "@/lib/meta/manage";
+import { actionLabel, tipoLabel } from "@/lib/labels";
 import { createClient } from "@/lib/supabase/server";
 import { CreatedChart, type Day } from "./chart";
 
@@ -24,7 +25,7 @@ export default async function DashboardPage() {
   const ativas = vivas.filter((c) => c.status === "ativa").length;
   const alertas = [
     ...(conexoes ?? []).filter((c) => c.status !== "ok").map((c) => ({ k: `c${c.id}`, t: `Conexão “${c.name}” ${c.status === "expired" ? "vencida" : "com erro"}${c.last_error ? `: ${c.last_error}` : ""}`, href: "/conexoes" })),
-    ...vivas.filter((c) => c.status !== "ativa").map((c) => ({ k: `a${c.id}`, t: `Conta “${c.nickname || c.name}”: ${c.status ?? "status desconhecido"}${c.payment_state ? ` (${c.payment_state})` : ""}`, href: "/contas" })),
+    ...vivas.filter((c) => c.status !== "ativa").map((c) => ({ k: `a${c.id}`, t: `Conta “${c.nickname || c.name}”: ${!c.status || /^\d+$/.test(c.status) ? "situação irregular" : c.status}${c.payment_state ? ` (${c.payment_state})` : ""}`, href: "/contas" })),
   ];
 
   // dia (yyyy-mm-dd) -> campanhas/anúncios criados; janelas 7/30/90 somam os últimos N dias
@@ -85,7 +86,7 @@ export default async function DashboardPage() {
         <ul className="divide-y rounded-xl border text-sm">
           {(recentes ?? []).map((r) => (
             <li key={r.id} className="flex justify-between gap-2 px-3 py-2">
-              <span>{r.action} <span className="text-muted-foreground">{r.target_type}</span> {r.result === "erro" && <span className="text-destructive">(erro)</span>}</span>
+              <span>{actionLabel(r.action)} <span className="text-muted-foreground">{tipoLabel(r.target_type)}</span> {r.result === "erro" && <span className="text-destructive">(erro)</span>}</span>
               <span className="text-muted-foreground">{new Date(r.created_at).toLocaleString("pt-BR")}</span>
             </li>
           ))}

@@ -33,11 +33,12 @@ export function resultsOf(objective: string | undefined, actions: { action_type:
 
 export type BudgetKind = "daily" | "lifetime";
 // valor digitado -> unidades menores da moeda; recusa se o objeto usa o outro tipo de orçamento
-export function budgetUpdate(obj: { daily_budget?: string; lifetime_budget?: string }, kind: BudgetKind, amount: number, currency: string): { ok: true; field: string; minor: number } | { ok: false; error: string } {
+export function budgetUpdate(obj: { daily_budget?: string; lifetime_budget?: string }, kind: BudgetKind, amount: number, currency: string | null): { ok: true; field: string; minor: number } | { ok: false; error: string } {
   const has = (k: BudgetKind) => Number(obj[`${k}_budget`] ?? 0) > 0;
   if (!has("daily") && !has("lifetime")) return { ok: false, error: "Este item não tem orçamento próprio; o orçamento fica no nível acima." };
   if (!has(kind)) return { ok: false, error: kind === "daily" ? "Este item usa orçamento vitalício, não diário." : "Este item usa orçamento diário, não vitalício." };
   if (!Number.isFinite(amount) || amount <= 0) return { ok: false, error: "Informe um valor maior que zero." };
+  if (!currency) return { ok: false, error: "Não foi possível descobrir a moeda da conta; o orçamento não foi alterado." };
   const minor = toMinorUnits(amount, currency);
   if (minor < 1) return { ok: false, error: "Valor pequeno demais." };
   return { ok: true, field: `${kind}_budget`, minor };
@@ -54,3 +55,21 @@ export function reviewReasons(fb: unknown): string[] {
 export function approvalRate(statuses: string[]): number | null {
   return statuses.length ? Math.round((statuses.filter((s) => s !== "DISAPPROVED").length / statuses.length) * 100) : null;
 }
+
+// effective_status aceitos por nível na lista (a Meta recusa valores de outro nível)
+const BASE = ["ACTIVE", "PAUSED", "IN_PROCESS", "WITH_ISSUES"];
+const EFFECTIVE_BY_LEVEL = {
+  campaign: BASE,
+  adset: [...BASE, "CAMPAIGN_PAUSED"],
+  ad: [...BASE, "CAMPAIGN_PAUSED", "ADSET_PAUSED", "DISAPPROVED", "PENDING_REVIEW", "PREAPPROVED", "PENDING_BILLING_INFO"],
+} as const;
+export const effectiveFilter = (level: "campaign" | "adset" | "ad"): string[] => [...EFFECTIVE_BY_LEVEL[level]];
+
+// duplicação síncrona só aguenta poucos filhos
+export const MAX_COPY_CHILDREN = 3;
+export const copyBlock = (children: number): string | null =>
+  children > MAX_COPY_CHILDREN ? "Esta campanha tem muitos conjuntos/anúncios para duplicar de uma vez. A duplicação em massa chega na próxima fase; por enquanto use o Gerenciador da Meta." : null;
+
+// tipo devolvido por `metadata=1` precisa bater com o nível pedido
+const META_TYPE = { campaign: "Campaign", adset: "AdSet", ad: "Ad" } as const;
+export const typeMatches = (level: "campaign" | "adset" | "ad", type: unknown): boolean => type === META_TYPE[level];

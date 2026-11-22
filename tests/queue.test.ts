@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RETRY_RESET, hasActiveJob, isStuckPublishing } from "@/lib/bulk/queue";
-import { approvalRate, budgetUpdate, periodPreset, resultsOf, reviewReasons } from "@/lib/meta/manage";
+import { approvalRate, budgetUpdate, copyBlock, effectiveFilter, typeMatches, periodPreset, resultsOf, reviewReasons } from "@/lib/meta/manage";
 
 describe("fila", () => {
   it("retry zera tentativas mas não toca needs_check nem fb_id", () => {
@@ -48,5 +48,24 @@ describe("campanhas", () => {
     expect(reviewReasons(undefined)).toEqual([]);
     expect(approvalRate(["ACTIVE", "DISAPPROVED", "PAUSED", "ACTIVE"])).toBe(75);
     expect(approvalRate([])).toBeNull();
+  });
+  it("moeda desconhecida recusa orçamento", () => {
+    const r = budgetUpdate({ daily_budget: "5000" }, "daily", 10, null);
+    expect(r).toMatchObject({ ok: false });
+  });
+  it("filtro de effective_status por nível", () => {
+    expect(effectiveFilter("campaign")).not.toContain("CAMPAIGN_PAUSED");
+    expect(effectiveFilter("adset")).toContain("CAMPAIGN_PAUSED");
+    expect(effectiveFilter("adset")).not.toContain("ADSET_PAUSED");
+    expect(effectiveFilter("ad")).toEqual(expect.arrayContaining(["ADSET_PAUSED", "DISAPPROVED", "PENDING_REVIEW", "PREAPPROVED", "PENDING_BILLING_INFO"]));
+  });
+  it("duplicar: recusa com mais de 3 filhos", () => {
+    expect(copyBlock(3)).toBeNull();
+    expect(copyBlock(4)).toContain("Gerenciador da Meta");
+  });
+  it("tipo do objeto precisa bater com o nível", () => {
+    expect(typeMatches("ad", "Ad")).toBe(true);
+    expect(typeMatches("campaign", "AdSet")).toBe(false);
+    expect(typeMatches("adset", undefined)).toBe(false);
   });
 });

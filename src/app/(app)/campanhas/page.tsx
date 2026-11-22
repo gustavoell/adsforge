@@ -4,7 +4,7 @@ import { canAct } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
 import { accountToken } from "@/lib/meta/account-token";
 import { graphPaged, MetaError } from "@/lib/meta/client";
-import { PERIODS, periodPreset, resultsOf, reviewReasons, type BudgetKind, type Period } from "@/lib/meta/manage";
+import { effectiveFilter, PERIODS, periodPreset, resultsOf, reviewReasons, type BudgetKind, type Period } from "@/lib/meta/manage";
 import { fromMinorUnits, toMinorUnits } from "@/lib/meta/money";
 import { formatMinor } from "@/lib/naming";
 import { createClient } from "@/lib/supabase/server";
@@ -41,12 +41,14 @@ export default async function CampanhasPage({ searchParams }: { searchParams: Pr
   await Promise.all(alvo.map(async (c) => {
     const t = await accountToken(c.id, me, false);
     if (typeof t === "string") return void errors.push(`${c.name}: ${t}`);
+    const cur = t.currency;
+    if (!cur) return void errors.push(`${c.name}: moeda da conta desconhecida; sincronize as contas em Conexões.`);
     const act = `act_${t.fb.replace(/^act_/, "")}`;
     try {
       const [objs, ins] = await Promise.all([
         graphPaged<Obj>(t.token, `${act}/${L.path}`, {
           fields: L.fields, limit: 200,
-          filtering: [{ field: "effective_status", operator: "IN", value: ["ACTIVE", "PAUSED", "DISAPPROVED", "WITH_ISSUES", "PENDING_REVIEW", "CAMPAIGN_PAUSED", "ADSET_PAUSED", "IN_PROCESS"] }],
+          filtering: [{ field: "effective_status", operator: "IN", value: effectiveFilter(level) }],
         }),
         graphPaged<Ins>(t.token, `${act}/insights`, { level, fields: `${L.id},spend,impressions,ctr,actions`, date_preset: periodPreset(periodo), limit: 500 }),
       ]);
@@ -61,11 +63,11 @@ export default async function CampanhasPage({ searchParams }: { searchParams: Pr
         spends.set(o.id, spend);
         rows.push({
           id: o.id, accountId: c.id, accountName: c.name, name: o.name, status: o.status, effective: o.effective_status, canAct: podeAgir,
-          budgetKind: kind, budgetAmount: kind ? fromMinorUnits(minor, t.currency) : 0,
-          budgetLabel: kind ? `${formatMinor(minor, t.currency)} ${kind === "daily" ? "/dia" : "vitalício"}` : "",
-          spend: i ? formatMinor(toMinorUnits(spend, t.currency), t.currency) : "—",
+          budgetKind: kind, budgetAmount: kind ? fromMinorUnits(minor, cur) : 0,
+          budgetLabel: kind ? `${formatMinor(minor, cur)} ${kind === "daily" ? "/dia" : "vitalício"}` : "",
+          spend: i ? formatMinor(toMinorUnits(spend, cur), cur) : "—",
           results: res == null ? "—" : num(res),
-          costPerResult: res ? formatMinor(toMinorUnits(spend / res, t.currency), t.currency) : "—",
+          costPerResult: res ? formatMinor(toMinorUnits(spend / res, cur), cur) : "—",
           impressions: i?.impressions ? num(Number(i.impressions)) : "—",
           ctr: i?.ctr ? `${Number(i.ctr).toFixed(2).replace(".", ",")}%` : "—",
           reasons: o.effective_status === "DISAPPROVED" ? reviewReasons(o.ad_review_feedback) : [],

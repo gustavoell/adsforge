@@ -16,7 +16,7 @@ type Level = "campaign" | "adset" | "ad";
 
 const EFFECTIVE: Record<string, string> = {
   ACTIVE: "Ativo", PAUSED: "Pausado", DISAPPROVED: "Reprovado", WITH_ISSUES: "Com problemas", PENDING_REVIEW: "Em análise",
-  CAMPAIGN_PAUSED: "Campanha pausada", ADSET_PAUSED: "Conjunto pausado", IN_PROCESS: "Processando",
+  CAMPAIGN_PAUSED: "Campanha pausada", ADSET_PAUSED: "Conjunto pausado", IN_PROCESS: "Processando", PREAPPROVED: "Pré-aprovado", PENDING_BILLING_INFO: "Pagamento pendente",
 };
 
 function BudgetEdit({ row, level }: { row: Row; level: "campaign" | "adset" }) {
@@ -87,7 +87,7 @@ export function ObjectsTable({ rows, level }: { rows: Row[]; level: Level }) {
                         </span>
                       </ActionButton>
                     ) : null}
-                    <span className={`rounded-full px-2 py-0.5 text-xs ${r.effective === "DISAPPROVED" ? "bg-destructive/10 text-destructive" : "bg-muted"}`}>{EFFECTIVE[r.effective] ?? r.effective}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs ${r.effective === "DISAPPROVED" ? "bg-destructive/10 text-destructive" : "bg-muted"}`}>{EFFECTIVE[r.effective] ?? "Outro"}</span>
                   </div>
                 </td>
                 {level !== "ad" && <td className="px-3 py-2"><BudgetEdit row={r} level={level} /></td>}
