@@ -11,7 +11,7 @@ const schema = z.object({
     .min(1)
     .refine((v) => Buffer.from(v, "base64").length === 32, "ENCRYPTION_KEY deve ser base64 de 32 bytes"),
   APP_URL: z.string().min(1),
-  META_LOGIN_CONFIG_ID: z.string().min(1).optional(),
+  META_LOGIN_CONFIG_ID: z.string().optional().transform((v) => v || undefined), // vazio = clássico
 });
 
 export function parseEnv(raw: Record<string, string | undefined>) {

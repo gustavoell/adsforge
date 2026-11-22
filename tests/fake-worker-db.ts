@@ -41,7 +41,7 @@ export function fakeDb(now: () => Date) {
     },
     async getJob(id) { return structuredClone(s.jobs.find((j) => j.id === id)!); },
     async getItem(id) { return structuredClone(s.items.find((i) => i.id === id) ?? null); },
-    async fbIdsTaken() { return s.items.filter((i) => i.fb_id).map((i) => i.fb_id!); },
+    async fbIdsTaken(c) { return s.items.filter((i) => i.fb_id && c.includes(i.fb_id)).map((i) => i.fb_id!); },
     async memberName(uid) { return uid ? `Nome ${uid}` : null; },
     async updateItem(id, tok, patch) {
       if (item(id).claim_token !== tok) return false;

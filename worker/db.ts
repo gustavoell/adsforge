@@ -9,7 +9,8 @@ export interface WorkerDb {
   claimNext(excludeAccounts: string[]): Promise<BulkItem | null>;
   getJob(id: string): Promise<BulkJob>;
   getItem(id: string): Promise<BulkItem | null>;
-  fbIdsTaken(): Promise<string[]>; // fb_id de todos os itens, de qualquer lote
+  // dos candidatos, os fb_id que algum item (de qualquer lote) já usa
+  fbIdsTaken(candidates: string[]): Promise<string[]>;
   // só grava se o item ainda pertence a esta execução (claim_token); devolve se gravou
   updateItem(id: string, claimToken: string | null, patch: ItemPatch): Promise<boolean>;
   // heartbeat antes de cada escrita na Meta: renova started_at; false = outro claim pegou o item
@@ -50,8 +51,9 @@ export function supabaseWorkerDb(): WorkerDb {
     async getItem(id) {
       return ok(await sb.from("bulk_items").select("*").eq("id", id).maybeSingle()) as BulkItem | null;
     },
-    async fbIdsTaken() {
-      return (ok(await sb.from("bulk_items").select("fb_id").not("fb_id", "is", null)) as { fb_id: string }[]).map((r) => r.fb_id);
+    async fbIdsTaken(candidates) {
+      if (!candidates.length) return [];
+      return (ok(await sb.from("bulk_items").select("fb_id").in("fb_id", candidates)) as { fb_id: string }[]).map((r) => r.fb_id);
     },
     async memberName(userId) {
       return (ok(await sb.from("members").select("name").eq("user_id", userId).maybeSingle()) as { name: string } | null)?.name ?? null;

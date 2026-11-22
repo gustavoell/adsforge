@@ -15,6 +15,10 @@ describe("parseEnv", () => {
   it("devolve o objeto válido", () => {
     expect(parseEnv(valid).META_APP_ID).toBe("123");
   });
+  it("META_LOGIN_CONFIG_ID vazio vira undefined", () => {
+    expect(parseEnv({ ...valid, META_LOGIN_CONFIG_ID: "" }).META_LOGIN_CONFIG_ID).toBeUndefined();
+    expect(parseEnv({ ...valid, META_LOGIN_CONFIG_ID: "9" }).META_LOGIN_CONFIG_ID).toBe("9");
+  });
   it("lança erro citando ENCRYPTION_KEY quando ausente", () => {
     const { ENCRYPTION_KEY: _, ...rest } = valid;
     expect(() => parseEnv(rest)).toThrow(/ENCRYPTION_KEY/);
