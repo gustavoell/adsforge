@@ -1,0 +1,314 @@
+import { describe, expect, it } from "vitest";
+import { encrypt } from "@/lib/crypto";
+import { MetaError } from "@/lib/meta/client";
+import type { BulkItem } from "@/lib/db-types";
+import { processItem } from "../worker/process-item";
+import { fakeDb, mkItem } from "./fake-worker-db";
+
+type Call = { method: string; path: string; params: Record<string, unknown> };
+type Handler = (params: Record<string, unknown>) => unknown;
+const T0 = new Date("2026-11-22T12:00:00Z");
+const JOB_AT = "2026-11-22T11:00:00.500Z";
+
+function setup(routes: Record<string, Handler | Error> = {}) {
+  let clock = T0;
+  const now = () => clock;
+  const { db, s } = fakeDb(now);
+  s.conns.push({ id: "c1", name: "Perfil Ana", token_enc: encrypt("tok1"), status: "ok", last_error: null },
+    { id: "c2", name: "Perfil Bia", token_enc: encrypt("tok2"), status: "ok", last_error: null });
+  s.accounts.push({ id: "A1", fb_account_id: "act_1", connection_id: "c1" }, { id: "A2", fb_account_id: "act_2", connection_id: "c2" },
+    { id: "A3", fb_account_id: "act_3", connection_id: null });
+  s.jobs.push({ id: "J1", name: "Lote", config: {}, status: "queued", total: 0, done: 0, failed: 0, created_by: "U1", created_at: JOB_AT });
+  s.media.push({ id: "M1", kind: "image", storage_path: "m/1.jpg" }, { id: "MV", kind: "video", storage_path: "m/v.mp4" });
+  const calls: Call[] = [];
+  let seq = 0;
+  const graph = async (_token: string, path: string, opts: { method?: string; params?: Record<string, unknown> } = {}) => {
+    const method = opts.method ?? "GET";
+    const params = opts.params ?? {};
+    calls.push({ method, path, params });
+    const r = routes[`${method} ${path}`];
+    if (r instanceof Error) throw r;
+    if (r) return r(params);
+    if (method === "GET") return { data: [] };
+    return { id: `fb${++seq}` };
+  };
+  const deps = { graph: graph as never, db, now };
+  const run = async (until = 50) => {
+    for (let i = 0; i < until; i++) {
+      const it = await db.claimNext([]);
+      if (!it) return;
+      await processItem(it, deps);
+    }
+  };
+  return { db, s, calls, deps, run, advance: (ms: number) => { clock = new Date(clock.getTime() + ms); } };
+}
+
+const adPayload = (extra: Record<string, unknown> = {}) => ({
+  name: "ad", status: "PAUSED", creativeId: "M1", pageId: "PG1", url: "https://loja.test",
+  texts: { primaryTexts: ["Texto"], headlines: ["Título"], descriptions: ["Desc"], cta: "SHOP_NOW" }, ...extra,
+});
+
+function tree(s: ReturnType<typeof setup>["s"], acc = "A1", adExtra: Record<string, unknown> = {}) {
+  const c = mkItem({ job_id: "J1", ad_account_id: acc, level: "campaign", payload: { name: "camp", objective: "OUTCOME_SALES", status: "PAUSED", special_ad_categories: [] } });
+  const a = mkItem({ job_id: "J1", ad_account_id: acc, level: "adset", parent_id: c.id, payload: { name: "set", status: "PAUSED", targeting: { geo_locations: { countries: ["BR"] } }, billing_event: "IMPRESSIONS", optimization_goal: "OFFSITE_CONVERSIONS" } });
+  const d = mkItem({ job_id: "J1", ad_account_id: acc, level: "ad", parent_id: a.id, payload: adPayload(adExtra) });
+  s.items.push(c, a, d);
+  return [c, a, d] as const;
+}
+const get = (s: { items: BulkItem[] }, id: string) => s.items.find((i) => i.id === id)!;
+const posts = (calls: Call[]) => calls.filter((c) => c.method === "POST").map((c) => c.path);
+
+describe("processItem", () => {
+  it("cria campanha → conjunto → anúncio na ordem, usando o fb_id do pai", async () => {
+    const t = setup({ "POST act_1/adimages": () => ({ images: { bytes: { hash: "h" } } }) });
+    const [c, a, d] = tree(t.s);
+    await t.run();
+    expect(posts(t.calls)).toEqual(["act_1/campaigns", "act_1/adsets", "act_1/adimages", "act_1/adcreatives", "act_1/ads"]);
+    expect(get(t.s, c.id)).toMatchObject({ status: "done", fb_id: "fb1" });
+    const setCall = t.calls.find((x) => x.path === "act_1/adsets")!;
+    expect(setCall.params).toMatchObject({ campaign_id: "fb1", billing_event: "IMPRESSIONS", status: "PAUSED" });
+    const adCall = t.calls.find((x) => x.path === "act_1/ads")!;
+    expect(adCall.params).toMatchObject({ adset_id: "fb2", creative: { creative_id: "fb3" }, status: "PAUSED" });
+    expect(get(t.s, d.id)).toMatchObject({ status: "done", fb_id: "fb4" });
+    expect(get(t.s, a.id).status).toBe("done");
+    expect(t.s.jobs[0]).toMatchObject({ status: "done", done: 3, failed: 0 });
+    expect(t.s.activity).toEqual([expect.objectContaining({ user_id: "U1", action: "bulk.concluir", result: "ok" })]);
+  });
+
+  it("rate_limit agenda next_attempt_at com backoff e não marca failed", async () => {
+    const t = setup({ "POST act_1/campaigns": new MetaError("x", 17, "rate_limit", "Limite") });
+    const [c] = tree(t.s);
+    await t.run();
+    expect(get(t.s, c.id)).toMatchObject({ status: "pending", attempts: 1, next_attempt_at: new Date(T0.getTime() + 30_000).toISOString() });
+    expect(t.s.jobs[0].status).toBe("running");
+  });
+
+  it("depois de 5 tentativas falha e os filhos ficam com 'Item pai falhou'", async () => {
+    const t = setup({ "POST act_1/campaigns": new MetaError("x", 17, "rate_limit", "Limite") });
+    const [c, a, d] = tree(t.s);
+    get(t.s, c.id).attempts = 4;
+    await t.run();
+    expect(get(t.s, c.id)).toMatchObject({ status: "failed", error: "Limite" });
+    expect(get(t.s, a.id)).toMatchObject({ status: "failed", error: "Item pai falhou" });
+    expect(get(t.s, d.id)).toMatchObject({ status: "failed", error: "Item pai falhou" });
+    expect(t.s.jobs[0]).toMatchObject({ status: "failed", failed: 3 });
+  });
+
+  it("auth derruba os pendentes da mesma conexão e deixa os de outra intactos", async () => {
+    const t = setup({ "POST act_1/campaigns": new MetaError("x", 190, "auth", "Token") });
+    const [c1, a1] = tree(t.s, "A1");
+    const outro = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", payload: { status: "PAUSED" } });
+    const [c2] = tree(t.s, "A2");
+    t.s.items.push(outro);
+    const it = (await t.db.claimNext(["A2"]))!;
+    expect(it.id).toBe(c1.id);
+    await processItem(it, t.deps);
+    const msg = "Reconecte a conexão Perfil Ana";
+    expect(get(t.s, c1.id)).toMatchObject({ status: "failed", error: msg });
+    expect(get(t.s, a1.id)).toMatchObject({ status: "failed" });
+    expect(get(t.s, outro.id)).toMatchObject({ status: "failed", error: msg });
+    expect(get(t.s, c2.id).status).toBe("pending");
+    expect(t.s.conns[0]).toMatchObject({ status: "expired" });
+    expect(t.s.conns[1].status).toBe("ok");
+  });
+
+  it("invalid falha com a userMessage da Meta", async () => {
+    const t = setup({ "POST act_1/campaigns": new MetaError("x", 100, "invalid", "Orçamento baixo demais") });
+    const [c] = tree(t.s);
+    await t.run();
+    expect(get(t.s, c.id)).toMatchObject({ status: "failed", error: "Orçamento baixo demais" });
+  });
+
+  it("item com fb_id não chama a Meta de novo", async () => {
+    const t = setup();
+    const c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", fb_id: "999", payload: { status: "PAUSED" } });
+    t.s.items.push(c);
+    await t.run();
+    expect(t.calls).toEqual([]);
+    expect(get(t.s, c.id)).toMatchObject({ status: "done", fb_id: "999" });
+  });
+
+  it("running órfão (>10 min) com objeto homônimo na Meta é adotado sem POST", async () => {
+    const t = setup({
+      "GET act_1/campaigns": () => ({ data: [
+        { id: "velho", name: "camp", created_time: "2026-11-22T07:59:00-0300" },
+        { id: "achado", name: "camp", created_time: "2026-11-22T08:00:00-0300" },
+      ] }),
+    });
+    const c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", name: "camp", status: "running",
+      started_at: new Date(T0.getTime() - 11 * 60_000).toISOString(), payload: { status: "PAUSED" } });
+    t.s.items.push(c);
+    await t.run();
+    expect(posts(t.calls)).toEqual([]);
+    expect(t.calls[0].params).toMatchObject({ filtering: [{ field: "name", operator: "EQUAL", value: "camp" }] });
+    expect(get(t.s, c.id)).toMatchObject({ status: "done", fb_id: "achado" });
+  });
+
+  it("não adota objeto homônimo que outro item do lote já usa", async () => {
+    const t = setup({ "GET act_1/campaigns": () => ({ data: [{ id: "irmao", name: "camp", created_time: "2026-11-22T08:30:00-0300" }] }) });
+    t.s.items.push(mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", name: "camp", status: "done", fb_id: "irmao" }));
+    const c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", name: "camp", status: "running",
+      started_at: new Date(T0.getTime() - 11 * 60_000).toISOString(), payload: { status: "PAUSED" } });
+    t.s.items.push(c);
+    await t.run();
+    expect(get(t.s, c.id)).toMatchObject({ status: "done", fb_id: "fb1" });
+  });
+
+  it("running há menos de 10 min não é pego de novo", async () => {
+    const t = setup();
+    t.s.items.push(mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", status: "running", started_at: new Date(T0.getTime() - 60_000).toISOString() }));
+    expect(await t.db.claimNext([])).toBeNull();
+  });
+
+  it("órfão sem homônimo na Meta é criado uma vez só", async () => {
+    const t = setup();
+    const c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", name: "camp", status: "running",
+      started_at: new Date(T0.getTime() - 11 * 60_000).toISOString(), payload: { status: "PAUSED" } });
+    t.s.items.push(c);
+    await t.run();
+    expect(t.calls.map((x) => `${x.method} ${x.path}`)).toEqual(["GET act_1/campaigns", "POST act_1/campaigns"]);
+    expect(get(t.s, c.id)).toMatchObject({ status: "done", fb_id: "fb1", needs_check: false });
+  });
+
+  it("erro temporary na escrita procura pelo nome e adota o que achar", async () => {
+    let created = false;
+    const t = setup({
+      "POST act_1/campaigns": () => { created = true; throw new MetaError("x", 2, "temporary", "Instável"); },
+      "GET act_1/campaigns": () => ({ data: created ? [{ id: "real", name: "camp", created_time: "2026-11-22T08:30:00-0300" }] : [] }),
+    });
+    const c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", name: "camp", payload: { status: "PAUSED" } });
+    t.s.items.push(c);
+    await t.run();
+    expect(posts(t.calls)).toEqual(["act_1/campaigns"]);
+    expect(get(t.s, c.id)).toMatchObject({ status: "done", fb_id: "real" });
+  });
+
+  it("erro temporary sem homônimo reagenda e confere de novo antes do próximo POST", async () => {
+    let fail = true;
+    const t = setup({
+      "POST act_1/campaigns": () => { if (fail) { fail = false; throw new MetaError("x", 2, "temporary", "Instável"); } return { id: "novo" }; },
+    });
+    const c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", name: "camp", payload: { status: "PAUSED" } });
+    t.s.items.push(c);
+    await t.run();
+    expect(get(t.s, c.id)).toMatchObject({ status: "pending", attempts: 1, needs_check: true });
+    t.advance(31_000);
+    await t.run();
+    expect(t.calls.map((x) => `${x.method} ${x.path}`)).toEqual(["POST act_1/campaigns", "GET act_1/campaigns", "GET act_1/campaigns", "POST act_1/campaigns"]);
+    expect(get(t.s, c.id)).toMatchObject({ status: "done", fb_id: "novo" });
+  });
+
+  it("conta sem conexão falha sem chamar a Meta", async () => {
+    const t = setup();
+    const c = mkItem({ job_id: "J1", ad_account_id: "A3", level: "campaign", payload: { status: "PAUSED" } });
+    t.s.items.push(c);
+    await t.run();
+    expect(t.calls).toEqual([]);
+    expect(get(t.s, c.id)).toMatchObject({ status: "failed", error: "Esta conta não tem mais conexão. Reconecte e tente de novo." });
+  });
+
+  it("status vem só do payload: ACTIVE se escolhido, PAUSED se ausente", async () => {
+    const t = setup();
+    t.s.items.push(
+      mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", payload: { name: "x", status: "ACTIVE" } }),
+      mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", payload: { name: "y" } }),
+    );
+    await t.run();
+    expect(t.calls.map((x) => x.params.status)).toEqual(["ACTIVE", "PAUSED"]);
+  });
+
+  it("mídia já em media_uploads não é reenviada", async () => {
+    const t = setup();
+    t.s.uploads.push({ media_id: "M1", ad_account_id: "A1", fb_hash: "h1", fb_video_id: null });
+    tree(t.s);
+    await t.run();
+    expect(posts(t.calls)).not.toContain("act_1/adimages");
+    expect(t.s.downloads).toEqual([]);
+    const cr = t.calls.find((x) => x.path === "act_1/adcreatives")!;
+    expect(cr.params).toEqual({
+      name: expect.any(String),
+      object_story_spec: { page_id: "PG1", link_data: {
+        image_hash: "h1", link: "https://loja.test", message: "Texto", name: "Título", description: "Desc",
+        call_to_action: { type: "SHOP_NOW", value: { link: "https://loja.test" } },
+      } },
+    });
+  });
+
+  it("imagem nova sobe em bytes e o hash vai para media_uploads", async () => {
+    const t = setup({ "POST act_1/adimages": () => ({ images: { bytes: { hash: "hx" } } }) });
+    tree(t.s);
+    await t.run();
+    expect(t.calls.find((x) => x.path === "act_1/adimages")!.params).toEqual({ bytes: Buffer.from("img").toString("base64") });
+    expect(t.s.uploads).toEqual([{ media_id: "M1", ad_account_id: "A1", fb_hash: "hx", fb_video_id: null }]);
+  });
+
+  it("vídeo não pronto reagenda +30 s sem contar tentativa; pronto usa video_data", async () => {
+    let ready = false;
+    const t = setup({
+      "POST act_1/advideos": () => ({ id: "v1" }),
+      "GET v1": () => ({ status: { video_status: ready ? "ready" : "processing" }, picture: "https://pic.test/p.jpg" }),
+    });
+    const [, , d] = tree(t.s, "A1", { creativeId: "MV", instagramId: "IG1" });
+    await t.run();
+    expect(get(t.s, d.id)).toMatchObject({ status: "pending", attempts: 0, next_attempt_at: new Date(T0.getTime() + 30_000).toISOString() });
+    expect(t.calls.find((x) => x.path === "act_1/advideos")!.params).toEqual({ file_url: "https://storage.test/m/v.mp4?exp=3600" });
+    ready = true;
+    t.advance(30_000);
+    await t.run();
+    expect(posts(t.calls).filter((p) => p === "act_1/advideos")).toHaveLength(1);
+    const cr = t.calls.find((x) => x.path === "act_1/adcreatives")!;
+    expect(cr.params.object_story_spec).toEqual({ page_id: "PG1", instagram_user_id: "IG1", video_data: {
+      video_id: "v1", image_url: "https://pic.test/p.jpg", message: "Texto", title: "Título", link_description: "Desc",
+      call_to_action: { type: "SHOP_NOW", value: { link: "https://loja.test" } },
+    } });
+    expect(get(t.s, d.id).status).toBe("done");
+  });
+
+  it("vídeo que nunca fica pronto falha depois de 40 esperas", async () => {
+    const t = setup({ "POST act_1/advideos": () => ({ id: "v1" }), "GET v1": () => ({ status: { video_status: "processing" } }) });
+    const [, , d] = tree(t.s, "A1", { creativeId: "MV" });
+    for (let i = 0; i < 45; i++) { await t.run(); t.advance(30_000); }
+    expect(get(t.s, d.id)).toMatchObject({ status: "failed", error: "O vídeo não terminou de processar na Meta.", attempts: 0 });
+    expect(t.calls.filter((x) => x.path === "v1")).toHaveLength(41);
+  });
+
+  it("mais de um texto usa asset_feed_spec", async () => {
+    const t = setup();
+    t.s.uploads.push({ media_id: "M1", ad_account_id: "A1", fb_hash: "h1", fb_video_id: null });
+    tree(t.s, "A1", { texts: { primaryTexts: ["T1", "T2"], headlines: ["H1"], descriptions: [], cta: "LEARN_MORE", displayLink: "loja.test" } });
+    await t.run();
+    const cr = t.calls.find((x) => x.path === "act_1/adcreatives")!;
+    expect(cr.params).toEqual({
+      name: expect.any(String),
+      object_story_spec: { page_id: "PG1" },
+      asset_feed_spec: {
+        bodies: [{ text: "T1" }, { text: "T2" }], titles: [{ text: "H1" }],
+        link_urls: [{ website_url: "https://loja.test", display_url: "loja.test" }], images: [{ hash: "h1" }],
+        call_to_action_types: ["LEARN_MORE"], ad_formats: ["SINGLE_IMAGE"], optimization_type: "DEGREES_OF_FREEDOM",
+      },
+    });
+  });
+
+  it("criativo já criado não é recriado num retry do anúncio", async () => {
+    let fail = true;
+    const t = setup({ "POST act_1/ads": () => { if (fail) { fail = false; throw new MetaError("x", 17, "rate_limit", "Limite"); } return { id: "ad1" }; } });
+    t.s.uploads.push({ media_id: "M1", ad_account_id: "A1", fb_hash: "h1", fb_video_id: null });
+    const [, , d] = tree(t.s);
+    await t.run();
+    t.advance(31_000);
+    await t.run();
+    expect(posts(t.calls).filter((p) => p === "act_1/adcreatives")).toHaveLength(1);
+    expect(get(t.s, d.id)).toMatchObject({ status: "done", fb_id: "ad1" });
+  });
+
+  it("job termina partial quando há done e failed", async () => {
+    const t = setup({ "POST act_2/campaigns": new MetaError("x", 100, "invalid", "Ruim") });
+    t.s.items.push(
+      mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", payload: { status: "PAUSED" } }),
+      mkItem({ job_id: "J1", ad_account_id: "A2", level: "campaign", payload: { status: "PAUSED" } }),
+    );
+    await t.run();
+    expect(t.s.jobs[0]).toMatchObject({ status: "partial", done: 1, failed: 1 });
+    expect(t.s.activity).toEqual([expect.objectContaining({ action: "bulk.concluir", result: "erro", detail: { status: "partial", done: 1, failed: 1 } })]);
+  });
+});

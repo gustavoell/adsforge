@@ -1,0 +1,92 @@
+import type { BulkItem, BulkJob, MediaUpload } from "@/lib/db-types";
+import type { WorkerDb } from "../worker/db";
+
+type Conn = { id: string; name: string; token_enc: string; status: string; last_error: string | null };
+type Acc = { id: string; fb_account_id: string; connection_id: string | null };
+type MediaRow = { id: string; kind: "image" | "video"; storage_path: string };
+
+// banco em memória com o mesmo comportamento que a implementação Supabase promete
+export function fakeDb(now: () => Date) {
+  const s = {
+    jobs: [] as BulkJob[],
+    items: [] as BulkItem[],
+    conns: [] as Conn[],
+    accounts: [] as Acc[],
+    media: [] as MediaRow[],
+    uploads: [] as MediaUpload[],
+    activity: [] as Record<string, unknown>[],
+    downloads: [] as string[],
+  };
+  const item = (id: string) => s.items.find((i) => i.id === id)!;
+  const db: WorkerDb = {
+    async claimNext(exclude) {
+      const t = now().getTime();
+      const jobOf = (i: BulkItem) => s.jobs.find((j) => j.id === i.job_id)!;
+      const ok = s.items
+        .filter((i) => !exclude.includes(i.ad_account_id) && !["canceled", "draft"].includes(jobOf(i).status))
+        .filter((i) => !i.parent_id || item(i.parent_id).status === "done")
+        .filter((i) =>
+          (i.status === "pending" && (!i.next_attempt_at || Date.parse(i.next_attempt_at) <= t)) ||
+          (i.status === "running" && !!i.started_at && Date.parse(i.started_at) < t - 10 * 60_000))
+        .sort((a, b) => jobOf(a).created_at.localeCompare(jobOf(b).created_at) || a.seq - b.seq)[0];
+      if (!ok) return null;
+      ok.needs_check = ok.needs_check || ok.status === "running";
+      ok.status = "running";
+      ok.started_at = now().toISOString();
+      return structuredClone(ok);
+    },
+    async getJob(id) { return structuredClone(s.jobs.find((j) => j.id === id)!); },
+    async getItem(id) { return structuredClone(s.items.find((i) => i.id === id) ?? null); },
+    async fbIdsInJob(jobId) { return s.items.filter((i) => i.job_id === jobId && i.fb_id).map((i) => i.fb_id!); },
+    async updateItem(id, patch) { Object.assign(item(id), structuredClone(patch)); },
+    async failDescendants(id, error) {
+      for (const c of s.items.filter((i) => i.parent_id === id && i.status === "pending")) {
+        Object.assign(c, { status: "failed", error });
+        await db.failDescendants(c.id, error);
+      }
+    },
+    async failPendingByConnection(connectionId, error) {
+      const accs = s.accounts.filter((a) => a.connection_id === connectionId).map((a) => a.id);
+      const hit = s.items.filter((i) => i.status === "pending" && accs.includes(i.ad_account_id));
+      for (const i of hit) Object.assign(i, { status: "failed", error });
+      return [...new Set(hit.map((i) => i.job_id))];
+    },
+    async getAccount(id) {
+      const a = s.accounts.find((x) => x.id === id)!;
+      const c = s.conns.find((x) => x.id === a.connection_id);
+      return { fb_account_id: a.fb_account_id, connection: c ? { id: c.id, name: c.name, token_enc: c.token_enc } : null };
+    },
+    async markConnectionExpired(id, error) { Object.assign(s.conns.find((c) => c.id === id)!, { status: "expired", last_error: error }); },
+    async getMedia(id) { return s.media.find((m) => m.id === id) ?? null; },
+    async downloadMedia(path) { s.downloads.push(path); return Buffer.from("img"); },
+    async signedMediaUrl(path, sec) { return `https://storage.test/${path}?exp=${sec}`; },
+    async getMediaUpload(mediaId, accId) { return s.uploads.find((u) => u.media_id === mediaId && u.ad_account_id === accId) ?? null; },
+    async saveMediaUpload(row) {
+      s.uploads = s.uploads.filter((u) => !(u.media_id === row.media_id && u.ad_account_id === row.ad_account_id));
+      s.uploads.push(row);
+    },
+    async recomputeJob(id) {
+      const j = s.jobs.find((x) => x.id === id)!;
+      const its = s.items.filter((i) => i.job_id === id);
+      const done = its.filter((i) => i.status === "done").length;
+      const failed = its.filter((i) => i.status === "failed").length;
+      const open = its.filter((i) => i.status === "pending" || i.status === "running").length;
+      Object.assign(j, {
+        done, failed,
+        status: j.status === "canceled" ? "canceled" : open ? "running" : !failed ? "done" : !done ? "failed" : "partial",
+      });
+      return structuredClone(j);
+    },
+    async insertActivity(row) { s.activity.push(row); },
+  };
+  return { db, s };
+}
+
+let n = 0;
+export function mkItem(p: Partial<BulkItem> & Pick<BulkItem, "job_id" | "ad_account_id" | "level">): BulkItem {
+  n++;
+  return {
+    id: `item${n}`, parent_id: null, seq: n, name: `nome ${n}`, payload: {}, status: "pending", fb_id: null, error: null,
+    attempts: 0, next_attempt_at: null, started_at: null, needs_check: false, ...p,
+  };
+}

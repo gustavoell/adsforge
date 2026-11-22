@@ -1,0 +1,221 @@
+import { decrypt } from "@/lib/crypto";
+import { MetaError, type GraphOpts } from "@/lib/meta/client";
+import type { BulkItem, BulkJob } from "@/lib/db-types";
+import type { WorkerDb } from "./db";
+
+type Graph = <T>(token: string, path: string, opts?: GraphOpts) => Promise<T>;
+export type Deps = { graph: Graph; db: WorkerDb; now: () => Date };
+
+const MAX_ATTEMPTS = 5;
+const MAX_VIDEO_WAITS = 40;
+const VIDEO_WAIT_MS = 30_000;
+const NO_CONN = "Esta conta não tem mais conexão. Reconecte e tente de novo.";
+const PARENT_FAILED = "Item pai falhou";
+const VIDEO_TIMEOUT = "O vídeo não terminou de processar na Meta.";
+const GENERIC = "Falha inesperada no worker.";
+
+class Fail extends Error {}
+// a escrita pode ter sido executada na Meta: confere pelo nome antes de tentar de novo
+class Uncertain extends Error {
+  constructor(public cause: MetaError) { super(cause.message); }
+}
+
+type AdPayload = {
+  status?: string; creativeId: string; pageId: string; instagramId?: string; url: string;
+  texts: { primaryTexts: string[]; headlines: string[]; descriptions: string[]; cta: string; displayLink?: string };
+  creative_fb_id?: string; video_waits?: number;
+};
+
+// nunca ACTIVE por padrão: só se o usuário escolheu ativar
+const statusOf = (p: Record<string, unknown>) => (p.status === "ACTIVE" ? "ACTIVE" : "PAUSED");
+
+// Executa 1 item já marcado `running`. Devolve uma linha curta para o log (sem token).
+export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
+  const { db, graph, now } = deps;
+  const job = await db.getJob(item.job_id);
+  let outcome: string;
+  let conn = null as { id: string; name: string } | null; // preenchida em run(); `as` evita o TS estreitar para null
+
+  const finish = async (patch: Parameters<WorkerDb["updateItem"]>[1]) => db.updateItem(item.id, patch);
+  const fail = async (error: string) => {
+    await finish({ status: "failed", error, needs_check: false });
+    await db.failDescendants(item.id, PARENT_FAILED);
+    return `failed: ${error}`;
+  };
+
+  try {
+    outcome = await run();
+  } catch (e) {
+    if (e instanceof Fail) outcome = await fail(e.message);
+    else if (e instanceof MetaError && e.kind === "auth" && conn) {
+      const msg = `Reconecte a conexão ${conn.name}`;
+      outcome = await fail(msg);
+      await db.markConnectionExpired(conn.id, msg);
+      for (const j of await db.failPendingByConnection(conn.id, msg)) if (j !== job.id) await recompute(j);
+    } else if (e instanceof Uncertain || !(e instanceof MetaError) || e.kind === "rate_limit" || e.kind === "temporary") {
+      const meta = e instanceof Uncertain ? e.cause : e instanceof MetaError ? e : null;
+      const attempts = item.attempts + 1;
+      if (attempts >= MAX_ATTEMPTS) outcome = await fail(meta?.userMessage ?? GENERIC);
+      else {
+        await finish({
+          status: "pending", attempts,
+          next_attempt_at: new Date(now().getTime() + 30_000 * 2 ** item.attempts).toISOString(),
+          // erro fora da Meta (ex.: banco) pode ter vindo depois de um POST bem-sucedido
+          needs_check: item.needs_check || e instanceof Uncertain || !meta,
+          error: meta?.userMessage ?? GENERIC,
+        });
+        outcome = `retry ${attempts}: ${meta ? `${meta.kind} ${meta.code}` : String((e as Error)?.message ?? e)}`;
+      }
+    } else outcome = await fail((e as MetaError).userMessage);
+  }
+  await recompute(job.id, job);
+  return outcome;
+
+  async function recompute(jobId: string, before?: BulkJob) {
+    const prev = before ?? (await db.getJob(jobId));
+    const j = await db.recomputeJob(jobId);
+    const terminal = ["done", "partial", "failed"];
+    if (terminal.includes(j.status) && !terminal.includes(prev.status)) {
+      await db.insertActivity({
+        user_id: j.created_by, action: "bulk.concluir", target_type: "bulk_job", target_id: j.id,
+        result: j.status === "done" ? "ok" : "erro", detail: { status: j.status, done: j.done, failed: j.failed },
+      });
+    }
+  }
+
+  async function run(): Promise<string> {
+    if (item.fb_id) {
+      await finish({ status: "done", error: null, needs_check: false });
+      return `done (já tinha fb_id ${item.fb_id})`;
+    }
+    const acc = await db.getAccount(item.ad_account_id);
+    if (!acc.connection) throw new Fail(NO_CONN);
+    conn = acc.connection;
+    const token = decrypt(acc.connection.token_enc);
+    const act = acc.fb_account_id;
+    let parentFb: string | undefined;
+    if (item.parent_id) {
+      parentFb = (await db.getItem(item.parent_id))?.fb_id ?? undefined;
+      if (!parentFb) throw new Fail(PARENT_FAILED);
+    }
+    const lookupPath = item.level === "campaign" ? `${act}/campaigns` : item.level === "adset" ? `${parentFb}/adsets` : `${parentFb}/ads`;
+    const adopt = async () => {
+      const id = await lookup(lookupPath);
+      if (!id) return null;
+      await finish({ status: "done", fb_id: id, error: null, needs_check: false });
+      return `done (adotado ${id})`;
+    };
+
+    if (item.needs_check) {
+      const adopted = await adopt();
+      if (adopted) return adopted;
+      await finish({ needs_check: false });
+      item.needs_check = false;
+    }
+
+    const params = item.level === "campaign" ? { ...item.payload, status: statusOf(item.payload) }
+      : item.level === "adset" ? { ...item.payload, campaign_id: parentFb, status: statusOf(item.payload) }
+      : await adParams(token, act, parentFb!);
+    if (!params) return "aguardando vídeo";
+
+    const path = `${act}/${item.level === "campaign" ? "campaigns" : item.level === "adset" ? "adsets" : "ads"}`;
+    let res: { id: string };
+    try {
+      res = await graph<{ id: string }>(token, path, { method: "POST", params });
+    } catch (e) {
+      if (!(e instanceof MetaError) || e.kind !== "temporary") throw e;
+      const adopted = await adopt().catch(() => null);
+      if (adopted) return adopted;
+      throw new Uncertain(e);
+    }
+    await finish({ status: "done", fb_id: res.id, error: null, needs_check: false });
+    return `done ${res.id}`;
+
+    async function lookup(edge: string) {
+      const r = await graph<{ data?: { id: string; name: string; created_time: string }[] }>(token, edge, {
+        params: { filtering: [{ field: "name", operator: "EQUAL", value: item.name }], fields: "id,name,created_time", limit: 50 },
+      });
+      // created_time da Meta vem em segundos
+      const since = Math.floor(Date.parse(job.created_at) / 1000) * 1000;
+      // nomes podem se repetir no lote: não adota o que outro item já usa
+      const taken = await db.fbIdsInJob(job.id);
+      return r.data?.find((o) => o.name === item.name && Date.parse(o.created_time) >= since && !taken.includes(o.id))?.id ?? null;
+    }
+  }
+
+  // garante mídia + criativo; null = vídeo ainda processando (item reagendado)
+  async function adParams(token: string, act: string, adsetId: string): Promise<Record<string, unknown> | null> {
+    const p = item.payload as unknown as AdPayload;
+    let creativeId = p.creative_fb_id;
+    if (!creativeId) {
+      const media = await db.getMedia(p.creativeId);
+      if (!media) throw new Fail("Mídia não encontrada na biblioteca.");
+      const isVideo = media.kind === "video";
+      let up = await db.getMediaUpload(media.id, item.ad_account_id);
+      if (!(isVideo ? up?.fb_video_id : up?.fb_hash)) {
+        if (isVideo) {
+          const url = await db.signedMediaUrl(media.storage_path, 3600);
+          const r = await graph<{ id: string }>(token, `${act}/advideos`, { method: "POST", params: { file_url: url } });
+          up = { media_id: media.id, ad_account_id: item.ad_account_id, fb_hash: up?.fb_hash ?? null, fb_video_id: r.id };
+        } else {
+          const bytes = (await db.downloadMedia(media.storage_path)).toString("base64");
+          const r = await graph<{ images?: Record<string, { hash: string }> }>(token, `${act}/adimages`, { method: "POST", params: { bytes } });
+          const hash = Object.values(r.images ?? {})[0]?.hash;
+          if (!hash) throw new Fail("A Meta não devolveu o hash da imagem.");
+          up = { media_id: media.id, ad_account_id: item.ad_account_id, fb_hash: hash, fb_video_id: up?.fb_video_id ?? null };
+        }
+        await db.saveMediaUpload(up);
+      }
+      let picture: string | undefined;
+      if (isVideo) {
+        const v = await graph<{ status?: string | { video_status?: string }; picture?: string }>(token, up!.fb_video_id!, { params: { fields: "status,picture" } });
+        const vs = typeof v.status === "string" ? v.status : v.status?.video_status;
+        if (vs !== "ready") {
+          const waits = p.video_waits ?? 0;
+          if (waits >= MAX_VIDEO_WAITS) throw new Fail(VIDEO_TIMEOUT);
+          await finish({ status: "pending", next_attempt_at: new Date(now().getTime() + VIDEO_WAIT_MS).toISOString(), payload: { ...item.payload, video_waits: waits + 1 } });
+          return null;
+        }
+        picture = v.picture;
+      }
+      const r = await graph<{ id: string }>(token, `${act}/adcreatives`, {
+        method: "POST",
+        params: { name: item.name, ...creativeSpec(p, isVideo ? { video_id: up!.fb_video_id!, picture } : { hash: up!.fb_hash! }) },
+      });
+      creativeId = r.id;
+      // guarda já: um retry do anúncio não recria o criativo
+      item.payload = { ...item.payload, creative_fb_id: creativeId };
+      await finish({ payload: item.payload });
+    }
+    return { name: item.name, adset_id: adsetId, creative: { creative_id: creativeId }, status: statusOf(item.payload) };
+  }
+}
+
+export function creativeSpec(p: AdPayload, m: { hash: string } | { video_id: string; picture?: string }) {
+  const t = p.texts;
+  const story = { page_id: p.pageId, ...(p.instagramId ? { instagram_user_id: p.instagramId } : {}) };
+  const cta = { type: t.cta, value: { link: p.url } };
+  const multi = t.primaryTexts.length > 1 || t.headlines.length > 1 || t.descriptions.length > 1;
+  if (!multi) {
+    const [message, headline, description] = [t.primaryTexts[0], t.headlines[0], t.descriptions[0]];
+    return {
+      object_story_spec: "hash" in m
+        ? { ...story, link_data: { image_hash: m.hash, link: p.url, message, name: headline, description, call_to_action: cta } }
+        : { ...story, video_data: { video_id: m.video_id, image_url: m.picture, message, title: headline, link_description: description, call_to_action: cta } },
+    };
+  }
+  const texts = (l: string[]) => (l.length ? l.map((text) => ({ text })) : undefined);
+  return {
+    object_story_spec: story,
+    asset_feed_spec: {
+      bodies: texts(t.primaryTexts),
+      titles: texts(t.headlines),
+      descriptions: texts(t.descriptions),
+      link_urls: [{ website_url: p.url, ...(t.displayLink ? { display_url: t.displayLink } : {}) }],
+      ...("hash" in m ? { images: [{ hash: m.hash }] } : { videos: [{ video_id: m.video_id, thumbnail_url: m.picture }] }),
+      call_to_action_types: [t.cta],
+      ad_formats: ["hash" in m ? "SINGLE_IMAGE" : "SINGLE_VIDEO"],
+      optimization_type: "DEGREES_OF_FREEDOM",
+    },
+  };
+}

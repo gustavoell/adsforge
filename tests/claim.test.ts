@@ -1,0 +1,81 @@
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "fs";
+import { beforeAll, describe, expect, it } from "vitest";
+
+const ACC1 = "10000000-0000-0000-0000-000000000001";
+const ACC2 = "10000000-0000-0000-0000-000000000002";
+const J1 = "30000000-0000-0000-0000-000000000001";
+const J2 = "30000000-0000-0000-0000-000000000002";
+const id = (n: number) => `40000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
+let db: PGlite;
+
+const claim = async (exclude: string[] = []) =>
+  (await db.query<{ id: string; status: string; needs_check: boolean }>(`select * from claim_bulk_item($1::uuid[])`, [exclude])).rows[0] ?? null;
+
+beforeAll(async () => {
+  db = new PGlite();
+  await db.exec(`
+    create schema auth;
+    create table auth.users(id uuid primary key, email text);
+    create function auth.uid() returns uuid language sql stable as
+      $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    create role authenticated; create role anon; create role service_role;
+    grant usage on schema auth to authenticated, anon, service_role;
+    grant usage on schema public to authenticated, anon, service_role;
+    alter default privileges in schema public grant all on tables to authenticated, anon, service_role;
+  `);
+  for (const f of ["0001_init", "0003_sync_uniques", "0004_media", "0005_worker"]) {
+    await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
+  }
+  await db.exec(`
+    insert into ad_accounts(id,fb_account_id,name) values ('${ACC1}','act_1','A1'),('${ACC2}','act_2','A2');
+    insert into bulk_jobs(id,name,status,created_at) values
+      ('${J1}','j1','queued', now() - interval '1 hour'), ('${J2}','j2','canceled', now() - interval '2 hour');
+    insert into bulk_items(id,job_id,ad_account_id,level,parent_id,seq,name) values
+      ('${id(1)}','${J1}','${ACC1}','campaign',null,1,'c'),
+      ('${id(2)}','${J1}','${ACC1}','adset','${id(1)}',2,'s'),
+      ('${id(3)}','${J1}','${ACC2}','campaign',null,3,'c2'),
+      ('${id(9)}','${J2}','${ACC1}','campaign',null,1,'cancelado');
+  `);
+});
+
+describe("claim_bulk_item", () => {
+  it("authenticated não pode chamar", async () => {
+    await db.exec("set role authenticated");
+    try {
+      await expect(db.query("select * from claim_bulk_item('{}')")).rejects.toThrow(/permission denied/);
+    } finally {
+      await db.exec("reset role");
+    }
+  });
+
+  it("pega por ordem, nunca o mesmo duas vezes, pula filho de pai não done e job cancelado", async () => {
+    const a = await claim();
+    expect(a).toMatchObject({ id: id(1), status: "running", needs_check: false });
+    const b = await claim();
+    expect(b?.id).toBe(id(3)); // id(2) espera o pai
+    expect(await claim()).toBeNull();
+    await db.exec(`update bulk_items set status='done' where id='${id(1)}'`);
+    expect((await claim())?.id).toBe(id(2));
+  });
+
+  it("respeita contas excluídas e next_attempt_at futuro", async () => {
+    await db.exec(`update bulk_items set status='pending' where job_id='${J1}';
+      update bulk_items set status='done' where id='${id(1)}';
+      update bulk_items set next_attempt_at = now() + interval '1 minute' where id='${id(3)}'`);
+    expect(await claim([ACC1])).toBeNull();
+    expect((await claim())?.id).toBe(id(2));
+  });
+
+  it("running parado há mais de 10 min volta com needs_check", async () => {
+    await db.exec(`update bulk_items set status='running', started_at = now() - interval '11 minutes' where id='${id(2)}'`);
+    expect(await claim()).toMatchObject({ id: id(2), needs_check: true });
+    expect(await claim()).toBeNull();
+  });
+
+  it("recompute_bulk_job conta done/failed e define status", async () => {
+    await db.exec(`update bulk_items set status='done' where id in ('${id(1)}','${id(2)}'); update bulk_items set status='failed' where id='${id(3)}'`);
+    const r = await db.query<{ status: string; done: number; failed: number }>(`select status, done, failed from recompute_bulk_job('${J1}')`);
+    expect(r.rows[0]).toEqual({ status: "partial", done: 2, failed: 1 });
+  });
+});

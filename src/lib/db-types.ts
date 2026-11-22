@@ -106,6 +106,8 @@ export type BulkItem = {
   error: string | null;
   attempts: number;
   next_attempt_at: string | null;
+  started_at: string | null;
+  needs_check: boolean; // conferir na Meta pelo nome antes de criar (escrita incerta)
 };
 
 export type ActivityLog = {
