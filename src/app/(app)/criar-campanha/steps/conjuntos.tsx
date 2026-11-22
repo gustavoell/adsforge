@@ -1,5 +1,5 @@
 "use client";
-import { RefreshCw } from "lucide-react";
+import { Layers, RefreshCw, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,9 @@ export function Conjuntos({ cfg, set, ui, setUI, lk }: StepProps) {
   const nivel = cfg.creativeLevel ?? "AD";
   const resumo = structureSummary(cfg, nivel === "GROUPS" ? groupsOf(cfg.creatives ?? [], ui.groupOf) : undefined);
   const first = accounts[0]?.adAccountId ?? "";
+  const budget = cfg.budget ?? { mode: "CBO" as const, amount: 0, type: "daily" as const };
+  const mode = ex?.budgetMode ?? budget.mode;
+  const currencies = [...new Set(accounts.map((a) => lk.accounts.find((x) => x.id === a.adAccountId)?.currency).filter((c): c is string => !!c))];
   const t = ui.tform;
   const edit = (p: Partial<TForm>) => {
     const next = { ...t, ...p };
@@ -61,7 +64,7 @@ export function Conjuntos({ cfg, set, ui, setUI, lk }: StepProps) {
     <div className="space-y-3">
       {!first && <p className="rounded-lg border border-amber-500/50 p-3 text-sm">Selecione ao menos uma conta no passo Campanha para buscar locais e interesses.</p>}
 
-      <Section title="Estrutura">
+      <Section title="Estrutura" icon={Layers}>
         <Field label="Nível do criativo">
           <select className={`${field} w-full sm:w-96`} value={nivel} onChange={(e) => set({ creativeLevel: e.target.value as Draft["creativeLevel"] })}>
             {NIVEIS.filter(([v]) => !(ex && v === "CAMPAIGN")).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -76,6 +79,24 @@ export function Conjuntos({ cfg, set, ui, setUI, lk }: StepProps) {
         </div>
         <p className="rounded-lg bg-muted/30 px-3 py-2 text-xs" aria-live="polite">{resumo ? resumo.line : "Complete contas, criativos e quantidades para ver o resumo."} <span className="text-[11px] text-muted-foreground">(limite de {MAX_ADS_PER_JOB} anúncios)</span></p>
       </Section>
+
+      {ex?.budgetMode !== "CBO" && (
+        <Section title="Orçamento" icon={Wallet} info="CBO: um orçamento para a campanha inteira, que a Meta distribui entre os conjuntos. ABO: o valor vale para cada conjunto. Diário gasta por dia; Total gasta até a data de término.">
+          <div className="flex flex-wrap items-end gap-4">
+            <Field label={`${mode === "CBO" ? "Orçamento da campanha" : "Orçamento por conjunto"} (${currencies.join("/") || "moeda da conta"}) *`} hint={currencies.length > 1 ? "Mesmo número em cada moeda, sem conversão." : "Na moeda de cada conta selecionada."}>
+              <input type="number" min={0} step="0.01" className={`${field} w-44`} value={budget.amount || ""} onChange={(e) => set({ budget: { ...budget, amount: num(e.target.value) as number } })} />
+            </Field>
+            {!ex && (
+              <Field label="Tipo de orçamento">
+                <select className={`${field} w-36`} value={budget.type} onChange={(e) => set({ budget: { ...budget, type: e.target.value as "daily" | "lifetime" } })}>
+                  <option value="daily">Diário</option><option value="lifetime">Total</option>
+                </select>
+              </Field>
+            )}
+          </div>
+          {currencies.length > 1 && <p className="text-xs text-amber-500">Há contas em moedas diferentes ({currencies.join(", ")}): o mesmo número vale em cada moeda (ex.: 50 = R$ 50 e US$ 50), sem conversão.</p>}
+        </Section>
+      )}
 
       <Section title="Conversão" hint={precisaPixel ? "Vendas e Cadastros precisam de um pixel por conta." : "Pixel é opcional para este objetivo."}>
         {precisaPixel && (

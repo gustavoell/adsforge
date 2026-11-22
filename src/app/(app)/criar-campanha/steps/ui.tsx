@@ -1,11 +1,12 @@
 "use client";
-import type { LucideIcon } from "lucide-react";
+import { Info, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { Found } from "../actions";
 
-export const field = "h-[34px] rounded-lg border bg-background px-2 text-[13px]";
-export const area = "min-h-20 w-full rounded-lg border bg-background px-2 py-1 text-[13px]";
+const ctl = "rounded-[8px] border border-white/13 bg-white/[0.04] text-[13px] outline-none transition-[color,background-color,border-color,box-shadow] duration-150 placeholder:text-muted-foreground hover:border-white/25 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:opacity-50";
+export const field = `h-[34px] px-2.5 ${ctl}`;
+export const area = `min-h-20 w-full px-2.5 py-1.5 ${ctl}`;
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -17,15 +18,47 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   );
 }
 
-export function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+// (i) com explicação ao passar o mouse ou focar
+export function InfoTip({ text }: { text: string }) {
   return (
-    <section className="space-y-3 rounded-xl border border-white/8 bg-card p-4">
-      <div>
-        <h2 className="text-sm font-semibold">{title}</h2>
-        {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
+    <span className="group/tip relative inline-flex">
+      <button type="button" aria-label={text} className="rounded-full text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"><Info className="size-3.5" /></button>
+      <span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-30 mt-1.5 hidden w-64 -translate-x-1/2 rounded-lg border border-white/10 bg-popover p-2.5 text-[11px] font-normal leading-snug text-popover-foreground shadow-lg group-focus-within/tip:block group-hover/tip:block">{text}</span>
+    </span>
+  );
+}
+
+// cartão de seção: título com ícone, (i) opcional e ação à direita
+export function Section({ title, hint, icon: Icon, info, right, children }: { title: React.ReactNode; hint?: string; icon?: LucideIcon; info?: string; right?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="space-y-3 rounded-[14px] border border-border bg-card p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-sm font-semibold">{Icon && <Icon className="size-4 text-primary" />}{title}{info && <InfoTip text={info} />}</h2>
+          {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
+        </div>
+        {right}
       </div>
       {children}
     </section>
+  );
+}
+
+// botão pílula violeta (Gerar / Montar nome)
+export function GerarButton({ children, className, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" {...p} className={cn("inline-flex h-[34px] items-center gap-1.5 rounded-full border border-violet-500/70 bg-violet-500/10 px-3.5 text-[13px] font-semibold text-violet-200 shadow-[0_0_8px_rgba(139,92,246,.35)] transition-[color,background-color,box-shadow] duration-150 hover:bg-violet-500/20 hover:text-white hover:shadow-[0_0_14px_rgba(139,92,246,.6)] disabled:opacity-50 [&_svg]:size-4", className)}>{children}</button>;
+}
+
+// cartão de rádio com bolinha visível (tipo de campanha, lance, objetivo, meta de desempenho)
+export function RadioCard({ on, onClick, icon: Icon, title, text, badge, disabled }: { on: boolean; onClick: () => void; icon?: LucideIcon; title: string; text?: string; badge?: string; disabled?: boolean }) {
+  return (
+    <button type="button" role="radio" aria-checked={on} disabled={disabled} onClick={onClick} className={cn("flex w-full items-start gap-2.5 rounded-[10px] border px-3 py-2.5 text-left transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50", on ? "border-primary bg-primary/10" : "border-white/13 bg-white/[0.02] hover:bg-white/[0.05]")}>
+      <span aria-hidden className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors", on ? "border-primary" : "border-white/30")}>{on && <span className="size-2 rounded-full bg-primary" />}</span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5 text-[13px] font-semibold">{Icon && <Icon className="size-3.5 text-muted-foreground" />}{title}{badge && <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{badge}</span>}</span>
+        {text && <span className="block text-[11px] text-muted-foreground">{text}</span>}
+      </span>
+    </button>
   );
 }
 

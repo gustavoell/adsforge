@@ -34,7 +34,6 @@ export function stepIssue(step: number, c: Draft, existingPending = false): stri
     if (existingPending) return "Escolha a campanha existente ou desative a opção.";
     if (c.existingCampaign && c.accounts.length !== 1) return "Campanha existente só funciona com uma conta.";
     if (c.existingCampaign && c.creativeLevel === "CAMPAIGN") return "Com campanha existente, escolha outro nível de criativo.";
-    if (!((c.budget?.amount ?? 0) > 0) && c.existingCampaign?.budgetMode !== "CBO") return "Informe um orçamento maior que zero.";
     if ((c.bidStrategy === "COST_CAP" || c.bidStrategy === "LOWEST_COST_WITH_BID_CAP") && !((c.bidAmount ?? 0) > 0)) return "Informe o valor do lance.";
     if (c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" && !((c.roasGoal ?? 0) > 0)) return "Informe a meta de ROAS.";
     const perCampaign = (c.creativeLevel ?? "AD") === "CAMPAIGN" ? c.campaignsPerCreative : c.campaignCount;
@@ -42,6 +41,7 @@ export function stepIssue(step: number, c: Draft, existingPending = false): stri
     return null;
   }
   if (step === 2) {
+    if (!((c.budget?.amount ?? 0) > 0) && c.existingCampaign?.budgetMode !== "CBO") return "Informe um orçamento maior que zero.";
     if (c.existingCampaign?.lifetime && !c.schedule?.end) return "A campanha existente tem orçamento total: informe a data de término.";
     if (c.budget?.type === "lifetime" && !c.schedule?.end) return "Orçamento total exige data de término.";
     if (c.schedule?.start && c.schedule.end && c.schedule.end <= c.schedule.start) return "O término deve ser depois do início.";
@@ -99,4 +99,22 @@ export function paginate<T>(items: T[], page: number, size: number): { rows: T[]
   const pages = Math.max(1, Math.ceil(items.length / size));
   const p = Math.min(Math.max(0, page), pages - 1);
   return { rows: items.slice(p * size, (p + 1) * size), pages, page: p };
+}
+
+// "3,43 MB" / "820 KB" (decimal, vírgula pt-BR)
+export function fmtBytes(n: number): string {
+  const f = (v: number) => v.toFixed(v >= 100 ? 0 : 2).replace(".", ",");
+  return n >= 1e9 ? `${f(n / 1e9)} GB` : n >= 1e6 ? `${f(n / 1e6)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;
+}
+
+// "Imagem · 1254×1254 · 3,43 MB"; omite o que não se sabe
+export function mediaLine(m: { kind: "image" | "video"; width: number | null; height: number | null; sizeBytes: number | null }): string {
+  return [m.kind === "video" ? "Vídeo" : "Imagem", m.width && m.height ? `${m.width}×${m.height}` : null, m.sizeBytes ? fmtBytes(m.sizeBytes) : null].filter(Boolean).join(" · ");
+}
+
+// símbolo curto da moeda ("R$", "$"); sem moeda cai em "$"
+export function currencySymbol(code?: string | null): string {
+  try {
+    return code ? (new Intl.NumberFormat("pt-BR", { style: "currency", currency: code, currencyDisplay: "narrowSymbol" }).formatToParts(0).find((x) => x.type === "currency")?.value ?? code) : "$";
+  } catch { return code ?? "$"; }
 }

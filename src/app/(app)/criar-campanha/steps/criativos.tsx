@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { EmptyState } from "@/components/app/empty-state";
 import { Button } from "@/components/ui/button";
-import { paginate } from "@/lib/bulk/wizard";
+import { mediaLine, paginate } from "@/lib/bulk/wizard";
 import { cn } from "@/lib/utils";
 import { Uploader } from "../../midia/uploader";
 import type { MediaOpt, StepProps } from "../types";
 import { field, Section } from "./ui";
 
-const PAGE = 20;
+const SIZES = [20, 50, 100];
 
 function Thumb({ m, className }: { m: MediaOpt; className?: string }) {
   return (
@@ -23,10 +23,11 @@ function Thumb({ m, className }: { m: MediaOpt; className?: string }) {
 export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
   const sel = cfg.creatives ?? [];
   const byId = new Map(lk.media.map((m) => [m.id, m]));
-  const [view, setView] = useState<"grid" | "list">("grid");
+  const [view, setView] = useState<"grid" | "list">("list");
   const [q, setQ] = useState("");
   const [tipo, setTipo] = useState<"" | "image" | "video">("");
   const [pg, setPg] = useState(0);
+  const [size, setSize] = useState(20);
 
   const apply = (creatives: string[]) => set({ creatives });
   const toggle = (id: string) => apply(sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]);
@@ -36,7 +37,7 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
     apply(next);
   };
   const filtered = lk.media.filter((m) => (!tipo || m.kind === tipo) && m.name.toLowerCase().includes(q.trim().toLowerCase()));
-  const page = paginate(filtered, pg, PAGE);
+  const page = paginate(filtered, pg, size);
 
   if (lk.media.length === 0) {
     return (
@@ -49,7 +50,11 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
 
   return (
     <div className="space-y-3">
-      <Section title="Escolha os criativos" hint="A ordem da seleção define a ordem dos anúncios.">
+      <Section
+        icon={Images} hint="A ordem da seleção define a ordem dos anúncios."
+        title={<>Escolha os criativos <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium tabular-nums text-primary">{sel.length}</span></>}
+        right={<Button type="button" size="sm" variant="ghost" disabled={!sel.length} onClick={() => apply([])}>Remover seleção</Button>}
+      >
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <Search className="pointer-events-none absolute left-2 top-2 size-4 text-muted-foreground" />
@@ -58,7 +63,6 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
           <select aria-label="Tipo" value={tipo} onChange={(e) => { setTipo(e.target.value as typeof tipo); setPg(0); }} className={field}>
             <option value="">Todos os tipos</option><option value="image">Imagens</option><option value="video">Vídeos</option>
           </select>
-          <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs text-primary">{sel.length} selecionado{sel.length === 1 ? "" : "s"}</span>
           <div className="ml-auto flex items-center gap-2">
             <Button type="button" size="icon-sm" variant={view === "grid" ? "secondary" : "ghost"} aria-label="Ver em grade" aria-pressed={view === "grid"} onClick={() => setView("grid")}><LayoutGrid /></Button>
             <Button type="button" size="icon-sm" variant={view === "list" ? "secondary" : "ghost"} aria-label="Ver em lista" aria-pressed={view === "list"} onClick={() => setView("list")}><List /></Button>
@@ -89,25 +93,29 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
               const i = sel.indexOf(m.id);
               return (
                 <li key={m.id}>
-                  <button type="button" onClick={() => toggle(m.id)} aria-pressed={i >= 0} className={cn("flex w-full items-center gap-3 px-3 py-2 text-left text-[13px] hover:bg-muted/40", i >= 0 && "bg-primary/10")}>
-                    <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full border text-xs", i >= 0 ? "border-primary bg-primary text-primary-foreground" : "border-white/20")}>{i >= 0 ? i + 1 : ""}</span>
+                  <label className={cn("flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-[13px] transition-colors hover:bg-muted/40", i >= 0 && "bg-primary/10")}>
+                    <input type="checkbox" checked={i >= 0} onChange={() => toggle(m.id)} aria-label={`Selecionar ${m.name}`} className="size-4 shrink-0 accent-primary" />
                     <Thumb m={m} className="size-10 shrink-0 overflow-hidden rounded-lg" />
-                    <span className="min-w-0 flex-1 truncate">{m.name}</span>
-                    <span className="text-[11px] text-muted-foreground">{m.kind === "video" ? "Vídeo" : "Imagem"}</span>
-                  </button>
+                    <span className="min-w-0 flex-1"><span className="block truncate">{m.name}</span><span className="text-[11px] text-muted-foreground">{mediaLine(m)}</span></span>
+                  </label>
                 </li>
               );
             })}
           </ul>
         )}
 
-        {page.pages > 1 && (
-          <div className="flex items-center justify-center gap-3 text-[13px]">
-            <Button type="button" size="xs" variant="outline" disabled={page.page === 0} onClick={() => setPg(page.page - 1)}>Anterior</Button>
-            <span className="tabular-nums">{page.page + 1} / {page.pages}</span>
-            <Button type="button" size="xs" variant="outline" disabled={page.page >= page.pages - 1} onClick={() => setPg(page.page + 1)}>Próxima</Button>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center justify-between gap-3 text-[13px]">
+          <label className="flex items-center gap-2 text-muted-foreground">Exibir
+            <select aria-label="Itens por página" value={size} onChange={(e) => { setSize(Number(e.target.value)); setPg(0); }} className={`${field} w-20`}>{SIZES.map((n) => <option key={n} value={n}>{n}</option>)}</select>
+          </label>
+          {page.pages > 1 && (
+            <div className="flex items-center gap-3">
+              <Button type="button" size="xs" variant="outline" disabled={page.page === 0} onClick={() => setPg(page.page - 1)}>Anterior</Button>
+              <span className="tabular-nums">{page.page + 1} / {page.pages}</span>
+              <Button type="button" size="xs" variant="outline" disabled={page.page >= page.pages - 1} onClick={() => setPg(page.page + 1)}>Próxima</Button>
+            </div>
+          )}
+        </div>
       </Section>
 
       {sel.length > 0 && (

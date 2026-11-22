@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BulkConfig } from "@/lib/bulk/schema";
 import { bulkConfigSchema } from "@/lib/bulk/schema";
-import { bidOptions, coerceBid, createLabel, paginate, progressPct, savedAgo, stepIssue, structureSummary } from "@/lib/bulk/wizard";
+import { bidOptions, coerceBid, createLabel, currencySymbol, fmtBytes, mediaLine, paginate, progressPct, savedAgo, stepIssue, structureSummary } from "@/lib/bulk/wizard";
 
 describe("wizard helpers", () => {
   it("progresso por passo", () => expect([0, 1, 2, 3].map(progressPct)).toEqual([25, 50, 75, 100]));
@@ -18,11 +18,20 @@ describe("wizard helpers", () => {
     const base: Partial<BulkConfig> = { accounts: [{ adAccountId: "a", pageId: "p" }], budget: { mode: "CBO", amount: 10, type: "daily" }, bidStrategy: "LOWEST_COST_WITHOUT_CAP", creativeLevel: "AD", campaignCount: 1, adSetsPerCampaign: 1, adsPerCreative: 1 };
     expect(stepIssue(1, base)).toBeNull();
     expect(stepIssue(1, { ...base, bidStrategy: "COST_CAP" })).toMatch(/lance/);
-    expect(stepIssue(1, { ...base, budget: { mode: "CBO", type: "daily", amount: 0 } })).toMatch(/orçamento/);
+    expect(stepIssue(1, { ...base, budget: { mode: "CBO", type: "daily", amount: 0 } })).toBeNull(); // orçamento agora é validado no passo 3
+    expect(stepIssue(2, { ...base, objective: "OUTCOME_TRAFFIC", budget: { mode: "CBO", type: "daily", amount: 0 } })).toMatch(/orçamento/);
+    expect(stepIssue(2, { ...base, objective: "OUTCOME_TRAFFIC", budget: { mode: "CBO", type: "daily", amount: 0 }, existingCampaign: { id: "1", name: "x", budgetMode: "CBO" } })).toBeNull();
     expect(stepIssue(2, { ...base, objective: "OUTCOME_SALES" })).toMatch(/pixel/);
     expect(stepIssue(2, { ...base, objective: "OUTCOME_TRAFFIC", budget: { mode: "CBO", amount: 1, type: "lifetime" } })).toMatch(/término/);
     expect(stepIssue(3, { ...base, texts: { primaryTexts: [], headlines: [], descriptions: [], url: "x", cta: "A" } })).toMatch(/URL/);
     expect(stepIssue(3, { ...base, texts: { primaryTexts: [], headlines: [], descriptions: [], url: "https://a.com", cta: "A" } })).toBeNull();
+  });
+  it("mídia e moeda", () => {
+    expect(mediaLine({ kind: "image", width: 1254, height: 1254, sizeBytes: 3_430_000 })).toBe("Imagem · 1254×1254 · 3,43 MB");
+    expect(mediaLine({ kind: "video", width: null, height: null, sizeBytes: null })).toBe("Vídeo");
+    expect(fmtBytes(820_000)).toBe("820 KB");
+    expect(currencySymbol("BRL")).toBe("R$");
+    expect(currencySymbol(null)).toBe("$");
   });
   it("resumo da estrutura", () => {
     const c: Partial<BulkConfig> = { accounts: [{ adAccountId: "a", pageId: "p" }, { adAccountId: "b", pageId: "p" }], creatives: ["m1", "m2"], creativeLevel: "AD", campaignCount: 3, campaignsPerCreative: 1, adSetsPerCampaign: 1, adsPerCreative: 1 };

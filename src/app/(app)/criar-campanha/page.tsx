@@ -19,7 +19,7 @@ export default async function CriarCampanhaPage({ searchParams }: { searchParams
     sb.from("ad_accounts").select("id,name,nickname,currency,fb_account_id,connection_id,status,archived,timezone,payment_state,last_sync_at").eq("archived", false).order("name"),
     sb.from("pages").select("id,connection_id,fb_page_id,name,ig_account_id,ig_username").eq("can_advertise", true).order("name"),
     sb.from("pixels").select("ad_account_id,fb_pixel_id,name"),
-    sb.from("media").select("id,name,kind,storage_path").eq("status", "ready").order("name").limit(300),
+    sb.from("media").select("id,name,kind,storage_path,width,height,size_bytes").eq("status", "ready").order("name").limit(300),
     sb.from("presets").select("id,kind,name,data").order("name"),
     rascunho && /^[0-9a-f-]{36}$/i.test(rascunho) ? sb.from("bulk_jobs").select("id,config,status").eq("id", rascunho).is("deleted_at", null).maybeSingle() : Promise.resolve({ data: null }),
   ]);
@@ -39,7 +39,7 @@ export default async function CriarCampanhaPage({ searchParams }: { searchParams
     })),
     pages: (pgs ?? []).map((p) => ({ id: p.id, connectionId: p.connection_id, fbPageId: p.fb_page_id, name: p.name, igId: p.ig_account_id, igUser: p.ig_username })),
     pixels: (pxs ?? []).map((p) => ({ adAccountId: p.ad_account_id, fbPixelId: p.fb_pixel_id, name: p.name })),
-    media: (media ?? []).map((m) => ({ id: m.id, name: m.name, kind: m.kind, thumb: thumbs.get(m.storage_path) ?? null, ready: true })),
+    media: (media ?? []).map((m) => ({ id: m.id, name: m.name, kind: m.kind, thumb: thumbs.get(m.storage_path) ?? null, ready: true, width: m.width, height: m.height, sizeBytes: m.size_bytes })),
     presets: (presets ?? []).map((p) => ({ id: p.id, kind: p.kind, name: p.name, data: p.data })),
   };
 

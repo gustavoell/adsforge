@@ -11,7 +11,7 @@ export type AccountOpt = {
 };
 export type PageOpt = { id: string; connectionId: string; fbPageId: string; name: string; igId: string | null; igUser: string | null };
 export type PixelOpt = { adAccountId: string; fbPixelId: string; name: string };
-export type MediaOpt = { id: string; name: string; kind: "image" | "video"; thumb: string | null; ready: boolean };
+export type MediaOpt = { id: string; name: string; kind: "image" | "video"; thumb: string | null; ready: boolean; width: number | null; height: number | null; sizeBytes: number | null };
 export type PresetOpt = { id: string; kind: "campaign" | "naming" | "text" | "targeting"; name: string; data: Record<string, unknown> };
 
 export type Lookups = { accounts: AccountOpt[]; pages: PageOpt[]; pixels: PixelOpt[]; media: MediaOpt[]; presets: PresetOpt[] };
