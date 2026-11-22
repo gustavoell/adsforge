@@ -69,7 +69,7 @@ export function NotificationsBell({ items }: { items: Notice[] }) {
   );
 }
 
-export function UserMenu({ name, email, isDono }: { name: string; email: string; isDono: boolean }) {
+export function UserMenu({ name, email }: { name: string; email: string }) {
   const initials = (name || "?").split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   const avatar = (size: string) => <span className={cn("flex shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-white", size)}>{initials}</span>;
   const item = "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[14px] transition-colors hover:bg-secondary";
@@ -95,7 +95,7 @@ export function UserMenu({ name, email, isDono }: { name: string; email: string;
           <div className="my-1 border-t border-border" />
           <button type="button" className={item} onClick={tema}><Moon className="size-4 text-muted-foreground" /> Tema claro/escuro</button>
           <Link href="/conexoes" onClick={close} className={item}><User className="size-4 text-muted-foreground" /> Perfis</Link>
-          {isDono && <Link href="/configuracoes" onClick={close} className={item}><Settings className="size-4 text-muted-foreground" /> Configurações</Link>}
+          <Link href="/configuracoes" onClick={close} className={item}><Settings className="size-4 text-muted-foreground" /> Configurações</Link>
           <div className="my-1 border-t border-border" />
           <button type="button" className={cn(item, "text-red-400")} onClick={() => void sair()}><LogOut className="size-4" /> Sair</button>
         </>

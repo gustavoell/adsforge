@@ -21,7 +21,7 @@ describe("menuItems", () => {
     expect(sec("Tutoriais")).toBe("Aprendizado");
     expect(sec("Pixels")).toBe("Contas");
   });
-  it("só Configurações é exclusiva do dono", () => {
-    expect(menuItems.filter((i) => i.donoOnly).map((i) => i.label)).toEqual(["Configurações"]);
+  it("nenhum item exclusivo do dono (a aba Equipe é que é)", () => {
+    expect(menuItems.filter((i) => i.donoOnly).map((i) => i.label)).toEqual([]);
   });
 });

@@ -26,6 +26,6 @@ export const menuItems: MenuItem[] = [
   { label: "Central de Ajuda", href: "/ajuda", icon: CircleHelp, section: "Aprendizado" },
   { label: "Métricas", href: "/metricas", icon: BarChart3, section: "Relatórios" },
   { label: "Histórico", href: "/historico", icon: History, section: "Relatórios" },
-  { label: "Configurações", href: "/configuracoes", icon: Settings, donoOnly: true, section: "Sistema" },
+  { label: "Configurações", href: "/configuracoes", icon: Settings, section: "Sistema" },
 ];
 

@@ -18,7 +18,7 @@ async function requireDono() {
 
 function fim(erro?: string): never {
   revalidatePath("/configuracoes");
-  redirect(erro ? `/configuracoes?erro=${encodeURIComponent(erro)}` : "/configuracoes");
+  redirect(erro ? `/configuracoes?aba=equipe&erro=${encodeURIComponent(erro)}` : "/configuracoes?aba=equipe");
 }
 
 export async function convidar(fd: FormData) {
@@ -84,4 +84,16 @@ export async function liberarContas(fd: FormData) {
   const erro = e1 ?? e2;
   await logActivity({ action: "equipe.liberar_contas", targetType: "member", targetId: userId.data, result: erro ? "erro" : "ok", detail: { contas: contas.data } });
   fim(erro ? "Não foi possível salvar as contas liberadas." : undefined);
+}
+
+// qualquer membro troca o próprio nome; o RLS de members só deixa o dono escrever, então usa o admin preso ao próprio user_id
+export async function salvarNome(nome: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const me = await requireMember();
+  const p = z.string().trim().min(1).max(80).safeParse(nome);
+  if (!p.success) return { ok: false, error: "Informe um nome de 1 a 80 caracteres." };
+  const { error } = await admin().from("members").update({ name: p.data }).eq("user_id", me.userId);
+  await logActivity({ action: "conta.nome", targetType: "member", targetId: me.userId, result: error ? "erro" : "ok" });
+  if (error) return { ok: false, error: "Não foi possível salvar o nome." };
+  revalidatePath("/", "layout");
+  return { ok: true };
 }

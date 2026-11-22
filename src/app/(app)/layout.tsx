@@ -29,7 +29,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
           <HeaderTitle />
           <span className="flex-1" />
           <NotificationsBell items={notices} />
-          <UserMenu name={m?.name ?? ""} email={user?.email ?? ""} isDono={role === "dono"} />
+          <UserMenu name={m?.name ?? ""} email={user?.email ?? ""} />
         </header>
         <main className="flex-1 p-4 lg:p-6">{children}</main>
       </div>
