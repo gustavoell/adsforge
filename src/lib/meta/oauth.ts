@@ -28,8 +28,8 @@ export async function exchangeCode(code: string, deps: { graph?: typeof graph } 
   const g = deps.graph ?? graph;
   const appToken = `${env.META_APP_ID}|${env.META_APP_SECRET}`;
   const base = { client_id: env.META_APP_ID, client_secret: env.META_APP_SECRET };
-  const short = await g<Token>(appToken, "oauth/access_token", { params: { ...base, redirect_uri: redirectUri(), code } });
-  const long = await g<Token>(appToken, "oauth/access_token", { params: { ...base, grant_type: "fb_exchange_token", fb_exchange_token: short.access_token } });
+  const short = await g<Token>(appToken, "oauth/access_token", { params: { ...base, redirect_uri: redirectUri(), code }, appSecret: null });
+  const long = await g<Token>(appToken, "oauth/access_token", { params: { ...base, grant_type: "fb_exchange_token", fb_exchange_token: short.access_token }, appSecret: null });
   return { token: long.access_token, expiresAt: long.expires_in ? new Date(Date.now() + long.expires_in * 1000) : null };
 }
 

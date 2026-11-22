@@ -4,7 +4,7 @@ import { logActivity } from "@/lib/activity";
 import { requireMember } from "@/lib/auth/require-member";
 import { graph, MetaError } from "@/lib/meta/client";
 import { exchangeCode, saveProfile, STATE_COOKIE, verifyState } from "@/lib/meta/oauth";
-import { syncConnection } from "@/lib/meta/sync";
+import { syncAndLog } from "@/lib/meta/run-sync";
 import { supabaseStore } from "@/lib/meta/store";
 
 // Não está em PUBLIC no proxy: o dono está logado ao voltar do Facebook.
@@ -31,12 +31,7 @@ export async function GET(request: NextRequest) {
     const db = supabaseStore();
     const c = await saveProfile({ fbUserId: fb.id, name: fb.name, token, expiresAt, createdBy: me.userId }, db);
     await logActivity({ action: "conexao.adicionar", targetType: "connection", targetId: c.id, result: "ok", detail: { tipo: "profile" } });
-    try {
-      await syncConnection(c.id, { db });
-    } catch (e) {
-      return back(e instanceof MetaError ? e.userMessage : "Conectado, mas a sincronização falhou.");
-    }
-    return back();
+    return back(await syncAndLog(c.id));
   } catch (e) {
     await logActivity({ action: "conexao.adicionar", targetType: "connection", result: "erro", detail: { tipo: "profile" } });
     return back(e instanceof MetaError ? e.userMessage : "Não foi possível concluir o login com o Facebook.");

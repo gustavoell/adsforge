@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 export const META_API_VERSION = "v27.0";
 const BASE = `https://graph.facebook.com/${META_API_VERSION}/`;
 const GENERIC = "Erro ao falar com a Meta.";
@@ -35,17 +36,20 @@ export type GraphOpts = {
   params?: Record<string, unknown>;
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
+  // segredo do app para o appsecret_proof; padrão: process.env.META_APP_SECRET; null desliga (chamadas com token de app)
+  appSecret?: string | null;
 };
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-function toParams(token: string, params: Record<string, unknown> = {}) {
+function toParams(token: string, params: Record<string, unknown> = {}, appSecret: string | null | undefined = process.env.META_APP_SECRET) {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
     if (v === undefined || v === null) continue;
     p.set(k, typeof v === "object" ? JSON.stringify(v) : String(v));
   }
   p.set("access_token", token);
+  if (appSecret) p.set("appsecret_proof", createHmac("sha256", appSecret).update(token).digest("hex"));
   return p;
 }
 
@@ -123,7 +127,7 @@ async function request<T>(url: string, init: RequestInit | undefined, opts: Grap
 
 export function graph<T>(token: string, path: string, opts: GraphOpts = {}): Promise<T> {
   const method = opts.method ?? "GET";
-  const p = toParams(token, opts.params);
+  const p = toParams(token, opts.params, opts.appSecret);
   if (method === "GET") return request<T>(`${BASE}${path}?${p}`, undefined, opts);
   return request<T>(`${BASE}${path}`, {
     method,
@@ -139,7 +143,7 @@ export async function graphPaged<T>(
   opts: Omit<GraphOpts, "method" | "params"> = {},
 ): Promise<T[]> {
   const out: T[] = [];
-  let url: string | undefined = `${BASE}${path}?${toParams(token, params)}`;
+  let url: string | undefined = `${BASE}${path}?${toParams(token, params, opts.appSecret)}`;
   for (let i = 0; url && i < MAX_PAGES; i++) {
     const page: { data?: T[]; paging?: { next?: string } } = await request(url, undefined, opts);
     out.push(...(page.data ?? []));

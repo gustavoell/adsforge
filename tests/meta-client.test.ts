@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { graph, graphPaged, MetaError, META_API_VERSION } from "@/lib/meta/client";
 
@@ -24,6 +25,15 @@ describe("graph", () => {
     expect(url).toContain("https://graph.facebook.com/v27.0/me?");
     expect(url).toContain("fields=id");
     expect(url).toContain(`access_token=${TOKEN}`);
+  });
+
+  it("appsecret_proof é o HMAC-SHA256 do token (e some com appSecret null)", async () => {
+    const { fetchImpl, sleep } = setup([json({}), json({})]);
+    await graph(TOKEN, "me", { fetchImpl, sleep, appSecret: "segredo" });
+    await graph(TOKEN, "oauth/access_token", { fetchImpl, sleep, appSecret: null });
+    const proof = createHmac("sha256", "segredo").update(TOKEN).digest("hex");
+    expect(String((fetchImpl as any).mock.calls[0][0])).toContain(`appsecret_proof=${proof}`);
+    expect(String((fetchImpl as any).mock.calls[1][0])).not.toContain("appsecret_proof");
   });
 
   it("POST manda form com token e JSON em objetos", async () => {

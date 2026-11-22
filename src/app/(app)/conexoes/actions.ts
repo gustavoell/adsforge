@@ -8,8 +8,7 @@ import { logActivity } from "@/lib/activity";
 import { requireMember } from "@/lib/auth/require-member";
 import { MetaError } from "@/lib/meta/client";
 import { addSystemUser, buildLoginUrl, STATE_COOKIE } from "@/lib/meta/oauth";
-import { supabaseStore } from "@/lib/meta/store";
-import { syncConnection } from "@/lib/meta/sync";
+import { syncAndLog } from "@/lib/meta/run-sync";
 import { admin } from "@/lib/supabase/admin";
 
 // toda ação reconfere no servidor que quem chama é dono
@@ -54,27 +53,14 @@ export async function adicionarUsuarioSistema(fd: FormData) {
     fim(msg(e, "Não foi possível validar o token e a BM.") );
   }
   await logActivity({ action: "conexao.adicionar", targetType: "connection", targetId: id, result: "ok", detail: { tipo: "system_user" } });
-  await sincronizarId(id);
-  fim();
-}
-
-async function sincronizarId(id: string) {
-  try {
-    const r = await syncConnection(id, { db: supabaseStore() });
-    await logActivity({ action: "conexao.sincronizar", targetType: "connection", targetId: id, result: "ok", detail: r });
-    return undefined;
-  } catch (e) {
-    const erro = msg(e, "Falha inesperada na sincronização.");
-    await logActivity({ action: "conexao.sincronizar", targetType: "connection", targetId: id, result: "erro", detail: { erro } });
-    return erro;
-  }
+  fim(await syncAndLog(id));
 }
 
 export async function sincronizar(fd: FormData) {
   await requireDono();
   const id = z.uuid().safeParse(fd.get("id"));
   if (!id.success) fim("Dados inválidos.");
-  fim(await sincronizarId(id.data));
+  fim(await syncAndLog(id.data));
 }
 
 export async function removerConexao(fd: FormData) {
