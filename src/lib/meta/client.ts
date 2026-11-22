@@ -79,7 +79,15 @@ async function request<T>(url: string, init: RequestInit | undefined, opts: Grap
     let err: MetaError;
     try {
       const res = await doFetch(url, init);
-      const parsed = (await res.json().catch(() => undefined)) as ({ error?: Record<string, unknown> } & Record<string, unknown>) | undefined;
+      const text = (await res.text().catch(() => "")).trim();
+      let parsed: ({ error?: Record<string, unknown> } & Record<string, unknown>) | undefined = {};
+      if (text) {
+        try {
+          parsed = JSON.parse(text) ?? {};
+        } catch {
+          parsed = undefined;
+        }
+      }
       if (res.ok && parsed === undefined) throw new MetaError("Resposta inválida da Meta", 0, "temporary", GENERIC);
       const body = parsed ?? {};
       if (res.ok && !body.error) {

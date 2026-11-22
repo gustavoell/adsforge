@@ -168,4 +168,14 @@ describe("retry de escrita e respostas", () => {
     expect(e.message).not.toContain(TOKEN);
     expect((s.fetchImpl as any).mock.calls).toHaveLength(1);
   });
+  it("DELETE + 204 sem corpo -> {} com uma chamada", async () => {
+    const s = setup([new Response(null, { status: 204 })]);
+    expect(await graph(TOKEN, "x", { method: "DELETE", ...s })).toEqual({});
+    expect((s.fetchImpl as any).mock.calls).toHaveLength(1);
+  });
+  it("GET + 200 html repete e depois lança temporary", async () => {
+    const s = setup([1, 2, 3, 4].map(() => new Response("<html>", { status: 200 })));
+    await expect(graph(TOKEN, "x", s)).rejects.toMatchObject({ kind: "temporary" });
+    expect((s.fetchImpl as any).mock.calls).toHaveLength(4);
+  });
 });
