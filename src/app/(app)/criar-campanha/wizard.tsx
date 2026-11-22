@@ -134,7 +134,7 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
     : <Button type="button" className="text-[13px]" disabled={!!issue} onClick={() => setStep(step + 1)}>{label} <ArrowRight /></Button>;
 
   return (
-    <div className="space-y-3">
+    <div className="flex min-h-[calc(100svh-6.5rem)] flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold leading-tight">Criar campanha</h1>
@@ -171,7 +171,7 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-white/8 pt-3">
+      <div className="sticky bottom-0 z-10 -mx-4 mt-auto flex items-center justify-between gap-2 border-t border-white/8 bg-background/90 px-4 py-3 backdrop-blur lg:-mx-5 lg:px-5">
         <div className="flex items-center gap-2">{btnSalvar}{btnVoltar}</div>
         {btnAvancar("Próximo")}
       </div>
