@@ -42,24 +42,8 @@ function Group({ title, children, right }: { title: string; children: React.Reac
   );
 }
 
-export function NomenclaturaModal({ level, cfg, lk, onUse, onClose }: { level: Level; cfg: Draft; lk: Lookups; onUse: (n: NamingDraft) => void; onClose: () => void }) {
-  const naming = cfg.naming ?? { campaign: "", adset: "", ad: "" };
-  const [tpl, setTpl] = useState(naming[level]);
-  const [seqStart, setSeqStart] = useState(naming.seqStart ?? "1");
-  const [custom, setCustom] = useState<Record<string, string>>(naming.custom ?? {});
-  const [presets, setPresets] = useState(() => lk.presets.filter((p) => p.kind === "naming").map((p) => ({ id: p.id, name: p.name, data: p.data })));
-  const [presetId, setPresetId] = useState("");
-  const [saving, setSaving] = useState<{ name: string } | null>(null);
-  const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [hojeOpen, setHojeOpen] = useState(false);
-  const [newVar, setNewVar] = useState<{ name: string; value: string } | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [ac, setAc] = useState<{ from: number; items: string[]; idx: number } | null>(null);
-  const ta = useRef<HTMLTextAreaElement>(null);
-
-  // exemplo: primeira conta e primeiro criativo do wizard
-  const vars: NameVars = useMemo(() => {
+// variáveis de exemplo (primeira conta e primeiro criativo do wizard); usado no modal e na prévia do passo
+export function previewVars(cfg: Draft, lk: Lookups, level: Level, seqStart: string, custom: Record<string, string>): NameVars {
     const first = cfg.accounts?.[0];
     const acc = lk.accounts.find((a) => a.id === first?.adAccountId);
     const media = lk.media.find((m) => m.id === cfg.creatives?.[0]);
@@ -77,7 +61,25 @@ export function NomenclaturaModal({ level, cfg, lk, onUse, onClose }: { level: L
       criativo: media ? media.name.replace(/\.[^.]+$/, "") : "Criativo", objetivo: OBJ[cfg.objective ?? "OUTCOME_SALES"], pais: countries[0] ?? "BR", paises: countries.join("+") || "BR",
       orcamento: cfg.budget?.mode ?? "CBO", estrutura, seq_global: 1, pixel: first?.pixelId ?? "", lote: "lote", seqStart, custom,
     };
-  }, [cfg, lk, level, seqStart, custom]);
+  }
+
+export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { open: boolean; level: Level; cfg: Draft; lk: Lookups; onUse: (n: NamingDraft) => void; onClose: () => void }) {
+  const naming = cfg.naming ?? { campaign: "", adset: "", ad: "" };
+  const [tpl, setTpl] = useState(naming[level]);
+  const [seqStart, setSeqStart] = useState(naming.seqStart ?? "1");
+  const [custom, setCustom] = useState<Record<string, string>>(naming.custom ?? {});
+  const [presets, setPresets] = useState(() => lk.presets.filter((p) => p.kind === "naming").map((p) => ({ id: p.id, name: p.name, data: p.data })));
+  const [presetId, setPresetId] = useState("");
+  const [saving, setSaving] = useState<{ name: string } | null>(null);
+  const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [hojeOpen, setHojeOpen] = useState(false);
+  const [newVar, setNewVar] = useState<{ name: string; value: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [ac, setAc] = useState<{ from: number; items: string[]; idx: number } | null>(null);
+  const ta = useRef<HTMLTextAreaElement>(null);
+
+  const vars = useMemo(() => previewVars(cfg, lk, level, seqStart, custom), [cfg, lk, level, seqStart, custom]);
 
   const ex = (token: string) => renderName(token, vars).name;
   const out = renderName(tpl, vars);
@@ -153,7 +155,7 @@ export function NomenclaturaModal({ level, cfg, lk, onUse, onClose }: { level: L
   );
   return (
     <Modal
-      open onClose={onClose} className="max-w-5xl" finishLabel="Usar modelo" finishDisabled={!tpl.trim()}
+      open={open} onClose={onClose} className="max-w-5xl" finishLabel="Usar modelo" finishDisabled={!tpl.trim()}
       onFinish={() => { onUse(data()); onClose(); }}
       title={<span className="flex items-center gap-2">Nomenclatura <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">{LEVEL_LABEL[level]}</span></span>}
     >

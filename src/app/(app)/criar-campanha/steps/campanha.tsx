@@ -9,7 +9,7 @@ import { BID_LABELS, bidOptions, coerceBid } from "@/lib/bulk/wizard";
 import { cn } from "@/lib/utils";
 import { listExistingCampaigns, sincronizarContas, type ExistingCampaign } from "../actions";
 import type { Draft, StepProps } from "../types";
-import { NomenclaturaModal, type Level } from "./nomenclatura";
+import { NomenclaturaModal, previewVars, type Level } from "./nomenclatura";
 import { Eyebrow, field, Field, num, OptionCard, Segmented, Switch } from "./ui";
 
 const OBJETIVOS = [
@@ -39,7 +39,8 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
   const currencies = [...new Set(accounts.map((a) => lk.accounts.find((x) => x.id === a.adAccountId)?.currency).filter((c): c is string => !!c))];
   const namingPresets = lk.presets.filter((p) => p.kind === "naming");
   const [nIdx, setNIdx] = useState(0);
-  const [nomLevel, setNomLevel] = useState<Level | null>(null);
+  const [nom, setNom] = useState<{ level: Level; id: number; open: boolean }>({ level: "campaign", id: 0, open: false });
+  const openNom = (level: Level) => setNom((n) => ({ level, id: n.id + 1, open: true }));
   const [hoje] = useState(() => new Date());
   const ex = cfg.existingCampaign;
   const exOn = !!ex || !!ui.existingOn;
@@ -70,7 +71,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
     setNIdx(nIdx + 1);
   };
   const conta0 = lk.accounts.find((a) => a.id === accounts[0]?.adAccountId)?.name ?? "Conta";
-  const exemplo = renderName(naming.campaign, { conta: conta0, data: hoje, n: 1, campanha_n: 1, conjunto_n: 0, anuncio_n: 0, criativo: "Criativo", objetivo: objNome, pais: "BR" }).name;
+  const exemplo = renderName(naming.campaign, previewVars(cfg, lk, "campaign", naming.seqStart ?? "1", naming.custom ?? {})).name;
 
   async function sincronizar() {
     setSyncing(true);
@@ -149,7 +150,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
             <div className="flex flex-wrap items-center gap-2">
               <input aria-label="Nome da campanha" className={`${field} min-w-64 flex-1`} value={naming.campaign} onChange={(e) => set({ naming: { ...naming, campaign: e.target.value } })} />
               <Button type="button" variant="outline" onClick={gerar}><Wand2 /> Gerar</Button>
-              <Button type="button" variant="outline" onClick={() => setNomLevel("campaign")}>Montar nome</Button>
+              <Button type="button" variant="outline" onClick={() => openNom("campaign")}>Montar nome</Button>
               <span className={cn("text-xs tabular-nums", bytes(exemplo) >= MAX_NAME_BYTES ? "text-amber-500" : "text-muted-foreground")}>{bytes(exemplo)}/{MAX_NAME_BYTES}</span>
             </div>
             <p className="flex flex-wrap items-center gap-1 text-xs" aria-label="Variáveis do nome">
@@ -163,7 +164,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
                   <Field key={k} label={l}>
                     <span className="flex gap-2">
                       <input className={`${field} w-full`} value={naming[k]} onChange={(e) => set({ naming: { ...naming, [k]: e.target.value } })} />
-                      <Button type="button" variant="outline" aria-label={`Montar nome do ${l.toLowerCase()}`} onClick={() => setNomLevel(k)}>Montar</Button>
+                      <Button type="button" variant="outline" aria-label={`Montar nome do ${l.toLowerCase()}`} onClick={() => openNom(k)}>Montar</Button>
                     </span>
                   </Field>
                 ))}
@@ -240,7 +241,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
           <Switch on={ativar} onChange={(v) => set({ activateOnPublish: v })} label="Publicar ativas" />
         </div>
       </section>
-      {nomLevel && <NomenclaturaModal level={nomLevel} cfg={cfg} lk={lk} onClose={() => setNomLevel(null)} onUse={(n) => set({ naming: n })} />}
+      <NomenclaturaModal key={nom.id} open={nom.open} level={nom.level} cfg={cfg} lk={lk} onClose={() => setNom((n) => ({ ...n, open: false }))} onUse={(n) => set({ naming: n })} />
     </>
   );
 }
