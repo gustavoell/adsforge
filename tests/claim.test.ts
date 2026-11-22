@@ -89,4 +89,22 @@ describe("claim_bulk_item", () => {
     await db.exec(`update bulk_items set status='done' where id='${id(21)}'`);
     expect((await claim())?.id).toBe(id(22));
   });
+
+  it("touch_bulk_item renova started_at só para o dono e só para service_role", async () => {
+    const [it] = (await db.query<{ id: string; claim_token: string }>(
+      `update bulk_items set status='running', started_at = now() - interval '9 minutes', claim_token = gen_random_uuid()
+        where id='${id(22)}' returning id, claim_token`)).rows;
+    const touch = async (tok: string) =>
+      (await db.query<{ ok: boolean }>(`select touch_bulk_item($1::uuid, $2::uuid) as ok`, [it.id, tok])).rows[0].ok;
+    expect(await touch("00000000-0000-0000-0000-000000000000")).toBe(false);
+    expect(await touch(it.claim_token)).toBe(true);
+    const r = await db.query<{ fresh: boolean }>(`select started_at > now() - interval '1 minute' as fresh from bulk_items where id='${id(22)}'`);
+    expect(r.rows[0].fresh).toBe(true);
+    await db.exec("set role authenticated");
+    try {
+      await expect(db.query(`select touch_bulk_item('${it.id}', '${it.claim_token}')`)).rejects.toThrow(/permission denied/);
+    } finally {
+      await db.exec("reset role");
+    }
+  });
 });

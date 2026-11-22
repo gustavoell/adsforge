@@ -53,6 +53,16 @@ create function recompute_bulk_job(p_job uuid) returns setof bulk_jobs
   returning j.*;
 $$;
 
+-- heartbeat do dono: renova started_at no relógio do banco (o mesmo da janela de 10 min)
+create function touch_bulk_item(p_id uuid, p_token uuid) returns boolean
+  language sql security definer set search_path = public as $$
+  with u as (update bulk_items set started_at = now()
+              where id = p_id and claim_token = p_token and status = 'running' returning 1)
+  select exists (select 1 from u);
+$$;
+
+revoke all on function touch_bulk_item(uuid, uuid) from public, anon, authenticated;
+grant execute on function touch_bulk_item(uuid, uuid) to service_role;
 revoke all on function claim_bulk_item(uuid[]) from public, anon, authenticated;
 revoke all on function recompute_bulk_job(uuid) from public, anon, authenticated;
 grant execute on function claim_bulk_item(uuid[]) to service_role;

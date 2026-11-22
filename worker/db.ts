@@ -56,7 +56,7 @@ export function supabaseWorkerDb(): WorkerDb {
       return (ok(await sb.from("bulk_items").update(patch).eq("id", id).eq("claim_token", claimToken!).select("id")) as unknown[]).length > 0;
     },
     async touch(id, claimToken) {
-      return (ok(await sb.from("bulk_items").update({ started_at: new Date().toISOString() }).eq("id", id).eq("claim_token", claimToken!).eq("status", "running").select("id")) as unknown[]).length > 0;
+      return ok(await sb.rpc("touch_bulk_item", { p_id: id, p_token: claimToken })) === true;
     },
     async failDescendants(id, error) {
       let parents = [id];

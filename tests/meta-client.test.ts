@@ -127,6 +127,46 @@ describe("graph", () => {
   });
 });
 
+describe("limites de tempo", () => {
+  it("throttle longo (30 min) dorme no máximo 120 s", async () => {
+    const usage = JSON.stringify({ "123": [{ call_count: 99, estimated_time_to_regain_access: 30 }] });
+    const { fetchImpl, sleep } = setup([json({ id: "1" }, 200, { "x-business-use-case-usage": usage })]);
+    expect(await graph(TOKEN, "act_1/campaigns", { method: "POST", fetchImpl, sleep })).toEqual({ id: "1" });
+    expect(sleep).toHaveBeenCalledWith(120_000);
+  });
+
+  it("soma das esperas numa chamada fica em até 4 min", async () => {
+    const usage = JSON.stringify({ "123": [{ call_count: 99, estimated_time_to_regain_access: 30 }] });
+    const { fetchImpl, sleep } = setup([err(17), err(17), err(17), json({ ok: 1 }, 200, { "x-business-use-case-usage": usage })]);
+    await graph(TOKEN, "me", { fetchImpl, sleep });
+    const total = (sleep as any).mock.calls.reduce((a: number, c: number[]) => a + c[0], 0);
+    expect(total).toBeLessThanOrEqual(240_000);
+    expect((sleep as any).mock.calls.every((c: number[]) => c[0] <= 120_000)).toBe(true);
+  });
+
+  it("requisição que não responde em 90 s vira temporary (escrita não repete)", async () => {
+    vi.useFakeTimers();
+    try {
+      let signal: AbortSignal | undefined;
+      const fetchImpl = vi.fn((_u: string, init?: RequestInit) => {
+        signal = init?.signal ?? undefined;
+        return new Promise<Response>(() => {}); // pendura e ignora o signal
+      }) as unknown as typeof fetch;
+      const p = graph<never>(TOKEN, "act_1/campaigns", { method: "POST", fetchImpl, sleep: async () => {} }).catch((x) => x as MetaError);
+      await vi.advanceTimersByTimeAsync(89_000);
+      expect(signal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1_000);
+      const e = await p;
+      expect(e).toBeInstanceOf(MetaError);
+      expect(e.kind).toBe("temporary");
+      expect(signal?.aborted).toBe(true);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("graphPaged", () => {
   it("segue paging.next e concatena", async () => {
     const { fetchImpl, sleep } = setup([

@@ -6,6 +6,10 @@ const MAX_RETRIES = 3;
 const MAX_PAGES = 100;
 const USAGE_LIMIT = 75;
 const DEFAULT_WAIT_MS = 60_000;
+// o worker considera abandonado um item parado há 10 min: nenhuma chamada pode passar perto disso
+const MAX_SLEEP_MS = 120_000; // cada espera (throttle/backoff)
+const MAX_TOTAL_SLEEP_MS = 240_000; // soma das esperas numa chamada
+const TIMEOUT_MS = 90_000; // por requisição
 
 export type MetaErrorKind = "auth" | "rate_limit" | "permission" | "invalid" | "temporary" | "unknown";
 
@@ -79,11 +83,16 @@ function usageWait(h: Headers): number {
 async function request<T>(url: string, init: RequestInit | undefined, opts: GraphOpts): Promise<T> {
   const doFetch = opts.fetchImpl ?? fetch;
   const sleep = opts.sleep ?? defaultSleep;
+  let budget = MAX_TOTAL_SLEEP_MS;
+  const nap = async (ms: number) => {
+    const d = Math.min(ms, MAX_SLEEP_MS, budget);
+    budget -= d;
+    if (d > 0) await sleep(d);
+  };
   for (let attempt = 0; ; attempt++) {
     let err: MetaError;
     try {
-      const res = await doFetch(url, init);
-      const text = (await res.text().catch(() => "")).trim();
+      const { res, text } = await withTimeout(doFetch, url, init);
       let parsed: ({ error?: Record<string, unknown> } & Record<string, unknown>) | undefined = {};
       if (text) {
         try {
@@ -95,8 +104,9 @@ async function request<T>(url: string, init: RequestInit | undefined, opts: Grap
       if (res.ok && parsed === undefined) throw new MetaError("Resposta inválida da Meta", 0, "temporary", GENERIC);
       const body = parsed ?? {};
       if (res.ok && !body.error) {
+        // depois do sucesso nunca lança (a escrita já aconteceu): só espera, dentro do limite
         const wait = usageWait(res.headers);
-        if (wait > 0) await sleep(wait);
+        if (wait > 0) await nap(wait);
         return body as T;
       }
       const e = body.error ?? {};
@@ -120,8 +130,33 @@ async function request<T>(url: string, init: RequestInit | undefined, opts: Grap
     // escrita com falha temporária pode já ter sido executada: não repete (evita duplicar)
     const idempotent = (init?.method ?? "GET") === "GET";
     const retryable = err.kind === "rate_limit" || (err.kind === "temporary" && idempotent);
-    if (!retryable || attempt >= MAX_RETRIES) throw err;
-    await sleep(2000 * 2 ** attempt);
+    const backoff = Math.min(2000 * 2 ** attempt, MAX_SLEEP_MS);
+    if (!retryable || attempt >= MAX_RETRIES || backoff > budget) throw err;
+    await nap(backoff);
+  }
+}
+
+// fetch + leitura do corpo com prazo; o race vale mesmo se o fetchImpl ignorar o signal.
+// Prazo estourado = temporary (numa escrita o worker trata como incerto).
+async function withTimeout(doFetch: typeof fetch, url: string, init: RequestInit | undefined) {
+  const ac = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      ac.abort();
+      reject(new MetaError("Tempo esgotado falando com a Meta", 0, "temporary", GENERIC));
+    }, TIMEOUT_MS);
+  });
+  const work = (async () => {
+    const res = await doFetch(url, { ...init, signal: ac.signal });
+    const text = (await res.text().catch(() => "")).trim();
+    return { res, text };
+  })();
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+    work.catch(() => {}); // evita rejeição não tratada depois do timeout
   }
 }
 
