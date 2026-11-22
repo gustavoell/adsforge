@@ -35,6 +35,8 @@ beforeAll(async () => {
   `);
   await db.exec(readFileSync("supabase/migrations/0001_init.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/0003_sync_uniques.sql", "utf8"));
+  // 0004 guarda o insert no bucket: roda sem storage.buckets e com ele (stub)
+  await db.exec(readFileSync("supabase/migrations/0004_media.sql", "utf8"));
   await db.exec(`
     insert into auth.users values ('${DONO}','d@x'),('${GESTOR}','g@x'),('${GESTOR2}','g2@x'),('${VIS}','v@x');
     insert into members values ('${DONO}','Dono','dono'),('${GESTOR}','Gestor','gestor'),
@@ -96,5 +98,13 @@ describe("migration + RLS", () => {
     expect(a.rows).toHaveLength(1);
     const i = await db.query("select 1 from bulk_items where ad_account_id='10000000-0000-0000-0000-000000000009'");
     expect(i.rows).toHaveLength(1);
+  });
+  it("0004 cria o bucket media privado quando storage.buckets existe", async () => {
+    const bloco = readFileSync("supabase/migrations/0004_media.sql", "utf8").split("do $$")[1];
+    await db.exec(`create schema storage; create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint)`);
+    await db.exec("do $$" + bloco);
+    await db.exec("do $$" + bloco); // idempotente
+    const r = await db.query<{ public: boolean }>("select public from storage.buckets where id='media'");
+    expect(r.rows).toEqual([{ public: false }]);
   });
 });

@@ -1,0 +1,34 @@
+export const MB = 1024 * 1024;
+export const LIMITS = { image: 30 * MB, video: 4096 * MB };
+// importação por URL passa por disco no servidor: teto menor (shortcut: sem streaming direto ao Storage)
+export const URL_VIDEO_LIMIT = 500 * MB;
+
+const BY_EXT = {
+  jpg: ["image", "image/jpeg"], jpeg: ["image", "image/jpeg"], png: ["image", "image/png"], webp: ["image", "image/webp"],
+  mp4: ["video", "video/mp4"], mov: ["video", "video/quicktime"],
+} as const;
+const MIMES: Set<string> = new Set(Object.values(BY_EXT).map((v) => v[1]));
+
+export type FileCheck = { ok: true; kind: "image" | "video"; mime: string } | { ok: false; error: string };
+
+// tipo pela extensão; o mime informado (se houver) precisa ser um dos aceitos e da mesma família
+export function checkFile(name: string, mime: string, size: number, videoLimit = LIMITS.video): FileCheck {
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  const t = BY_EXT[ext as keyof typeof BY_EXT];
+  if (!t || (mime && (!MIMES.has(mime) || !mime.startsWith(t[0] + "/")))) {
+    return { ok: false, error: "Formato não aceito. Use JPG, PNG, WEBP (imagem) ou MP4, MOV (vídeo)." };
+  }
+  const [kind, canonical] = t;
+  if (!(size > 0)) return { ok: false, error: "Arquivo vazio." };
+  const limit = kind === "image" ? LIMITS.image : videoLimit;
+  if (size > limit) return { ok: false, error: `Arquivo grande demais (máximo ${Math.round(limit / MB)} MB para ${kind === "image" ? "imagem" : "vídeo"}).` };
+  return { ok: true, kind, mime: canonical };
+}
+
+export function safeFileName(name: string): string {
+  const s = (name.split(/[\/]/).pop() ?? "")
+    .normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^A-Za-z0-9._-]+/g, "_")
+    .replace(/^\.+/, "");
+  return s || "arquivo";
+}

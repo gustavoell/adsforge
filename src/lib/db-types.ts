@@ -59,6 +59,8 @@ export type Media = {
   size_bytes: number | null;
   width: number | null;
   height: number | null;
+  mime_type: string | null;
+  duration_sec: number | null;
   status: "processing" | "ready" | "error";
   error: string | null;
 };
