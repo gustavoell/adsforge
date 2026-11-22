@@ -19,18 +19,18 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
       <Link
         key={href} href={href} title={label}
         className={cn(
-          "relative flex items-center gap-[11px] rounded-[9px] px-3 text-[14px] transition-colors duration-150",
-          nested ? "h-[34px] text-[13.5px]" : "h-[38px]",
+          "relative flex items-center gap-2.5 rounded-[8px] px-2 text-[14px] transition-colors duration-150",
+          nested ? "h-7" : "h-8",
           primary
-            ? "bg-brand mt-1 mb-3 h-10 justify-center rounded-[10px] font-semibold text-white shadow-md shadow-violet-600/20 hover:brightness-110"
+            ? "bg-brand mt-1 mb-2 h-9 rounded-[8px] px-3 font-semibold text-white shadow-md shadow-blue-600/20 hover:brightness-110"
             : active
-              ? "bg-primary/14 font-semibold text-foreground"
-              : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground",
+              ? "bg-sidebar-accent text-primary"
+              : "text-sidebar-foreground hover:bg-sidebar-accent/60",
           collapsed && "justify-center px-0",
         )}
       >
-        {active && !primary && <span aria-hidden className={cn("absolute top-1.5 bottom-1.5 w-[3px] rounded-r bg-primary", nested ? "-left-1.5" : "-left-3")} />}
-        <Icon className={cn("size-4 shrink-0", active && !primary && "text-primary")} />
+        {active && !primary && <span aria-hidden className={cn("absolute top-1.5 bottom-1.5 w-[3px] rounded-r bg-primary", nested ? "-left-[7px]" : "-left-2")} />}
+        <Icon className="size-4 shrink-0" />
         {!collapsed && <span className="truncate">{label}</span>}
       </Link>
     );
@@ -40,7 +40,7 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     if (it.section && it.section !== items[i - 1]?.section && !collapsed) {
-      out.push(<p key={`s-${it.section}`} className="px-3 pt-4 pb-1.5 font-mono text-[10px] font-medium tracking-[0.12em] text-subtle-foreground uppercase">{it.section}</p>);
+      out.push(<p key={`s-${it.section}`} className="px-2 pt-5 pb-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{it.section}</p>);
     }
     if (!it.group) { out.push(link(it)); continue; }
     // itens seguidos do mesmo grupo
@@ -52,11 +52,11 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
     const anyActive = kids.some((k) => path.startsWith(k.href));
     const isOpen = collapsed || (closed[g] === undefined ? true : !closed[g]);
     out.push(
-      <div key={`g-${g}`} className={cn("rounded-[10px]", !collapsed && isOpen && "bg-secondary/35 pb-1")}>
+      <div key={`g-${g}`} className={cn("rounded-[8px]", !collapsed && isOpen && "bg-sidebar-accent/40 pb-1")}>
         {!collapsed && (
           <button
             type="button" aria-expanded={isOpen} onClick={() => setClosed({ ...closed, [g]: isOpen })}
-            className={cn("flex h-[38px] w-full items-center gap-[11px] rounded-[9px] px-3 text-[14px] transition-colors hover:text-foreground", anyActive ? "text-foreground" : "text-muted-foreground")}
+            className={cn("flex h-8 w-full items-center gap-2.5 rounded-[8px] px-2 text-[14px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent/60")}
           >
             {GIcon && <GIcon className="size-4 shrink-0" />}
             <span className="flex-1 truncate text-left">{g}</span>
@@ -64,7 +64,7 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
           </button>
         )}
         <div className={cn("grid transition-[grid-template-rows] duration-200", isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
-          <div className={cn("flex flex-col gap-0.5 overflow-hidden", !collapsed && "ml-4 border-l border-border pl-1.5")}>
+          <div className={cn("flex flex-col gap-0.5 overflow-hidden", !collapsed && "ml-4 pl-1.5")}>
             {kids.map((k) => link(k, true))}
           </div>
         </div>
@@ -73,8 +73,8 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
   }
 
   return (
-    <aside className={cn("sticky top-0 flex h-screen shrink-0 flex-col border-r border-border bg-sidebar transition-[width] duration-200", collapsed ? "w-[68px]" : "w-[272px]")}>
-      <div className="flex h-14 items-center justify-between px-4">
+    <aside className={cn("sticky top-0 flex h-screen shrink-0 flex-col bg-sidebar transition-[width] duration-200", collapsed ? "w-[64px]" : "w-[264px]")}>
+      <div className="flex h-12 items-center justify-between px-4">
         <Logo compact={collapsed} />
         {!collapsed && (
           <button type="button" onClick={() => setCollapsed(true)} aria-label="Recolher menu" className="rounded-[8px] p-1.5 text-subtle-foreground transition-colors hover:bg-secondary hover:text-foreground">
@@ -87,7 +87,7 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
           <PanelLeftOpen className="size-4" />
         </button>
       )}
-      <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-4">{out}</nav>
+      <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2.5 pb-4">{out}</nav>
     </aside>
   );
 }

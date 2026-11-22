@@ -48,7 +48,7 @@ export function AccountPicker({ accounts, selected, onChange }: { accounts: Acco
     <div ref={box} className="relative">
       <button
         type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}
-        className="flex min-h-[38px] w-full items-center gap-2 rounded-[9px] border border-border bg-secondary px-3 py-1.5 text-left text-[13px] transition-colors hover:border-white/15"
+        className="flex min-h-[38px] w-full items-center gap-2 rounded-[9px] border border-border bg-secondary px-3 py-1.5 text-left text-[14px] transition-colors hover:border-white/15"
       >
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
           {picked.length === 0 && <span className="text-subtle-foreground">Selecionar contas de anúncio…</span>}
@@ -69,7 +69,7 @@ export function AccountPicker({ accounts, selected, onChange }: { accounts: Acco
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />
             <input
               ref={search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar conta de anúncio…" aria-label="Buscar conta de anúncio"
-              className="h-10 w-full bg-transparent pl-9 pr-3 text-[13px] outline-none placeholder:text-subtle-foreground"
+              className="h-10 w-full bg-transparent pl-9 pr-3 text-[14px] outline-none placeholder:text-subtle-foreground"
             />
           </div>
           <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-2 text-[12px]">
@@ -98,7 +98,7 @@ export function AccountPicker({ accounts, selected, onChange }: { accounts: Acco
                       {on && <Check className="size-3" strokeWidth={3} />}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-medium">{a.name}</span>
+                      <span className="block truncate text-[14px] font-medium">{a.name}</span>
                       <span className="block truncate font-mono text-[10px] text-subtle-foreground">ID {a.fbId.replace(/^act_/, "")}{a.block ? ` · ${a.block}` : ""}</span>
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5">
@@ -115,7 +115,7 @@ export function AccountPicker({ accounts, selected, onChange }: { accounts: Acco
                 </li>
               );
             })}
-            {list.length === 0 && <li className="px-3 py-6 text-center text-[13px] text-subtle-foreground">Nenhuma conta encontrada.</li>}
+            {list.length === 0 && <li className="px-3 py-6 text-center text-[14px] text-subtle-foreground">Nenhuma conta encontrada.</li>}
           </ul>
           <div className="flex items-center justify-between border-t border-border px-3 py-2 text-[12px] text-subtle-foreground">
             <span className="tabular-nums">{selected.length}/{MAX} selecionadas</span>

@@ -1,4 +1,5 @@
 "use client";
+import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export function RemoverButton({ id, nome, action }: { id: string; nome: string; action: (fd: FormData) => Promise<void> }) {
@@ -10,7 +11,7 @@ export function RemoverButton({ id, nome, action }: { id: string; nome: string; 
       }}
     >
       <input type="hidden" name="id" value={id} />
-      <Button type="submit" variant="destructive">Remover</Button>
+      <Button type="submit" variant="outline" size="icon-sm" aria-label={`Remover ${nome}`} title="Remover" className="border-destructive/40 text-destructive hover:bg-destructive/15"><Trash2 /></Button>
     </form>
   );
 }

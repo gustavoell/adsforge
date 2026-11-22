@@ -43,7 +43,7 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
     return (
       <EmptyState
         icon={Images} title="Sua biblioteca está vazia" text="Envie arquivos, importe do Google Drive ou abra a biblioteca para organizar sua mídia."
-        action={<div className="flex flex-wrap items-center justify-center gap-2"><Uploader pasta={null} /><Link href="/midia" className="text-[13px] underline">Ir para a biblioteca</Link></div>}
+        action={<div className="flex flex-wrap items-center justify-center gap-2"><Uploader pasta={null} /><Link href="/midia" className="text-[14px] underline">Ir para a biblioteca</Link></div>}
       />
     );
   }
@@ -70,7 +70,7 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
           </div>
         </div>
 
-        {filtered.length === 0 && <p className="py-6 text-center text-[13px] text-muted-foreground">Nenhum criativo encontrado para esse filtro.</p>}
+        {filtered.length === 0 && <p className="py-6 text-center text-[14px] text-muted-foreground">Nenhum criativo encontrado para esse filtro.</p>}
 
         {view === "grid" ? (
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
@@ -93,7 +93,7 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
               const i = sel.indexOf(m.id);
               return (
                 <li key={m.id}>
-                  <label className={cn("flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-[13px] transition-colors hover:bg-muted/40", i >= 0 && "bg-primary/10")}>
+                  <label className={cn("flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-[14px] transition-colors hover:bg-muted/40", i >= 0 && "bg-primary/10")}>
                     <input type="checkbox" checked={i >= 0} onChange={() => toggle(m.id)} aria-label={`Selecionar ${m.name}`} className="size-4 shrink-0 accent-primary" />
                     <Thumb m={m} className="size-10 shrink-0 overflow-hidden rounded-lg" />
                     <span className="min-w-0 flex-1"><span className="block truncate">{m.name}</span><span className="text-[11px] text-muted-foreground">{mediaLine(m)}</span></span>
@@ -104,7 +104,7 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
           </ul>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 text-[13px]">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-[14px]">
           <label className="flex items-center gap-2 text-muted-foreground">Exibir
             <select aria-label="Itens por página" value={size} onChange={(e) => { setSize(Number(e.target.value)); setPg(0); }} className={`${field} w-20`}>{SIZES.map((n) => <option key={n} value={n}>{n}</option>)}</select>
           </label>
@@ -122,7 +122,7 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
         <Section title="Ordem e grupos" hint="Os grupos só valem quando o nível do criativo for “Grupos” (passo Campanha): criativos do mesmo grupo vão juntos no mesmo conjunto.">
           <ol className="space-y-1">
             {sel.map((id, i) => (
-              <li key={id} className="flex items-center gap-2 text-[13px]">
+              <li key={id} className="flex items-center gap-2 text-[14px]">
                 <span className="w-6 text-right text-muted-foreground">{i + 1}.</span>
                 <span className="min-w-0 flex-1 truncate">{byId.get(id)?.name ?? id}</span>
                 <label className="flex items-center gap-1 text-xs">Grupo

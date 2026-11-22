@@ -17,6 +17,8 @@ export default async function MidiaPage({ searchParams }: { searchParams: Promis
   const { data: fs } = await sb.from("media_folders").select("id,parent_id,name").order("name");
   const pastas = (fs ?? []) as MediaFolder[];
   const atual = sp.pasta && pastas.some((f) => f.id === sp.pasta) ? sp.pasta : null;
+  const sem = sp.pasta === "sem";
+  const sub = sp.sub === "1";
   const q = (sp.q ?? "").trim().slice(0, 80);
   const tipo = sp.tipo === "image" || sp.tipo === "video" ? sp.tipo : "";
   const por = (PAGE_SIZES as readonly number[]).includes(Number(sp.por)) ? Number(sp.por) : PAGE_SIZES[0];
@@ -25,7 +27,12 @@ export default async function MidiaPage({ searchParams }: { searchParams: Promis
   // sem pasta escolhida = "Todas as mídias" (biblioteca inteira); a busca por nome também vale para toda ela
   let mq = sb.from("media").select(COLS, { count: "exact" }).order("name").order("id").range((pagina - 1) * por, pagina * por - 1);
   if (q) mq = mq.ilike("name", `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
-  else if (atual) mq = mq.eq("folder_id", atual);
+  else if (sem) mq = mq.is("folder_id", null);
+  else if (atual) {
+    const ids = new Set([atual]); // com "incluir subpastas", entram os descendentes
+    if (sub) for (let grew = true; grew; ) { grew = false; for (const f of pastas) if (f.parent_id && ids.has(f.parent_id) && !ids.has(f.id)) { ids.add(f.id); grew = true; } }
+    mq = ids.size > 1 ? mq.in("folder_id", [...ids]) : mq.eq("folder_id", atual);
+  }
   if (tipo) mq = mq.eq("kind", tipo);
   const cnt = (kind?: string) => { const b = sb.from("media").select("id", { count: "exact", head: true }); return kind ? b.eq("kind", kind) : b; };
   const [{ data: ms, count }, all, imgs, vids] = await Promise.all([mq, cnt(), cnt("image"), cnt("video")]);
@@ -42,8 +49,8 @@ export default async function MidiaPage({ searchParams }: { searchParams: Promis
 
   return (
     <MidiaView
-      key={`${atual}|${q}|${tipo}|${pagina}|${por}`} // recomeça (seleção zerada) a cada pasta/página/filtro
-      pastas={pastas} atual={atual} itens={itens} thumbs={thumbs} q={q} tipo={tipo} pagina={pagina} por={por} total={total}
+      key={`${atual}|${sem}|${sub}|${q}|${tipo}|${pagina}|${por}`} // recomeça (seleção zerada) a cada pasta/página/filtro
+      pastas={pastas} atual={atual} sem={sem} sub={sub} itens={itens} thumbs={thumbs} q={q} tipo={tipo} pagina={pagina} por={por} total={total}
       paginas={Math.max(1, Math.ceil(total / por))} podeEditar={me.role !== "visualizador"} erro={sp.erro}
       totais={{ arquivos: all.count ?? 0, imagens: imgs.count ?? 0, videos: vids.count ?? 0 }}
     />

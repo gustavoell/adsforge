@@ -80,7 +80,7 @@ export function Uploader({ pasta }: { pasta: string | null }) {
     <>
       <input ref={input} type="file" multiple hidden accept=".jpg,.jpeg,.png,.webp,.mp4,.mov" onChange={(e) => { void enviar([...(e.target.files ?? [])]); e.target.value = ""; }} />
       <Button type="button" variant="outline" disabled={busy} onClick={() => { setMsg(null); setDrive(true); }}><HardDrive /> Google Drive</Button>
-      <Button type="button" disabled={busy} onClick={() => input.current?.click()}><UploadCloud /> Enviar mídia</Button>
+      <Button type="button" disabled={busy} onClick={() => input.current?.click()}><UploadCloud /> Upload</Button>
 
       <Modal
         open={drive} onClose={() => setDrive(false)} title="Importar do Google Drive" finishLabel="Importar" busy={busy} error={msg} finishDisabled={!link.trim()}

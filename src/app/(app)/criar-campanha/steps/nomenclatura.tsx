@@ -258,7 +258,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
 
           <div className="space-y-1">
             <label htmlFor="nom-modelo" className="text-xs font-medium">Modelo</label>
-            <div className="relative rounded-lg border bg-background font-mono text-[13px] leading-5">
+            <div className="relative rounded-lg border bg-background font-mono text-[14px] leading-5">
               {/* camada de destaque: define a altura; o texto real é o da textarea por cima */}
               <div aria-hidden className="pointer-events-none min-h-[88px] whitespace-pre-wrap break-words px-2 py-1.5 text-transparent">
                 {tpl.split(TOKEN_SPLIT).map((p, i) => (i % 2 ? <mark key={i} className={cn("rounded text-transparent", MARK[toneOf(p)])}>{p}</mark> : p))}
@@ -283,7 +283,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
 
           <div className="space-y-1">
             <h3 className="text-xs font-medium">Pré-visualização</h3>
-            <div className="min-h-10 break-all rounded-lg border border-white/10 bg-muted/20 px-3 py-2 font-mono text-[13px]">{out.name || <span className="text-muted-foreground">—</span>}</div>
+            <div className="min-h-10 break-all rounded-lg border border-white/10 bg-muted/20 px-3 py-2 font-mono text-[14px]">{out.name || <span className="text-muted-foreground">—</span>}</div>
             <p role="status" className={cn("text-xs tabular-nums", out.truncated ? "text-destructive" : chars > 200 ? "text-amber-500" : "text-muted-foreground")}>
               {out.truncated ? `Mais de ${MAX_NAME_BYTES} bytes: o nome será encurtado.` : `${chars} caracteres${bytes(out.name) !== chars ? ` (${bytes(out.name)} bytes)` : ""}`}
             </p>

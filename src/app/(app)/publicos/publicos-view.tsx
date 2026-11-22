@@ -1,13 +1,10 @@
 "use client";
-import { Clock, Pencil, Plus, Target, Trash2, Users } from "lucide-react";
+import { Clock, Pencil, Plus, RefreshCw, Target, Trash2, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { DataTable, type Column } from "@/components/app/data-table";
-import { EmptyState } from "@/components/app/empty-state";
 import { selectClass } from "@/components/app/filter-bar";
-import { KpiCard } from "@/components/app/kpi-card";
 import { Modal } from "@/components/app/modal";
-import { PageCard } from "@/components/app/page-card";
 import { Button } from "@/components/ui/button";
 import { defaultTForm, type Geo, type TForm } from "@/lib/bulk/plan";
 import { paraForm, parseGeoKey, PLATFORMS, resumo } from "@/lib/publicos";
@@ -55,23 +52,47 @@ export function PublicosView({ rows, canWrite, buscaConta }: { rows: PublicoRow[
     } satisfies Column<PublicoRow>] : []),
   ];
 
-  const novo = <Button onClick={() => setEditing("novo")}><Plus /> Novo público</Button>;
+  const kpis = [
+    { label: "Total de públicos", value: String(rows.length), icon: Users, cor: "bg-primary/15 text-primary" },
+    { label: "Mais utilizado", value: ultimo?.name ?? "-", icon: Target, cor: "bg-emerald-500/15 text-emerald-400" }, // sem dado de uso: usa o mais recente
+    { label: "Último criado", value: ultimo?.name ?? "-", icon: Clock, cor: "bg-primary/15 text-primary" },
+  ];
   return (
     <div className="space-y-4">
-      <PageCard icon={Target} title="Públicos" subtitle={`${rows.length} ${rows.length === 1 ? "público salvo" : "públicos salvos"}`} actions={canWrite && novo}>
-        <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <KpiCard label="Total" value={rows.length} icon={Users} />
-            <KpiCard label="Último criado" icon={Clock} value={<span className="text-base">{ultimo?.name ?? "—"}</span>} hint={ultimo ? quando(ultimo.createdAt) : undefined} />
-          </div>
-          {msg && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{msg}</p>}
-          {rows.length ? (
-            <DataTable id="publicos" columns={colunas} rows={rows} rowKey={(r) => r.id} empty="Nenhum público encontrado." />
-          ) : (
-            <EmptyState icon={Target} title="Nenhum público salvo" text="Salve uma segmentação para reutilizar no criador de campanhas." action={canWrite ? <Button onClick={() => setEditing("novo")}>Criar primeiro público</Button> : undefined} />
-          )}
+      <h1 className="sr-only">Públicos</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">{rows.length} {rows.length === 1 ? "público salvo" : "públicos salvos"}</p>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => router.refresh()}><RefreshCw /> Atualizar</Button>
+          {canWrite && <Button onClick={() => setEditing("novo")}><Plus /> Criar público</Button>}
         </div>
-      </PageCard>
+      </div>
+      <div className="grid gap-3 md:grid-cols-3">
+        {kpis.map((k) => (
+          <div key={k.label} className="flex items-center gap-4 rounded-2xl border border-border bg-card p-5">
+            <span className={`flex size-11 shrink-0 items-center justify-center rounded-[10px] ${k.cor}`}><k.icon className="size-[18px]" /></span>
+            <div className="min-w-0">
+              <div className="text-[14px] text-muted-foreground">{k.label}</div>
+              <div className="truncate text-2xl leading-8 font-bold">{k.value}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <section className="rounded-2xl border border-border bg-card p-6">
+        <h2 className="font-semibold">Meus públicos</h2>
+        <p className="mb-4 text-sm text-muted-foreground">Públicos salvos para reutilizar nas campanhas.</p>
+        {msg && <p role="alert" className="mb-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{msg}</p>}
+        {rows.length ? (
+          <DataTable id="publicos" columns={colunas} rows={rows} rowKey={(r) => r.id} empty="Nenhum público encontrado." />
+        ) : (
+          <div className="flex flex-col items-center gap-2 px-6 py-20 text-center">
+            <Users className="mb-2 size-12 text-muted-foreground" strokeWidth={1.25} />
+            <p className="text-lg font-semibold">Nenhum público criado</p>
+            <p className="max-w-sm text-sm text-muted-foreground">Crie públicos salvos para reutilizar a segmentação nas suas campanhas.</p>
+            {canWrite && <Button className="mt-3" onClick={() => setEditing("novo")}><Plus /> Criar primeiro público</Button>}
+          </div>
+        )}
+      </section>
       {editing && <PublicoModal key={editing === "novo" ? "novo" : editing.id} row={editing === "novo" ? null : editing} buscaConta={buscaConta} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); router.refresh(); }} />}
     </div>
   );

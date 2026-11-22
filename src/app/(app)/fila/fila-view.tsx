@@ -109,7 +109,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
             {tabs.map((t) => (
               <button
                 key={t.id} role="tab" type="button" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-medium transition-colors ${tab === t.id ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground hover:text-foreground"}`}
+                className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-[14px] font-medium transition-colors ${tab === t.id ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground hover:text-foreground"}`}
               >
                 {t.label}<span className="text-[11px] tabular-nums opacity-70">{t.count}</span>
               </button>
@@ -117,7 +117,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
           </div>
 
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[13px] text-subtle-foreground">({shown.length} {shown.length === 1 ? "registro" : "registros"})</span>
+            <span className="text-[14px] text-subtle-foreground">({shown.length} {shown.length === 1 ? "registro" : "registros"})</span>
             <div className="flex items-center gap-2">
               <Button variant="outline" disabled={busy || !shown.some((j) => j.status !== "draft")} onClick={exportar}><Download /> Exportar CSV</Button>
               <Button variant="outline" size="icon" title="Atualizar" onClick={() => start(() => router.refresh())}><RefreshCw className={busy ? "animate-spin" : ""} /><Sr>Atualizar</Sr></Button>
@@ -199,7 +199,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
                           {j.durationMs !== null && ["done", "partial", "failed"].includes(j.status) ? `Processado em ${formatDuration(j.durationMs)} · ` : ""}{relativeTime(j.createdAt, now)}
                         </span>
                         <div className="flex flex-wrap items-center justify-end gap-1">
-                          {w && j.status === "draft" && !j.deleted && <Link href={`/criar-campanha?rascunho=${j.id}`} className="px-1 text-[13px] text-primary underline-offset-4 hover:underline">Continuar</Link>}
+                          {w && j.status === "draft" && !j.deleted && <Link href={`/criar-campanha?rascunho=${j.id}`} className="px-1 text-[14px] text-primary underline-offset-4 hover:underline">Continuar</Link>}
                           {w && ["queued", "running"].includes(j.status) && <ActionButton variant="destructive" confirmText="Cancelar este lote? Os itens pendentes não serão criados." run={cancelJob.bind(null, j.id)}>Cancelar</ActionButton>}
                           {w && j.stuck && <ActionButton run={backToDraft.bind(null, j.id)} confirmText="Apagar os itens deste lote e voltar a rascunho?">Voltar a rascunho</ActionButton>}
                           {w && !j.deleted && (

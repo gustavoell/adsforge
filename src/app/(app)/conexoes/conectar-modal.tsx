@@ -9,9 +9,9 @@ type Tipo = "profile" | "system_user" | "app";
 export type Preset = { kind?: Tipo; businessId?: string; appId?: string };
 
 const TIPOS: { id: Tipo; title: string; text: string; icon: typeof LogIn }[] = [
-  { id: "profile", title: "Entrar com Facebook", text: "Faça login e libere os acessos pedidos. O jeito mais rápido de começar.", icon: LogIn },
-  { id: "system_user", title: "Usuário do sistema", text: "Token de um usuário do sistema da BM. Estável, sem login pessoal.", icon: KeyRound },
-  { id: "app", title: "App do Facebook", text: "Use o seu próprio app: App ID, App Secret e um token de acesso.", icon: Boxes },
+  { id: "profile", title: "Perfil do Facebook", text: "Entrar com login", icon: LogIn },
+  { id: "system_user", title: "Usuário do sistema", text: "Apenas o token", icon: KeyRound },
+  { id: "app", title: "App do Facebook", text: "App ID + Secret + token", icon: Boxes },
 ];
 const STEPS = [{ title: "Tipo de conexão", subtitle: "Como conectar" }, { title: "Credenciais", subtitle: "Dados do acesso" }];
 const input = "h-9 w-full rounded-lg border border-white/8 bg-background px-3 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -49,18 +49,18 @@ export function ConectarModal({ preset, onClose, onDone }: { preset: Preset | nu
 
   return (
     <Modal
-      open={preset !== null} onClose={onClose} title="Conectar" steps={STEPS} step={step} busy={busy} error={error}
+      open={preset !== null} onClose={onClose} title="Adicionar conexão" steps={STEPS} step={step} busy={busy} error={error}
       onBack={() => { setStep(0); setError(null); }} onNext={() => setStep(1)}
       finishLabel={tipo === "profile" ? "Continuar com o Facebook" : "Validar e sincronizar"} finishDisabled={!pronto} onFinish={enviar}
     >
       {step === 0 ? (
-        <div role="radiogroup" aria-label="Tipo de conexão" className="grid gap-3">
+        <div role="radiogroup" aria-label="Tipo de conexão" className="grid gap-3 sm:grid-cols-3">
           {TIPOS.map((t) => (
             <button
               key={t.id} type="button" role="radio" aria-checked={tipo === t.id} onClick={() => setTipo(t.id)}
-              className={cn("flex items-start gap-3 rounded-xl border p-4 text-left transition-all hover:border-primary/60 active:scale-[0.99]", tipo === t.id ? "border-primary bg-primary/10" : "border-white/10")}
+              className={cn("flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition-all hover:border-primary/60 active:scale-[0.99]", tipo === t.id ? "border-primary bg-primary/10" : "border-white/10")}
             >
-              <t.icon className="mt-0.5 size-5 shrink-0 text-primary" />
+              <t.icon className="size-5 shrink-0 text-primary" />
               <span><span className="block font-medium">{t.title}</span><span className="block text-sm text-muted-foreground">{t.text}</span></span>
             </button>
           ))}
@@ -70,18 +70,17 @@ export function ConectarModal({ preset, onClose, onDone }: { preset: Preset | nu
       ) : tipo === "system_user" ? (
         <div className="space-y-4">
           <Field label="ID da BM"><input data-autofocus inputMode="numeric" value={f.businessId} onChange={(e) => set("businessId")(e.target.value)} className={input} placeholder="Só números" /></Field>
-          <Field label="Token do usuário do sistema"><Secret value={f.token} onChange={set("token")} /></Field>
+          <Field label="Token do usuário do sistema"><Secret value={f.token} onChange={set("token")} multiline /></Field>
         </div>
       ) : (
         <div className="space-y-4">
-          <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            <Ajuda href="https://developers.facebook.com/apps">Meus apps (developers.facebook.com)</Ajuda>
-            <Ajuda href="https://developers.facebook.com/tools/explorer">Graph API Explorer</Ajuda>
-          </p>
-          <Field label="App ID"><input data-autofocus inputMode="numeric" value={f.appId} onChange={(e) => set("appId")(e.target.value)} className={input} /></Field>
-          <Field label="App Secret"><Secret value={f.appSecret} onChange={set("appSecret")} /></Field>
-          <Field label="Token de acesso"><Secret value={f.token} onChange={set("token")} /></Field>
-          <p className="text-xs text-muted-foreground">Gere o token no Graph API Explorer escolhendo este app e as permissões de anúncios. Ele é trocado por um de longa duração e guardado cifrado.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="App ID"><input data-autofocus inputMode="numeric" value={f.appId} onChange={(e) => set("appId")(e.target.value)} className={input} placeholder="Digite aqui" /></Field>
+            <Field label="App Secret"><Secret value={f.appSecret} onChange={set("appSecret")} /></Field>
+          </div>
+          <p className="border-b border-border pb-4 text-xs text-muted-foreground">Depois de criar o app, você encontra esses dados em <Ajuda href="https://developers.facebook.com/apps">developers.facebook.com/apps</Ajuda></p>
+          <Field label="Token de acesso"><Secret value={f.token} onChange={set("token")} multiline /></Field>
+          <p className="text-xs text-muted-foreground">Gere o token no <Ajuda href="https://developers.facebook.com/tools/explorer">Graph API Explorer</Ajuda> escolhendo este app e as permissões de anúncios. Ele é trocado por um de longa duração e guardado cifrado.</p>
         </div>
       )}
     </Modal>
@@ -94,11 +93,19 @@ const Ajuda = ({ href, children }: { href: string; children: ReactNode }) => (
 );
 
 // campo sigiloso: sempre input de uma linha (type=password mascara em qualquer navegador), com olho para mostrar/ocultar
-function Secret({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function Secret({ value, onChange, multiline }: { value: string; onChange: (v: string) => void; multiline?: boolean }) {
   const [show, setShow] = useState(false);
   return (
     <span className="relative block">
-      <input type={show ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value)} autoComplete="new-password" spellCheck={false} className={cn(input, "pr-10")} />
+      {multiline ? (
+        <textarea
+          rows={3} value={value} onChange={(e) => onChange(e.target.value)} autoComplete="off" spellCheck={false} placeholder="EAAB... (cole o token aqui)"
+          style={show ? undefined : ({ WebkitTextSecurity: "disc" } as React.CSSProperties)}
+          className={cn(input, "h-auto resize-none py-2 pr-10 font-mono break-all")}
+        />
+      ) : (
+        <input type={show ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value)} autoComplete="new-password" spellCheck={false} placeholder="Digite aqui" className={cn(input, "pr-10")} />
+      )}
       <button type="button" aria-label={show ? "Ocultar" : "Mostrar"} onClick={() => setShow(!show)} className="absolute right-2 top-2 text-muted-foreground transition-colors hover:text-foreground">
         {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
       </button>

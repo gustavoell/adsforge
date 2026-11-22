@@ -2,30 +2,36 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { HeaderTitle } from "@/components/header-title";
 import { Sidebar } from "@/components/sidebar";
-import { SignOutButton } from "@/components/sign-out-button";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { NotificationsBell, UserMenu } from "@/components/top-menus";
 import { requireMember } from "@/lib/auth/require-member";
+import { actionLabel, tipoLabel } from "@/lib/labels";
 import { createClient } from "@/lib/supabase/server";
 
 async function Shell({ children }: { children: React.ReactNode }) {
   await connection(); // tudo aqui é por requisição (sessão, datas): não pré-renderizar
   const { userId, role } = await requireMember();
   const sb = await createClient();
-  const { data: m } = await sb.from("members").select("name").eq("user_id", userId).single();
+  const [{ data: m }, { data: { user } }, { data: log }] = await Promise.all([
+    sb.from("members").select("name").eq("user_id", userId).single(),
+    sb.auth.getUser(),
+    sb.from("activity_log").select("id,action,target_type,result,created_at,actor_name").order("created_at", { ascending: false }).limit(10),
+  ]);
+  const notices = (log ?? []).map((r) => ({
+    id: r.id as string, ok: r.result === "ok", at: r.created_at as string,
+    text: `${r.actor_name ? `${r.actor_name}: ` : ""}${actionLabel(r.action)} · ${tipoLabel(r.target_type)}${r.result === "erro" ? " (erro)" : ""}`,
+  }));
+  // moldura escura com a área de conteúdo "flutuando" arredondada, como no painel de referência
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen bg-sidebar">
       <Sidebar isDono={role === "dono"} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b bg-card px-[18px]">
+      <div className="my-2 mr-2 flex min-w-0 flex-1 flex-col rounded-[14px] border border-border bg-background">
+        <header className="sticky top-0 z-20 flex h-12 items-center gap-3 rounded-t-[14px] border-b border-border bg-background/60 px-5 backdrop-blur">
           <HeaderTitle />
           <span className="flex-1" />
-          <ThemeToggle />
-          <SignOutButton />
-          <span className="bg-brand ml-1 flex size-8 items-center justify-center rounded-full text-xs font-semibold text-white" title={m?.name ?? ""}>
-            {(m?.name ?? "?").split(/\s+/).map((p: string) => p[0]).slice(0, 2).join("").toUpperCase()}
-          </span>
+          <NotificationsBell items={notices} />
+          <UserMenu name={m?.name ?? ""} email={user?.email ?? ""} isDono={role === "dono"} />
         </header>
-        <main className="flex-1 p-4 lg:p-5">{children}</main>
+        <main className="flex-1 p-4 lg:p-6">{children}</main>
       </div>
     </div>
   );

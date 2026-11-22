@@ -68,7 +68,7 @@ export function Conjuntos(props: StepProps) {
 
       <Section title="Estrutura" icon={Layers}>
         <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 px-3 py-2.5">
-          <span className="flex items-center gap-1.5 text-[13px] font-medium">Mídias diferentes por conjunto<InfoTip text="Ligado: você agrupa os criativos e cada grupo vira um conjunto. Desligado: escolha abaixo como os criativos se distribuem." /></span>
+          <span className="flex items-center gap-1.5 text-[14px] font-medium">Mídias diferentes por conjunto<InfoTip text="Ligado: você agrupa os criativos e cada grupo vira um conjunto. Desligado: escolha abaixo como os criativos se distribuem." /></span>
           <Switch on={nivel === "GROUPS"} onChange={(v) => set({ creativeLevel: v ? "GROUPS" : "AD" })} label="Mídias diferentes por conjunto" />
         </div>
         {nivel !== "GROUPS" && (
@@ -180,7 +180,7 @@ const Qtd = ({ label, v, on, hint }: { label: string; v?: number; on: (v: number
 function Janela({ label, value, opts, on }: { label: string; value: number; opts: [number, string][]; on: (v: number) => void }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="text-[13px] font-medium">{label}</span>
+      <span className="text-[14px] font-medium">{label}</span>
       <Segmented value={String(value)} onChange={(v) => on(Number(v))} options={opts.map(([v, l]) => ({ value: String(v), label: l }))} />
     </div>
   );

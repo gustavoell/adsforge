@@ -109,7 +109,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
           <div className="space-y-3 rounded-lg border border-white/10 px-3 py-2.5">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <span className="text-[13px] font-medium">Adicionar a uma campanha existente</span>
+                <span className="text-[14px] font-medium">Adicionar a uma campanha existente</span>
                 <p className="text-xs text-muted-foreground">{multi ? "Disponível só com uma conta de anúncio selecionada." : !accounts.length ? "Selecione uma conta para escolher a campanha." : "Cria só os conjuntos e anúncios, dentro de uma campanha que já existe na Meta."}</p>
               </div>
               <Switch on={exOn} onChange={toggleExisting} label="Adicionar a uma campanha existente" disabled={multi || !accounts.length} />
@@ -161,14 +161,14 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
           {(bid === "COST_CAP" || bid === "LOWEST_COST_WITH_BID_CAP") && (
             <div className="space-y-1 rounded-[10px] border border-white/10 bg-white/[0.03] p-3">
               <span className="text-xs font-medium">{bid === "COST_CAP" ? "Custo-alvo por resultado" : "Valor do lance máximo"} <span className="text-destructive">*</span></span>
-              <div className="flex items-center gap-2"><span className="text-[13px] text-muted-foreground">{sym}</span><input aria-label="Valor do lance" type="number" min={0} step="0.01" placeholder="100,00" className={`${field} w-40`} value={cfg.bidAmount ?? ""} onChange={(e) => set({ bidAmount: num(e.target.value) })} /></div>
+              <div className="flex items-center gap-2"><span className="text-[14px] text-muted-foreground">{sym}</span><input aria-label="Valor do lance" type="number" min={0} step="0.01" placeholder="100,00" className={`${field} w-40`} value={cfg.bidAmount ?? ""} onChange={(e) => set({ bidAmount: num(e.target.value) })} /></div>
               <p className="text-[11px] text-muted-foreground">{bid === "COST_CAP" ? "A Meta tenta manter o custo médio por resultado perto deste valor." : "A Meta nunca dá um lance acima deste valor em um leilão."} Vale na moeda de cada conta.</p>
             </div>
           )}
           {bid === "LOWEST_COST_WITH_MIN_ROAS" && (
             <div className="space-y-1 rounded-[10px] border border-white/10 bg-white/[0.03] p-3">
               <span className="text-xs font-medium">ROAS mínimo <span className="text-destructive">*</span></span>
-              <div className="flex items-center gap-2"><input aria-label="ROAS mínimo" type="number" min={0} step="0.01" placeholder="2,50" className={`${field} w-40`} value={cfg.roasGoal ?? ""} onChange={(e) => set({ roasGoal: num(e.target.value) })} /><span className="text-[13px] text-muted-foreground">×</span></div>
+              <div className="flex items-center gap-2"><input aria-label="ROAS mínimo" type="number" min={0} step="0.01" placeholder="2,50" className={`${field} w-40`} value={cfg.roasGoal ?? ""} onChange={(e) => set({ roasGoal: num(e.target.value) })} /><span className="text-[14px] text-muted-foreground">×</span></div>
               <p className="text-[11px] text-muted-foreground">Retorno mínimo sobre o gasto: 2,5 significa R$ 2,50 de venda para cada R$ 1 investido.</p>
             </div>
           )}
@@ -193,7 +193,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
 
         <div className={cn("flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5", ativar ? "border-destructive/50 bg-destructive/10" : "border-amber-500/40 bg-amber-500/10")}>
           <div>
-            <span className="text-[13px] font-medium">{ativar ? "Publicar ativas" : "Publicar pausadas"}</span>
+            <span className="text-[14px] font-medium">{ativar ? "Publicar ativas" : "Publicar pausadas"}</span>
             <p className="flex items-center gap-2 text-xs text-muted-foreground"><Eye className="size-3.5" />{ativar ? "As campanhas começam a gastar assim que forem criadas; vamos pedir uma confirmação antes de publicar." : "Tudo é criado pausado na Meta; você ativa quando quiser."}</p>
           </div>
           <Switch on={ativar} onChange={(v) => set({ activateOnPublish: v })} label="Publicar ativas" />
@@ -208,7 +208,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
 function ObjectivePicker({ value, onChange, disabled }: { value: Obj; onChange: (v: Obj) => void; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
   const [, label, Cur] = OBJETIVOS.find((o) => o[0] === value)!;
-  const row = "flex w-full items-center gap-3 rounded-[10px] border px-3 py-2.5 text-left text-[13px] transition-colors duration-150";
+  const row = "flex w-full items-center gap-3 rounded-[10px] border px-3 py-2.5 text-left text-[14px] transition-colors duration-150";
   return (
     <>
       <button type="button" aria-haspopup="dialog" disabled={disabled} title={disabled ? "Definido pela campanha existente" : "Objetivo"} onClick={() => setOpen(true)} className={`${field} flex items-center gap-1.5 hover:bg-white/[0.08] disabled:opacity-60`}>

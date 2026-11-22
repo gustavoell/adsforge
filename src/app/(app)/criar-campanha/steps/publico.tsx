@@ -59,7 +59,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
   return (
     <>
       <Section title="Público-alvo" icon={Users}
-        right={<label className="flex items-center gap-2 text-[13px]">Advantage+ público<InfoTip text="A Meta pode ampliar o público além das suas sugestões para achar mais resultados. Idade e locais continuam como limites." /><Switch on={t.advantage} onChange={(v) => edit({ advantage: v, ...(v ? { ageMax: 65, ageMin: Math.min(t.ageMin, 25) } : {}) })} label="Advantage+ público" /></label>}>
+        right={<label className="flex items-center gap-2 text-[14px]">Advantage+ público<InfoTip text="A Meta pode ampliar o público além das suas sugestões para achar mais resultados. Idade e locais continuam como limites." /><Switch on={t.advantage} onChange={(v) => edit({ advantage: v, ...(v ? { ageMax: 65, ageMin: Math.min(t.ageMin, 25) } : {}) })} label="Advantage+ público" /></label>}>
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Usar público salvo">
             <select className={`${field} w-72`} value="" onChange={(e) => { const p = lk.presets.find((x) => x.id === e.target.value); if (p) { set({ targeting: p.data }); setUI({ customTargeting: p.name }); } }}>
@@ -133,7 +133,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
         <div className="mt-3 space-y-4">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[13px] font-medium">Posicionamentos Advantage+<InfoTip text="Ligado: a Meta escolhe onde o anúncio rende mais. Desligado: você escolhe as plataformas." /></span>
+              <span className="text-[14px] font-medium">Posicionamentos Advantage+<InfoTip text="Ligado: a Meta escolhe onde o anúncio rende mais. Desligado: você escolhe as plataformas." /></span>
               <Switch on={auto} label="Posicionamentos Advantage+" onChange={(v) => edit({ platforms: v ? [] : ["facebook", "instagram"] })} />
             </div>
             {!auto && (
@@ -162,7 +162,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
             <div><Segmented value={t.os ?? "all"} onChange={(v) => edit({ os: v })} options={[{ value: "all", label: "Android e iOS" }, { value: "android", label: "Android" }, { value: "ios", label: "iOS" }]} /></div>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[13px] font-medium">Apenas Wi-Fi</span>
+            <span className="text-[14px] font-medium">Apenas Wi-Fi</span>
             <Switch on={!!t.wifiOnly} label="Apenas Wi-Fi" onChange={(v) => edit({ wifiOnly: v || undefined })} />
           </div>
         </div>

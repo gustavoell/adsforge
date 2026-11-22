@@ -25,7 +25,7 @@ export function Agendamento({ cfg, set }: Pick<StepProps, "cfg" | "set">) {
   return (
     <Section title="Agendamento" icon={CalendarClock}>
       <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 px-3 py-2.5">
-        <span className="text-[13px] font-medium">Data de término{lifetime && <span className="ml-2 text-[11px] font-normal text-muted-foreground">obrigatória com orçamento total</span>}</span>
+        <span className="text-[14px] font-medium">Data de término{lifetime && <span className="ml-2 text-[11px] font-normal text-muted-foreground">obrigatória com orçamento total</span>}</span>
         <Switch on={endShown} disabled={lifetime} label="Data de término" onChange={(v) => { setEndOn(v); if (!v) upd({ end: undefined, hours: undefined }); }} />
       </div>
 
@@ -56,7 +56,7 @@ export function Agendamento({ cfg, set }: Pick<StepProps, "cfg" | "set">) {
       <div className="space-y-2 rounded-lg border border-white/10 px-3 py-2.5">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <span className="text-[13px] font-medium">Horários de veiculação</span>
+            <span className="text-[14px] font-medium">Horários de veiculação</span>
             {!hoursOk && <p className="text-xs text-muted-foreground">Requer orçamento total e data de término</p>}
           </div>
           <Switch on={!!h && hoursOk} disabled={!hoursOk} label="Horários de veiculação" onChange={(v) => upd({ hours: v ? { days: [0, 1, 2, 3, 4, 5, 6], startHour: 8, endHour: 22 } : undefined })} />

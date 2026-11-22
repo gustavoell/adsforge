@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { Found } from "../actions";
 
-const ctl = "rounded-[8px] border border-white/13 bg-white/[0.04] text-[13px] outline-none transition-[color,background-color,border-color,box-shadow] duration-150 placeholder:text-muted-foreground hover:border-white/25 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:opacity-50";
+const ctl = "rounded-[8px] border border-white/13 bg-white/[0.04] text-[14px] outline-none transition-[color,background-color,border-color,box-shadow] duration-150 placeholder:text-muted-foreground hover:border-white/25 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:opacity-50";
 export const field = `h-[34px] px-2.5 ${ctl}`;
 export const area = `min-h-20 w-full px-2.5 py-1.5 ${ctl}`;
 
@@ -46,7 +46,7 @@ export function Section({ title, hint, icon: Icon, info, right, children }: { ti
 
 // botão pílula violeta (Gerar / Montar nome)
 export function GerarButton({ children, className, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button type="button" {...p} className={cn("inline-flex h-[34px] items-center gap-1.5 rounded-full border border-violet-500/70 bg-violet-500/10 px-3.5 text-[13px] font-semibold text-violet-200 shadow-[0_0_8px_rgba(139,92,246,.35)] transition-[color,background-color,box-shadow] duration-150 hover:bg-violet-500/20 hover:text-white hover:shadow-[0_0_14px_rgba(139,92,246,.6)] disabled:opacity-50 [&_svg]:size-4", className)}>{children}</button>;
+  return <button type="button" {...p} className={cn("inline-flex h-[34px] items-center gap-1.5 rounded-full border border-violet-500/70 bg-violet-500/10 px-3.5 text-[14px] font-semibold text-violet-200 shadow-[0_0_8px_rgba(139,92,246,.35)] transition-[color,background-color,box-shadow] duration-150 hover:bg-violet-500/20 hover:text-white hover:shadow-[0_0_14px_rgba(139,92,246,.6)] disabled:opacity-50 [&_svg]:size-4", className)}>{children}</button>;
 }
 
 // cartão de rádio com bolinha visível (tipo de campanha, lance, objetivo, meta de desempenho)
@@ -55,7 +55,7 @@ export function RadioCard({ on, onClick, icon: Icon, title, text, badge, disable
     <button type="button" role="radio" aria-checked={on} disabled={disabled} onClick={onClick} className={cn("flex w-full items-start gap-2.5 rounded-[10px] border px-3 py-2.5 text-left transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50", on ? "border-primary bg-primary/10" : "border-white/13 bg-white/[0.02] hover:bg-white/[0.05]")}>
       <span aria-hidden className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors", on ? "border-primary" : "border-white/30")}>{on && <span className="size-2 rounded-full bg-primary" />}</span>
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5 text-[13px] font-semibold">{Icon && <Icon className="size-3.5 text-muted-foreground" />}{title}{badge && <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{badge}</span>}</span>
+        <span className="flex items-center gap-1.5 text-[14px] font-semibold">{Icon && <Icon className="size-3.5 text-muted-foreground" />}{title}{badge && <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{badge}</span>}</span>
         {text && <span className="block text-[11px] text-muted-foreground">{text}</span>}
       </span>
     </button>
@@ -68,7 +68,7 @@ export function OptionCard({ on, onClick, icon: Icon, title, text, disabled }: {
     <button type="button" role="radio" aria-checked={on} disabled={disabled} onClick={onClick} className={cn("flex w-full gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors disabled:opacity-50", on ? "border-primary bg-primary/10" : "border-white/10 hover:bg-muted/40")}>
       {Icon && <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", on ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}><Icon className="size-4" /></span>}
       <span className="min-w-0">
-        <span className="block text-[13px] font-semibold">{title}</span>
+        <span className="block text-[14px] font-semibold">{title}</span>
         {text && <span className="block text-[11px] text-muted-foreground">{text}</span>}
       </span>
     </button>
@@ -79,7 +79,7 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
   return (
     <div role="radiogroup" className="inline-flex flex-wrap gap-1 rounded-xl border border-white/10 bg-muted/20 p-1">
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} title={o.hint} onClick={() => onChange(o.value)} className={cn("rounded-lg px-3 py-1 text-[13px] transition-colors", value === o.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>{o.label}</button>
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} title={o.hint} onClick={() => onChange(o.value)} className={cn("rounded-lg px-3 py-1 text-[14px] transition-colors", value === o.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>{o.label}</button>
       ))}
     </div>
   );

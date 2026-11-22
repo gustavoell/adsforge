@@ -127,11 +127,11 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
       {lk.presets.filter((p) => p.kind === "campaign").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
     </select>
   );
-  const btnSalvar = <Button type="button" variant="outline" className="text-[13px]" disabled={busy} onClick={() => void salvar()}><Save /> Salvar rascunho</Button>;
-  const btnVoltar = <Button type="button" variant="outline" className="text-[13px]" disabled={step === 0 || busy} onClick={() => setStep(step - 1)}><ArrowLeft /> Voltar</Button>;
+  const btnSalvar = <Button type="button" variant="outline" className="text-[14px]" disabled={busy} onClick={() => void salvar()}><Save /> Salvar rascunho</Button>;
+  const btnVoltar = <Button type="button" variant="outline" className="text-[14px]" disabled={step === 0 || busy} onClick={() => setStep(step - 1)}><ArrowLeft /> Voltar</Button>;
   const btnAvancar = (label: string) => last
-    ? <Button type="button" className="bg-emerald-500 text-[13px] text-white hover:bg-emerald-500/85" disabled={busy || previewBusy || !!issue} onClick={() => (ativar ? setConfirmando(true) : void publicar())}>{busy ? "Aguarde..." : createLabel(preview?.ok ? preview.totals.campaigns : undefined)}</Button>
-    : <Button type="button" className="text-[13px]" disabled={!!issue} onClick={() => setStep(step + 1)}>{label} <ArrowRight /></Button>;
+    ? <Button type="button" className="bg-emerald-500 text-[14px] text-white hover:bg-emerald-500/85" disabled={busy || previewBusy || !!issue} onClick={() => (ativar ? setConfirmando(true) : void publicar())}>{busy ? "Aguarde..." : createLabel(preview?.ok ? preview.totals.campaigns : undefined)}</Button>
+    : <Button type="button" className="text-[14px]" disabled={!!issue} onClick={() => setStep(step + 1)}>{label} <ArrowRight /></Button>;
 
   return (
     <div className="flex min-h-[calc(100svh-6.5rem)] flex-col gap-3">
