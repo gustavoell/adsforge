@@ -17,7 +17,8 @@ const card = "rounded-xl border border-white/8 bg-card p-5";
 export default async function DashboardPage() {
   const me = await requireMember();
   const sb = await createClient();
-  const semana = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  // eslint-disable-next-line react-hooks/purity -- componente de servidor: roda uma vez por requisição
+  const desde = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
   const ads = () => sb.from("bulk_items").select("id", { count: "exact", head: true }).eq("level", "ad").eq("status", "done");
   const [{ data: contas }, { data: conexoes }, { data: perDay }, { data: recentes }, { data: amostra }, { data: eu }, semanaQ, totalQ, filaQ] = await Promise.all([
     sb.from("ad_accounts").select("id,name,nickname,status,payment_state,archived,fb_account_id,connection_id"),
@@ -26,7 +27,7 @@ export default async function DashboardPage() {
     sb.from("activity_log").select("id,action,target_type,result,created_at,actor_name").order("created_at", { ascending: false }).limit(8),
     sb.from("bulk_items").select("fb_id,ad_account_id").eq("level", "ad").eq("status", "done").not("fb_id", "is", null).order("started_at", { ascending: false }).limit(SAMPLE),
     sb.from("members").select("name").eq("user_id", me.userId).maybeSingle(),
-    ads().gte("started_at", semana),
+    ads().gte("started_at", desde(7)),
     ads(),
     sb.from("bulk_jobs").select("id", { count: "exact", head: true }).in("status", [...ACTIVE_JOB]),
   ]);
