@@ -1,5 +1,6 @@
 "use client";
 import { Building2, Clock, FileText, LayoutGrid, List, Pencil, PlugZap, Plus, RefreshCw, RotateCw, Unplug } from "lucide-react";
+import { OnboardingVideo } from "@/components/onboarding-video";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { DataTable, type Column } from "@/components/app/data-table";
@@ -136,6 +137,8 @@ export function ConexoesView({ rows, dono, erro }: { rows: ConexaoRow[]; dono: b
           </ul>
         )}
       </PageCard>
+
+      <OnboardingVideo className="max-w-[560px]" />
 
       <ConectarModal preset={conectar} onClose={() => setConectar(null)} onDone={() => { setConectar(null); router.refresh(); }} />
       <Renomear c={editar} onClose={() => setEditar(null)} onDone={() => { setEditar(null); router.refresh(); }} />

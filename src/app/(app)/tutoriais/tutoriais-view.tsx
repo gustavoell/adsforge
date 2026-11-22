@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Play, Search } from "lucide-react";
+import { OnboardingVideo } from "@/components/onboarding-video";
 import { artigosDoTema, norm, temas } from "../ajuda/conteudo";
 
 export function TutoriaisView() {
@@ -20,6 +21,7 @@ export function TutoriaisView() {
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar tutoriais" className="h-full flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground" />
         </label>
       </div>
+      {!termo && <OnboardingVideo className="mx-auto max-w-4xl" />}
       {secoes.length === 0 && <p className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">Nenhum tutorial encontrado.</p>}
       {secoes.map(({ t, n, videos }) => (
         <section key={t.id} className="overflow-hidden rounded-2xl border border-border bg-card">
