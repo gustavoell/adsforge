@@ -5,7 +5,7 @@ export type Member = { user_id: string; name: string; role: Role };
 // sem token_enc: é o que o UI (papel authenticated) consegue ler
 export type Connection = {
   id: string;
-  kind: "profile" | "system_user";
+  kind: "profile" | "system_user" | "app";
   name: string;
   fb_user_id: string | null;
   fb_business_id: string | null;
@@ -14,8 +14,10 @@ export type Connection = {
   last_error: string | null;
   last_sync_at: string | null;
   created_by: string | null;
+  app_id?: string | null;
+  permissions?: string[];
 };
-export type ConnectionSecret = Connection & { token_enc: string };
+export type ConnectionSecret = Connection & { token_enc: string; app_secret_enc: string | null };
 
 export type BusinessRow = { id: string; connection_id: string; fb_business_id: string; name: string };
 

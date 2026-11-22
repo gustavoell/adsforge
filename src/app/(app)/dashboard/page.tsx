@@ -47,7 +47,7 @@ export default async function DashboardPage() {
     if (typeof t === "string") return;
     for (let i = 0; i < ids.length; i += 50) {
       try {
-        const r = await graph<Record<string, { effective_status?: string }>>(t.token, "", { params: { ids: ids.slice(i, i + 50).join(","), fields: "effective_status" } });
+        const r = await graph<Record<string, { effective_status?: string }>>(t.token, "", { params: { ids: ids.slice(i, i + 50).join(","), fields: "effective_status" }, appSecret: t.appSecret });
         statuses.push(...Object.values(r).map((o) => o.effective_status ?? "UNKNOWN"));
       } catch { /* sem amostra desta conta */ }
     }

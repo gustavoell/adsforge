@@ -38,6 +38,7 @@ beforeAll(async () => {
   // 0004 guarda o insert no bucket: roda sem storage.buckets e com ele (stub)
   await db.exec(readFileSync("supabase/migrations/0004_media.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/0008_hardening.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/0009_app_connections.sql", "utf8"));
   await db.exec(`
     insert into auth.users values ('${DONO}','d@x'),('${GESTOR}','g@x'),('${GESTOR2}','g2@x'),('${VIS}','v@x');
     insert into members values ('${DONO}','Dono','dono'),('${GESTOR}','Gestor','gestor'),
@@ -61,6 +62,13 @@ describe("migration + RLS", () => {
   });
   it("dono vê todas", async () => {
     expect(await as(DONO, "select id from ad_accounts")).toHaveLength(2);
+  });
+  it("app_secret_enc não é selecionável; app_id e permissions sim; kind 'app' é aceito", async () => {
+    await db.exec("insert into connections(id,kind,name,token_enc,app_id,app_secret_enc) values ('20000000-0000-0000-0000-0000000000a1','app','meu app','t','123456','seg')");
+    await expect(as(DONO, "select app_secret_enc from connections")).rejects.toThrow(/permission denied/);
+    await expect(as(DONO, "select * from connections")).rejects.toThrow(/permission denied/);
+    expect(await as(DONO, "select app_id, permissions from connections where kind='app'")).toEqual([{ app_id: "123456", permissions: [] }]);
+    await db.exec("delete from connections where kind='app'");
   });
   it("token_enc não é selecionável e gestor não insere em connections", async () => {
     await expect(as(DONO, "select token_enc from connections")).rejects.toThrow(/permission denied/);

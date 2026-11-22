@@ -18,7 +18,7 @@ export interface WorkerDb {
   failDescendants(id: string, error: string): Promise<void>;
   // devolve os jobs afetados
   failPendingByConnection(connectionId: string, error: string): Promise<string[]>;
-  getAccount(adAccountId: string): Promise<{ fb_account_id: string; connection: { id: string; name: string; token_enc: string } | null }>;
+  getAccount(adAccountId: string): Promise<{ fb_account_id: string; connection: { id: string; name: string; kind: string; token_enc: string; app_secret_enc?: string | null } | null }>;
   markConnectionExpired(id: string, error: string): Promise<void>;
   getMedia(id: string): Promise<Pick<Media, "id" | "kind" | "storage_path"> | null>;
   downloadMedia(path: string): Promise<Buffer>;
@@ -80,7 +80,7 @@ export function supabaseWorkerDb(): WorkerDb {
     async getAccount(id) {
       const a = ok(await sb.from("ad_accounts").select("fb_account_id, connection_id").eq("id", id).single()) as { fb_account_id: string; connection_id: string | null };
       const connection = a.connection_id
-        ? (ok(await sb.from("connections").select("id,name,token_enc").eq("id", a.connection_id).maybeSingle()) as { id: string; name: string; token_enc: string } | null)
+        ? (ok(await sb.from("connections").select("id,name,kind,token_enc,app_secret_enc").eq("id", a.connection_id).maybeSingle()) as { id: string; name: string; kind: string; token_enc: string; app_secret_enc: string | null } | null)
         : null;
       return { fb_account_id: a.fb_account_id, connection };
     },

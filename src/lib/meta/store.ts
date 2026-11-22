@@ -30,14 +30,16 @@ export type NewConnection = {
   token_enc: string;
   token_expires_at: string | null;
   created_by: string | null;
+  app_id?: string | null;
+  app_secret_enc?: string | null;
 };
 export type ConnectionPatch = Partial<
-  Pick<Connection, "status" | "last_error" | "last_sync_at" | "name" | "token_expires_at"> & { token_enc: string }
+  Pick<Connection, "status" | "last_error" | "last_sync_at" | "name" | "token_expires_at" | "permissions"> & { token_enc: string; app_secret_enc: string | null }
 >;
 
 export interface Store {
-  getConnection(id: string): Promise<{ id: string; kind: Connection["kind"]; fb_business_id: string | null; token_enc: string } | null>;
-  findConnection(kind: Connection["kind"], fbUserId: string, fbBusinessId: string | null): Promise<Connection | null>;
+  getConnection(id: string): Promise<{ id: string; kind: Connection["kind"]; fb_business_id: string | null; token_enc: string; app_secret_enc?: string | null } | null>;
+  findConnection(kind: Connection["kind"], fbUserId: string, fbBusinessId: string | null, appId?: string | null): Promise<Connection | null>;
   insertConnection(row: NewConnection): Promise<Connection>;
   patchConnection(id: string, patch: ConnectionPatch): Promise<void>;
   saveBusinesses(connId: string, rows: { fb_business_id: string; name: string }[]): Promise<void>;
@@ -47,7 +49,7 @@ export interface Store {
   savePixels(rows: { fb_account_id: string; fb_pixel_id: string; name: string }[]): Promise<void>;
 }
 
-const COLS = "id,kind,name,fb_user_id,fb_business_id,token_expires_at,status,last_error,last_sync_at,created_by";
+const COLS = "id,kind,name,fb_user_id,fb_business_id,token_expires_at,status,last_error,last_sync_at,created_by,app_id,permissions";
 const ok = <T>(r: { data: T; error: { message: string } | null }): T => {
   if (r.error) throw new Error(r.error.message);
   return r.data;
@@ -57,11 +59,12 @@ export function supabaseStore(): Store {
   const sb = admin();
   return {
     async getConnection(id) {
-      return ok(await sb.from("connections").select("id,kind,fb_business_id,token_enc").eq("id", id).maybeSingle());
+      return ok(await sb.from("connections").select("id,kind,fb_business_id,token_enc,app_secret_enc").eq("id", id).maybeSingle());
     },
-    async findConnection(kind, fbUserId, fbBusinessId) {
+    async findConnection(kind, fbUserId, fbBusinessId, appId) {
       let q = sb.from("connections").select(COLS).eq("kind", kind).eq("fb_user_id", fbUserId);
       if (fbBusinessId) q = q.eq("fb_business_id", fbBusinessId);
+      if (appId) q = q.eq("app_id", appId);
       return ok(await q.limit(1).maybeSingle()) as Connection | null;
     },
     async insertConnection(row) {

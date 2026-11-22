@@ -139,12 +139,12 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
 }
 
 // ---------- buscas na Meta (token nunca sai do servidor) ----------
-async function tokenOf(accountId: string): Promise<{ token: string; fb: string } | string> {
+async function tokenOf(accountId: string): Promise<{ token: string; appSecret: string | undefined; fb: string } | string> {
   const me = await getWriter();
   if (!me) return SEM_PERMISSAO;
   if (!z.uuid().safeParse(accountId).success) return "Selecione uma conta antes de buscar.";
   const t = await accountToken(accountId, me);
-  return typeof t === "string" ? t : { token: t.token, fb: t.fb };
+  return typeof t === "string" ? t : { token: t.token, appSecret: t.appSecret, fb: t.fb };
 }
 
 const erroMeta = (e: unknown) =>
@@ -160,7 +160,7 @@ export async function searchGeo(accountId: string, q: string): Promise<SearchRes
   if (query.length < 2) return { ok: true, results: [] };
   try {
     const r = await graph<{ data: { key: string; name: string; type: string; country_name?: string; region?: string }[] }>(t.token, "search", {
-      params: { type: "adgeolocation", q: query, location_types: ["country", "region", "city"], limit: 12 },
+      params: { type: "adgeolocation", q: query, location_types: ["country", "region", "city"], limit: 12 }, appSecret: t.appSecret,
     });
     return { ok: true, results: (r.data ?? []).map((g) => ({ key: `${g.type}:${g.key}`, name: g.name, detail: [g.type === "country" ? "País" : g.type === "region" ? "Região" : "Cidade", g.region, g.country_name].filter(Boolean).join(" · ") })) };
   } catch (e) { return { ok: false, error: erroMeta(e) }; }
@@ -172,7 +172,7 @@ export async function searchInterests(accountId: string, q: string): Promise<Sea
   const query = q.trim().slice(0, 80);
   if (query.length < 2) return { ok: true, results: [] };
   try {
-    const r = await graph<{ data: { id: string; name: string; topic?: string }[] }>(t.token, "search", { params: { type: "adinterest", q: query, limit: 12 } });
+    const r = await graph<{ data: { id: string; name: string; topic?: string }[] }>(t.token, "search", { params: { type: "adinterest", q: query, limit: 12 }, appSecret: t.appSecret });
     return { ok: true, results: (r.data ?? []).map((i) => ({ key: i.id, name: i.name, detail: i.topic })) };
   } catch (e) { return { ok: false, error: erroMeta(e) }; }
 }
@@ -181,7 +181,7 @@ export async function listAudiences(accountId: string): Promise<SearchResult> {
   const t = await tokenOf(accountId);
   if (typeof t === "string") return { ok: false, error: t };
   try {
-    const r = await graph<{ data: { id: string; name: string }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/customaudiences`, { params: { fields: "id,name", limit: 100 } });
+    const r = await graph<{ data: { id: string; name: string }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/customaudiences`, { params: { fields: "id,name", limit: 100 }, appSecret: t.appSecret });
     return { ok: true, results: (r.data ?? []).map((a) => ({ key: a.id, name: a.name })) };
   } catch (e) { return { ok: false, error: erroMeta(e) }; }
 }

@@ -49,8 +49,8 @@ export default async function CampanhasPage({ searchParams }: { searchParams: Pr
         graphPaged<Obj>(t.token, `${act}/${L.path}`, {
           fields: L.fields, limit: 200,
           filtering: [{ field: "effective_status", operator: "IN", value: effectiveFilter(level) }],
-        }),
-        graphPaged<Ins>(t.token, `${act}/insights`, { level, fields: `${L.id},spend,impressions,ctr,actions`, date_preset: periodPreset(periodo), limit: 500 }),
+        }, { appSecret: t.appSecret }),
+        graphPaged<Ins>(t.token, `${act}/insights`, { level, fields: `${L.id},spend,impressions,ctr,actions`, date_preset: periodPreset(periodo), limit: 500 }, { appSecret: t.appSecret }),
       ]);
       const byId = new Map(ins.map((i) => [i[L.id] as string, i]));
       const podeAgir = canAct(me.role, c.id, me.allowedAccountIds);

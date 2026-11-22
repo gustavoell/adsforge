@@ -5,7 +5,7 @@ import type { BulkItem } from "@/lib/db-types";
 import { processItem } from "../worker/process-item";
 import { fakeDb, mkItem } from "./fake-worker-db";
 
-type Call = { method: string; path: string; params: Record<string, unknown> };
+type Call = { method: string; path: string; params: Record<string, unknown>; appSecret?: string | null };
 type Handler = (params: Record<string, unknown>) => unknown;
 const T0 = new Date("2026-11-22T12:00:00Z");
 const JOB_AT = "2026-11-22T11:00:00.500Z";
@@ -22,10 +22,10 @@ function setup(routes: Record<string, Handler | Error> = {}) {
   s.media.push({ id: "M1", kind: "image", storage_path: "m/1.jpg" }, { id: "MV", kind: "video", storage_path: "m/v.mp4" });
   const calls: Call[] = [];
   let seq = 0;
-  const graph = async (_token: string, path: string, opts: { method?: string; params?: Record<string, unknown> } = {}) => {
+  const graph = async (_token: string, path: string, opts: { method?: string; params?: Record<string, unknown>; appSecret?: string | null } = {}) => {
     const method = opts.method ?? "GET";
     const params = opts.params ?? {};
-    calls.push({ method, path, params });
+    calls.push({ method, path, params, appSecret: opts.appSecret });
     const r = routes[`${method} ${path}`];
     if (r instanceof Error) throw r;
     if (r) return r(params);
@@ -385,5 +385,19 @@ describe("processItem", () => {
     await t.run();
     expect(t.s.jobs[0]).toMatchObject({ status: "partial", done: 1, failed: 1 });
     expect(t.s.activity).toEqual([expect.objectContaining({ action: "bulk.concluir", result: "erro", detail: { status: "partial", done: 1, failed: 1 } })]);
+  });
+
+  it("conexão 'app' manda o segredo do próprio app em todas as chamadas; perfil usa o padrão (env)", async () => {
+    const t = setup();
+    t.s.conns.push({ id: "c3", kind: "app", name: "Meu app", token_enc: encrypt("tok3"), app_secret_enc: encrypt("segredo-do-app"), status: "ok", last_error: null });
+    t.s.accounts.push({ id: "A4", fb_account_id: "act_4", connection_id: "c3" });
+    tree(t.s, "A4");
+    tree(t.s, "A1");
+    await t.run();
+    const app = t.calls.filter((c) => c.path.startsWith("act_4/") || c.path.includes("fb"));
+    expect(t.calls.length).toBeGreaterThan(0);
+    expect(t.calls.filter((c) => c.path.startsWith("act_4")).every((c) => c.appSecret === "segredo-do-app")).toBe(true);
+    expect(t.calls.filter((c) => c.path.startsWith("act_1")).every((c) => c.appSecret === undefined)).toBe(true);
+    expect(app.length).toBeGreaterThan(0);
   });
 });

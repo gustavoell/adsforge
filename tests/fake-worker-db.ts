@@ -1,7 +1,7 @@
 import type { BulkItem, BulkJob, MediaUpload } from "@/lib/db-types";
 import type { WorkerDb } from "../worker/db";
 
-type Conn = { id: string; name: string; token_enc: string; status: string; last_error: string | null };
+type Conn = { id: string; name: string; token_enc: string; status: string; last_error: string | null; kind?: string; app_secret_enc?: string | null };
 type Acc = { id: string; fb_account_id: string; connection_id: string | null };
 type MediaRow = { id: string; kind: "image" | "video"; storage_path: string };
 
@@ -69,7 +69,7 @@ export function fakeDb(now: () => Date) {
     async getAccount(id) {
       const a = s.accounts.find((x) => x.id === id)!;
       const c = s.conns.find((x) => x.id === a.connection_id);
-      return { fb_account_id: a.fb_account_id, connection: c ? { id: c.id, name: c.name, token_enc: c.token_enc } : null };
+      return { fb_account_id: a.fb_account_id, connection: c ? { id: c.id, name: c.name, kind: c.kind ?? "profile", token_enc: c.token_enc, app_secret_enc: c.app_secret_enc ?? null } : null };
     },
     async markConnectionExpired(id, error) { Object.assign(s.conns.find((c) => c.id === id)!, { status: "expired", last_error: error }); },
     async getMedia(id) { return s.media.find((m) => m.id === id) ?? null; },

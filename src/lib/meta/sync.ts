@@ -1,4 +1,5 @@
 import { decrypt } from "@/lib/crypto";
+import { appSecretOf } from "./app-secret";
 import { graph, graphPaged, MetaError } from "./client";
 import type { AccountRow, PageRow, Store } from "./store";
 
@@ -45,18 +46,22 @@ const num = (s?: string) => (s === undefined || s === "" || Number.isNaN(Number(
 
 export async function syncConnection(connectionId: string, deps: Partial<SyncDeps> = {}) {
   const db = deps.db ?? (await import("./store")).supabaseStore();
-  const gp = deps.graphPaged ?? graphPaged;
-  const g = deps.graph ?? graph;
+  const gp0 = deps.graphPaged ?? graphPaged;
+  const g0 = deps.graph ?? graph;
   const conn = await db.getConnection(connectionId);
   if (!conn) throw new Error("Conexão não encontrada.");
   try {
     const token = decrypt(conn.token_enc);
+    // o proof usa o segredo do app que emitiu o token (kind 'app' = o da própria conexão)
+    const appSecret = appSecretOf(conn);
+    const gp = ((t, path, params = {}, o = {}) => gp0(t, path, params, { ...o, appSecret })) as typeof graphPaged;
+    const g = ((t, path, o = {}) => g0(t, path, { ...o, appSecret })) as typeof graph;
     const list = <T>(path: string, params: Record<string, unknown> = {}) => tolerant(gp<T>(token, path, params));
 
     let businesses: { id: string; name: string }[];
     let pages: RawPage[];
     const rawAccts: RawAcct[] = [];
-    if (conn.kind === "profile") {
+    if (conn.kind !== "system_user") {
       businesses = await gp<{ id: string; name: string }>(token, "me/businesses", { fields: "id,name" });
       rawAccts.push(...(await gp<RawAcct>(token, "me/adaccounts", { fields: ACCT_FIELDS })));
       pages = await gp<RawPage>(token, "me/accounts", { fields: PAGE_FIELDS });
@@ -110,7 +115,12 @@ export async function syncConnection(connectionId: string, deps: Partial<SyncDep
     await db.markMissing(connectionId, [...accounts.keys()]);
     await db.savePages(connectionId, [...pageRows.values()]);
     await db.savePixels(pixels);
-    await db.patchConnection(connectionId, { status: "ok", last_error: null, last_sync_at: now });
+    // permissões liberadas (perfil/app); usuário do sistema não tem /me/permissions
+    const perms = conn.kind === "system_user" ? null : await gp<{ permission: string; status: string }>(token, "me/permissions").catch(() => null);
+    await db.patchConnection(connectionId, {
+      status: "ok", last_error: null, last_sync_at: now,
+      ...(perms ? { permissions: perms.filter((p) => p.status === "granted").map((p) => p.permission) } : {}),
+    });
     return { accounts: accounts.size, pages: pageRows.size, pixels: pixels.length };
   } catch (e) {
     const m = e instanceof MetaError ? e : null;

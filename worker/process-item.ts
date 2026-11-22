@@ -1,4 +1,5 @@
 import { decrypt } from "@/lib/crypto";
+import { appSecretOf } from "@/lib/meta/app-secret";
 import { MetaError, type GraphOpts } from "@/lib/meta/client";
 import type { BulkItem, BulkJob } from "@/lib/db-types";
 import type { WorkerDb } from "./db";
@@ -37,6 +38,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
   const { db, graph, now } = deps;
   const job = await db.getJob(item.job_id);
   let outcome: string;
+  let appSecret: string | undefined; // segredo do app que emitiu o token (só conexão "app"; senão o do env)
   let conn = null as { id: string; name: string } | null; // preenchida em run(); `as` evita o TS estreitar para null
 
   const finish = async (patch: Parameters<WorkerDb["updateItem"]>[2]) => {
@@ -113,6 +115,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
     if (!acc.connection) throw new Fail(NO_CONN);
     conn = acc.connection;
     const token = decrypt(acc.connection.token_enc);
+    appSecret = appSecretOf(acc.connection);
     const act = acc.fb_account_id;
     let parentFb: string | undefined;
     if (item.parent_id) {
@@ -143,7 +146,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
     let res: { id: string };
     await own();
     try {
-      res = await graph<{ id: string }>(token, path, { method: "POST", params });
+      res = await graph<{ id: string }>(token, path, { method: "POST", params, appSecret });
     } catch (e) {
       if (!(e instanceof MetaError) || e.kind !== "temporary") throw e;
       const adopted = await adopt().catch(() => null);
@@ -155,7 +158,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
 
     async function lookup(edge: string) {
       const r = await graph<{ data?: { id: string; name: string; created_time: string }[] }>(token, edge, {
-        params: { filtering: [{ field: "name", operator: "EQUAL", value: item.name }], fields: "id,name,created_time", limit: 50 },
+        params: { filtering: [{ field: "name", operator: "EQUAL", value: item.name }], fields: "id,name,created_time", limit: 50 }, appSecret,
       });
       // created_time da Meta vem em segundos
       const since = Math.floor(Date.parse(job.created_at) / 1000) * 1000;
@@ -178,12 +181,12 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
         if (isVideo) {
           const url = await db.signedMediaUrl(media.storage_path, 3600);
           await own();
-          const r = await graph<{ id: string }>(token, `${act}/advideos`, { method: "POST", params: { file_url: url } });
+          const r = await graph<{ id: string }>(token, `${act}/advideos`, { method: "POST", params: { file_url: url }, appSecret });
           up = { media_id: media.id, ad_account_id: item.ad_account_id, fb_hash: up?.fb_hash ?? null, fb_video_id: r.id };
         } else {
           const bytes = (await db.downloadMedia(media.storage_path)).toString("base64");
           await own();
-          const r = await graph<{ images?: Record<string, { hash: string }> }>(token, `${act}/adimages`, { method: "POST", params: { bytes } });
+          const r = await graph<{ images?: Record<string, { hash: string }> }>(token, `${act}/adimages`, { method: "POST", params: { bytes }, appSecret });
           const hash = Object.values(r.images ?? {})[0]?.hash;
           if (!hash) throw new Fail("A Meta não devolveu o hash da imagem.");
           up = { media_id: media.id, ad_account_id: item.ad_account_id, fb_hash: hash, fb_video_id: up?.fb_video_id ?? null };
@@ -192,7 +195,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
       }
       let picture: string | undefined;
       if (isVideo) {
-        const v = await graph<{ status?: string | { video_status?: string }; picture?: string }>(token, up!.fb_video_id!, { params: { fields: "status,picture" } });
+        const v = await graph<{ status?: string | { video_status?: string }; picture?: string }>(token, up!.fb_video_id!, { params: { fields: "status,picture" }, appSecret });
         const vs = typeof v.status === "string" ? v.status : v.status?.video_status;
         // sem miniatura ainda também é "não pronto": o criativo de vídeo precisa dela
         if (vs !== "ready" || !v.picture) {
@@ -206,7 +209,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
       await own();
       const r = await graph<{ id: string }>(token, `${act}/adcreatives`, {
         method: "POST",
-        params: { name: item.name, ...creativeSpec(p, isVideo ? { video_id: up!.fb_video_id!, picture } : { hash: up!.fb_hash! }) },
+        params: { name: item.name, ...creativeSpec(p, isVideo ? { video_id: up!.fb_video_id!, picture } : { hash: up!.fb_hash! }) }, appSecret,
       });
       creativeId = r.id;
       // guarda já: um retry do anúncio não recria o criativo

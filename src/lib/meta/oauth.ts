@@ -41,17 +41,18 @@ async function getStore(db?: Store) {
 
 // grava (ou reconecta, se o mesmo perfil/usuário/BM já existe) uma conexão
 async function upsertConnection(
-  row: { kind: Connection["kind"]; name: string; fbUserId: string; fbBusinessId: string | null; token: string; expiresAt: Date | null; createdBy: string | null },
+  row: { kind: Connection["kind"]; name: string; fbUserId: string; fbBusinessId: string | null; token: string; expiresAt: Date | null; createdBy: string | null; appId?: string; appSecret?: string },
   db: Store,
 ): Promise<Connection> {
   const token_enc = encrypt(row.token);
   const token_expires_at = row.expiresAt?.toISOString() ?? null;
-  const found = await db.findConnection(row.kind, row.fbUserId, row.fbBusinessId);
+  const app = row.appSecret ? { app_id: row.appId ?? null, app_secret_enc: encrypt(row.appSecret) } : {};
+  const found = await db.findConnection(row.kind, row.fbUserId, row.fbBusinessId, row.appId);
   if (found) {
-    await db.patchConnection(found.id, { name: row.name, token_enc, token_expires_at, status: "ok", last_error: null });
+    await db.patchConnection(found.id, { name: row.name, token_enc, token_expires_at, status: "ok", last_error: null, ...app });
     return { ...found, name: row.name, token_expires_at, status: "ok", last_error: null };
   }
-  return db.insertConnection({ kind: row.kind, name: row.name, fb_user_id: row.fbUserId, fb_business_id: row.fbBusinessId, token_enc, token_expires_at, created_by: row.createdBy });
+  return db.insertConnection({ kind: row.kind, name: row.name, fb_user_id: row.fbUserId, fb_business_id: row.fbBusinessId, token_enc, token_expires_at, created_by: row.createdBy, ...app });
 }
 
 export async function saveProfile(
@@ -74,5 +75,27 @@ export async function addSystemUser(
   return upsertConnection(
     { kind: "system_user", name: bm.name, fbUserId: me.id, fbBusinessId: businessId, token, expiresAt: null, createdBy: deps.createdBy ?? null },
     db,
+  );
+}
+
+// "App do Facebook": valida o token (/me com o proof do segredo DESSE app), troca por um de longa duração
+// e guarda token + App ID + App Secret cifrados; lança MetaError se algo falhar
+export async function addAppConnection(
+  input: { appId: string; appSecret: string; token: string },
+  deps: { graph?: typeof graph; db?: Store; createdBy?: string | null } = {},
+): Promise<Connection> {
+  const g = deps.graph ?? graph;
+  const me = await g<{ id: string; name?: string }>(input.token, "me", { params: { fields: "id,name" }, appSecret: input.appSecret });
+  const long = await g<Token>(`${input.appId}|${input.appSecret}`, "oauth/access_token", {
+    params: { grant_type: "fb_exchange_token", client_id: input.appId, client_secret: input.appSecret, fb_exchange_token: input.token },
+    appSecret: null,
+  });
+  return upsertConnection(
+    {
+      kind: "app", name: me.name ?? `App ${input.appId}`, fbUserId: me.id, fbBusinessId: null, token: long.access_token,
+      expiresAt: long.expires_in ? new Date(Date.now() + long.expires_in * 1000) : null, createdBy: deps.createdBy ?? null,
+      appId: input.appId, appSecret: input.appSecret,
+    },
+    await getStore(deps.db),
   );
 }
