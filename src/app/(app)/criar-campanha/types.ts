@@ -5,7 +5,10 @@ export type Draft = Partial<BulkConfig>;
 // estado só da tela, guardado dentro do rascunho (o zod descarta ao publicar)
 export type UI = { groupOf: Record<string, number>; tform: TForm; customTargeting?: string; existingOn?: boolean };
 
-export type AccountOpt = { id: string; name: string; currency: string | null; fbId: string; connectionId: string | null; block: string | null };
+export type AccountOpt = {
+  id: string; name: string; currency: string | null; fbId: string; connectionId: string | null; block: string | null;
+  status: string | null; timezone: string | null; noPayment: boolean;
+};
 export type PageOpt = { id: string; connectionId: string; fbPageId: string; name: string; igId: string | null; igUser: string | null };
 export type PixelOpt = { adAccountId: string; fbPixelId: string; name: string };
 export type MediaOpt = { id: string; name: string; kind: "image" | "video"; thumb: string | null; ready: boolean };

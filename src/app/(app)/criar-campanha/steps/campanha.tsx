@@ -1,5 +1,5 @@
 "use client";
-import { ChevronRight, Coins, Eye, Layers, Megaphone, MousePointerClick, RefreshCw, Search, ShoppingBag, ShoppingCart, UserPlus, Wand2 } from "lucide-react";
+import { ChevronRight, Coins, Eye, Layers, Megaphone, MousePointerClick, RefreshCw, ShoppingBag, ShoppingCart, UserPlus, Wand2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { BID_LABELS, bidOptions, coerceBid } from "@/lib/bulk/wizard";
 import { cn } from "@/lib/utils";
 import { listExistingCampaigns, sincronizarContas, type ExistingCampaign } from "../actions";
 import type { Draft, StepProps } from "../types";
+import { AccountPicker } from "./account-picker";
 import { NomenclaturaModal, previewVars, type Level } from "./nomenclatura";
 import { Eyebrow, field, Field, num, OptionCard, Segmented, Switch } from "./ui";
 
@@ -25,17 +26,14 @@ const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
   const router = useRouter();
-  const [filtro, setFiltro] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const accounts = cfg.accounts ?? [];
-  const chosen = new Set(accounts.map((a) => a.adAccountId));
   const budget = cfg.budget ?? { mode: "CBO" as const, amount: 0, type: "daily" as const };
   const nivel = cfg.creativeLevel ?? "AD";
   const objective: Obj = cfg.objective ?? "OUTCOME_SALES";
   const bid = coerceBid(objective, cfg.bidStrategy ?? "LOWEST_COST_WITHOUT_CAP");
   const naming = cfg.naming ?? { campaign: "", adset: "", ad: "" };
-  const lista = lk.accounts.filter((a) => a.name.toLowerCase().includes(filtro.toLowerCase()));
   const currencies = [...new Set(accounts.map((a) => lk.accounts.find((x) => x.id === a.adAccountId)?.currency).filter((c): c is string => !!c))];
   const namingPresets = lk.presets.filter((p) => p.kind === "naming");
   const [nIdx, setNIdx] = useState(0);
@@ -62,8 +60,6 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
     if (list.length !== 1 && exOn) { set({ accounts: list, existingCampaign: undefined }); setUI({ existingOn: false }); }
     else set({ accounts: list, ...(ex ? { existingCampaign: undefined } : {}) }); // trocar a conta invalida a campanha escolhida
   };
-  const toggle = (id: string) => setAccounts(chosen.has(id) ? accounts.filter((a) => a.adAccountId !== id) : [...accounts, mk(id)]);
-  const todas = () => setAccounts([...accounts, ...lista.filter((a) => !a.block && !chosen.has(a.id)).slice(0, 100 - accounts.length).map((a) => mk(a.id))]);
   const setObjective = (o: Obj) => set({ objective: o, bidStrategy: coerceBid(o, bid) });
   const gerar = () => {
     if (!namingPresets.length) return set({ naming: { campaign: "{objetivo} | {conta} | {n}", adset: "Conjunto {conjunto_n}", ad: "{criativo} | {anuncio_n}" } });
@@ -98,32 +94,15 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
         <div className="space-y-2">
           <Eyebrow>Identificação</Eyebrow>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium">Contas de anúncio ({accounts.length}/100)</span>
+            <span className="text-xs font-medium">Contas de anúncio <span className="text-destructive">*</span></span>
             <Button type="button" size="sm" variant="outline" disabled={syncing} onClick={() => void sincronizar()}><RefreshCw className={syncing ? "animate-spin" : ""} /> Sincronizar</Button>
           </div>
           {syncMsg && <p role={syncMsg.ok ? "status" : "alert"} className={`text-xs ${syncMsg.ok ? "text-muted-foreground" : "text-destructive"}`}>{syncMsg.text}</p>}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2 top-[9px] size-4 text-muted-foreground" />
-              <input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Buscar contas" aria-label="Buscar contas" className={`${field} w-56 pl-8`} />
-            </div>
-            <Button type="button" size="sm" variant="outline" onClick={todas}>Selecionar disponíveis</Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setAccounts([])}>Limpar</Button>
-          </div>
-          <ul className="grid max-h-60 gap-2 overflow-auto sm:grid-cols-2">
-            {lista.map((a) => (
-              <li key={a.id}>
-                <label className={`flex items-start gap-2 rounded-lg border border-white/10 px-3 py-2 text-[13px] ${a.block ? "opacity-50" : chosen.has(a.id) ? "border-primary bg-primary/10" : "cursor-pointer hover:bg-muted/40"}`}>
-                  <input type="checkbox" className="mt-1" disabled={!!a.block || (!chosen.has(a.id) && accounts.length >= 100)} checked={chosen.has(a.id)} onChange={() => toggle(a.id)} />
-                  <span className="min-w-0">
-                    <span className="block truncate">{a.name}</span>
-                    <span className="block text-xs text-muted-foreground">{a.block ?? a.currency ?? ""}</span>
-                  </span>
-                </label>
-              </li>
-            ))}
-            {lista.length === 0 && <li className="text-sm text-muted-foreground">Nenhuma conta encontrada.</li>}
-          </ul>
+          <AccountPicker
+            accounts={lk.accounts}
+            selected={accounts.map((a) => a.adAccountId)}
+            onChange={(ids) => setAccounts(ids.map((id) => accounts.find((a) => a.adAccountId === id) ?? mk(id)))}
+          />
 
           <div className="space-y-3 rounded-lg border border-white/10 px-3 py-2.5">
             <div className="flex items-center justify-between gap-3">

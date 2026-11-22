@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { canAct } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
 import { accountBlock, defaultTForm } from "@/lib/bulk/plan";
+import { noPayment } from "@/lib/contas";
 import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { Draft, Lookups, UI } from "./types";
@@ -15,7 +16,7 @@ export default async function CriarCampanhaPage({ searchParams }: { searchParams
   const sb = await createClient(); // RLS: só contas liberadas ao membro
 
   const [{ data: accts }, { data: pgs }, { data: pxs }, { data: media }, { data: presets }, draft] = await Promise.all([
-    sb.from("ad_accounts").select("id,name,nickname,currency,fb_account_id,connection_id,status,archived").eq("archived", false).order("name"),
+    sb.from("ad_accounts").select("id,name,nickname,currency,fb_account_id,connection_id,status,archived,timezone,payment_state,last_sync_at").eq("archived", false).order("name"),
     sb.from("pages").select("id,connection_id,fb_page_id,name,ig_account_id,ig_username").eq("can_advertise", true).order("name"),
     sb.from("pixels").select("ad_account_id,fb_pixel_id,name"),
     sb.from("media").select("id,name,kind,storage_path").eq("status", "ready").order("name").limit(300),
@@ -31,7 +32,11 @@ export default async function CriarCampanhaPage({ searchParams }: { searchParams
   }
 
   const lk: Lookups = {
-    accounts: (accts ?? []).map((a) => ({ id: a.id, name: a.nickname || a.name, currency: a.currency, fbId: a.fb_account_id, connectionId: a.connection_id, block: accountBlock(a, canAct(me.role, a.id, me.allowedAccountIds)) })),
+    accounts: (accts ?? []).map((a) => ({
+      id: a.id, name: a.nickname || a.name, currency: a.currency, fbId: a.fb_account_id, connectionId: a.connection_id,
+      block: accountBlock(a, canAct(me.role, a.id, me.allowedAccountIds)),
+      status: a.status, timezone: a.timezone, noPayment: noPayment(a.payment_state, a.last_sync_at),
+    })),
     pages: (pgs ?? []).map((p) => ({ id: p.id, connectionId: p.connection_id, fbPageId: p.fb_page_id, name: p.name, igId: p.ig_account_id, igUser: p.ig_username })),
     pixels: (pxs ?? []).map((p) => ({ adAccountId: p.ad_account_id, fbPixelId: p.fb_pixel_id, name: p.name })),
     media: (media ?? []).map((m) => ({ id: m.id, name: m.name, kind: m.kind, thumb: thumbs.get(m.storage_path) ?? null, ready: true })),
