@@ -1,0 +1,118 @@
+import type { Role } from "@/lib/auth/permissions";
+
+export type Member = { user_id: string; name: string; role: Role };
+
+// sem token_enc: é o que o UI (papel authenticated) consegue ler
+export type Connection = {
+  id: string;
+  kind: "profile" | "system_user";
+  name: string;
+  fb_user_id: string | null;
+  fb_business_id: string | null;
+  token_expires_at: string | null;
+  status: "ok" | "expired" | "error";
+  last_error: string | null;
+  last_sync_at: string | null;
+  created_by: string | null;
+};
+export type ConnectionSecret = Connection & { token_enc: string };
+
+export type BusinessRow = { id: string; connection_id: string; fb_business_id: string; name: string };
+
+export type AdAccount = {
+  id: string;
+  connection_id: string;
+  fb_account_id: string;
+  name: string;
+  nickname: string | null;
+  currency: string | null;
+  timezone: string | null;
+  status: string | null;
+  amount_spent: number | null;
+  balance: number | null;
+  payment_state: string | null;
+  ownership: "propria" | "cliente" | "indefinida";
+  archived: boolean;
+  last_sync_at: string | null;
+};
+
+export type Page = {
+  id: string;
+  connection_id: string;
+  fb_page_id: string;
+  name: string;
+  picture_url: string | null;
+  ig_account_id: string | null;
+  ig_username: string | null;
+  can_advertise: boolean;
+};
+
+export type Pixel = { id: string; ad_account_id: string; fb_pixel_id: string; name: string };
+export type MediaFolder = { id: string; parent_id: string | null; name: string };
+
+export type Media = {
+  id: string;
+  folder_id: string | null;
+  name: string;
+  kind: "image" | "video";
+  storage_path: string;
+  size_bytes: number | null;
+  width: number | null;
+  height: number | null;
+  status: "processing" | "ready" | "error";
+  error: string | null;
+};
+
+export type MediaUpload = {
+  media_id: string;
+  ad_account_id: string;
+  fb_hash: string | null;
+  fb_video_id: string | null;
+};
+
+export type Preset = {
+  id: string;
+  kind: "campaign" | "naming" | "text" | "targeting";
+  name: string;
+  data: Record<string, unknown>;
+  created_by: string | null;
+};
+
+export type BulkJob = {
+  id: string;
+  name: string;
+  config: Record<string, unknown>;
+  status: "draft" | "queued" | "running" | "done" | "partial" | "failed" | "canceled";
+  total: number;
+  done: number;
+  failed: number;
+  created_by: string | null;
+  created_at: string;
+};
+
+export type BulkItem = {
+  id: string;
+  job_id: string;
+  ad_account_id: string;
+  level: "campaign" | "adset" | "ad";
+  parent_id: string | null;
+  seq: number;
+  name: string;
+  payload: Record<string, unknown>;
+  status: "pending" | "running" | "done" | "failed" | "canceled";
+  fb_id: string | null;
+  error: string | null;
+  attempts: number;
+  next_attempt_at: string | null;
+};
+
+export type ActivityLog = {
+  id: string;
+  user_id: string | null;
+  action: string;
+  target_type: string | null;
+  target_id: string | null;
+  result: "ok" | "erro";
+  detail: Record<string, unknown> | null;
+  created_at: string;
+};

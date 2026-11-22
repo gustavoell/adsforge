@@ -1,0 +1,77 @@
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "fs";
+import { beforeAll, describe, expect, it } from "vitest";
+
+const DONO = "00000000-0000-0000-0000-000000000001";
+const GESTOR = "00000000-0000-0000-0000-000000000002";
+const GESTOR2 = "00000000-0000-0000-0000-000000000003";
+const VIS = "00000000-0000-0000-0000-000000000004";
+const ACC1 = "10000000-0000-0000-0000-000000000001";
+const ACC2 = "10000000-0000-0000-0000-000000000002";
+
+let db: PGlite;
+
+// executa como `authenticated` com o usuário dado; sempre volta ao superuser
+async function as<T>(uid: string, sql: string): Promise<T[]> {
+  await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub','${uid}',false)`);
+  try {
+    return (await db.query<T>(sql)).rows;
+  } finally {
+    await db.exec("reset role");
+  }
+}
+
+beforeAll(async () => {
+  db = new PGlite();
+  await db.exec(`
+    create schema auth;
+    create table auth.users(id uuid primary key, email text);
+    create function auth.uid() returns uuid language sql stable as
+      $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    create role authenticated; create role anon; create role service_role;
+    grant usage on schema auth to authenticated, anon, service_role;
+    grant usage on schema public to authenticated, anon, service_role;
+    alter default privileges in schema public grant all on tables to authenticated, anon, service_role;
+  `);
+  await db.exec(readFileSync("supabase/migrations/0001_init.sql", "utf8"));
+  await db.exec(`
+    insert into auth.users values ('${DONO}','d@x'),('${GESTOR}','g@x'),('${GESTOR2}','g2@x'),('${VIS}','v@x');
+    insert into members values ('${DONO}','Dono','dono'),('${GESTOR}','Gestor','gestor'),
+      ('${GESTOR2}','Gestor2','gestor'),('${VIS}','Vis','visualizador');
+    insert into connections(id,kind,name,token_enc,created_by)
+      values ('20000000-0000-0000-0000-000000000001','profile','c1','segredo','${DONO}');
+    insert into ad_accounts(id,connection_id,fb_account_id,name) values
+      ('${ACC1}','20000000-0000-0000-0000-000000000001','act_1','A1'),
+      ('${ACC2}','20000000-0000-0000-0000-000000000001','act_2','A2');
+    insert into member_accounts values ('${GESTOR2}','${ACC1}');
+  `);
+});
+
+describe("migration + RLS", () => {
+  it("gestor sem conta liberada vê 0 ad_accounts", async () => {
+    expect(await as(GESTOR, "select id from ad_accounts")).toHaveLength(0);
+  });
+  it("gestor com uma conta liberada vê só ela", async () => {
+    const r = await as<{ id: string }>(GESTOR2, "select id from ad_accounts");
+    expect(r.map((x) => x.id)).toEqual([ACC1]);
+  });
+  it("dono vê todas", async () => {
+    expect(await as(DONO, "select id from ad_accounts")).toHaveLength(2);
+  });
+  it("token_enc não é selecionável e gestor não insere em connections", async () => {
+    await expect(as(DONO, "select token_enc from connections")).rejects.toThrow(/permission denied/);
+    await expect(as(DONO, "select * from connections")).rejects.toThrow(/permission denied/);
+    expect(await as(DONO, "select id, name from connections")).toHaveLength(1);
+    await expect(
+      as(GESTOR, "insert into connections(kind,name,token_enc) values ('profile','x','y')"),
+    ).rejects.toThrow(/row-level security/);
+  });
+  it("visualizador não insere nem atualiza bulk_jobs", async () => {
+    await expect(
+      as(VIS, `insert into bulk_jobs(name,config,created_by) values ('j','{}','${VIS}')`),
+    ).rejects.toThrow(/row-level security/);
+    await db.exec(`insert into bulk_jobs(id,name,config,created_by) values ('30000000-0000-0000-0000-000000000001','j','{}','${DONO}')`);
+    const r = await as(VIS, "update bulk_jobs set name='z' returning id");
+    expect(r).toHaveLength(0);
+  });
+});
