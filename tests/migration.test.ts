@@ -74,4 +74,26 @@ describe("migration + RLS", () => {
     const r = await as(VIS, "update bulk_jobs set name='z' returning id");
     expect(r).toHaveLength(0);
   });
+  it("dono atualiza job de gestor", async () => {
+    const J = "30000000-0000-0000-0000-000000000002";
+    await db.exec(`insert into bulk_jobs(id,name,config,created_by) values ('${J}','g','{}','${GESTOR}')`);
+    expect(await as(DONO, `update bulk_jobs set status='canceled' where id='${J}' returning id`)).toHaveLength(1);
+  });
+  it("gestor não vê job cujos itens estão só em conta não liberada", async () => {
+    const J = "30000000-0000-0000-0000-000000000003";
+    await db.exec(`insert into bulk_jobs(id,name,config,created_by) values ('${J}','x','{}','${DONO}');
+      insert into bulk_items(job_id,ad_account_id,level,name) values ('${J}','${ACC2}','campaign','c')`);
+    expect(await as(GESTOR2, `select id from bulk_jobs where id='${J}'`)).toHaveLength(0);
+    expect(await as(DONO, `select id from bulk_jobs where id='${J}'`)).toHaveLength(1);
+  });
+  it("apagar connection preserva ad_account e bulk_items", async () => {
+    await db.exec(`insert into connections(id,kind,name,token_enc) values ('20000000-0000-0000-0000-000000000009','profile','tmp','x');
+      insert into ad_accounts(id,connection_id,fb_account_id,name) values ('10000000-0000-0000-0000-000000000009','20000000-0000-0000-0000-000000000009','act_9','A9');
+      insert into bulk_items(job_id,ad_account_id,level,name) values ('30000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000009','campaign','k');
+      delete from connections where id='20000000-0000-0000-0000-000000000009'`);
+    const a = await db.query("select connection_id from ad_accounts where id='10000000-0000-0000-0000-000000000009'");
+    expect(a.rows).toHaveLength(1);
+    const i = await db.query("select 1 from bulk_items where ad_account_id='10000000-0000-0000-0000-000000000009'");
+    expect(i.rows).toHaveLength(1);
+  });
 });

@@ -29,7 +29,7 @@ create table businesses (
 
 create table ad_accounts (
   id uuid primary key default gen_random_uuid(),
-  connection_id uuid not null references connections(id) on delete cascade,
+  connection_id uuid references connections(id) on delete set null,
   fb_account_id text not null unique,
   name text not null,
   nickname text,
@@ -100,7 +100,7 @@ create table presets (
   kind text not null check (kind in ('campaign','naming','text','targeting')),
   name text not null,
   data jsonb not null default '{}',
-  created_by uuid references auth.users(id)
+  created_by uuid default auth.uid() references auth.users(id)
 );
 
 create table bulk_jobs (
@@ -112,7 +112,7 @@ create table bulk_jobs (
   total int not null default 0,
   done int not null default 0,
   failed int not null default 0,
-  created_by uuid references auth.users(id),
+  created_by uuid default auth.uid() references auth.users(id),
   created_at timestamptz not null default now()
 );
 
@@ -210,10 +210,12 @@ create policy media_write on media for all using (can_write()) with check (can_w
 create policy presets_read on presets for select using (is_member());
 create policy presets_write on presets for all using (can_write()) with check (can_write());
 
-create policy bulk_jobs_read on bulk_jobs for select using (is_member());
+create policy bulk_jobs_read on bulk_jobs for select using (
+  is_dono() or created_by = auth.uid()
+  or exists (select 1 from bulk_items i where i.job_id = bulk_jobs.id and can_see_account(i.ad_account_id)));
 create policy bulk_jobs_write on bulk_jobs for all
   using (can_write() and (is_dono() or created_by = auth.uid()))
-  with check (can_write() and created_by = auth.uid());
+  with check (can_write() and (is_dono() or created_by = auth.uid()));
 
 create policy bulk_items_read on bulk_items for select using (can_see_account(ad_account_id));
 create policy bulk_items_write on bulk_items for all
@@ -221,7 +223,7 @@ create policy bulk_items_write on bulk_items for all
   with check (can_write() and can_see_account(ad_account_id));
 
 create policy activity_log_read on activity_log for select using (is_dono() or user_id = auth.uid());
-create policy activity_log_insert on activity_log for insert with check (user_id = auth.uid());
+create policy activity_log_insert on activity_log for insert with check (is_member() and user_id = auth.uid());
 
 -- grants: nada para anon; token_enc fora do select de authenticated
 -- (service_role ignora RLS e grants de coluna no Supabase)
