@@ -64,7 +64,8 @@ describe("campanhas", () => {
     expect(copyBlock(4)).toContain("Gerenciador da Meta");
   });
   it("tipo do objeto precisa bater com o nível", () => {
-    expect(typeMatches("ad", "Ad")).toBe(true);
+    for (const [l, t] of [["campaign", "campaign"], ["campaign", "Campaign"], ["adset", "adset"], ["adset", "AdSet"], ["adset", "ad_set"], ["ad", "Ad"]] as const) expect(typeMatches(l, t)).toBe(true);
+    expect(typeMatches("adset", "ad")).toBe(false);
     expect(typeMatches("campaign", "AdSet")).toBe(false);
     expect(typeMatches("adset", undefined)).toBe(false);
   });

@@ -70,6 +70,6 @@ export const MAX_COPY_CHILDREN = 3;
 export const copyBlock = (children: number): string | null =>
   children > MAX_COPY_CHILDREN ? "Esta campanha tem muitos conjuntos/anúncios para duplicar de uma vez. A duplicação em massa chega na próxima fase; por enquanto use o Gerenciador da Meta." : null;
 
-// tipo devolvido por `metadata=1` precisa bater com o nível pedido
-const META_TYPE = { campaign: "Campaign", adset: "AdSet", ad: "Ad" } as const;
-export const typeMatches = (level: "campaign" | "adset" | "ad", type: unknown): boolean => type === META_TYPE[level];
+// tipo devolvido por `metadata=1` precisa bater com o nível pedido ("AdSet", "adset", "ad_set" valem igual)
+export const typeMatches = (level: "campaign" | "adset" | "ad", type: unknown): boolean =>
+  typeof type === "string" && type.toLowerCase().replace(/[^a-z]/g, "") === level;
