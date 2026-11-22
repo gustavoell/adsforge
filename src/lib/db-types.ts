@@ -21,7 +21,7 @@ export type BusinessRow = { id: string; connection_id: string; fb_business_id: s
 
 export type AdAccount = {
   id: string;
-  connection_id: string;
+  connection_id: string | null;
   fb_account_id: string;
   name: string;
   nickname: string | null;
