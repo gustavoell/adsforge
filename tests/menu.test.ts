@@ -4,9 +4,9 @@ import { MENU_GROUPS, menuItems } from "@/lib/menu";
 describe("menuItems", () => {
   it("ordem do menu (botão Criar campanha primeiro)", () => {
     expect(menuItems.map((i) => i.label)).toEqual([
-      "Criar campanha", "Dashboard", "Perfis", "Contas de anúncio", "Páginas", "Catálogo", "Pixels",
-      "Campanhas", "Fila de processamento", "Biblioteca de mídia", "Públicos", "Presets",
-      "Tutoriais", "Central de ajuda", "Métricas", "Histórico", "Configurações",
+      "Criar Nova Campanha", "Dashboard", "Perfis Facebook", "Contas de Anúncio", "Páginas", "Catálogo", "Pixels",
+      "Campanhas", "Fila de Processamento", "Biblioteca de Mídia", "Públicos", "Presets",
+      "Tutoriais", "Central de Ajuda", "Métricas", "Histórico", "Configurações",
     ]);
   });
   it("grupo Ativos é contíguo e tem ícone", () => {
@@ -16,7 +16,7 @@ describe("menuItems", () => {
   });
   it("seções", () => {
     const sec = (l: string) => menuItems.find((i) => i.label === l)?.section;
-    expect(sec("Públicos")).toBe("Gestão de anúncios");
+    expect(sec("Públicos")).toBe("Gestão de Anúncios");
     expect(sec("Métricas")).toBe("Relatórios");
     expect(sec("Tutoriais")).toBe("Aprendizado");
     expect(sec("Pixels")).toBe("Contas");
