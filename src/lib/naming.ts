@@ -2,7 +2,7 @@ import { fromMinorUnits } from "@/lib/meta/money";
 
 export type NameVars = {
   conta: string;
-  data: Date;
+  data: Date; // data programada (schedule.start ou agora)
   n: number;
   campanha_n: number;
   conjunto_n: number;
@@ -11,20 +11,62 @@ export type NameVars = {
   objetivo: string;
   pais: string;
   timeZone?: string; // fuso da conta; padrão America/Sao_Paulo
+  // novos (opcionais: ausentes viram "")
+  apelido?: string;
+  conta_id?: string;
+  orcamento?: string;
+  estrutura?: string;
+  seq_global?: number;
+  pixel?: string;
+  lote?: string;
+  paises?: string;
+  agora?: Date; // data atual para {hoje:...}; padrão = data
+  seqStart?: string; // início de {n}; a largura vem do texto ("01" -> 2 dígitos)
+  custom?: Record<string, string>; // {x:nome}
 };
 
-export const NAME_VARS = ["conta", "data", "n", "campanha_n", "conjunto_n", "anuncio_n", "criativo", "objetivo", "pais"] as const;
+export const NAME_VARS = [
+  "conta", "apelido", "conta_id", "data", "n", "campanha_n", "conjunto_n", "anuncio_n", "criativo", "objetivo", "pais", "paises",
+  "orcamento", "estrutura", "seq_global", "pixel", "lote", "ano", "ano2", "mes", "dia",
+] as const;
+export const DATE_FORMATS_BR = ["DD_MM_AA", "DD-MM-AA", "DD.MM.AA", "DD/MM/AA", "DDMMAA", "DD_MM_AAAA", "DD.MM", "DD/MM", "DD_MM", "DD-MM"] as const;
+export const DATE_FORMATS_US = ["MM_DD_AA", "MM-DD-AA", "MM.DD.AA", "MM/DD/AA", "MMDDAA", "MM_DD_AAAA", "MM_DD", "MM-DD", "MM.DD", "MM/DD"] as const;
+const DATE_FORMATS: readonly string[] = [...DATE_FORMATS_BR, ...DATE_FORMATS_US];
 export const MAX_NAME_BYTES = 400;
+export const CUSTOM_NAME_RE = /^[a-z0-9_]{1,20}$/;
+
+// {nome}, {nome:arg}; arg sem chaves
+const TOKEN = /\{(\w+)(?::([^{}]*))?\}/g;
+
+function dateParts(d: Date, timeZone: string) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d).map((x) => [x.type, x.value]));
+  return { AAAA: p.year, AA: p.year.slice(-2), MM: p.month, DD: p.day };
+}
+const fmtDate = (d: Date, tz: string, f: string) => { const p = dateParts(d, tz); return f.replace(/AAAA|AA|DD|MM/g, (k) => p[k as keyof typeof p]); };
+
+function resolve(k: string, arg: string | undefined, v: NameVars): string | null {
+  const tz = v.timeZone ?? "America/Sao_Paulo";
+  if (k === "data" || k === "hoje") {
+    const d = k === "hoje" ? (v.agora ?? v.data) : v.data;
+    if (arg === undefined) return k === "data" ? fmtDate(d, tz, "DD/MM") : null;
+    return DATE_FORMATS.includes(arg) ? fmtDate(d, tz, arg) : null;
+  }
+  if (k === "x") return arg !== undefined && v.custom && Object.hasOwn(v.custom, arg) ? v.custom[arg] : null;
+  if (arg !== undefined) return null;
+  if (k === "ano" || k === "ano2" || k === "mes" || k === "dia") return dateParts(v.data, tz)[({ ano: "AAAA", ano2: "AA", mes: "MM", dia: "DD" } as const)[k]];
+  if (k === "n") {
+    const start = parseInt(v.seqStart ?? "1", 10);
+    return String((Number.isFinite(start) ? start : 1) + v.n - 1).padStart((v.seqStart ?? "1").length, "0");
+  }
+  if (!(NAME_VARS as readonly string[]).includes(k)) return null;
+  return String((v as Record<string, unknown>)[k] ?? "");
+}
 
 const enc = new TextEncoder(); // client-safe (sem Buffer)
 const bytes = (s: string) => enc.encode(s).length;
 
 export function renderName(template: string, vars: NameVars): { name: string; truncated: boolean } {
-  const full = template.replace(/\{(\w+)\}/g, (m, k: string) => {
-    if (!(NAME_VARS as readonly string[]).includes(k)) return m;
-    if (k === "data") return new Intl.DateTimeFormat("pt-BR", { timeZone: vars.timeZone ?? "America/Sao_Paulo", day: "2-digit", month: "2-digit" }).format(vars.data);
-    return String(vars[k as Exclude<keyof NameVars, "timeZone">]);
-  });
+  const full = template.replace(TOKEN, (m, k: string, arg?: string) => resolve(k, arg, vars) ?? m);
   if (bytes(full) <= MAX_NAME_BYTES) return { name: full, truncated: false };
   let name = "";
   let used = 0;
@@ -38,9 +80,15 @@ export function renderName(template: string, vars: NameVars): { name: string; tr
   return { name, truncated: true };
 }
 
-export function unknownVars(template: string): string[] {
+// customNames: se informado, {x:nome} com nome fora da lista também conta como desconhecida
+export function unknownVars(template: string, customNames?: string[]): string[] {
   const out = new Set<string>();
-  for (const m of template.matchAll(/\{(\w+)\}/g)) if (!(NAME_VARS as readonly string[]).includes(m[1])) out.add(m[1]);
+  const probe = { custom: Object.fromEntries((customNames ?? []).map((n) => [n, ""])) } as NameVars;
+  for (const m of template.matchAll(TOKEN)) {
+    const [raw, k, arg] = m;
+    const ok = k === "x" && !customNames ? arg !== undefined : resolve(k, arg, { ...probe, data: new Date(0), n: 1 }) !== null;
+    if (!ok) out.add(raw.slice(1, -1));
+  }
   return [...out];
 }
 

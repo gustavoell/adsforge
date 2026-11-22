@@ -19,6 +19,11 @@ export type ExpandCtx = {
   accountTimezones: Record<string, string>;
   creativeNames: Record<string, string>;
   now: Date;
+  // opcionais (variáveis de nome novas)
+  accountRealNames?: Record<string, string>; // {conta}; sem isto usa accountNames
+  accountNicknames?: Record<string, string>; // {apelido}; sem isto usa o nome
+  accountFbIds?: Record<string, string>; // {conta_id}: últimos 6 dígitos
+  jobId?: string; // {lote}: 8 primeiros caracteres; na prévia (sem job) vira "lote"
 };
 
 const OBJETIVOS = { OUTCOME_SALES: "Vendas", OUTCOME_TRAFFIC: "Tráfego", OUTCOME_AWARENESS: "Reconhecimento", OUTCOME_LEADS: "Cadastros" } as const;
@@ -36,6 +41,13 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
   const shape = planShape(config);
   const adsetsPerAccount = shape.reduce((s, c) => s + c.adsets.length, 0);
   const ex = config.existingCampaign;
+  const countriesAll = countries?.join("+") ?? "";
+  const adsPerAccount = shape.reduce((s, c) => s + c.adsets.reduce((t, a) => t + a.ads.length, 0), 0);
+  const estrutura = `${shape.length}-${adsetsPerAccount}-${adsPerAccount}`;
+  const lote = ctx.jobId ? ctx.jobId.slice(0, 8) : "lote";
+  const seqGlobal = { campaign: 0, adset: 0, ad: 0 };
+  const start = config.schedule?.start ? new Date(config.schedule.start) : null;
+  const data = start && !Number.isNaN(start.getTime()) ? start : ctx.now;
   const mode = ex ? ex.budgetMode : budget.mode; // com campanha existente quem manda é o tipo dela
   // campanha existente com CBO: o orçamento já está na Meta, nada a gastar daqui
   totals.budgetPerAccount = ex?.budgetMode === "CBO" ? 0 : budget.amount * (mode === "CBO" ? shape.length : adsetsPerAccount);
@@ -44,7 +56,9 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
     const id = acc.adAccountId;
     const currency = ctx.accountCurrencies[id];
     if (!currency) throw new Error(`Moeda da conta ${id} não encontrada; sincronize as contas e tente de novo.`);
-    const conta = ctx.accountNames[id] ?? id;
+    const conta = ctx.accountRealNames?.[id] ?? ctx.accountNames[id] ?? id;
+    const apelido = ctx.accountNicknames?.[id] ?? conta;
+    const contaId = (ctx.accountFbIds?.[id] ?? id).replace(/\D/g, "").slice(-6);
     const money = (v: number) => toMinorUnits(v, currency);
     const counters = { campaign: 0, adset: 0, ad: 0 };
 
@@ -55,10 +69,12 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
       ...(config.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" && config.roasGoal ? { bid_constraints: { roas_average_floor: Math.round(config.roasGoal * 10000) } } : {}),
     });
 
-    const push = (level: PlannedItem["level"], template: string, v: Omit<NameVars, "conta" | "data" | "n" | "objetivo" | "pais" | "timeZone">, rest: Omit<PlannedItem, "level" | "name" | "adAccountId">) => {
+    const push = (level: PlannedItem["level"], template: string, v: Pick<NameVars, "campanha_n" | "conjunto_n" | "anuncio_n" | "criativo">, rest: Omit<PlannedItem, "level" | "name" | "adAccountId">) => {
       counters[level]++;
       const { name, truncated } = renderName(template, {
-        ...v, conta, data: ctx.now, n: counters[level], objetivo: OBJETIVOS[config.objective], pais, timeZone: ctx.accountTimezones[id],
+        ...v, conta, apelido, conta_id: contaId, data, agora: ctx.now, n: counters[level], objetivo: OBJETIVOS[config.objective], pais, paises: countriesAll,
+        orcamento: mode, estrutura, seq_global: ++seqGlobal[level], pixel: acc.pixelId ?? "", lote, timeZone: ctx.accountTimezones[id],
+        seqStart: config.naming.seqStart, custom: config.naming.custom,
       });
       if (truncated) warnings.push(`Nome truncado em 400 bytes (${level === "ad" ? "anúncio" : level === "adset" ? "conjunto" : "campanha"} ${rest.key}, conta ${conta}).`);
       items.push({ ...rest, level, name, adAccountId: id });

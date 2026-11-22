@@ -9,6 +9,7 @@ import { BID_LABELS, bidOptions, coerceBid } from "@/lib/bulk/wizard";
 import { cn } from "@/lib/utils";
 import { listExistingCampaigns, sincronizarContas, type ExistingCampaign } from "../actions";
 import type { Draft, StepProps } from "../types";
+import { NomenclaturaModal, type Level } from "./nomenclatura";
 import { Eyebrow, field, Field, num, OptionCard, Segmented, Switch } from "./ui";
 
 const OBJETIVOS = [
@@ -38,6 +39,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
   const currencies = [...new Set(accounts.map((a) => lk.accounts.find((x) => x.id === a.adAccountId)?.currency).filter((c): c is string => !!c))];
   const namingPresets = lk.presets.filter((p) => p.kind === "naming");
   const [nIdx, setNIdx] = useState(0);
+  const [nomLevel, setNomLevel] = useState<Level | null>(null);
   const [hoje] = useState(() => new Date());
   const ex = cfg.existingCampaign;
   const exOn = !!ex || !!ui.existingOn;
@@ -147,20 +149,26 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
             <div className="flex flex-wrap items-center gap-2">
               <input aria-label="Nome da campanha" className={`${field} min-w-64 flex-1`} value={naming.campaign} onChange={(e) => set({ naming: { ...naming, campaign: e.target.value } })} />
               <Button type="button" variant="outline" onClick={gerar}><Wand2 /> Gerar</Button>
+              <Button type="button" variant="outline" onClick={() => setNomLevel("campaign")}>Montar nome</Button>
               <span className={cn("text-xs tabular-nums", bytes(exemplo) >= MAX_NAME_BYTES ? "text-amber-500" : "text-muted-foreground")}>{bytes(exemplo)}/{MAX_NAME_BYTES}</span>
             </div>
             <p className="flex flex-wrap items-center gap-1 text-xs" aria-label="Variáveis do nome">
-              {naming.campaign.split(/(\{\w+\})/).map((p, i) => (/^\{\w+\}$/.test(p) ? <code key={i} className="rounded bg-primary/15 px-1.5 py-0.5 text-primary">{p.slice(1, -1)}</code> : p ? <span key={i} className="text-muted-foreground">{p}</span> : null))}
+              {naming.campaign.split(/(\{\w+(?::[^{}]*)?\})/).map((p, i) => (/^\{\w+(?::[^{}]*)?\}$/.test(p) ? <code key={i} className="rounded bg-primary/15 px-1.5 py-0.5 text-primary">{p.slice(1, -1)}</code> : p ? <span key={i} className="text-muted-foreground">{p}</span> : null))}
             </p>
             <p className="text-xs text-muted-foreground">Prévia: <span className="text-foreground">{exemplo}</span></p>
             <details className="text-sm">
               <summary className="cursor-pointer text-muted-foreground">Nomes de conjunto e anúncio</summary>
               <div className="mt-2 grid gap-3 sm:grid-cols-2">
                 {([["adset", "Conjunto"], ["ad", "Anúncio"]] as const).map(([k, l]) => (
-                  <Field key={k} label={l}><input className={`${field} w-full`} value={naming[k]} onChange={(e) => set({ naming: { ...naming, [k]: e.target.value } })} /></Field>
+                  <Field key={k} label={l}>
+                    <span className="flex gap-2">
+                      <input className={`${field} w-full`} value={naming[k]} onChange={(e) => set({ naming: { ...naming, [k]: e.target.value } })} />
+                      <Button type="button" variant="outline" aria-label={`Montar nome do ${l.toLowerCase()}`} onClick={() => setNomLevel(k)}>Montar</Button>
+                    </span>
+                  </Field>
                 ))}
               </div>
-              <p className="mt-2 text-xs text-muted-foreground">Variáveis: {"{conta} {data} {n} {campanha_n} {conjunto_n} {anuncio_n} {criativo} {objetivo} {pais}"}</p>
+              <p className="mt-2 text-xs text-muted-foreground">Variáveis: {"{conta} {apelido} {data} {n} {campanha_n} {conjunto_n} {anuncio_n} {criativo} {objetivo} {pais}"} e mais em Montar.</p>
             </details>
           </div>
         )}
@@ -232,6 +240,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
           <Switch on={ativar} onChange={(v) => set({ activateOnPublish: v })} label="Publicar ativas" />
         </div>
       </section>
+      {nomLevel && <NomenclaturaModal level={nomLevel} cfg={cfg} lk={lk} onClose={() => setNomLevel(null)} onUse={(n) => set({ naming: n })} />}
     </>
   );
 }

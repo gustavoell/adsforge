@@ -160,3 +160,41 @@ describe("bulkConfigSchema", () => {
     expect(bulkConfigSchema.safeParse({ ...base, campaignCount: 100, adSetsPerCampaign: 20 }).success).toBe(false);
   });
 });
+
+describe("variáveis de nome novas", () => {
+  const nctx = { ...ctx, accountRealNames: { act_1: "Loja Um", act_2: "Loja Dois" }, accountNicknames: { act_1: "L1" }, accountFbIds: { act_1: "act_1234567", act_2: "99" }, jobId: "12345678-aaaa-bbbb-cccc-1234567890ab" };
+  const go = (o: Partial<BulkConfig>) => expand({ ...base, ...o }, nctx).items;
+  it("conta, apelido, conta_id, pixel, orçamento, lote, estrutura, países", () => {
+    const items = go({
+      accounts: [acc("act_1"), acc("act_2")],
+      naming: { campaign: "{conta}|{apelido}|{conta_id}|{pixel}|{orcamento}|{lote}|{estrutura}|{paises}", adset: "{seq_global}", ad: "{seq_global}" },
+      adSetsPerCampaign: 3, creatives: ["a", "b"],
+      targeting: { geo_locations: { countries: ["BR", "US"] } },
+    });
+    const c = items.filter((i) => i.level === "campaign").map((i) => i.name);
+    expect(c[0]).toBe("Loja Um|L1|234567|pxact_1|CBO|12345678|1-3-6|BR+US");
+    expect(c[1]).toBe("Loja Dois|Loja Dois|99|pxact_2|CBO|12345678|1-3-6|BR+US");
+  });
+  it("lote vira placeholder sem job", () => {
+    expect(expand({ ...base, naming: { ...base.naming, campaign: "{lote}" } }, ctx).items[0].name).toBe("lote");
+  });
+  it("seq_global corre pelo lote inteiro, por nível", () => {
+    const items = go({ accounts: [acc("act_1"), acc("act_2")], campaignCount: 2, naming: { campaign: "{seq_global}", adset: "{seq_global}", ad: "{seq_global}" } });
+    expect(items.filter((i) => i.level === "campaign").map((i) => i.name)).toEqual(["1", "2", "3", "4"]);
+    const ads = items.filter((i) => i.level === "ad").map((i) => Number(i.name));
+    expect(ads).toEqual(ads.map((_, i) => i + 1));
+  });
+  it("data programada, data atual, seqStart e custom", () => {
+    const items = go({
+      schedule: { start: "2026-12-31T23:30:00-03:00" },
+      naming: { campaign: "{data:DD_MM_AA}|{hoje:DD_MM_AA}|{n}|{x:o}", adset: "S", ad: "A", seqStart: "01", custom: { o: "BF" } },
+    });
+    expect(items[0].name).toBe("31_12_26|22_11_26|01|BF");
+  });
+  it("schema aceita seqStart e custom e recusa nome inválido", () => {
+    const n = { campaign: "a", adset: "b", ad: "c" };
+    expect(bulkConfigSchema.shape.naming.safeParse({ ...n, seqStart: "01", custom: { oferta_1: "x" } }).success).toBe(true);
+    expect(bulkConfigSchema.shape.naming.safeParse({ ...n, custom: { "Ofer ta": "x" } }).success).toBe(false);
+    expect(bulkConfigSchema.shape.naming.safeParse({ ...n, seqStart: "a" }).success).toBe(false);
+  });
+});

@@ -122,7 +122,7 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
 
   let rows: ReturnType<typeof buildItemRows> & { all: number };
   try {
-    const r = expand(config, await loadCtx(sb, config));
+    const r = expand(config, { ...(await loadCtx(sb, config)), jobId });
     rows = { all: r.items.length, ...buildItemRows(jobId, r.items) };
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Não foi possível montar os itens.");

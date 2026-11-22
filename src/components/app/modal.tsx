@@ -27,9 +27,9 @@ function useMounted(open: boolean) {
  * Sem `steps` vira uma janela simples: [Cancelar] [ação final].
  */
 export function Modal({
-  open, onClose, title, steps, step = 0, onBack, onNext, nextDisabled, finishLabel, onFinish, finishDisabled, busy, error, children,
+  open, onClose, title, className, steps, step = 0, onBack, onNext, nextDisabled, finishLabel, onFinish, finishDisabled, busy, error, children,
 }: {
-  open: boolean; onClose: () => void; title: string; steps?: ModalStep[]; step?: number;
+  open: boolean; onClose: () => void; title: ReactNode; className?: string; steps?: ModalStep[]; step?: number;
   onBack?: () => void; onNext?: () => void; nextDisabled?: boolean;
   finishLabel: string; onFinish: () => void; finishDisabled?: boolean; busy?: boolean; error?: string | null; children: ReactNode;
 }) {
@@ -66,7 +66,7 @@ export function Modal({
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => !busy && onClose()} />
       <div
         ref={box} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={onKeyDown}
-        className={cn("relative flex max-h-[90vh] w-full max-w-3xl overflow-hidden rounded-2xl border border-white/10 bg-card shadow-2xl outline-none", open ? "animate-in zoom-in-95 slide-in-from-bottom-2 duration-200" : "animate-out zoom-out-95 duration-150")}
+        className={cn("relative flex max-h-[90vh] w-full overflow-hidden rounded-2xl border border-white/10 bg-card shadow-2xl outline-none", className ?? "max-w-3xl", open ? "animate-in zoom-in-95 slide-in-from-bottom-2 duration-200" : "animate-out zoom-out-95 duration-150")}
       >
         {steps && (
           <ol className="hidden w-56 shrink-0 space-y-1 border-r border-white/8 bg-muted/20 p-5 sm:block">

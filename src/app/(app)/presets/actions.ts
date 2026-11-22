@@ -56,3 +56,20 @@ export async function excluirPreset(fd: FormData) {
   await logActivity({ action: "preset.excluir", targetType: "preset", targetId: p.data.id, result: error ? "erro" : "ok", detail: { kind: p.data.kind, name: antes?.name } });
   fim(p.data.kind, error ? "Não foi possível excluir." : undefined);
 }
+
+// salva/sobrescreve preset de nomenclatura direto do construtor de nomes (sem redirect)
+export async function salvarNamingPreset(input: { id?: string; name: string; data: unknown }): Promise<{ ok: true; id: string; name: string } | { ok: false; error: string }> {
+  let me;
+  try { me = await requireWriter(); } catch { return { ok: false, error: "Sem permissão." }; }
+  const p = z.object({ id: z.uuid().optional(), name: z.string().trim().min(1).max(80), data: presetSchemas.naming }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Preencha o nome do preset e os três modelos." };
+  const { id, name, data } = p.data;
+  const db = admin();
+  const { data: row, error } = id
+    ? await db.from("presets").update({ name, data }).eq("id", id).eq("kind", "naming").select("id").single()
+    : await db.from("presets").insert({ kind: "naming", name, data, created_by: me.userId }).select("id").single();
+  await logActivity({ action: id ? "preset.editar" : "preset.criar", targetType: "preset", targetId: row?.id, result: error ? "erro" : "ok", detail: { kind: "naming", name } });
+  if (error || !row) return { ok: false, error: "Não foi possível salvar o preset." };
+  revalidatePath("/presets");
+  return { ok: true, id: row.id, name };
+}
