@@ -86,7 +86,7 @@ export function MidiaView(p: MidiaProps) {
   );
 
   return (
-    <div className="max-w-7xl space-y-4">
+    <div className="space-y-4">
       {p.erro && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{p.erro}</p>}
       <PageCard
         icon={Images} title="Biblioteca de mídia"

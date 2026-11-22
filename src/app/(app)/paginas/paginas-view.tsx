@@ -52,7 +52,7 @@ export function PaginasView({ rows, dono }: { rows: PaginaRow[]; dono: boolean }
   ];
 
   return (
-    <div className="max-w-6xl space-y-4">
+    <div className="space-y-4">
       <PageCard
         icon={FileText} title="Páginas" subtitle={`${rows.length} ${rows.length === 1 ? "página" : "páginas"}`}
         actions={dono && (

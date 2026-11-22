@@ -157,7 +157,7 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
   const chip = (on: boolean) => cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors", on ? "border-primary bg-primary/15 text-foreground" : "border-white/10 text-muted-foreground hover:text-foreground");
 
   return (
-    <div className="max-w-7xl space-y-4">
+    <div className="space-y-4">
       <PageCard
         icon={Megaphone} title="Campanhas" subtitle={`${rows.length} ${LEVEL_LABEL[level].toLowerCase()} • ${PERIODS[periodo].label.toLowerCase()}`}
         tabs={(Object.keys(LEVEL_LABEL) as Level[]).map((l) => ({ id: l, label: LEVEL_LABEL[l], count: l === level ? rows.length : totals[l] }))} tab={level} onTab={(id) => go({ aba: id as Level })}

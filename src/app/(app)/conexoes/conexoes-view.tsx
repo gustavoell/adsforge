@@ -69,7 +69,7 @@ export function ConexoesView({ rows, dono, erro }: { rows: ConexaoRow[]; dono: b
   ];
 
   return (
-    <div className="max-w-6xl space-y-4">
+    <div className="space-y-4">
       {erro && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{erro}</p>}
       <PageCard
         icon={PlugZap} title="Conexões" subtitle={`${rows.length} ${rows.length === 1 ? "conexão" : "conexões"}`}

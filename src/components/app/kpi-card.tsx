@@ -3,13 +3,17 @@ import type { ReactNode } from "react";
 
 export function KpiCard({ label, value, hint, icon: Icon }: { label: string; value: ReactNode; hint?: ReactNode; icon?: LucideIcon }) {
   return (
-    <div className="rounded-xl border border-white/8 bg-card p-4 transition-colors hover:border-white/15">
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">{label}</span>
-        {Icon && <Icon className="size-4 text-muted-foreground" />}
+    <div className="flex items-center gap-4 rounded-xl border border-border bg-secondary p-4 transition-colors hover:border-white/15">
+      {Icon && (
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-primary/14 text-primary">
+          <Icon className="size-[18px]" />
+        </span>
+      )}
+      <div className="min-w-0">
+        <div className="text-[13px] text-muted-foreground">{label}</div>
+        <div className="text-2xl leading-8 font-bold tabular-nums">{value}</div>
+        {hint && <p className="text-[12px] text-subtle-foreground">{hint}</p>}
       </div>
-      <div className="mt-2 text-2xl font-semibold tabular-nums">{value}</div>
-      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 }

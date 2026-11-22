@@ -93,7 +93,7 @@ export function ContasView({ rows, dono }: { rows: ContaRow[]; dono: boolean }) 
   ];
 
   return (
-    <div className="max-w-7xl space-y-4">
+    <div className="space-y-4">
       <PageCard
         icon={Wallet} title="Contas de anúncio"
         subtitle={`${ativasTab.length} ${ativasTab.length === 1 ? "conta" : "contas"} • ${ativasTab.filter((r) => r.status === "ativa").length} ${ativasTab.filter((r) => r.status === "ativa").length === 1 ? "ativa" : "ativas"}`}

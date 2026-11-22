@@ -57,7 +57,7 @@ export function PublicosView({ rows, canWrite, buscaConta }: { rows: PublicoRow[
 
   const novo = <Button onClick={() => setEditing("novo")}><Plus /> Novo público</Button>;
   return (
-    <div className="max-w-6xl space-y-4">
+    <div className="space-y-4">
       <PageCard icon={Target} title="Públicos" subtitle={`${rows.length} ${rows.length === 1 ? "público salvo" : "públicos salvos"}`} actions={canWrite && novo}>
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">

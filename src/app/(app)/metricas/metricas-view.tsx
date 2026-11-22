@@ -25,7 +25,7 @@ export function MetricasView({ contas, selecionadas, periodo, blocos, errors, li
   const aplicar = () => router.push(`/metricas?${new URLSearchParams({ periodo: per, ...(sel.length ? { contas: sel.join(",") } : {}) })}`);
 
   return (
-    <div className="max-w-6xl space-y-4">
+    <div className="space-y-4">
       <PageCard
         icon={BarChart3} title="Métricas" subtitle={selecionadas.length ? `${selecionadas.length} ${selecionadas.length === 1 ? "conta" : "contas"} • ${PERIODS[periodo].label.toLowerCase()}` : "Resultado somado das contas escolhidas"}
         actions={

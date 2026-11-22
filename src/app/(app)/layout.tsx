@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { HeaderTitle } from "@/components/header-title";
 import { Sidebar } from "@/components/sidebar";
 import { SignOutButton } from "@/components/sign-out-button";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -15,14 +16,16 @@ async function Shell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen">
       <Sidebar isDono={role === "dono"} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-10 flex h-14 items-center justify-end gap-2 border-b bg-background/80 px-6 backdrop-blur">
+        <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b bg-card px-[18px]">
+          <HeaderTitle />
+          <span className="flex-1" />
           <ThemeToggle />
           <SignOutButton />
           <span className="bg-brand ml-1 flex size-8 items-center justify-center rounded-full text-xs font-semibold text-white" title={m?.name ?? ""}>
             {(m?.name ?? "?").split(/\s+/).map((p: string) => p[0]).slice(0, 2).join("").toUpperCase()}
           </span>
         </header>
-        <main className="flex-1 p-6 lg:p-8">{children}</main>
+        <main className="flex-1 p-4 lg:p-5">{children}</main>
       </div>
     </div>
   );

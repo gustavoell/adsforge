@@ -27,7 +27,7 @@ export default async function HistoricoPage({ searchParams }: { searchParams: Pr
   const link = (p: number) => `/historico?${new URLSearchParams({ ...(q ? { q } : {}), ...(sp.tipo ? { tipo: sp.tipo } : {}), ...(sp.membro ? { membro: sp.membro } : {}), p: String(p) })}`;
 
   return (
-    <div className="max-w-5xl space-y-4">
+    <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Histórico</h1>
       <form className="flex flex-wrap items-center gap-2">
         <input name="q" defaultValue={q} placeholder="Buscar ação ou id" className={`${sel} w-56`} />

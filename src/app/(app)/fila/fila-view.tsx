@@ -68,7 +68,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis }: {
   ];
 
   return (
-    <div className="max-w-6xl space-y-4">
+    <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard label="Na fila" value={kpis.queued} icon={Clock} />
         <KpiCard label="Processando" value={kpis.running} icon={Loader2} />

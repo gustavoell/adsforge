@@ -58,10 +58,10 @@ export default async function DashboardPage() {
   const data = dataPorExtenso(new Date());
 
   return (
-    <div className="max-w-6xl space-y-6">
+    <div className="space-y-6">
       <header>
         <h1 className="text-2xl font-semibold">Olá{nome ? `, ${nome}` : ""}</h1>
-        <p className="text-sm capitalize text-muted-foreground">{data}</p>
+        <p className="text-[13px] text-muted-foreground first-letter:uppercase">{data}</p>
       </header>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

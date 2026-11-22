@@ -62,31 +62,38 @@ export function DataTable<T>({
   const cycle = (col: string) => setSort(sort?.col !== col ? { col, dir: "asc" } : sort.dir === "asc" ? { col, dir: "desc" } : null);
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
-        <span>{pg.from} a {pg.to} de {sorted.length}</span>
-        <div className="flex items-center gap-3">
+    <div className="overflow-hidden rounded-xl border border-border bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5 text-[12px] text-subtle-foreground">
+        <div className="flex items-center gap-4">
+          <span className="tabular-nums">{pg.from} a {pg.to} de {sorted.length}</span>
           {!hidePager && <label className="flex items-center gap-2">
             Por página
-            <select className={selectClass} value={perPage} onChange={(e) => { setPerPage(Number(e.target.value)); setPage(1); }}>
+            <select className={`${selectClass} h-8 px-2 text-[12px]`} value={perPage} onChange={(e) => { setPerPage(Number(e.target.value)); setPage(1); }}>
               {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </label>}
+        </div>
+        <div className="flex items-center gap-2">
           <ColumnsMenu columns={columns} visible={visible} onToggle={toggleCol} />
+          {!hidePager && <>
+            <Button variant="ghost" size="icon-sm" aria-label="Página anterior" disabled={pg.page <= 1} onClick={() => setPage(pg.page - 1)}><ChevronLeft /></Button>
+            <span className="tabular-nums">{pg.page} / {pg.pages}</span>
+            <Button variant="ghost" size="icon-sm" aria-label="Próxima página" disabled={pg.page >= pg.pages} onClick={() => setPage(pg.page + 1)}><ChevronRight /></Button>
+          </>}
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-white/8">
-        <table className="w-full text-sm">
+      <div className="overflow-x-auto">
+        <table className="w-full text-[13px]">
           <thead>
-            <tr className="border-b border-white/8 bg-muted/30 text-left">
+            <tr className="border-b border-border text-left">
               {selectable && (
                 <th className="w-10 px-3 py-2.5">
                   <input type="checkbox" aria-label="Selecionar a página" checked={allOn} onChange={() => pick(allOn ? sel.filter((k) => !pageKeys.includes(k)) : [...new Set([...sel, ...pageKeys])])} />
                 </th>
               )}
               {cols.map((c) => (
-                <th key={c.id} aria-sort={sort?.col === c.id ? (sort.dir === "asc" ? "ascending" : "descending") : undefined} className="whitespace-nowrap px-3 py-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <th key={c.id} aria-sort={sort?.col === c.id ? (sort.dir === "asc" ? "ascending" : "descending") : undefined} className="whitespace-nowrap px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-subtle-foreground">
                   {c.sortable ? (
                     <button type="button" onClick={() => cycle(c.id)} className="inline-flex items-center gap-1 uppercase transition-colors hover:text-foreground">
                       {c.header}
@@ -101,29 +108,23 @@ export function DataTable<T>({
             {pageRows.map((r) => {
               const k = rowKey(r);
               return (
-                <tr key={k} className="border-b border-white/5 transition-colors last:border-0 hover:bg-muted/30">
+                <tr key={k} className="border-b border-border transition-colors last:border-0 hover:bg-secondary/50">
                   {selectable && (
-                    <td className="px-3 py-2.5">
+                    <td className="px-3 py-[11px]">
                       <input
                         type="checkbox" aria-label="Selecionar linha" checked={sel.includes(k)} onChange={() => {}}
                         onClick={(e) => { pick(rangeSelect(pageKeys, sel, anchor.current, k, e.shiftKey)); anchor.current = k; }}
                       />
                     </td>
                   )}
-                  {cols.map((c) => <td key={c.id} className="px-3 py-2.5 align-middle">{c.cell(r)}</td>)}
+                  {cols.map((c) => <td key={c.id} className="px-3 py-[11px] align-middle">{c.cell(r)}</td>)}
                 </tr>
               );
             })}
-            {!pageRows.length && <tr><td colSpan={cols.length + (selectable ? 1 : 0)} className="px-3 py-8 text-center text-muted-foreground">{empty ?? "Nada por aqui."}</td></tr>}
+            {!pageRows.length && <tr><td colSpan={cols.length + (selectable ? 1 : 0)} className="px-3 py-16 text-center text-subtle-foreground">{empty ?? "Nada por aqui."}</td></tr>}
           </tbody>
         </table>
       </div>
-
-      {!hidePager && <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
-        <Button variant="outline" size="icon-sm" aria-label="Página anterior" disabled={pg.page <= 1} onClick={() => setPage(pg.page - 1)}><ChevronLeft /></Button>
-        <span className="tabular-nums">{pg.page}/{pg.pages}</span>
-        <Button variant="outline" size="icon-sm" aria-label="Próxima página" disabled={pg.page >= pg.pages} onClick={() => setPage(pg.page + 1)}><ChevronRight /></Button>
-      </div>}
     </div>
   );
 }
