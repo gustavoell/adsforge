@@ -28,10 +28,10 @@ const Chip = ({ children }: { children: React.ReactNode }) => <span className="r
 const Sr = ({ children }: { children: React.ReactNode }) => <span className="sr-only">{children}</span>;
 
 const STATS = [
-  { key: "queued", label: "Na fila", icon: Clock, box: "bg-amber-500/15 text-amber-400", num: "" },
-  { key: "running", label: "Processando", icon: Play, box: "bg-blue-500/15 text-blue-400", num: "" },
-  { key: "done", label: "Criados", icon: Check, box: "bg-emerald-500/15 text-emerald-400", num: "text-emerald-400" },
-  { key: "failed", label: "Com falha", icon: X, box: "bg-red-500/15 text-red-400", num: "text-red-400" },
+  { key: "queued", label: "Anúncios na fila", icon: Clock, box: "text-amber-400", num: "" },
+  { key: "running", label: "Anúncios processando", icon: Play, box: "text-blue-400", num: "text-blue-400" },
+  { key: "done", label: "Anúncios criados", icon: Check, box: "text-emerald-400", num: "text-emerald-400" },
+  { key: "failed", label: "Anúncios com falha", icon: X, box: "text-red-400", num: "text-red-400" },
 ] as const;
 
 export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
@@ -93,34 +93,34 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
     <div className="space-y-4">
       <div className="grid grid-cols-2 divide-border rounded-[14px] border border-border bg-card lg:grid-cols-4 lg:divide-x">
         {STATS.map((s) => (
-          <div key={s.key} className="flex items-center gap-3 px-5 py-4">
-            <span className={`flex size-9 shrink-0 items-center justify-center rounded-[10px] ${s.box}`}><s.icon className="size-[18px]" /></span>
+          <div key={s.key} className="flex items-center gap-3 px-5 py-3">
+            <s.icon className={`size-4 shrink-0 ${s.box}`} />
             <div>
-              <div className={`text-2xl leading-7 font-bold tabular-nums ${s.num}`}>{kpis[s.key]}</div>
-              <div className="text-[12px] text-subtle-foreground">{s.label}</div>
+              <div className={`text-[18px] leading-6 font-bold tabular-nums ${s.num}`}>{kpis[s.key]}</div>
+              <div className="text-[12px] text-muted-foreground">{s.label}</div>
             </div>
           </div>
         ))}
       </div>
 
-      <PageCard icon={ListChecks} title="Fila" subtitle={`${jobs.filter((j) => !j.deleted).length} lotes`}>
-        <div className="space-y-4">
-          <div role="tablist" className="flex flex-wrap gap-1.5">
-            {tabs.map((t) => (
-              <button
-                key={t.id} role="tab" type="button" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-[14px] font-medium transition-colors ${tab === t.id ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground hover:text-foreground"}`}
-              >
-                {t.label}<span className="text-[11px] tabular-nums opacity-70">{t.count}</span>
-              </button>
-            ))}
-          </div>
+      <div role="tablist" className="inline-flex flex-wrap gap-1 rounded-[10px] bg-muted p-[3px]">
+        {tabs.map((t) => (
+          <button
+            key={t.id} role="tab" type="button" aria-selected={tab === t.id} onClick={() => setTab(t.id)} title={`${t.count} ${t.count === 1 ? "lote" : "lotes"}`}
+            className={`flex h-[29px] items-center rounded-[8px] px-3 text-[13px] font-medium transition-colors ${tab === t.id ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
 
+      <PageCard icon={ListChecks} title="Fila">
+        <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[14px] text-subtle-foreground">({shown.length} {shown.length === 1 ? "registro" : "registros"})</span>
+            <span className="flex items-center gap-2 text-[13px] text-muted-foreground"><ListChecks className="size-4" /> {shown.length} {shown.length === 1 ? "lote" : "lotes"}</span>
             <div className="flex items-center gap-2">
-              <Button variant="outline" disabled={busy || !shown.some((j) => j.status !== "draft")} onClick={exportar}><Download /> Exportar CSV</Button>
-              <Button variant="outline" size="icon" title="Atualizar" onClick={() => start(() => router.refresh())}><RefreshCw className={busy ? "animate-spin" : ""} /><Sr>Atualizar</Sr></Button>
+              <Button variant="ghost" disabled={busy || !shown.some((j) => j.status !== "draft")} onClick={exportar}><Download /> Exportar CSV</Button>
+              <Button variant="ghost" size="icon" title="Atualizar" onClick={() => start(() => router.refresh())}><RefreshCw className={busy ? "animate-spin" : ""} /><Sr>Atualizar</Sr></Button>
             </div>
           </div>
 

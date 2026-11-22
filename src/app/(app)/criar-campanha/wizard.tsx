@@ -119,6 +119,7 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
   const issue = stepIssue(step, cfg, !!ui.existingOn && !cfg.existingCampaign) ?? (last ? (preview?.ok ? null : preview ? preview.errors[0] : "Calculando o resumo…") : null);
   const props = { cfg, set, ui, setUI, lk };
   const saved = savedAgo(savedAt, now);
+  const showSide = step > 0 || (cfg.creatives?.length ?? 0) > 0;
 
   // única fonte dos handlers: a barra do topo e a do rodapé usam os mesmos botões
   const preset = step === 1 && (
@@ -135,11 +136,9 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
 
   return (
     <div className="flex min-h-[calc(100svh-6.5rem)] flex-col gap-3">
+      <h1 className="sr-only">Criar campanha</h1>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold leading-tight">Criar campanha</h1>
-          <p className="text-[11px] text-muted-foreground">Passo {step + 1} de 4</p>
-        </div>
+        <p className="pt-9 text-[13px] text-muted-foreground">Passo {step + 1} de 4</p>
         <div className="flex flex-col items-end gap-1">
           <div className="flex flex-wrap items-center justify-end gap-2">
             {preset}
@@ -153,7 +152,8 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
       </div>
       <Stepper step={step} onGo={setStep} ok={[0, 1, 2, 3].map((i) => !stepIssue(i, cfg, !!ui.existingOn && !cfg.existingCampaign))} />
 
-      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_300px]">
+      {/* sem criativo escolhido no 1º passo não há resumo: o cartão fica sozinho e mais estreito */}
+      <div className={showSide ? "grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_300px]" : "grid max-w-[700px] items-start gap-3"}>
         <div key={step} className="animate-in fade-in-0 slide-in-from-right-2 min-w-0 space-y-3 duration-200">
           {step === 0 && <Criativos {...props} />}
           {step === 1 && <Campanha {...props} />}
@@ -165,10 +165,10 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
             </>
           )}
         </div>
-        <div className="space-y-3 lg:sticky lg:top-4">
+        {showSide && <div className="space-y-3 lg:sticky lg:top-4">
           <Painel cfg={cfg} ui={ui} lk={lk} />
           <CriativosSelecionados cfg={cfg} lk={lk} onRemove={(id) => set({ creatives: (cfg.creatives ?? []).filter((x) => x !== id) })} />
-        </div>
+        </div>}
       </div>
 
       <div className="sticky bottom-0 z-10 -mx-4 mt-auto flex items-center justify-between gap-2 border-t border-white/8 bg-background/90 px-4 py-3 backdrop-blur lg:-mx-5 lg:px-5">

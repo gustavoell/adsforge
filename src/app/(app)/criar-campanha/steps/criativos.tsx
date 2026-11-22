@@ -51,34 +51,37 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
   return (
     <div className="space-y-3">
       <Section
-        icon={Images} hint="A ordem da seleção define a ordem dos anúncios."
-        title={<>Escolha os criativos <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium tabular-nums text-primary">{sel.length}</span></>}
-        right={<Button type="button" size="sm" variant="ghost" disabled={!sel.length} onClick={() => apply([])}>Remover seleção</Button>}
+        icon={Images}
+        title={<>Selecione os criativos {sel.length > 0 && <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium tabular-nums text-primary">{sel.length}</span>}{sel.length > 0 && <button type="button" onClick={() => apply([])} className="text-[12px] font-normal text-muted-foreground hover:text-foreground">Remover seleção</button>}</>}
+        right={
+          <div className="flex items-center gap-2">
+            <div className="flex rounded-[8px] border border-border p-0.5">
+              <button type="button" aria-label="Ver em grade" aria-pressed={view === "grid"} onClick={() => setView("grid")} className={cn("flex size-7 items-center justify-center rounded-[6px] transition-colors", view === "grid" ? "bg-primary text-white" : "text-muted-foreground hover:text-foreground")}><LayoutGrid className="size-4" /></button>
+              <button type="button" aria-label="Ver em lista" aria-pressed={view === "list"} onClick={() => setView("list")} className={cn("flex size-7 items-center justify-center rounded-[6px] transition-colors", view === "list" ? "bg-primary text-white" : "text-muted-foreground hover:text-foreground")}><List className="size-4" /></button>
+            </div>
+            <Uploader pasta={null} uploadLabel="Fazer Upload" uploadClassName="bg-gradient-to-r from-fuchsia-500 to-violet-600 text-white shadow-md shadow-fuchsia-600/25 hover:brightness-110" />
+          </div>
+        }
       >
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2 top-2 size-4 text-muted-foreground" />
-            <input value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} placeholder="Buscar por nome" aria-label="Buscar criativos" className={`${field} w-56 pl-8`} />
+          <div className="relative min-w-56 flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} placeholder="Buscar criativos por nome..." aria-label="Buscar criativos" className={`${field} w-full pl-8`} />
           </div>
-          <select aria-label="Tipo" value={tipo} onChange={(e) => { setTipo(e.target.value as typeof tipo); setPg(0); }} className={field}>
-            <option value="">Todos os tipos</option><option value="image">Imagens</option><option value="video">Vídeos</option>
+          <select aria-label="Tipo" value={tipo} onChange={(e) => { setTipo(e.target.value as typeof tipo); setPg(0); }} className={`${field} w-40`}>
+            <option value="">Todos</option><option value="image">Imagens</option><option value="video">Vídeos</option>
           </select>
-          <div className="ml-auto flex items-center gap-2">
-            <Button type="button" size="icon-sm" variant={view === "grid" ? "secondary" : "ghost"} aria-label="Ver em grade" aria-pressed={view === "grid"} onClick={() => setView("grid")}><LayoutGrid /></Button>
-            <Button type="button" size="icon-sm" variant={view === "list" ? "secondary" : "ghost"} aria-label="Ver em lista" aria-pressed={view === "list"} onClick={() => setView("list")}><List /></Button>
-            <Uploader pasta={null} />
-          </div>
         </div>
 
         {filtered.length === 0 && <p className="py-6 text-center text-[14px] text-muted-foreground">Nenhum criativo encontrado para esse filtro.</p>}
 
         {view === "grid" ? (
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {page.rows.map((m) => {
               const i = sel.indexOf(m.id);
               return (
                 <li key={m.id} className="relative">
-                  <button type="button" onClick={() => toggle(m.id)} aria-pressed={i >= 0} className={cn("w-full overflow-hidden rounded-xl border border-white/10 text-left transition", i >= 0 && "border-primary ring-2 ring-primary")}>
+                  <button type="button" onClick={() => toggle(m.id)} aria-pressed={i >= 0} className={cn("w-full overflow-hidden rounded-xl border border-border bg-background text-left transition", i >= 0 && "border-primary ring-2 ring-primary")}>
                     <Thumb m={m} className="aspect-square" />
                     <div className="truncate px-2 py-1.5 text-xs">{m.name}</div>
                   </button>
@@ -88,15 +91,19 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
             })}
           </ul>
         ) : (
-          <ul className="divide-y divide-white/8 rounded-xl border border-white/10">
+          <ul className="space-y-2">
             {page.rows.map((m) => {
               const i = sel.indexOf(m.id);
               return (
                 <li key={m.id}>
-                  <label className={cn("flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-[14px] transition-colors hover:bg-muted/40", i >= 0 && "bg-primary/10")}>
+                  <label className={cn("flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border bg-background px-3 py-2.5 text-[14px] transition-colors hover:border-primary/50", i >= 0 && "border-primary bg-primary/10")}>
                     <input type="checkbox" checked={i >= 0} onChange={() => toggle(m.id)} aria-label={`Selecionar ${m.name}`} className="size-4 shrink-0 accent-primary" />
-                    <Thumb m={m} className="size-10 shrink-0 overflow-hidden rounded-lg" />
-                    <span className="min-w-0 flex-1"><span className="block truncate">{m.name}</span><span className="text-[11px] text-muted-foreground">{mediaLine(m)}</span></span>
+                    <Thumb m={m} className="size-11 shrink-0 overflow-hidden rounded-lg" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">{m.name}</span>
+                      <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">{m.kind === "video" ? <Film className="size-3.5" /> : <ImageIcon className="size-3.5" />}{mediaLine(m)}</span>
+                    </span>
+                    {i >= 0 && <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white">{i + 1}</span>}
                   </label>
                 </li>
               );
@@ -104,17 +111,16 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
           </ul>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 text-[14px]">
-          <label className="flex items-center gap-2 text-muted-foreground">Exibir
-            <select aria-label="Itens por página" value={size} onChange={(e) => { setSize(Number(e.target.value)); setPg(0); }} className={`${field} w-20`}>{SIZES.map((n) => <option key={n} value={n}>{n}</option>)}</select>
-          </label>
-          {page.pages > 1 && (
-            <div className="flex items-center gap-3">
-              <Button type="button" size="xs" variant="outline" disabled={page.page === 0} onClick={() => setPg(page.page - 1)}>Anterior</Button>
-              <span className="tabular-nums">{page.page + 1} / {page.pages}</span>
-              <Button type="button" size="xs" variant="outline" disabled={page.page >= page.pages - 1} onClick={() => setPg(page.page + 1)}>Próxima</Button>
-            </div>
-          )}
+        <div className="flex flex-wrap items-center justify-between gap-3 text-[13px] text-muted-foreground">
+          <span className="tabular-nums">Mostrando {filtered.length ? page.page * size + 1 : 0}-{Math.min((page.page + 1) * size, filtered.length)} de {filtered.length}</span>
+          <div className="flex items-center gap-3">
+            <label className="flex items-center gap-2">Exibir:
+              <select aria-label="Itens por página" value={size} onChange={(e) => { setSize(Number(e.target.value)); setPg(0); }} className={`${field} w-20`}>{SIZES.map((n) => <option key={n} value={n}>{n}</option>)}</select>
+            </label>
+            <Button type="button" size="icon-sm" variant="outline" aria-label="Página anterior" disabled={page.page === 0} onClick={() => setPg(page.page - 1)}>‹</Button>
+            <span className="tabular-nums">{page.page + 1} de {Math.max(1, page.pages)}</span>
+            <Button type="button" size="icon-sm" variant="outline" aria-label="Próxima página" disabled={page.page >= page.pages - 1} onClick={() => setPg(page.page + 1)}>›</Button>
+          </div>
         </div>
       </Section>
 

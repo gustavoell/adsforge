@@ -35,7 +35,7 @@ function lerMeta(file: File): Promise<Meta> {
 
 type Linha = { nome: string; estado: "enviando" | "ok" | "erro"; msg?: string };
 
-export function Uploader({ pasta }: { pasta: string | null }) {
+export function Uploader({ pasta, uploadLabel = "Upload", uploadClassName }: { pasta: string | null; uploadLabel?: string; uploadClassName?: string }) {
   const router = useRouter();
   const [linhas, setLinhas] = useState<Linha[]>([]);
   const [busy, setBusy] = useState(false);
@@ -103,7 +103,7 @@ export function Uploader({ pasta }: { pasta: string | null }) {
     <>
       <input ref={input} type="file" multiple hidden accept=".jpg,.jpeg,.png,.webp,.mp4,.mov" onChange={(e) => { void enviar([...(e.target.files ?? [])]); e.target.value = ""; }} />
       <Button type="button" variant="outline" disabled={busy} onClick={() => { setMsg(null); if (localStorage.getItem("adsforge:drive-intro")) setDrive(true); else setIntro(true); }}><HardDrive /> Google Drive</Button>
-      <Button type="button" disabled={busy} onClick={() => input.current?.click()}><UploadCloud /> Upload</Button>
+      <Button type="button" disabled={busy} className={uploadClassName} onClick={() => input.current?.click()}><UploadCloud /> {uploadLabel}</Button>
 
       <Modal
         open={intro} onClose={() => setIntro(false)} className="max-w-lg" finishLabel="Continuar"
