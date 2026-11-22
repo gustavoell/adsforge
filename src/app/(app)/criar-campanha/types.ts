@@ -1,0 +1,15 @@
+import type { TForm } from "@/lib/bulk/plan";
+import type { BulkConfig } from "@/lib/bulk/schema";
+
+export type Draft = Partial<BulkConfig>;
+// estado só da tela, guardado dentro do rascunho (o zod descarta ao publicar)
+export type UI = { groupOf: Record<string, number>; tform: TForm; customTargeting?: string };
+
+export type AccountOpt = { id: string; name: string; currency: string | null; fbId: string; connectionId: string | null; block: string | null };
+export type PageOpt = { id: string; connectionId: string; fbPageId: string; name: string; igId: string | null; igUser: string | null };
+export type PixelOpt = { adAccountId: string; fbPixelId: string; name: string };
+export type MediaOpt = { id: string; name: string; kind: "image" | "video"; thumb: string | null; ready: boolean };
+export type PresetOpt = { id: string; kind: "campaign" | "naming" | "text" | "targeting"; name: string; data: Record<string, unknown> };
+
+export type Lookups = { accounts: AccountOpt[]; pages: PageOpt[]; pixels: PixelOpt[]; media: MediaOpt[]; presets: PresetOpt[] };
+export type StepProps = { cfg: Draft; set: (patch: Draft) => void; ui: UI; setUI: (patch: Partial<UI>) => void; lk: Lookups };

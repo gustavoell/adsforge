@@ -1,0 +1,178 @@
+"use server";
+import { z } from "zod";
+import { logActivity } from "@/lib/activity";
+import { canAct } from "@/lib/auth/permissions";
+import { requireMember } from "@/lib/auth/require-member";
+import { loadCtx } from "@/lib/bulk/ctx";
+import { expand } from "@/lib/bulk/expand";
+import { accountBlock, buildItemRows, formatBudget } from "@/lib/bulk/plan";
+import { bulkConfigSchema, type BulkConfig } from "@/lib/bulk/schema";
+import { decrypt } from "@/lib/crypto";
+import { graph, MetaError } from "@/lib/meta/client";
+import { admin } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+
+// visualizador só lê; dono/gestor escrevem (o RLS reconfere)
+async function requireWriter() {
+  const m = await requireMember();
+  if (m.role === "visualizador") throw new Error("Sem permissão");
+  return m;
+}
+
+const issues = (e: z.ZodError) => [...new Set(e.issues.map((i) => i.message))].slice(0, 8);
+
+// ---------- rascunho ----------
+const draftSchema = z.record(z.string(), z.unknown()).refine((d) => JSON.stringify(d).length < 500_000, "Rascunho grande demais");
+
+export async function saveDraft(config: Partial<BulkConfig>, jobId?: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const me = await requireWriter();
+  const p = draftSchema.safeParse(config);
+  if (!p.success) return { ok: false, error: "Dados do rascunho inválidos." };
+  const sb = await createClient();
+  const name = `Lote ${new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}`;
+  let id = jobId;
+  let error: string | null = null;
+  if (jobId) {
+    // só rascunho; o RLS limita a criador ou dono
+    const { data, error: e } = await sb.from("bulk_jobs").update({ config: p.data }).eq("id", jobId).eq("status", "draft").select("id");
+    if (e || !data?.length) error = "Não foi possível atualizar o rascunho.";
+  } else {
+    const { data, error: e } = await sb.from("bulk_jobs").insert({ name, config: p.data, status: "draft", created_by: me.userId }).select("id").single();
+    if (e || !data) error = "Não foi possível salvar o rascunho.";
+    else id = data.id;
+  }
+  await logActivity({ action: "lote.rascunho", targetType: "bulk_job", targetId: id, result: error ? "erro" : "ok" });
+  return error || !id ? { ok: false, error: error ?? "Falha ao salvar." } : { ok: true, id };
+}
+
+// ---------- prévia ----------
+export type Preview =
+  | { ok: true; totals: ReturnType<typeof expand>["totals"]; warnings: string[]; budgets: { id: string; name: string; label: string }[]; names: { level: string; name: string; account: string }[] }
+  | { ok: false; errors: string[] };
+
+export async function previewJob(config: Partial<BulkConfig>): Promise<Preview> {
+  await requireWriter();
+  const p = bulkConfigSchema.safeParse(config);
+  if (!p.success) return { ok: false, errors: issues(p.error) };
+  try {
+    const ctx = await loadCtx(await createClient(), p.data);
+    const r = expand(p.data, ctx);
+    return {
+      ok: true, totals: r.totals, warnings: r.warnings,
+      budgets: p.data.accounts.map((a) => ({ id: a.adAccountId, name: ctx.accountNames[a.adAccountId] ?? a.adAccountId, label: formatBudget(r.totals.budgetPerAccount, ctx.accountCurrencies[a.adAccountId]) })),
+      names: r.items.map((i) => ({ level: i.level, name: i.name, account: ctx.accountNames[i.adAccountId] ?? i.adAccountId })),
+    };
+  } catch (e) {
+    return { ok: false, errors: [e instanceof Error ? e.message : "Não foi possível gerar a prévia."] };
+  }
+}
+
+// ---------- publicar ----------
+export async function publishJob(jobId: string, confirm: { activateOnPublish: boolean; confirmActivate?: boolean }): Promise<{ ok: true } | { ok: false; error: string }> {
+  const me = await requireWriter();
+  const fail = async (error: string, detail?: unknown) => {
+    await logActivity({ action: "lote.publicar", targetType: "bulk_job", targetId: jobId, result: "erro", detail: { error, detail } });
+    return { ok: false as const, error };
+  };
+  if (!z.uuid().safeParse(jobId).success) return fail("Lote inválido.");
+  if (confirm.activateOnPublish && confirm.confirmActivate !== true) return fail("Confirme a ativação ao publicar.");
+
+  const sb = await createClient();
+  const { data: job } = await sb.from("bulk_jobs").select("id,status,config").eq("id", jobId).maybeSingle();
+  if (!job) return fail("Rascunho não encontrado.");
+  if (job.status !== "draft") return fail("Este lote já foi publicado.");
+  // sem itens de uma tentativa anterior concorrente
+  const { count } = await sb.from("bulk_items").select("id", { count: "exact", head: true }).eq("job_id", jobId);
+  if (count) return fail("Este lote já está sendo publicado.");
+
+  // o servidor revalida e recalcula tudo: nunca confia em lista de itens do cliente
+  const p = bulkConfigSchema.safeParse({ ...(job.config as object), activateOnPublish: confirm.activateOnPublish });
+  if (!p.success) return fail(issues(p.error).join(" · "));
+  const config = p.data;
+
+  const ids = config.accounts.map((a) => a.adAccountId);
+  for (const id of ids) if (!canAct(me.role, id, me.allowedAccountIds)) return fail("Você não tem permissão para criar campanhas em uma das contas selecionadas.");
+  const { data: accts } = await sb.from("ad_accounts").select("id,name,connection_id,status,archived").in("id", ids);
+  for (const id of ids) {
+    const a = accts?.find((x) => x.id === id);
+    const motivo = a ? accountBlock(a, true) : "Conta não encontrada";
+    if (motivo) return fail(`${a?.name ?? id}: ${motivo}.`);
+  }
+
+  let rows;
+  try {
+    const r = expand(config, await loadCtx(sb, config));
+    rows = { all: r.items.length, ...buildItemRows(jobId, r.items) };
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "Não foi possível montar os itens.");
+  }
+
+  // campanhas, depois conjuntos (parent_id já mapeado), depois anúncios; falhou: apaga tudo e o lote segue rascunho
+  for (const level of ["campaign", "adset", "ad"] as const) {
+    for (let i = 0; i < rows[level].length; i += 500) {
+      const { error } = await sb.from("bulk_items").insert(rows[level].slice(i, i + 500));
+      if (error) {
+        await sb.from("bulk_items").delete().eq("job_id", jobId);
+        return fail("Não foi possível gravar os itens do lote. Nada foi publicado; tente novamente.", error.message);
+      }
+    }
+  }
+  const { data: upd, error } = await sb.from("bulk_jobs").update({ config, status: "queued", total: rows.all }).eq("id", jobId).eq("status", "draft").select("id");
+  if (error || !upd?.length) {
+    await sb.from("bulk_items").delete().eq("job_id", jobId);
+    return fail("Não foi possível enfileirar o lote. Nada foi publicado; tente novamente.", error?.message);
+  }
+  await logActivity({ action: "lote.publicar", targetType: "bulk_job", targetId: jobId, result: "ok", detail: { total: rows.all, contas: ids.length, ativar: config.activateOnPublish } });
+  return { ok: true };
+}
+
+// ---------- buscas na Meta (token nunca sai do servidor) ----------
+async function tokenOf(accountId: string): Promise<{ token: string; fb: string } | string> {
+  const me = await requireWriter();
+  if (!z.uuid().safeParse(accountId).success) return "Selecione uma conta antes de buscar.";
+  if (!canAct(me.role, accountId, me.allowedAccountIds)) return "Sem permissão nesta conta.";
+  const { data: a } = await (await createClient()).from("ad_accounts").select("connection_id,fb_account_id").eq("id", accountId).maybeSingle();
+  if (!a?.connection_id) return "A conta não tem conexão.";
+  const { data: c } = await admin().from("connections").select("token_enc").eq("id", a.connection_id).maybeSingle();
+  if (!c) return "Conexão não encontrada.";
+  try { return { token: decrypt(c.token_enc), fb: a.fb_account_id as string }; } catch { return "Não foi possível usar a conexão."; }
+}
+
+const erroMeta = (e: unknown) =>
+  e instanceof MetaError ? (e.kind === "auth" ? "A conexão expirou; reconecte em Conexões." : e.kind === "rate_limit" ? "A Meta limitou as buscas; aguarde um instante." : "A Meta recusou a busca.") : "Falha ao buscar na Meta.";
+
+export type Found = { key: string; name: string; detail?: string };
+type SearchResult = { ok: true; results: Found[] } | { ok: false; error: string };
+
+export async function searchGeo(accountId: string, q: string): Promise<SearchResult> {
+  const t = await tokenOf(accountId);
+  if (typeof t === "string") return { ok: false, error: t };
+  const query = q.trim().slice(0, 80);
+  if (query.length < 2) return { ok: true, results: [] };
+  try {
+    const r = await graph<{ data: { key: string; name: string; type: string; country_name?: string; region?: string }[] }>(t.token, "search", {
+      params: { type: "adgeolocation", q: query, location_types: ["country", "region", "city"], limit: 12 },
+    });
+    return { ok: true, results: (r.data ?? []).map((g) => ({ key: `${g.type}:${g.key}`, name: g.name, detail: [g.type === "country" ? "País" : g.type === "region" ? "Região" : "Cidade", g.region, g.country_name].filter(Boolean).join(" · ") })) };
+  } catch (e) { return { ok: false, error: erroMeta(e) }; }
+}
+
+export async function searchInterests(accountId: string, q: string): Promise<SearchResult> {
+  const t = await tokenOf(accountId);
+  if (typeof t === "string") return { ok: false, error: t };
+  const query = q.trim().slice(0, 80);
+  if (query.length < 2) return { ok: true, results: [] };
+  try {
+    const r = await graph<{ data: { id: string; name: string; topic?: string }[] }>(t.token, "search", { params: { type: "adinterest", q: query, limit: 12 } });
+    return { ok: true, results: (r.data ?? []).map((i) => ({ key: i.id, name: i.name, detail: i.topic })) };
+  } catch (e) { return { ok: false, error: erroMeta(e) }; }
+}
+
+export async function listAudiences(accountId: string): Promise<SearchResult> {
+  const t = await tokenOf(accountId);
+  if (typeof t === "string") return { ok: false, error: t };
+  try {
+    const r = await graph<{ data: { id: string; name: string }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/customaudiences`, { params: { fields: "id,name", limit: 100 } });
+    return { ok: true, results: (r.data ?? []).map((a) => ({ key: a.id, name: a.name })) };
+  } catch (e) { return { ok: false, error: erroMeta(e) }; }
+}

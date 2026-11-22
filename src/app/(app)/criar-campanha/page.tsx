@@ -1,5 +1,42 @@
-import { EmConstrucao } from "@/components/em-construcao";
+import { canAct } from "@/lib/auth/permissions";
+import { requireMember } from "@/lib/auth/require-member";
+import { accountBlock, defaultTForm } from "@/lib/bulk/plan";
+import { admin } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+import type { Draft, Lookups, UI } from "./types";
+import { Wizard } from "./wizard";
 
-export default function Page() {
-  return <EmConstrucao titulo="Criar campanha" />;
+export default async function CriarCampanhaPage({ searchParams }: { searchParams: Promise<{ rascunho?: string }> }) {
+  const me = await requireMember();
+  if (me.role === "visualizador") return <p className="text-sm text-muted-foreground">Seu papel é somente leitura; peça acesso de gestor para criar campanhas.</p>;
+  const { rascunho } = await searchParams;
+  const sb = await createClient(); // RLS: só contas liberadas ao membro
+
+  const [{ data: accts }, { data: pgs }, { data: pxs }, { data: media }, { data: presets }, draft] = await Promise.all([
+    sb.from("ad_accounts").select("id,name,nickname,currency,fb_account_id,connection_id,status,archived").eq("archived", false).order("name"),
+    sb.from("pages").select("id,connection_id,fb_page_id,name,ig_account_id,ig_username").eq("can_advertise", true).order("name"),
+    sb.from("pixels").select("ad_account_id,fb_pixel_id,name"),
+    sb.from("media").select("id,name,kind,storage_path").eq("status", "ready").order("name").limit(300),
+    sb.from("presets").select("id,kind,name,data").order("name"),
+    rascunho && /^[0-9a-f-]{36}$/i.test(rascunho) ? sb.from("bulk_jobs").select("id,config,status").eq("id", rascunho).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+
+  const imgs = (media ?? []).filter((m) => m.kind === "image");
+  const thumbs = new Map<string, string>();
+  if (imgs.length) {
+    const { data } = await admin().storage.from("media").createSignedUrls(imgs.map((m) => m.storage_path), 3600);
+    for (const s of data ?? []) if (s.signedUrl && s.path) thumbs.set(s.path, s.signedUrl);
+  }
+
+  const lk: Lookups = {
+    accounts: (accts ?? []).map((a) => ({ id: a.id, name: a.nickname || a.name, currency: a.currency, fbId: a.fb_account_id, connectionId: a.connection_id, block: accountBlock(a, canAct(me.role, a.id, me.allowedAccountIds)) })),
+    pages: (pgs ?? []).map((p) => ({ id: p.id, connectionId: p.connection_id, fbPageId: p.fb_page_id, name: p.name, igId: p.ig_account_id, igUser: p.ig_username })),
+    pixels: (pxs ?? []).map((p) => ({ adAccountId: p.ad_account_id, fbPixelId: p.fb_pixel_id, name: p.name })),
+    media: (media ?? []).map((m) => ({ id: m.id, name: m.name, kind: m.kind, thumb: thumbs.get(m.storage_path) ?? null, ready: true })),
+    presets: (presets ?? []).map((p) => ({ id: p.id, kind: p.kind, name: p.name, data: p.data })),
+  };
+
+  const d = draft.data && draft.data.status === "draft" ? draft.data : null;
+  const { _ui, ...config } = ((d?.config ?? {}) as Draft & { _ui?: Partial<UI> });
+  return <Wizard lk={lk} jobId={d?.id} initial={config} initialUI={{ groupOf: {}, tform: defaultTForm, ..._ui }} />;
 }

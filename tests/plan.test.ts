@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { expand } from "@/lib/bulk/expand";
+import type { BulkConfig } from "@/lib/bulk/schema";
+import { accountBlock, buildItemRows, buildTargeting, defaultTForm, formatBudget } from "@/lib/bulk/plan";
+
+const cfg: BulkConfig = {
+  accounts: [{ adAccountId: "a1", pageId: "p1" }],
+  objective: "OUTCOME_TRAFFIC", budget: { mode: "CBO", amount: 50, type: "daily" }, bidStrategy: "LOWEST_COST_WITHOUT_CAP",
+  creativeLevel: "AD", creatives: ["m1", "m2"], campaignCount: 1, campaignsPerCreative: 1, adSetsPerCampaign: 1, adsPerCreative: 1,
+  texts: { primaryTexts: ["x"], headlines: [], descriptions: [], url: "https://x.com", cta: "LEARN_MORE" },
+  targeting: {}, naming: { campaign: "C{n}", adset: "S{n}", ad: "A{n}" }, activateOnPublish: false,
+};
+const ctx = { accountNames: { a1: "Conta" }, accountCurrencies: { a1: "BRL" }, accountTimezones: { a1: "America/Sao_Paulo" }, creativeNames: {}, now: new Date("2026-01-01T12:00:00Z") };
+
+describe("buildItemRows", () => {
+  it("mapeia pais por chave e numera seq pela ordem do expand", () => {
+    const { items } = expand(cfg, ctx); // 1 campanha, 1 conjunto, 2 anúncios
+    let n = 0;
+    const r = buildItemRows("job", items, () => `id${++n}`);
+    expect(r.campaign).toHaveLength(1);
+    expect(r.adset[0].parent_id).toBe(r.campaign[0].id);
+    expect(r.ad.map((x) => x.parent_id)).toEqual([r.adset[0].id, r.adset[0].id]);
+    expect([...r.campaign, ...r.adset, ...r.ad].map((x) => x.seq).sort()).toEqual([0, 1, 2, 3]);
+    expect(r.campaign[0].parent_id).toBeNull();
+  });
+  it("rejeita pai inexistente", () => {
+    expect(() => buildItemRows("j", [{ key: "k", parentKey: "z", level: "ad", adAccountId: "a", name: "n", payload: {} }])).toThrow();
+  });
+});
+
+describe("accountBlock", () => {
+  const ok = { connection_id: "c", status: "ativa" };
+  it("libera conta ativa, conectada e permitida", () => expect(accountBlock(ok, true)).toBeNull());
+  it("bloqueia sem conexão, status diferente de ativa e sem permissão", () => {
+    expect(accountBlock({ ...ok, connection_id: null }, true)).toBe("Sem conexão");
+    expect(accountBlock({ ...ok, status: "desativada" }, true)).toContain("desativada");
+    expect(accountBlock(ok, false)).toContain("permissão");
+  });
+});
+
+describe("formatBudget", () => {
+  it("formata na moeda da conta, arredondando a 2 casas", () => {
+    expect(formatBudget(10.005, "BRL").replace(/\s/g, " ")).toBe("R$ 10,01");
+    expect(formatBudget(1500, "JPY")).toContain("1.500");
+  });
+});
+
+describe("buildTargeting", () => {
+  it("monta geo, idade e interesses", () => {
+    const t = buildTargeting({ ...defaultTForm, gender: "2", interests: [{ id: "1", name: "Moda" }] }) as Record<string, unknown>;
+    expect(t.geo_locations).toEqual({ countries: ["BR"] });
+    expect(t.genders).toEqual([2]);
+    expect(t.flexible_spec).toEqual([{ interests: [{ id: "1", name: "Moda" }] }]);
+    expect(t.publisher_platforms).toBeUndefined();
+  });
+});
