@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { ChevronDown, CirclePlus, GraduationCap, PanelLeftClose, PanelLeftOpen, PlayCircle, Users } from "lucide-react";
+import { ChevronDown, CirclePlus, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { MENU_GROUPS, menuItems, type MenuItem } from "@/lib/menu";
 import { cn } from "@/lib/utils";
@@ -94,26 +94,6 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
             {b.nodes}
           </div>
         ))}
-
-        {!collapsed && (
-          <div className="mt-6 space-y-3 px-3">
-            <p className="flex h-8 items-center px-1 text-[11px] font-semibold tracking-wide text-muted-foreground/70 uppercase">Links rápidos</p>
-            <div className="rounded-xl border border-white/10 bg-black/40 p-3.5">
-              <div className="flex items-center gap-2.5">
-                <span className="flex size-9 items-center justify-center rounded-lg bg-white/10"><GraduationCap className="size-5" /></span>
-                <div><p className="text-[14px] leading-tight font-extrabold">Visão geral em vídeo</p><p className="text-[11px] text-muted-foreground">Comece por aqui</p></div>
-              </div>
-              <Link href="/tutoriais/visao-geral" className="mt-3 flex h-7 items-center justify-between rounded-[10px] bg-white/15 px-2.5 text-[11px] font-semibold transition-colors hover:bg-white/25">Assistir agora <PlayCircle className="size-3.5" /></Link>
-            </div>
-            <div className="rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 p-3.5 text-white">
-              <div className="flex items-center gap-2.5">
-                <span className="flex size-9 items-center justify-center rounded-lg bg-white/20"><Users className="size-5" /></span>
-                <div><p className="text-[14px] leading-tight font-extrabold">Convide a equipe</p><p className="text-[11px] text-white/85">Cada um com o seu acesso</p></div>
-              </div>
-              <Link href={isDono ? "/configuracoes?aba=equipe" : "/ajuda"} className="mt-3 flex h-7 items-center justify-between rounded-[10px] bg-white/15 px-2.5 text-[11px] font-semibold transition-colors hover:bg-white/25">{isDono ? "Abrir equipe" : "Saiba mais"} <span aria-hidden>→</span></Link>
-            </div>
-          </div>
-        )}
       </nav>
     </aside>
   );
