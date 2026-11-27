@@ -6,7 +6,7 @@ export function ConfirmButton({ mensagem, children, formAction, form, icon, titl
   return (
     <Button
       type="submit" form={form} formAction={formAction} title={title} aria-label={title}
-      variant={icon ? "ghost" : "destructive"} size={icon ? "icon-sm" : "sm"} className={icon ? "text-destructive hover:text-destructive" : undefined}
+      variant={icon ? "ghost" : "destructive"} size={icon ? "icon-sm" : "sm"} className={icon ? "size-8 text-destructive hover:text-destructive" : undefined}
       onClick={(e) => { if (!window.confirm(mensagem)) e.preventDefault(); }}
     >
       {children}

@@ -1,17 +1,15 @@
 "use client";
-import { Check, ChevronDown, Clock, Copy, Download, ExternalLink, ListChecks, Play, RefreshCw, RotateCcw, Trash2, Undo2, X } from "lucide-react";
+import { ArrowUpDown, Building2, Check, ChevronDown, Clock, Copy, Download, ExternalLink, Eye, Filter, Image as ImageIcon, Layers, ListChecks, Megaphone, Play, RefreshCw, RotateCcw, Search, Trash2, Undo2, Users, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { ActionButton } from "@/components/action-button";
 import { DataTable, type Column } from "@/components/app/data-table";
 import { EmptyState } from "@/components/app/empty-state";
-import { FilterBar, selectClass } from "@/components/app/filter-bar";
-import { PageCard } from "@/components/app/page-card";
 import { Button } from "@/components/ui/button";
 import { canTrash, ERROR_KIND_LABEL, JOB_LABEL } from "@/lib/bulk/queue";
 import { toCsv } from "@/lib/csv";
-import { accentOf, BID_LABEL, CONN_KIND_LABEL, exportRows, formatDuration, inTab, ITEM_LABEL, LEVEL_LABEL, progressSegments, relativeTime, TABS, type TabId, type summarizeItems } from "@/lib/fila";
+import { BID_LABEL, CONN_KIND_LABEL, exportRows, formatDuration, inTab, ITEM_LABEL, LEVEL_LABEL, progressSegments, relativeTime, TABS, type TabId, type summarizeItems } from "@/lib/fila";
 import { backToDraft, cancelJob, itensParaExportar, moverParaLixeira, restaurarLote, retryFailed, reutilizarConfig } from "./actions";
 
 export type FilaJob = {
@@ -24,7 +22,7 @@ export type FilaItem = { id: string; level: string; name: string; status: string
 
 const tone = (s: string) => (s === "failed" ? "bg-destructive/15 text-destructive" : s === "done" ? "bg-emerald-500/15 text-emerald-400" : s === "partial" ? "bg-amber-500/15 text-amber-400" : s === "canceled" || s === "draft" ? "bg-muted text-muted-foreground" : "bg-primary/15 text-primary");
 const Badge = ({ s, children }: { s: string; children: React.ReactNode }) => <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${tone(s)}`}>{children}</span>;
-const Chip = ({ children }: { children: React.ReactNode }) => <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">{children}</span>;
+const Chip = ({ children }: { children: React.ReactNode }) => <span className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">{children}</span>;
 const Sr = ({ children }: { children: React.ReactNode }) => <span className="sr-only">{children}</span>;
 
 const STATS = [
@@ -89,14 +87,18 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
   const lances = [...new Set(jobs.map((j) => j.bid).filter((b): b is string => !!b))];
   const now = Date.now();
 
+  const novos = jobs.filter((j) => j.status === "done" && !j.deleted && now - new Date(j.createdAt).getTime() < 864e5).length;
+  const accent = (s: string) => (s === "done" ? "border-l-emerald-500" : s === "failed" ? "border-l-red-500" : ["running", "queued", "publishing", "partial"].includes(s) ? "border-l-amber-500" : "border-l-zinc-500");
+  const statusIcon = (s: string) => (s === "failed" ? <X className="size-3" /> : s === "done" ? <Check className="size-3" /> : s === "draft" || s === "canceled" ? null : <Clock className="size-3" />);
+
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 divide-border rounded-[14px] border border-border bg-card lg:grid-cols-4 lg:divide-x">
+      <div className="grid min-h-[67px] grid-cols-2 items-center rounded-[14px] bg-muted/50 lg:grid-cols-4">
         {STATS.map((s) => (
-          <div key={s.key} className="flex items-center gap-3 px-5 py-3">
+          <div key={s.key} className="flex items-center gap-3 px-5 py-2">
             <s.icon className={`size-4 shrink-0 ${s.box}`} />
             <div>
-              <div className={`text-[18px] leading-6 font-bold tabular-nums ${s.num}`}>{kpis[s.key]}</div>
+              <div className={`text-[18px] leading-6 font-bold tabular-nums ${s.num || s.box}`}>{kpis[s.key]}</div>
               <div className="text-[12px] text-muted-foreground">{s.label}</div>
             </div>
           </div>
@@ -107,42 +109,55 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
         {tabs.map((t) => (
           <button
             key={t.id} role="tab" type="button" aria-selected={tab === t.id} onClick={() => setTab(t.id)} title={`${t.count} ${t.count === 1 ? "lote" : "lotes"}`}
-            className={`flex h-[29px] items-center rounded-[8px] px-3 text-[13px] font-medium transition-colors ${tab === t.id ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+            className={`flex h-[26px] items-center rounded-[8px] px-3 text-[12px] font-medium transition-colors ${tab === t.id ? "bg-white/6 text-foreground" : "text-muted-foreground hover:text-foreground"}`}
           >
             {t.label}
           </button>
         ))}
       </div>
 
-      <PageCard icon={ListChecks} title="Fila">
+      <section className="rounded-[14px] bg-muted/30 p-6">
+        <h1 className="sr-only">Fila de processamento</h1>
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-2 text-[13px] text-muted-foreground"><ListChecks className="size-4" /> {shown.length} {shown.length === 1 ? "lote" : "lotes"}</span>
+            <span className="flex items-center gap-2 text-[16px] font-semibold">
+              <ListChecks className="size-4" />
+              {novos > 0 && <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[12px] font-medium text-emerald-400">{novos} {novos === 1 ? "novo" : "novos"}</span>}
+              <span className="text-[14px] font-normal text-muted-foreground">({shown.length} {shown.length === 1 ? "registro" : "registros"})</span>
+            </span>
             <div className="flex items-center gap-2">
-              <Button variant="ghost" disabled={busy || !shown.some((j) => j.status !== "draft")} onClick={exportar}><Download /> Exportar CSV</Button>
-              <Button variant="ghost" size="icon" title="Atualizar" onClick={() => start(() => router.refresh())}><RefreshCw className={busy ? "animate-spin" : ""} /><Sr>Atualizar</Sr></Button>
+              <Button variant="ghost" className="h-8 text-[12px] font-medium" disabled={busy || !shown.some((j) => j.status !== "draft")} onClick={exportar}><Download className="size-3.5" /> Exportar CSV</Button>
+              <Button variant="ghost" className="size-8 p-0" title="Atualizar" onClick={() => start(() => router.refresh())}><RefreshCw className={`size-4 ${busy ? "animate-spin" : ""}`} /><Sr>Atualizar</Sr></Button>
             </div>
           </div>
 
           {msg && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{msg}</p>}
-          <FilterBar value={q} onChange={setQ} placeholder="Buscar por nome do lote, conta ou id">
-            <select aria-label="Tipo" className={selectClass} value={tipo} onChange={(e) => setTipo(e.target.value)}>
-              <option value="">Tipo: todos</option><option value="novo">Novo lote</option><option value="existente">Campanha existente</option>
-            </select>
-            <select aria-label="Lance" className={selectClass} value={lance} onChange={(e) => setLance(e.target.value)}>
-              <option value="">Lance: todos</option>{lances.map((b) => <option key={b} value={b}>{BID_LABEL[b] ?? b}</option>)}
-            </select>
-            <select aria-label="Classe de erro" className={selectClass} value={erro} onChange={(e) => setErro(e.target.value)}>
-              <option value="">Classe de erro: todas</option>{Object.entries(ERROR_KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-            </select>
-            <select aria-label="Perfil" className={selectClass} value={conexao} onChange={(e) => setConexao(e.target.value)}>
-              <option value="">Perfil: todos</option>{connections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-            <select aria-label="Ordenar" className={`${selectClass} ml-auto`} value={ordem} onChange={(e) => setOrdem(e.target.value as "novos" | "antigos")}>
-              <option value="novos">Mais recentes</option>
-              <option value="antigos">Mais antigos</option>
-            </select>
-          </FilterBar>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="relative w-[280px] max-w-full">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-subtle-foreground" />
+                <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar: nome, perfil, conta…" aria-label="Buscar"
+                  className="h-7 w-full rounded-[8px] border border-input bg-white/6 pl-8 pr-3 text-[12px] outline-none placeholder:text-subtle-foreground focus-visible:border-ring" />
+              </label>
+              <SelectBtn label="Tipo" w={66} value={tipo} onChange={setTipo}>
+                <option value="">Tipo</option><option value="novo">Novo lote</option><option value="existente">Campanha existente</option>
+              </SelectBtn>
+              <SelectBtn label="Lance" w={73} value={lance} onChange={setLance}>
+                <option value="">Lance</option>{lances.map((b) => <option key={b} value={b}>{BID_LABEL[b] ?? b}</option>)}
+              </SelectBtn>
+              <SelectBtn label="Classe de erro" w={140} icon={<Filter className="size-3" />} value={erro} onChange={setErro}>
+                <option value="">Classe de erro</option>{Object.entries(ERROR_KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </SelectBtn>
+              <SelectBtn label="Perfil" w={141} icon={<Users className="size-3" />} value={conexao} onChange={setConexao}>
+                <option value="">Todos os perfis</option>{connections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </SelectBtn>
+            </div>
+            <div className="flex justify-end">
+              <SelectBtn label="Ordenar" w={135} icon={<ArrowUpDown className="size-3" />} value={ordem} onChange={(v) => setOrdem(v as "novos" | "antigos")}>
+                <option value="novos">Mais recentes</option><option value="antigos">Mais antigos</option>
+              </SelectBtn>
+            </div>
+          </div>
 
           {!shown.length ? (
             <EmptyState icon={ListChecks} title="Nenhum lote por aqui" text={jobs.length ? "Ajuste a aba, a busca ou os filtros." : "Os lotes criados em Criar campanha aparecem aqui."} />
@@ -153,59 +168,37 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
                 const w = canWrite && j.mine;
                 const isOpen = j.id === openId;
                 const L = j.levels;
+                const fin = ["done", "partial", "failed"].includes(j.status);
                 return (
-                  <li key={j.id} className={`rounded-xl border border-l-4 bg-background/40 p-4 ${accentOf(j.status)} ${isOpen ? "border-primary/60" : "border-white/8"}`}>
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1 space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge s={j.status}>{JOB_LABEL[j.status] ?? j.status}</Badge>
-                          {j.connectionName && <span className="text-[12px] text-muted-foreground">{j.connectionName}</span>}
-                          {j.connectionKind && <Chip>{CONN_KIND_LABEL[j.connectionKind] ?? j.connectionKind}</Chip>}
-                        </div>
-                        <h3 className="break-words font-semibold">{j.name}</h3>
-                        {j.status !== "draft" && (
-                          <>
-                            <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
-                              <span>{j.done + j.failed}/{j.total} itens</span>
-                              <span className="text-emerald-400">✓ {j.done} sucesso</span>
-                              {j.failed > 0 && <span className="text-red-400">✕ {j.failed} falha</span>}
-                              <Chip>{j.accountIds.length} {j.accountIds.length === 1 ? "conta" : "contas"}</Chip>
-                              <Chip>{L.campaign.done}/{L.campaign.total} campanhas</Chip>
-                              <Chip>{L.adset.done}/{L.adset.total} conjuntos</Chip>
-                              <Chip>{L.ad.done}/{L.ad.total} anúncios</Chip>
-                            </div>
-                            <div>
-                              <div className="mb-1 text-[11px] text-subtle-foreground">Progresso</div>
-                              <div className="flex items-center gap-3">
-                                <div className="flex h-3 flex-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={seg.pct} aria-valuemin={0} aria-valuemax={100}>
-                                  <div className="h-full bg-emerald-500 transition-all" style={{ width: `${seg.donePct}%` }} />
-                                  <div className="h-full bg-red-500 transition-all" style={{ width: `${seg.failPct}%` }} />
-                                </div>
-                                <span className="w-10 text-right text-[12px] tabular-nums text-muted-foreground">{seg.pct}%</span>
-                              </div>
-                            </div>
-                          </>
+                  <li key={j.id} className={`max-w-[1016px] rounded-[14px] border-l-[3px] bg-muted/50 p-5 ${accent(j.status)} ${isOpen ? "ring-1 ring-primary/60" : ""}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${tone(j.status)}`}>{statusIcon(j.status)}{JOB_LABEL[j.status] ?? j.status}</span>
+                        {j.connectionName && (
+                          <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                            <span className="grid size-5 place-items-center rounded-full bg-primary/20 text-[10px] font-semibold text-primary">{j.connectionName.slice(0, 1).toUpperCase()}</span>
+                            {j.connectionName}
+                          </span>
                         )}
-                        {L.campaign.done > 0 && (
-                          <Link href={`/campanhas?contas=${j.accountIds.join(",")}`} className="inline-flex h-7 items-center gap-1.5 rounded-[9px] bg-primary px-2.5 text-[0.8rem] font-semibold text-primary-foreground hover:bg-primary/80">
-                            <ExternalLink className="size-3.5" /> Ver campanhas criadas
-                          </Link>
-                        )}
+                        {j.connectionKind && <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${j.connectionKind === "app" ? "bg-violet-500/15 text-violet-400" : "bg-blue-500/15 text-blue-400"}`}>{CONN_KIND_LABEL[j.connectionKind] ?? j.connectionKind}</span>}
                       </div>
-
-                      <div className="flex flex-col items-end gap-2 text-[12px] text-subtle-foreground">
-                        <span className="tabular-nums"># {j.id.slice(0, 8)}</span>
-                        <span>
-                          {j.durationMs !== null && ["done", "partial", "failed"].includes(j.status) ? `Processado em ${formatDuration(j.durationMs)} · ` : ""}{relativeTime(j.createdAt, now)}
-                        </span>
+                      <div className="flex flex-wrap items-center justify-end gap-2 text-[12px] text-subtle-foreground">
+                        <span className="font-mono"># {j.id.slice(0, 8)}</span>
+                        {j.durationMs !== null && fin && <span className="flex items-center gap-1"><Clock className="size-3" />Processado em {formatDuration(j.durationMs)}</span>}
+                        <span>{relativeTime(j.createdAt, now)}</span>
                         <div className="flex flex-wrap items-center justify-end gap-1">
                           {w && j.status === "draft" && !j.deleted && <Link href={`/criar-campanha?rascunho=${j.id}`} className="px-1 text-[14px] text-primary underline-offset-4 hover:underline">Continuar</Link>}
                           {w && ["queued", "running"].includes(j.status) && <ActionButton variant="destructive" confirmText="Cancelar este lote? Os itens pendentes não serão criados." run={cancelJob.bind(null, j.id)}>Cancelar</ActionButton>}
                           {w && j.stuck && <ActionButton run={backToDraft.bind(null, j.id)} confirmText="Apagar os itens deste lote e voltar a rascunho?">Voltar a rascunho</ActionButton>}
-                          {w && !j.deleted && (
-                            <Button variant="ghost" size="icon-sm" title="Reutilizar configuração" disabled={busy} onClick={() => reutilizar(j.id)}><Copy /><Sr>Reutilizar configuração</Sr></Button>
+                          {j.status !== "draft" && (
+                            <Link href={`/fila?job=${j.id}`} scroll={false} title="Ver detalhes" className="inline-flex size-8 items-center justify-center rounded-lg hover:bg-muted">
+                              <Eye className="size-4" /><Sr>Ver detalhes</Sr>
+                            </Link>
                           )}
-                          {w && !j.deleted && j.failed > 0 && ["done", "partial", "failed"].includes(j.status) && (
+                          {w && !j.deleted && (
+                            <Button variant="ghost" className="size-8 p-0" title="Reutilizar configuração" disabled={busy} onClick={() => reutilizar(j.id)}><Copy className="size-4" /><Sr>Reutilizar configuração</Sr></Button>
+                          )}
+                          {w && !j.deleted && j.failed > 0 && fin && (
                             <ActionButton variant="ghost" size="icon-sm" title="Tentar de novo os que falharam" run={retryFailed.bind(null, j.id)}><RotateCcw /><Sr>Tentar de novo os que falharam</Sr></ActionButton>
                           )}
                           {w && !j.deleted && canTrash(j.status) && (
@@ -215,12 +208,43 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
                             <ActionButton variant="ghost" size="icon-sm" title="Restaurar" run={restaurarLote.bind(null, j.id)}><Undo2 /><Sr>Restaurar</Sr></ActionButton>
                           )}
                           {j.status !== "draft" && (
-                            <Link href={isOpen ? "/fila" : `/fila?job=${j.id}`} scroll={false} title="Ver detalhes" aria-expanded={isOpen} className="inline-flex size-7 items-center justify-center rounded-lg hover:bg-muted">
-                              <ChevronDown className={`size-4 transition-transform ${isOpen ? "rotate-180" : ""}`} /><Sr>Ver detalhes</Sr>
+                            <Link href={isOpen ? "/fila" : `/fila?job=${j.id}`} scroll={false} title="Expandir" aria-expanded={isOpen} className="inline-flex size-8 items-center justify-center rounded-lg hover:bg-muted">
+                              <ChevronDown className={`size-4 transition-transform ${isOpen ? "rotate-180" : ""}`} /><Sr>Expandir</Sr>
                             </Link>
                           )}
                         </div>
                       </div>
+                    </div>
+
+                    <div className="mt-3 space-y-2">
+                      <h3 className="line-clamp-2 break-words text-[14px] font-semibold">{j.name}</h3>
+                      {j.status !== "draft" && (
+                        <>
+                          <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
+                            <span>{j.done + j.failed}/{j.total} itens</span>
+                            <span className="text-emerald-400">✓ {j.done} sucesso</span>
+                            {j.failed > 0 && <span className="text-red-400">✕ {j.failed} falha</span>}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Chip><Building2 className="size-3 text-blue-400" />{j.accountIds.length} {j.accountIds.length === 1 ? "conta" : "contas"}</Chip>
+                            <Chip><Megaphone className="size-3 text-emerald-400" />{L.campaign.done}/{L.campaign.total} {L.campaign.total === 1 ? "campanha" : "campanhas"}</Chip>
+                            <Chip><Layers className="size-3 text-violet-400" />{L.adset.done}/{L.adset.total} {L.adset.total === 1 ? "conjunto" : "conjuntos"}</Chip>
+                            <Chip><ImageIcon className="size-3 text-amber-400" />{L.ad.done}/{L.ad.total} {L.ad.total === 1 ? "anúncio" : "anúncios"}</Chip>
+                          </div>
+                          <div>
+                            <div className="mb-1 flex justify-between text-[12px] text-muted-foreground"><span>Progresso</span><span className="tabular-nums">{seg.pct}%</span></div>
+                            <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={seg.pct} aria-valuemin={0} aria-valuemax={100}>
+                              <div className="h-full bg-emerald-500 transition-all" style={{ width: `${seg.donePct}%` }} />
+                              <div className="h-full bg-red-500 transition-all" style={{ width: `${seg.failPct}%` }} />
+                            </div>
+                          </div>
+                        </>
+                      )}
+                      {L.campaign.done > 0 && (
+                        <Link href={`/campanhas?contas=${j.accountIds.join(",")}`} className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-primary px-3 text-[12px] font-semibold text-primary-foreground hover:bg-primary/80">
+                          <ExternalLink className="size-3.5" /> Ver campanhas criadas
+                        </Link>
+                      )}
                     </div>
                     {isOpen && (
                       <div className="animate-in fade-in-0 slide-in-from-top-2 mt-4 border-t border-border pt-4 duration-200">
@@ -233,7 +257,18 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
             </ul>
           )}
         </div>
-      </PageCard>
+      </section>
     </div>
+  );
+}
+
+// select nativo com cara de botão pequeno (28px, 12px/500) e chevron
+function SelectBtn({ label, w, icon, value, onChange, children }: { label: string; w: number; icon?: React.ReactNode; value: string; onChange: (v: string) => void; children: React.ReactNode }) {
+  return (
+    <label className="relative inline-flex h-7 items-center rounded-[8px] border border-input bg-white/6 text-[12px] font-medium hover:border-primary/50" style={{ width: w }}>
+      {icon && <span className="pointer-events-none absolute left-2 text-muted-foreground">{icon}</span>}
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={`h-full w-full cursor-pointer appearance-none bg-transparent pr-6 outline-none ${icon ? "pl-6" : "pl-2.5"}`}>{children}</select>
+      <ChevronDown className="pointer-events-none absolute right-2 size-3 text-muted-foreground" />
+    </label>
   );
 }

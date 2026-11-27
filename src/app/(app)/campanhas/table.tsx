@@ -1,13 +1,12 @@
 "use client";
-import { Bookmark, Folder, LayoutGrid, Megaphone, Pencil, Plus } from "lucide-react";
+import { Bookmark, Filter, Folder, LayoutGrid, Megaphone, Pencil, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { ActionButton } from "@/components/action-button";
 import { DataTable, type Column } from "@/components/app/data-table";
-import { FilterBar, selectClass } from "@/components/app/filter-bar";
+import { selectClass } from "@/components/app/filter-bar";
 import type { Option } from "@/components/app/multi-select";
-import { PageCard } from "@/components/app/page-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { contagens, FILTROS_PADRAO, filtrar, loadVisoes, saveVisao, VISOES, type Filtros, type VisaoSalva } from "@/lib/campanhas";
 import { PERIODS, type BudgetKind, type Period } from "@/lib/meta/manage";
@@ -31,6 +30,7 @@ const LEVEL_LABEL: Record<Level, string> = { campaign: "Campanhas", adset: "Conj
 const int = (v: number) => new Intl.NumberFormat("pt-BR").format(v);
 const dec = (v: number, d = 2) => new Intl.NumberFormat("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
 const money = (v: number, cur: string) => { try { return new Intl.NumberFormat("pt-BR", { style: "currency", currency: cur }).format(v); } catch { return `${dec(v)} ${cur}`; } };
+const W = (w: number, c: ReactNode) => <div style={{ minWidth: w }}>{c}</div>; // largura da referência (DataTable não aceita largura)
 const custo = (r: Row) => (r.results ? r.spend / r.results : null);
 
 function BudgetEdit({ row, level }: { row: Row; level: "campaign" | "adset" }) {
@@ -66,14 +66,14 @@ function BudgetEdit({ row, level }: { row: Row; level: "campaign" | "adset" }) {
 }
 
 function columnsFor(level: Level): Column<Row>[] {
-  const num = (id: string, header: string, get: (r: Row) => number | null, fmt: (v: number, r: Row) => string, defaultVisible = true): Column<Row> => ({
-    id, header, sortable: true, sortValue: get, defaultVisible, cell: (r) => { const v = get(r); return v == null ? "—" : fmt(v, r); },
+  const num = (id: string, header: string, get: (r: Row) => number | null, fmt: (v: number, r: Row) => string, defaultVisible = true, w = 0): Column<Row> => ({
+    id, header, sortable: true, sortValue: get, defaultVisible, cell: (r) => { const v = get(r); return W(w, v == null ? "—" : fmt(v, r)); },
   });
   return [
     {
       id: "nome", header: level === "campaign" ? "Campanha" : level === "adset" ? "Conjunto" : "Anúncio", sortable: true, sortValue: (r) => r.name,
       cell: (r) => (
-        <div className="min-w-48 max-w-72">
+        <div className="min-w-[280px] max-w-[280px]">
           <div className="font-medium">{r.name}</div>
           <div className="text-xs text-muted-foreground">{r.accountName}</div>
           {r.reasons.length > 0 && <ul className="mt-1 list-disc pl-4 text-xs text-destructive">{r.reasons.map((m) => <li key={m}>{m}</li>)}</ul>}
@@ -85,7 +85,7 @@ function columnsFor(level: Level): Column<Row>[] {
       cell: (r) => {
         const on = r.status === "ACTIVE";
         return (
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-[160px] items-center gap-2">
             {r.canAct && (
               <ActionButton
                 variant="ghost" size="xs" title={on ? "Pausar" : "Ativar"}
@@ -102,18 +102,18 @@ function columnsFor(level: Level): Column<Row>[] {
         );
       },
     },
-    ...(level !== "ad" ? [{ id: "orcamento", header: "Orçamento", sortable: true, sortValue: (r: Row) => r.budgetAmount, cell: (r: Row) => <BudgetEdit row={r} level={level} /> } satisfies Column<Row>] : []),
-    ...(level !== "ad" ? [{ id: "lance", header: "Lance", defaultVisible: false, cell: (r: Row) => r.bid || "—" } satisfies Column<Row>] : []),
+    ...(level !== "ad" ? [{ id: "orcamento", header: "Orçamento", sortable: true, sortValue: (r: Row) => r.budgetAmount, cell: (r: Row) => W(114, <BudgetEdit row={r} level={level} />) } satisfies Column<Row>] : []),
+    ...(level !== "ad" ? [{ id: "lance", header: "Lance", defaultVisible: false, cell: (r: Row) => W(150, r.bid || "—") } satisfies Column<Row>] : []),
     num("resultados", "Resultados", (r) => r.results, (v) => int(v)),
     num("custo", "Custo por resultado", custo, (v, r) => money(v, r.currency)),
-    num("gasto", "Gasto", (r) => r.spend, (v, r) => money(v, r.currency)),
-    num("impressoes", "Impressões", (r) => r.impressions, int),
-    num("alcance", "Alcance", (r) => r.reach, int, false),
-    num("frequencia", "Frequência", (r) => r.frequency, (v) => dec(v), false),
-    num("ctr", "CTR", (r) => r.ctr, (v) => `${dec(v)}%`),
-    num("cpc", "CPC", (r) => r.cpc, (v, r) => money(v, r.currency)),
+    num("gasto", "Gasto", (r) => r.spend, (v, r) => money(v, r.currency), true, 100),
+    num("impressoes", "Impressões", (r) => r.impressions, int, true, 114),
+    num("alcance", "Alcance", (r) => r.reach, int, false, 100),
+    num("frequencia", "Frequência", (r) => r.frequency, (v) => dec(v), false, 112),
+    num("ctr", "CTR", (r) => r.ctr, (v) => `${dec(v)}%`, true, 70),
+    num("cpc", "CPC", (r) => r.cpc, (v, r) => money(v, r.currency), true, 119),
     num("cliques", "Cliques", (r) => r.clicks, int, false),
-    num("cliques_link", "Cliques no link", (r) => r.linkClicks, int, false),
+    num("cliques_link", "Cliques no link", (r) => r.linkClicks, int, false, 139),
     {
       id: "acoes", header: "Ações",
       cell: (r) => r.canAct && (
@@ -161,39 +161,53 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
   };
   const ICON = { campaign: Folder, adset: LayoutGrid, ad: Megaphone } as const;
   const pendente = f.contas.join() !== selecionadas.join();
-  const chip = (on: boolean) => cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors", on ? "border-primary bg-primary/15 text-foreground" : "border-white/10 text-muted-foreground hover:text-foreground");
+  const chip = (on: boolean) => cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition-colors", on ? "border-primary bg-primary/15 text-foreground" : "border-white/10 text-muted-foreground hover:text-foreground");
 
+  const sel = "h-9 w-full rounded-[8px] border border-input bg-secondary pl-9 pr-3 text-[14px] outline-none transition-colors hover:border-primary/50 focus-visible:border-ring";
   return (
-    <div className="space-y-4">
-      <PageCard
-        icon={Megaphone} title="Campanhas" subtitle={`${rows.length} ${LEVEL_LABEL[level].toLowerCase()} • ${range ? `${range.since} a ${range.until}` : PERIODS[periodo].label.toLowerCase()}`}
-        actions={<><Link href="/criar-campanha" className={buttonVariants()}><Plus /> Nova campanha</Link><DuplicacoesButton itens={duplicacoes} /></>}
-      >
-        <div className="space-y-4">
-          <FilterBar value={f.q} onChange={(q) => set({ q })} placeholder="Buscar por nome ou ID">
-            <AccountPicker contas={contas} value={f.contas} onChange={(c) => set({ contas: c })} />
-            {pendente && <Button type="button" onClick={() => aplicarFonte(f)}>Aplicar contas</Button>}
-            <PeriodPicker periodo={periodo} range={range} onPreset={(p) => go({ periodo: p })} onRange={(de, ate) => go({ de, ate })} />
-            <select aria-label="Status" className={selectClass} value={f.status} onChange={(e) => set({ status: e.target.value as Filtros["status"] })}>
+    <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
+      <h1 className="sr-only">Campanhas</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[12px] text-muted-foreground">{totals.campaign} {totals.campaign === 1 ? "campanha" : "campanhas"} • {totals.adset} {totals.adset === 1 ? "conjunto" : "conjuntos"} • {totals.ad} {totals.ad === 1 ? "anúncio" : "anúncios"}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/metricas" className={buttonVariants({ variant: "outline", size: "sm" })}>Métricas</Link>
+          <DuplicacoesButton itens={duplicacoes} />
+          <Link href="/criar-campanha" className={buttonVariants({ className: "w-[150px]" })}><Plus /> Nova Campanha</Link>
+        </div>
+      </div>
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center gap-3">
+          <AccountPicker contas={contas} value={f.contas} onChange={(c) => set({ contas: c })} />
+          {pendente && <Button type="button" onClick={() => aplicarFonte(f)}>Aplicar contas</Button>}
+          <PeriodPicker periodo={periodo} range={range} onPreset={(p) => go({ periodo: p })} onRange={(de, ate) => go({ de, ate })} />
+          <label className="relative block w-[200px]">
+            <Filter className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />
+            <select aria-label="Status" className={cn(selectClass, "w-full pl-9")} value={f.status} onChange={(e) => set({ status: e.target.value as Filtros["status"] })}>
               <option value="todos">Todos os status</option><option value="ativas">Ativas</option><option value="pausadas">Pausadas</option>
             </select>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.reprovados} onChange={(e) => set({ reprovados: e.target.checked })} /> Só reprovados</label>
-          </FilterBar>
+          </label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.reprovados} onChange={(e) => set({ reprovados: e.target.checked })} /> Só reprovados</label>
+          <label className="relative ml-auto block w-[200px]">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />
+            <input type="search" value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder="Buscar por nome ou ID" aria-label="Buscar por nome ou ID" className={sel} />
+          </label>
+        </div>
 
-          <div role="tablist" className="inline-flex gap-1 rounded-[10px] bg-muted p-[3px]">
+        <div className="space-y-3">
+          <div role="tablist" className="flex items-center gap-2">
             {(Object.keys(LEVEL_LABEL) as Level[]).map((l) => {
               const Icon = ICON[l];
               return (
                 <button key={l} role="tab" type="button" aria-selected={level === l} onClick={() => go({ aba: l })}
-                  className={cn("flex h-[29px] items-center gap-1.5 rounded-[8px] px-3 text-[14px] font-medium transition-colors", level === l ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                  className={cn("flex items-center gap-2 rounded-[8px] px-4 text-[14px] font-medium transition-colors", level === l ? "h-[38px] bg-background text-foreground" : "h-9 bg-muted/30 text-muted-foreground hover:text-foreground")}>
                   <Icon className="size-4" />{LEVEL_LABEL[l]}
-                  <span className="rounded-full bg-background/60 px-1.5 text-[11px] tabular-nums">{l === level ? rows.length : totals[l]}</span>
+                  <span className="rounded-full bg-muted px-1.5 text-[11px] tabular-nums">{l === level ? rows.length : totals[l]}</span>
                 </button>
               );
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">Visões</span>
             {VISOES.map((v) => (
               <button key={v.id} type="button" aria-pressed={f.visao === v.id} onClick={() => set({ visao: v.id })} className={chip(f.visao === v.id)}>
@@ -211,9 +225,9 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
           {truncado && <p className="text-sm text-muted-foreground">Mostrando as primeiras 15 contas; escolha contas para ver as outras.</p>}
           {errors.map((e) => <p key={e} className="rounded-lg bg-destructive/10 p-2 text-sm text-destructive">{e}</p>)}
           {reprovados > 0 && <p className="rounded-lg bg-destructive/10 p-2 text-sm text-destructive">{reprovados} {reprovados === 1 ? "item reprovado" : "itens reprovados"}; o motivo aparece embaixo do nome.</p>}
-          <DataTable id={`campanhas-${level}`} columns={colunas} rows={shown} rowKey={(r) => r.id} empty="Nada encontrado para este filtro." />
+          <DataTable id={`campanhas-${level}`} columns={colunas} rows={shown} rowKey={(r) => r.id} empty={<><span className="block text-sm text-foreground">Nenhuma campanha encontrada</span><span className="block text-xs">Tente ajustar os filtros ou criar um novo item</span></>} />
         </div>
-      </PageCard>
-    </div>
+      </div>
+    </section>
   );
 }

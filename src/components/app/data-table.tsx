@@ -67,7 +67,7 @@ export function DataTable<T>({
         <span className="tabular-nums">{sorted.length ? `${pg.from}-${pg.to} de ${sorted.length}` : "0 registros"}</span>
         {!hidePager && <label className="flex items-center gap-2">
           Por página:
-          <select className={`${selectClass} h-8 px-2`} value={perPage} onChange={(e) => { setPerPage(Number(e.target.value)); setPage(1); }}>
+          <select className={`${selectClass} h-9 w-[85px] px-2 text-[12px]`} value={perPage} onChange={(e) => { setPerPage(Number(e.target.value)); setPage(1); }}>
             {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>}
@@ -152,7 +152,7 @@ function ColumnsMenu<T>({ columns, visible, onToggle }: { columns: Column<T>[]; 
   }, [open]);
   return (
     <div ref={ref} className="relative">
-      <Button variant="outline" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
+      <Button variant="ghost" className="h-8 px-2.5 text-[12px]" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
         <Columns3 /> Colunas
       </Button>
       {open && (

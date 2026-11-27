@@ -233,3 +233,15 @@ export async function excluirMidia(fd: FormData) {
   }
   fim(pasta, e1 ? "Itens excluídos, mas alguns arquivos não saíram do armazenamento." : undefined);
 }
+
+// renomeia um arquivo (sem redirecionar: o modal da lista usa este retorno)
+export async function renomearMidia(mediaId: string, nome: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireWriter();
+  const p = z.object({ id, nome: z.string().trim().min(1).max(200) }).safeParse({ id: mediaId, nome });
+  if (!p.success) return { ok: false, error: "Informe um nome de 1 a 200 caracteres." };
+  const { error } = await admin().from("media").update({ name: p.data.nome }).eq("id", p.data.id);
+  await logActivity({ action: "midia.renomear", targetType: "media", targetId: p.data.id, result: error ? "erro" : "ok", detail: { name: p.data.nome } });
+  if (error) return { ok: false, error: "Não foi possível renomear." };
+  revalidatePath("/midia");
+  return { ok: true };
+}

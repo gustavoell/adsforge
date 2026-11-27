@@ -9,10 +9,10 @@ describe("menuItems", () => {
       "Tutoriais", "Central de Ajuda", "Métricas", "Histórico", "Configurações",
     ]);
   });
-  it("grupo Ativos é contíguo e tem ícone", () => {
-    const idx = menuItems.map((i, n) => (i.group === "Ativos" ? n : -1)).filter((n) => n >= 0);
+  it("grupo Contingência é contíguo e tem ícone", () => {
+    const idx = menuItems.map((i, n) => (i.group === "Contingência" ? n : -1)).filter((n) => n >= 0);
     expect(idx).toEqual([3, 4, 5, 6]);
-    expect(MENU_GROUPS.Ativos).toBeDefined();
+    expect(MENU_GROUPS["Contingência"]).toBeDefined();
   });
   it("seções", () => {
     const sec = (l: string) => menuItems.find((i) => i.label === l)?.section;
@@ -20,6 +20,9 @@ describe("menuItems", () => {
     expect(sec("Métricas")).toBe("Relatórios");
     expect(sec("Tutoriais")).toBe("Aprendizado");
     expect(sec("Pixels")).toBe("Contas");
+  });
+  it("Presets, Métricas, Histórico e Configurações saem do menu lateral (abrem por outros caminhos)", () => {
+    expect(menuItems.filter((i) => i.hidden).map((i) => i.label)).toEqual(["Presets", "Métricas", "Histórico", "Configurações"]);
   });
   it("nenhum item exclusivo do dono (a aba Equipe é que é)", () => {
     expect(menuItems.filter((i) => i.donoOnly).map((i) => i.label)).toEqual([]);

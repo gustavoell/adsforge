@@ -10,16 +10,13 @@ export default async function PixelsPage() {
   await connection(); // dados por requisição
   const me = await requireMember();
   const sb = await createClient(); // RLS: só pixels de contas liberadas ao membro
-  const [{ data: pixels }, { data: contas }] = await Promise.all([
+  const [{ data: pixels }, { data: contas }, { data: conexoes }] = await Promise.all([
     sb.from("pixels").select("ad_account_id,fb_pixel_id,name").order("name"),
     sb.from("ad_accounts").select("id,name,nickname,fb_account_id,connection_id,status").order("name"),
+    sb.from("connections").select("name").order("name"), // colunas explícitas: token_enc nunca sai do servidor
   ]);
+  const perfis = (conexoes ?? []).map((c) => c.name as string);
   const conta = new Map((contas ?? []).map((c) => [c.id as string, c]));
-  const rows: PixelRow[] = (pixels ?? []).map((p) => {
-    const c = conta.get(p.ad_account_id);
-    return { key: `${p.ad_account_id}:${p.fb_pixel_id}`, id: p.fb_pixel_id, name: p.name, account: (c?.nickname || c?.name || "—") as string, accountId: ((c?.fb_account_id as string) ?? "").replace(/^act_/, "") };
-  });
-
   // leitura ao vivo e barata (?ids= em lote, por conexão): situação do pixel e BM da conta; se falhar, fica sem o dado
   const grupos = new Map<string, { pixels: Set<string>; contas: string[] }>();
   const grupo = (id: string) => grupos.get(id) ?? grupos.set(id, { pixels: new Set(), contas: [] }).get(id)!;
@@ -42,9 +39,16 @@ export default async function PixelsPage() {
     ]);
   }));
 
+  const rows: PixelRow[] = (pixels ?? []).map((p) => {
+    const c = conta.get(p.ad_account_id);
+    return {
+      key: `${p.ad_account_id}:${p.fb_pixel_id}`, id: p.fb_pixel_id, name: p.name, account: (c?.nickname || c?.name || "—") as string,
+      accountId: ((c?.fb_account_id as string) ?? "").replace(/^act_/, ""), bm: bmDe[c?.fb_account_id as string]?.name ?? null, ativa: c?.status === "ativa",
+    };
+  });
   const alvos: ContaAlvo[] = (contas ?? []).map((c) => ({
     fb: (c.fb_account_id as string).replace(/^act_/, ""), name: (c.nickname || c.name) as string,
     bmId: bmDe[c.fb_account_id]?.id ?? null, bmName: bmDe[c.fb_account_id]?.name ?? null, ativa: c.status === "ativa",
   }));
-  return <PixelsView rows={rows} contas={alvos} situacao={situacao} dono={me.role === "dono"} />;
+  return <PixelsView rows={rows} contas={alvos} situacao={situacao} dono={me.role === "dono"} perfis={perfis} lidoEm={new Date().toISOString()} />;
 }

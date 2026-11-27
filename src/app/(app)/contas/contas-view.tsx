@@ -1,11 +1,9 @@
 "use client";
-import { AlertTriangle, RefreshCw, Wallet, Wallet2 } from "lucide-react";
+import { AlertTriangle, Building2, ChevronDown, Circle, DollarSign, RefreshCw, Search, Wallet2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { DataTable, type Column } from "@/components/app/data-table";
-import { selectClass, FilterBar } from "@/components/app/filter-bar";
-import { KpiCard } from "@/components/app/kpi-card";
-import { PageCard } from "@/components/app/page-card";
 import { Button } from "@/components/ui/button";
 import { noPayment, OWNERSHIP_LABEL, spentByCurrency, STATUS_TONE } from "@/lib/contas";
 import { formatMinor } from "@/lib/naming";
@@ -22,6 +20,16 @@ export type ContaRow = {
 };
 
 export type LimpezaRow = { id: string; quando: string; contaId: string | null; quem: string; acao: string; total: number; feitas: number; puladas: number; erros: number };
+
+function SelectBtn({ label, w, icon, value, onChange, children }: { label: string; w: string; icon: ReactNode; value: string; onChange: (v: string) => void; children: ReactNode }) {
+  return (
+    <label className={`relative ${w}`}>
+      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">{icon}</span>
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="h-9 w-full appearance-none rounded-[8px] border border-input bg-secondary pl-9 pr-8 text-[14px] outline-none transition-colors hover:border-white/15 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40">{children}</select>
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+    </label>
+  );
+}
 
 const quando = (d: string | null) => (d ? new Date(d).toLocaleString("pt-BR") : "nunca");
 
@@ -56,27 +64,27 @@ export function ContasView({ rows, dono, limpezas }: { rows: ContaRow[]; dono: b
     {
       id: "conta", header: "Conta", sortable: true, sortValue: (r) => r.nickname || r.name,
       cell: (r) => (
-        <div className="min-w-44">
-          <div className="flex items-center gap-1.5 font-medium">
+        <div className="min-w-44 py-1.5">
+          <div className="flex items-center gap-1.5 font-semibold">
             {r.name}
-            {noPayment(r.paymentState, r.lastSyncAt) && <span title="Sem forma de pagamento verificada" className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[11px] text-amber-400"><AlertTriangle className="size-3" /> Pagamento</span>}
+            {noPayment(r.paymentState, r.lastSyncAt) && <span title="Sem forma de pagamento verificada" className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[11px] text-amber-400"><AlertTriangle className="size-3" /> Pagamento não verificado</span>}
           </div>
-          <div className="text-xs text-muted-foreground">{r.bm || "Sem BM"}</div>
+          <div className="text-[11px] text-muted-foreground">{r.bm || "Sem BM"}</div>
         </div>
       ),
     },
-    { id: "id", header: "ID", sortable: true, sortValue: (r) => r.fbId, cell: (r) => <CopyId value={r.fbId} /> },
-    { id: "apelido", header: "Apelido", sortable: true, sortValue: (r) => r.nickname, cell: (r) => r.nickname ?? "—" },
-    { id: "origem", header: "Origem", sortable: true, sortValue: (r) => r.ownership, cell: (r) => OWNERSHIP_LABEL[r.ownership] },
+    { id: "id", header: "ID da Conta", sortable: true, sortValue: (r) => r.fbId, cell: (r) => <span className="inline-flex rounded-md bg-background px-2 py-1"><CopyId value={r.fbId} /></span> },
+    { id: "apelido", header: "Apelido", sortable: true, sortValue: (r) => r.nickname, cell: (r) => r.nickname ?? <span className="italic text-muted-foreground">Sem apelido</span> },
+    { id: "origem", header: "Origem", sortable: true, sortValue: (r) => r.ownership, cell: (r) => <span className="inline-flex rounded-full bg-secondary px-2 py-0.5 text-xs font-medium">{OWNERSHIP_LABEL[r.ownership]}</span> },
     {
       id: "status", header: "Status", sortable: true, sortValue: (r) => r.status,
-      cell: (r) => r.status ? <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium capitalize ${STATUS_TONE[r.status] ?? "bg-muted"}`}>{r.status}</span> : "—",
+      cell: (r) => r.status ? <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium capitalize ${STATUS_TONE[r.status] ?? "bg-muted"}`}>• {r.status}</span> : "—",
     },
     { id: "moeda", header: "Moeda", sortable: true, sortValue: (r) => r.currency, cell: (r) => r.currency ?? "—" },
     { id: "fuso", header: "Fuso", sortable: true, sortValue: (r) => r.timezone, cell: (r) => r.timezone ?? "—" },
-    { id: "gasto", header: "Gasto total", sortable: true, sortValue: (r) => r.spent, cell: (r) => formatMinor(r.spent, r.currency) },
-    { id: "saldo", header: "Saldo", sortable: true, sortValue: (r) => r.balance, cell: (r) => formatMinor(r.balance, r.currency) },
-    { id: "sync", header: "Última sincronização", sortable: true, sortValue: (r) => r.lastSyncAt, cell: (r) => quando(r.lastSyncAt) },
+    { id: "gasto", header: "Gasto Total", sortable: true, sortValue: (r) => r.spent, cell: (r) => formatMinor(r.spent, r.currency) },
+    { id: "saldo", header: "Saldo", defaultVisible: false, sortable: true, sortValue: (r) => r.balance, cell: (r) => formatMinor(r.balance, r.currency) },
+    { id: "sync", header: "Última Sync", sortable: true, sortValue: (r) => r.lastSyncAt, cell: (r) => quando(r.lastSyncAt) },
     {
       id: "acoes", header: "",
       cell: (r) => <ContaMenu id={r.id} archived={r.archived} ownership={r.ownership} dono={dono} onEdit={() => setEditando(r)} onDetails={() => setDetalhe(r)} onRejeitados={() => setRejeitados(r)} onSetup={() => setSetup(r)} onLimpeza={() => setLimpeza(r)} />,
@@ -95,46 +103,76 @@ export function ContasView({ rows, dono, limpezas }: { rows: ContaRow[]; dono: b
     { id: "erros", header: "Erros", sortable: true, sortValue: (l) => l.erros, cell: (l) => l.erros },
   ];
 
+  const nAtivas = ativasTab.filter((r) => r.status === "ativa").length;
+  const abas = [{ id: "ativas", label: "Contas" }, ...(dono ? [{ id: "limpezas", label: "Limpezas" }] : []), { id: "arquivadas", label: "Arquivadas" }];
+  const kpi = "flex h-[86px] items-center gap-4 rounded-[14px] border border-border bg-background px-5";
+  const icone = "flex size-11 shrink-0 items-center justify-center rounded-[10px]";
+
   return (
-    <div className="space-y-4">
-      <PageCard
-        icon={Wallet} title="Contas de anúncio"
-        subtitle={`${ativasTab.length} ${ativasTab.length === 1 ? "conta" : "contas"} • ${ativasTab.filter((r) => r.status === "ativa").length} ${ativasTab.filter((r) => r.status === "ativa").length === 1 ? "ativa" : "ativas"}`}
-        tabs={[{ id: "ativas", label: "Contas", count: ativasTab.length }, { id: "arquivadas", label: "Arquivadas", count: arquivadas.length }, ...(dono ? [{ id: "limpezas", label: "Limpezas", count: limpezas.length }] : [])]} tab={tab} onTab={setTab}
-        actions={dono && <>
-          <ImportarApelidos contas={rows} />
-          <Button
-            variant="outline" disabled={syncing}
-            onClick={() => startSync(async () => { setMsg(null); const r = await sincronizarTodas(); setMsg({ ok: r.ok, text: r.ok ? r.msg : r.error }); router.refresh(); })}
-          ><RefreshCw className={syncing ? "animate-spin" : ""} /> Sincronizar</Button>
-        </>}
-      >
-        {tab === "limpezas" ? <DataTable id="contas-limpezas" columns={colLimpezas} rows={limpezas} rowKey={(l) => l.id} empty="Nenhuma limpeza realizada ainda" /> : <div className="space-y-4">
-          {msg && <p role={msg.ok ? "status" : "alert"} className={`rounded-lg p-3 text-sm ${msg.ok ? "bg-emerald-500/10 text-emerald-400" : "bg-destructive/10 text-destructive"}`}>{msg.text}</p>}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <KpiCard label="Total de contas" value={ativasTab.length} icon={Wallet2} />
-            <KpiCard
-              label="Total investido" icon={Wallet}
-              value={invest.length ? <div className="space-y-0.5">{invest.map((i) => <div key={i.currency}>{formatMinor(i.total, i.currency)}</div>)}</div> : "—"}
-            />
-          </div>
-          <FilterBar value={q} onChange={setQ} placeholder="Buscar por nome, ID ou apelido">
-            <select aria-label="Status" className={selectClass} value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">Todos os status</option>
-              {statuses.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-            <select aria-label="Moeda" className={selectClass} value={moeda} onChange={(e) => setMoeda(e.target.value)}>
-              <option value="">Todas as moedas</option>
-              {moedas.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
-            <select aria-label="Origem" className={selectClass} value={origem} onChange={(e) => setOrigem(e.target.value)}>
-              <option value="">Todas as origens</option>
-              {Object.entries(OWNERSHIP_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </FilterBar>
-          <DataTable id="contas" columns={colunas} rows={shown} rowKey={(r) => r.id} empty="Nenhuma conta encontrada." />
-        </div>}
-      </PageCard>
+    <div>
+      <section className="rounded-2xl border border-border bg-card p-6">
+        <h1 className="sr-only">Contas de anúncio</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[12px] text-muted-foreground">{ativasTab.length} {ativasTab.length === 1 ? "conta" : "contas"} • {nAtivas} {nAtivas === 1 ? "ativa" : "ativas"}</p>
+          {dono && (
+            <div className="flex items-center gap-2">
+              <ImportarApelidos contas={rows} />
+              <Button
+                variant="ghost" size="icon" aria-label="Sincronizar contas" title="Sincronizar contas" disabled={syncing}
+                onClick={() => startSync(async () => { setMsg(null); const r = await sincronizarTodas(); setMsg({ ok: r.ok, text: r.ok ? r.msg : r.error }); router.refresh(); })}
+              ><RefreshCw className={syncing ? "animate-spin" : ""} /></Button>
+              <Link href="/conexoes" className="inline-flex h-9 w-[165px] items-center justify-center gap-1.5 rounded-[8px] bg-primary text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary/80">
+                Conectar Facebook
+              </Link>
+            </div>
+          )}
+        </div>
+        <div role="tablist" className="mt-6 flex gap-1">
+          {abas.map((t) => (
+            <button
+              key={t.id} role="tab" type="button" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
+              className={`h-[29px] rounded-[8px] px-3 text-[14px] font-medium transition-colors ${tab === t.id ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+            >{t.label}</button>
+          ))}
+        </div>
+        <div className="mt-4">
+          {tab === "limpezas" ? <DataTable id="contas-limpezas" columns={colLimpezas} rows={limpezas} rowKey={(l) => l.id} empty="Nenhuma limpeza realizada ainda" /> : <div className="space-y-4">
+            {msg && <p role={msg.ok ? "status" : "alert"} className={`rounded-lg p-3 text-sm ${msg.ok ? "bg-emerald-500/10 text-emerald-400" : "bg-destructive/10 text-destructive"}`}>{msg.text}</p>}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className={kpi}>
+                <span className={`${icone} bg-primary/15 text-primary`}><Wallet2 className="size-5" /></span>
+                <div><div className="text-[14px] text-muted-foreground">Total de Contas</div><div className="text-2xl leading-8 font-bold tabular-nums">{ativasTab.length}</div></div>
+              </div>
+              <div className={kpi}>
+                <span className={`${icone} bg-emerald-500/15 text-emerald-400`}><DollarSign className="size-5" /></span>
+                <div><div className="text-[14px] text-muted-foreground">Total Investido</div><div className="text-2xl leading-8 font-bold tabular-nums">{invest.length ? invest.map((i) => <div key={i.currency}>{formatMinor(i.total, i.currency)}</div>) : "—"}</div></div>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="relative w-[295px] max-w-full">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />
+                <input
+                  type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nome, ID ou apelido" aria-label="Buscar por nome, ID ou apelido"
+                  className="h-9 w-full rounded-[8px] border border-input bg-secondary pl-9 pr-3 text-[14px] outline-none transition-colors placeholder:text-subtle-foreground hover:border-white/15 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40"
+                />
+              </label>
+              <SelectBtn label="Status" w="w-[180px]" icon={<Circle className="size-4" />} value={status} onChange={setStatus}>
+                <option value="">Todos os status</option>
+                {statuses.map((s) => <option key={s} value={s}>{s}</option>)}
+              </SelectBtn>
+              <SelectBtn label="Moeda" w="w-[162px]" icon={<DollarSign className="size-4" />} value={moeda} onChange={setMoeda}>
+                <option value="">Todas moedas</option>
+                {moedas.map((m) => <option key={m} value={m}>{m}</option>)}
+              </SelectBtn>
+              <SelectBtn label="Origem" w="w-[176px]" icon={<Building2 className="size-4" />} value={origem} onChange={setOrigem}>
+                <option value="">Todas as origens</option>
+                {Object.entries(OWNERSHIP_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </SelectBtn>
+            </div>
+            <DataTable id="contas" columns={colunas} rows={shown} rowKey={(r) => r.id} selectable empty="Nenhuma conta encontrada." />
+          </div>}
+        </div>
+      </section>
       <EditarApelido conta={editando} onClose={() => setEditando(null)} />
       <DetalhesConta conta={detalhe} onClose={() => setDetalhe(null)} />
       <AnunciosRejeitados conta={rejeitados} onClose={() => setRejeitados(null)} />

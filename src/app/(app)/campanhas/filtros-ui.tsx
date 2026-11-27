@@ -1,5 +1,5 @@
 "use client";
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Copy, RefreshCw, Search, X } from "lucide-react";
+import { CalendarDays, ChevronsUpDown, ChevronLeft, ChevronRight, Copy, RefreshCw, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 const pop = "animate-in fade-in-0 zoom-in-95 absolute left-0 z-20 mt-1 rounded-xl border border-white/10 bg-popover p-3 text-popover-foreground shadow-lg duration-150";
 
 // botão que abre um painel; fecha com clique fora ou Esc
-function Popover({ label, children, panelClass }: { label: ReactNode; children: (close: () => void) => ReactNode; panelClass?: string }) {
+function Popover({ label, children, panelClass, buttonClass }: { label: ReactNode; children: (close: () => void) => ReactNode; panelClass?: string; buttonClass?: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -22,7 +22,7 @@ function Popover({ label, children, panelClass }: { label: ReactNode; children: 
   }, [open]);
   return (
     <div ref={ref} className="relative">
-      <Button type="button" variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>{label}</Button>
+      <Button type="button" variant="outline" className={buttonClass} aria-expanded={open} onClick={() => setOpen(!open)}>{label}</Button>
       {open && <div className={cn(pop, panelClass)}>{children(() => setOpen(false))}</div>}
     </div>
   );
@@ -33,7 +33,7 @@ export function AccountPicker({ contas, value, onChange }: { contas: { id: strin
   const vis = contas.filter((c) => c.name.toLowerCase().includes(q.toLowerCase()));
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id]);
   return (
-    <Popover panelClass="w-72" label={<><span className="min-w-36 text-left">{value.length ? `${value.length} ${value.length === 1 ? "conta" : "contas"}` : "Selecionar contas"}</span><ChevronDown /></>}>
+    <Popover panelClass="w-72" buttonClass="h-[42px] w-[280px] justify-start" label={<><span className="text-left">{value.length ? `${value.length} ${value.length === 1 ? "conta" : "contas"}` : "Selecionar contas"}</span><ChevronsUpDown className="ml-auto opacity-60" /></>}>
       {() => (
         <div>
           <label className="relative block">
@@ -102,7 +102,7 @@ export function PeriodPicker({ periodo, range, onPreset, onRange }: {
   periodo: Period; range: { since: string; until: string } | null; onPreset: (p: Period) => void; onRange: (de: string, ate: string) => void;
 }) {
   return (
-    <Popover panelClass="w-72" label={<><CalendarDays /><span>{range ? `${br(range.since)} a ${br(range.until)}` : PERIODS[periodo].label}</span></>}>
+    <Popover panelClass="w-72" buttonClass="w-[160px] justify-start" label={<><CalendarDays /><span>{range ? `${br(range.since)} a ${br(range.until)}` : PERIODS[periodo].label}</span></>}>
       {(close) => (
         <div className="space-y-3">
           <div>
@@ -136,8 +136,8 @@ export function DuplicacoesButton({ itens }: { itens: Duplicacao[] }) {
   }, [open]);
   return (
     <>
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}><Copy /> Duplicações</Button>
-      <Button type="button" variant="outline" size="icon-sm" title="Atualizar" aria-label="Atualizar" onClick={() => router.refresh()}><RefreshCw /></Button>
+      <Button type="button" variant="outline" className="h-7 text-xs" onClick={() => setOpen(true)}><Copy className="size-3.5" /> Duplicações</Button>
+      <Button type="button" variant="ghost" size="icon" title="Atualizar" aria-label="Atualizar" onClick={() => router.refresh()}><RefreshCw /></Button>
       {open && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/60" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
           <aside role="dialog" aria-modal="true" aria-label="Duplicações" className="animate-in slide-in-from-right flex h-full w-full max-w-md flex-col border-l border-border bg-card shadow-xl duration-200">

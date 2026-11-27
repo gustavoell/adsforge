@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { CheckCircle2, ChevronRight, ListChecks, ShieldCheck, TrendingUp, Wallet } from "lucide-react";
+import { CheckCircle2, ChevronRight, ListChecks, ShieldCheck, TrendingUp, Wallet, XCircle } from "lucide-react";
 import Link from "next/link";
 import { requireMember } from "@/lib/auth/require-member";
 import { ACTIVE_JOB } from "@/lib/bulk/queue";
@@ -13,7 +13,7 @@ import { CreatedChart } from "./chart";
 import { Kpi } from "./kpi";
 
 const SAMPLE = 100; // anúncios mais recentes consultados na Meta para a taxa de aprovação
-const card = "rounded-2xl border border-border bg-card p-5";
+const card = "rounded-[14px] border border-border bg-card p-5";
 
 export default async function DashboardPage() {
   await connection(); // dados por requisição
@@ -22,7 +22,7 @@ export default async function DashboardPage() {
   // eslint-disable-next-line react-hooks/purity -- componente de servidor: roda uma vez por requisição
   const desde = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
   const ads = () => sb.from("bulk_items").select("id,bulk_jobs!inner(deleted_at)", { count: "exact", head: true }).is("bulk_jobs.deleted_at", null).eq("level", "ad").eq("status", "done");
-  const [{ data: contas }, { data: conexoes }, { data: perDay }, { data: recentes }, { data: amostra }, semanaQ, totalQ, filaQ] = await Promise.all([
+  const [{ data: contas }, { data: conexoes }, { data: perDay }, { data: recentes }, { data: amostra }, semanaQ, totalQ, filaQ, { data: falhasRows }] = await Promise.all([
     sb.from("ad_accounts").select("id,name,nickname,status,payment_state,archived,fb_account_id,connection_id"),
     sb.from("connections").select("id,name,status,last_error"),
     sb.rpc("created_per_day", { p_days: 90 }),
@@ -31,12 +31,19 @@ export default async function DashboardPage() {
     ads().gte("started_at", desde(7)),
     ads(),
     sb.from("bulk_jobs").select("id", { count: "exact", head: true }).in("status", [...ACTIVE_JOB]),
+    sb.from("bulk_items").select("started_at,bulk_jobs!inner(deleted_at)").is("bulk_jobs.deleted_at", null).eq("level", "ad").eq("status", "failed").gte("started_at", desde(90)).limit(5000),
   ]);
 
   const vivas = (contas ?? []).filter((c) => !c.archived);
   const ativas = vivas.filter((c) => c.status === "ativa").length;
   const alertas = montarAlertas(conexoes ?? [], vivas);
-  const serie = serieDiaria((perDay ?? []) as { day: string; level: string; n: number }[], 90);
+  const falhasPorDia = new Map<string, number>();
+  for (const f of falhasRows ?? []) {
+    if (!f.started_at) continue;
+    const k = new Date(f.started_at).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }).slice(0, 5);
+    falhasPorDia.set(k, (falhasPorDia.get(k) ?? 0) + 1);
+  }
+  const serie = serieDiaria((perDay ?? []) as { day: string; level: string; n: number }[], 90).map((d) => ({ ...d, falhas: falhasPorDia.get(d.dia) ?? 0 }));
 
   // taxa de aprovação: consulta o effective_status dos anúncios criados mais recentes, por conta, em lotes de 50
   const porConta = new Map<string, string[]>();
@@ -55,21 +62,21 @@ export default async function DashboardPage() {
   const taxa = approvalRate(statuses);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Contas ativas" icon={Wallet} value={<>{ativas} <span className="text-sm font-normal text-muted-foreground">/ {vivas.length}</span></>} />
         <Kpi highlight label="Produtividade" icon={TrendingUp} value={<>{semanaQ.count ?? 0} <span className="text-sm font-normal text-muted-foreground">/ {totalQ.count ?? 0}</span></>} hint="anúncios criados na semana / total" />
-        <Kpi label="Taxa de aprovação" icon={ShieldCheck} value={taxa == null ? "—" : `${taxa}%`} hint={`${statuses.length} anúncios recentes do AdsForge`} />
+        <Kpi label="Taxa de aprovação" icon={ShieldCheck} value={taxa == null ? "—" : <>{taxa}% <span className="text-sm font-normal text-muted-foreground">{statuses.length} proc.</span></>} hint="anúncios recentes do AdsForge" />
         <Kpi label="Lotes na fila" icon={ListChecks} value={filaQ.count ?? 0} hint={<Link href="/fila" className="text-primary hover:underline">Abrir a fila</Link>} />
       </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2"><CreatedChart data={serie} /></div>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_339px]">
+        <CreatedChart data={serie} />
 
         <div className="space-y-4">
           {alertas.length === 0 ? (
-            <div className="flex items-center gap-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-400">
-              <CheckCircle2 className="size-5 shrink-0" />
+            <div className="flex min-h-[122px] items-center gap-3 rounded-[14px] border border-emerald-500/40 bg-emerald-500/5 p-5 text-sm font-medium text-emerald-400">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-emerald-500/15"><CheckCircle2 className="size-5" /></span>
               <p>Tudo certo! Nenhum alerta no momento.</p>
             </div>
           ) : (
@@ -85,11 +92,16 @@ export default async function DashboardPage() {
               <Link href="/historico" className="flex items-center gap-1 text-sm font-medium hover:text-primary">Ver todas <ChevronRight className="size-4" /></Link>
             </div>
             {recentes?.length ? (
-              <ul className="divide-y divide-white/8 text-sm">
+              <ul className="space-y-2">
                 {recentes.map((r) => (
-                  <li key={r.id} className="flex justify-between gap-2 py-2">
-                    <span>{r.actor_name ? `${r.actor_name}: ` : ""}{actionLabel(r.action)} <span className="text-muted-foreground">{tipoLabel(r.target_type)}</span> {r.result === "erro" && <span className="text-destructive">(erro)</span>}</span>
-                    <span className="shrink-0 text-muted-foreground">{new Date(r.created_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span>
+                  <li key={r.id} className="rounded-lg border border-border p-3">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      {r.result === "erro" ? <XCircle className="size-4 text-destructive" /> : <CheckCircle2 className="size-4 text-emerald-500" />}
+                      <span>{ha(r.created_at)}</span>
+                      <ChevronRight className="ml-auto size-4" />
+                    </div>
+                    <p className="mt-1 text-[13px] font-bold">{actionLabel(r.action)} <span className="font-normal text-muted-foreground">{tipoLabel(r.target_type)}</span></p>
+                    {r.actor_name && <p className="text-xs text-muted-foreground">{r.actor_name}</p>}
                   </li>
                 ))}
               </ul>
@@ -101,4 +113,10 @@ export default async function DashboardPage() {
       </div>
     </div>
   );
+}
+
+function ha(iso: string) {
+  // eslint-disable-next-line react-hooks/purity -- componente de servidor: roda uma vez por requisição
+  const m = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
+  return m < 60 ? `há ${m}min` : m < 1440 ? `há ${Math.floor(m / 60)}h` : `há ${Math.floor(m / 1440)}d`;
 }

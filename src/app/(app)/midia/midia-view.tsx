@@ -1,8 +1,9 @@
 "use client";
-import { Eye, FileVideo, Folder, FolderOpen, FolderPlus, Images, Info, LayoutGrid, List, PanelLeft, RefreshCw, Search, Trash2 } from "lucide-react";
+import { Eye, FileVideo, Folder, FolderOpen, FolderPlus, Images, Info, LayoutGrid, List, PanelLeft, Pencil, RefreshCw, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { Modal } from "@/components/app/modal";
 import { EmptyState } from "@/components/app/empty-state";
 import { selectClass } from "@/components/app/filter-bar";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import type { Media, MediaFolder } from "@/lib/db-types";
 import { LIMITS, MB, URL_VIDEO_LIMIT } from "@/lib/media-rules";
 import { PAGE_SIZES } from "@/lib/table";
 import { rangeSelect } from "@/lib/selection";
-import { criarPasta, excluirMidia, excluirPasta, moverMidia, moverPasta, renomearPasta } from "./actions";
+import { criarPasta, excluirMidia, excluirPasta, moverMidia, moverPasta, renomearMidia, renomearPasta } from "./actions";
 import { ConfirmButton } from "./confirm-button";
 import { Preview } from "./preview";
 import { Uploader } from "./uploader";
@@ -22,10 +23,11 @@ export type MidiaProps = {
 };
 
 const input = "h-8 rounded-lg border border-white/8 bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
-const fmtSize = (n: number | null) => (n == null ? "—" : n >= 1e9 ? `${(n / 1e9).toFixed(2).replace(".", ",")} GB` : `${(n / 1e6).toFixed(2).replace(".", ",")} MB`);
+const fmtSize = (n: number | null) => (n == null ? "—" : n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : `${(n / 1e6).toFixed(2)} MB`);
 const fmtDur = (s: number | null) => (s == null ? "" : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`);
 const tipoLabel = (m: Media) => (m.kind === "video" ? "Vídeo" : "Imagem");
 const detalhes = (m: Media) => [tipoLabel(m), m.width && m.height ? `${m.width} × ${m.height}` : null, fmtDur(m.duration_sec) || null, fmtSize(m.size_bytes), m.status === "error" ? "Erro" : m.status !== "ready" ? "Enviando…" : null].filter(Boolean).join(" · ");
+const pgBtn = "inline-flex h-8 w-[100px] items-center justify-center rounded-lg border border-border bg-secondary text-sm hover:bg-muted";
 const navItem = (ativo: boolean) => `flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors ${ativo ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`;
 
 export function MidiaView(p: MidiaProps) {
@@ -36,6 +38,17 @@ export function MidiaView(p: MidiaProps) {
   const [painel, setPainel] = useState(true);
   const [nova, setNova] = useState(false);
   const [ver, setVer] = useState<Media | null>(null);
+  const [ren, setRen] = useState<Media | null>(null);
+  const [nome, setNome] = useState("");
+  const [renBusy, setRenBusy] = useState(false);
+  const [renErro, setRenErro] = useState<string | null>(null);
+  const salvarNome = async () => {
+    if (!ren) return;
+    setRenBusy(true); setRenErro(null);
+    const r = await renomearMidia(ren.id, nome);
+    setRenBusy(false);
+    if (r.ok) { setRen(null); router.refresh(); } else setRenErro(r.error);
+  };
   const anchor = useRef<string | null>(null);
   const byId = new Map(p.pastas.map((f) => [f.id, f]));
   const caminho = (fid: string) => { const o: string[] = []; for (let c = byId.get(fid); c && o.length < 50; c = c.parent_id ? byId.get(c.parent_id) : undefined) o.unshift(c.name); return o.join(" / "); };
@@ -71,14 +84,14 @@ export function MidiaView(p: MidiaProps) {
       <span>Mostrando {de}-{ate} de {p.total}</span>
       <div className="flex items-center gap-3">
         <label className="flex items-center gap-2">Exibir:
-          <select aria-label="Itens por página" className={selectClass} value={p.por} onChange={(e) => router.push(href({ por: Number(e.target.value), pagina: null }))}>
+          <select aria-label="Itens por página" className={`${selectClass} h-8 w-20`} value={p.por} onChange={(e) => router.push(href({ por: Number(e.target.value), pagina: null }))}>
             {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
         <div className="flex items-center gap-3">
-          {p.pagina > 1 ? <Link href={href({ pagina: p.pagina - 1 })} className="rounded-lg border border-border px-3 py-1.5 hover:bg-muted">Anterior</Link> : <span className="rounded-lg border border-border px-3 py-1.5 opacity-50">Anterior</span>}
+          {p.pagina > 1 ? <Link href={href({ pagina: p.pagina - 1 })} className={pgBtn}>Anterior</Link> : <span className={`${pgBtn} opacity-50`}>Anterior</span>}
           <span>{p.pagina} de {p.paginas}</span>
-          {p.pagina < p.paginas ? <Link href={href({ pagina: p.pagina + 1 })} className="rounded-lg border border-border px-3 py-1.5 hover:bg-muted">Próxima</Link> : <span className="rounded-lg border border-border px-3 py-1.5 opacity-50">Próxima</span>}
+          {p.pagina < p.paginas ? <Link href={href({ pagina: p.pagina + 1 })} className={pgBtn}>Próxima</Link> : <span className={`${pgBtn} opacity-50`}>Próxima</span>}
         </div>
       </div>
     </div>
@@ -159,28 +172,28 @@ export function MidiaView(p: MidiaProps) {
         <div className="min-w-0 space-y-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Button type="button" variant="ghost" size="icon-sm" title="Recolher painel" aria-label="Recolher painel de pastas" aria-pressed={!painel} onClick={() => setPainel((v) => !v)}><PanelLeft /></Button>
-              <span className="rounded-lg bg-secondary px-3 py-1 text-sm">{pilula}</span>
+              <Button type="button" variant="ghost" size="icon-sm" className="size-8" title="Recolher painel" aria-label="Recolher painel de pastas" aria-pressed={!painel} onClick={() => setPainel((v) => !v)}><PanelLeft /></Button>
+              <span className="inline-flex h-8 min-w-[141px] items-center gap-2 rounded-lg bg-muted px-3 text-sm"><Images className="size-4 text-muted-foreground" />{pilula}</span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="ghost" size="icon-sm" title="Atualizar" aria-label="Atualizar" onClick={() => router.refresh()}><RefreshCw /></Button>
-              {p.podeEditar && <Uploader pasta={p.atual} />}
+              <Button type="button" variant="ghost" size="icon-sm" className="size-8" title="Atualizar" aria-label="Atualizar" onClick={() => router.refresh()}><RefreshCw /></Button>
+              {p.podeEditar && <Uploader pasta={p.atual} compact />}
             </div>
           </div>
 
           <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); router.push(href({ q: q.trim().slice(0, 80) || null, pagina: null })); }}>
-            <div className="relative min-w-48 max-w-xs flex-1">
+            <div className="relative w-64">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar..." aria-label="Buscar por nome (em toda a biblioteca)" className={`${input} h-9 w-full pl-9`} />
+              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar..." aria-label="Buscar por nome (em toda a biblioteca)" className={`${input} w-full pl-9`} />
             </div>
-            <select aria-label="Tipo" className={selectClass} value={p.tipo} onChange={(e) => router.push(href({ tipo: e.target.value || null, pagina: null }))}>
+            <select aria-label="Tipo" className={`${selectClass} h-8 w-[130px]`} value={p.tipo} onChange={(e) => router.push(href({ tipo: e.target.value || null, pagina: null }))}>
               <option value="">Todos</option>
               <option value="image">Imagens</option>
               <option value="video">Vídeos</option>
             </select>
-            <div className="flex rounded-lg border border-white/8 p-0.5" role="group" aria-label="Modo de exibição">
+            <div className="flex overflow-hidden rounded-lg border border-white/8" role="group" aria-label="Modo de exibição">
               {([["grade", "Grade", LayoutGrid], ["lista", "Lista", List]] as const).map(([id, label, Icon]) => (
-                <Button key={id} type="button" size="icon-sm" title={label} aria-label={label} variant={modo === id ? "secondary" : "ghost"} aria-pressed={modo === id} onClick={() => setModo(id)}><Icon /></Button>
+                <Button key={id} type="button" size="icon-sm" className="h-8 w-9 rounded-none" title={label} aria-label={label} variant={modo === id ? "default" : "ghost"} aria-pressed={modo === id} onClick={() => setModo(id)}><Icon /></Button>
               ))}
             </div>
           </form>
@@ -190,8 +203,8 @@ export function MidiaView(p: MidiaProps) {
             {p.podeEditar && <span>Clique na caixa para selecionar · Shift+clique para vários</span>}
           </div>
 
-          <p className="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/10 p-2.5 text-xs text-muted-foreground">
-            <Info className="mt-0.5 size-4 shrink-0 text-primary" />
+          <p className="flex h-[42px] items-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-3 text-xs text-muted-foreground">
+            <Info className="size-4 shrink-0 text-primary" />
             <span>Limites de envio: imagens JPG, PNG ou WEBP até {LIMITS.image / MB} MB; vídeos MP4 ou MOV até {LIMITS.video / MB / 1024} GB no envio direto e até {URL_VIDEO_LIMIT / MB} MB por link.</span>
           </p>
 
@@ -238,19 +251,20 @@ export function MidiaView(p: MidiaProps) {
                 ))}
               </ul>
             ) : (
-              <ul className="space-y-2">
+              <ul className="space-y-1 rounded-xl bg-card p-3">
                 {p.itens.map((m) => (
-                  <li key={m.id} className={`flex items-center gap-3 rounded-xl border bg-background/40 px-4 py-3 ${sel.includes(m.id) ? "border-primary" : "border-border"}`}>
+                  <li key={m.id} className={`flex items-center gap-3 rounded-lg px-3 py-2.5 ${sel.includes(m.id) ? "bg-primary/10" : "hover:bg-muted/40"}`}>
                     {p.podeEditar && <input type="checkbox" aria-label={`Selecionar ${m.name}`} checked={sel.includes(m.id)} onChange={() => {}} onClick={(e) => toggle(m.id, e.shiftKey)} className="size-4 shrink-0" />}
-                    <Thumb m={m} thumb={p.thumbs[m.storage_path]} className="size-12 shrink-0 rounded-md" />
+                    <Thumb m={m} thumb={p.thumbs[m.storage_path]} className="size-10 shrink-0 rounded-md" />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-bold" title={m.name}>{m.name}</p>
+                      <p className="truncate text-sm font-semibold" title={m.name}>{m.name}</p>
                       <p className="truncate text-xs text-muted-foreground" title={m.error ?? undefined}>{detalhes(m)}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       {p.thumbs[m.storage_path] && (
-                        <Button type="button" variant="ghost" size="icon-sm" title="Ver" aria-label={`Ver ${m.name}`} onClick={() => setVer(m)}><Eye /></Button>
+                        <Button type="button" variant="ghost" size="icon-sm" className="size-8" title="Ver" aria-label={`Ver ${m.name}`} onClick={() => setVer(m)}><Eye /></Button>
                       )}
+                      {p.podeEditar && <Button type="button" variant="ghost" size="icon-sm" className="size-8" title="Renomear" aria-label={`Renomear ${m.name}`} onClick={() => { setNome(m.name); setRenErro(null); setRen(m); }}><Pencil /></Button>}
                       {p.podeEditar && <ConfirmButton icon form={`del-${m.id}`} title="Excluir" mensagem={`Excluir "${m.name}"? Isso também remove o arquivo do armazenamento e não pode ser desfeito.`}><Trash2 /></ConfirmButton>}
                     </div>
                   </li>
@@ -265,6 +279,9 @@ export function MidiaView(p: MidiaProps) {
           {pager}
         </div>
       </div>
+      <Modal open={!!ren} onClose={() => setRen(null)} title="Renomear arquivo" className="max-w-md" finishLabel="Salvar" busy={renBusy} error={renErro} finishDisabled={!nome.trim()} onFinish={salvarNome}>
+        <input data-autofocus value={nome} onChange={(e) => setNome(e.target.value)} maxLength={200} aria-label="Novo nome do arquivo" className={`${input} h-9 w-full`} />
+      </Modal>
       {ver && p.thumbs[ver.storage_path] && <Preview m={ver} url={p.thumbs[ver.storage_path]} onClose={() => setVer(null)} />}
     </div>
   );

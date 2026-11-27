@@ -122,10 +122,12 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
   const showSide = step > 0 || (cfg.creatives?.length ?? 0) > 0;
 
   // única fonte dos handlers: a barra do topo e a do rodapé usam os mesmos botões
-  const preset = step === 1 && (
-    <select aria-label="Escolher preset" className={`${field} w-44`} value="" onChange={(e) => e.target.value && aplicarPreset(e.target.value)}>
-      <option value="">Escolher preset…</option>
+  // preset em todos os passos (como na referência); a última opção leva à tela de presets
+  const preset = (
+    <select aria-label="Selecionar preset" className={`${field} w-48`} value="" onChange={(e) => { const v = e.target.value; if (v === "__gerenciar") router.push("/presets"); else if (v) aplicarPreset(v); }}>
+      <option value="">Selecionar preset</option>
       {lk.presets.filter((p) => p.kind === "campaign").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      <option value="__gerenciar">Gerenciar presets…</option>
     </select>
   );
   const btnSalvar = <Button type="button" variant="outline" className="text-[14px]" disabled={busy} onClick={() => void salvar()}><Save /> Salvar rascunho</Button>;

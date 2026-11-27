@@ -11,7 +11,7 @@ export function RemoverButton({ id, nome, action }: { id: string; nome: string; 
       }}
     >
       <input type="hidden" name="id" value={id} />
-      <Button type="submit" variant="outline" size="icon-sm" aria-label={`Remover ${nome}`} title="Remover" className="border-destructive/40 text-destructive hover:bg-destructive/15"><Trash2 /></Button>
+      <Button type="submit" variant="outline" size="icon-sm" aria-label={`Remover ${nome}`} title="Remover" className="h-8 w-9 border-destructive/40 text-destructive hover:bg-destructive/15"><Trash2 /></Button>
     </form>
   );
 }
