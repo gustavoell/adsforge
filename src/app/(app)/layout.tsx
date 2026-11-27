@@ -1,8 +1,7 @@
-import { MessageCircle } from "lucide-react";
-import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { HeaderTitle } from "@/components/header-title";
+import { HelpBubble } from "@/components/help-bubble";
 import { Sidebar } from "@/components/sidebar";
 import { HelpPill, NotificationsBell, UsagePill, UserMenu } from "@/components/top-menus";
 import { requireMember } from "@/lib/auth/require-member";
@@ -41,9 +40,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
         </header>
         <main className="flex-1 p-4 lg:p-6">{children}</main>
       </div>
-      <Link href="/ajuda" aria-label="Ajuda" className="fixed right-6 bottom-6 z-30 flex size-11 items-center justify-center rounded-full bg-[#25d366] text-white shadow-lg shadow-black/40 transition-transform hover:scale-105">
-        <MessageCircle className="size-5" />
-      </Link>
+      <HelpBubble />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, ArrowRight, Save } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bookmark, Check, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import { Resumo } from "./steps/resumo";
 import type { Draft, Lookups, UI } from "./types";
 import { Select } from "@/components/app/select";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 const PRESET_KEYS = ["objective", "conversionEvent", "budget", "bidStrategy", "bidAmount", "roasGoal", "creativeLevel", "campaignCount", "campaignsPerCreative", "adSetsPerCampaign", "adsPerCreative", "schedule"] as const;
 
@@ -125,44 +126,54 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
   const issue = stepIssue(step, cfg, !!ui.existingOn && !cfg.existingCampaign) ?? (last ? (preview?.ok ? null : preview ? preview.errors[0] : "Calculando o resumo…") : null);
   const props = { cfg, set, ui, setUI, lk };
   const saved = savedAgo(savedAt, now);
-  const showSide = step > 0 || (cfg.creatives?.length ?? 0) > 0;
+  const nCriativos = cfg.creatives?.length ?? 0;
 
-  // única fonte dos handlers: a barra do topo e a do rodapé usam os mesmos botões
+  // única fonte dos handlers: a barra do topo e a do rodapé usam os mesmos botões (larguras da referência em `w`)
   // preset em todos os passos (como na referência); a última opção leva à tela de presets
   const preset = (
-    <Select aria-label="Selecionar preset" className={`${field} w-48`} value="" onChange={(e) => { const v = e.target.value; if (v === "__gerenciar") router.push("/presets"); else if (v) aplicarPreset(v); }}>
-      <option value="">Selecionar preset</option>
-      {lk.presets.filter((p) => p.kind === "campaign").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-      <option value="__gerenciar">Gerenciar presets…</option>
-    </Select>
+    <div className="relative">
+      <Bookmark aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Select aria-label="Selecionar preset" className={`${field} h-8 w-[180px] pl-8 pr-2.5 text-[13px] font-medium`} value="" onChange={(e) => { const v = e.target.value; if (v === "__gerenciar") router.push("/presets"); else if (v) aplicarPreset(v); }}>
+        <option value="">Selecionar preset</option>
+        {lk.presets.filter((p) => p.kind === "campaign").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        <option value="__gerenciar">Gerenciar presets…</option>
+      </Select>
+    </div>
   );
-  const btnSalvar = <Button type="button" variant="outline" className="text-[14px]" disabled={busy} onClick={() => void salvar()}><Save /> Salvar rascunho</Button>;
-  const btnVoltar = <Button type="button" variant="outline" className="text-[14px]" disabled={step === 0 || busy} onClick={() => setStep(step - 1)}><ArrowLeft /> Voltar</Button>;
-  const btnAvancar = (label: string) => last
-    ? <Button type="button" className="bg-emerald-500 text-[14px] text-white hover:bg-emerald-500/85" disabled={busy || previewBusy || !!issue} onClick={() => (ativar ? setConfirmando(true) : void publicar())}>{busy ? "Aguarde..." : createLabel(preview?.ok ? preview.totals.campaigns : undefined)}</Button>
-    : <Button type="button" className="text-[14px]" disabled={!!issue} onClick={() => setStep(step + 1)}>{label} <ArrowRight /></Button>;
+  const btnSalvar = (w: string) => <Button type="button" variant="outline" className={`text-[14px] ${w}`} disabled={busy} onClick={() => void salvar()}><Save /> Salvar rascunho</Button>;
+  const btnVoltar = (w: string) => <Button type="button" variant="outline" className={`text-[14px] ${w}`} disabled={step === 0 || busy} onClick={() => setStep(step - 1)}><ArrowLeft /> Voltar</Button>;
+  // com pendência o botão fica apagado e, ao clicar, diz o que falta (aviso no canto, como na referência)
+  const avancar = () => {
+    if (issue) { toast.error(issue); return; }
+    if (!last) setStep(step + 1);
+    else if (ativar) setConfirmando(true);
+    else void publicar();
+  };
+  const btnAvancar = (label: string, w: string) => (
+    <Button type="button" title={issue ?? undefined} aria-disabled={!!issue || undefined} disabled={busy} onClick={avancar}
+      className={cn("text-[14px]", w, last && "bg-emerald-500 text-white hover:bg-emerald-500/85", issue && "opacity-50")}>
+      {last ? <><Check /> {busy ? "Aguarde..." : createLabel(preview?.ok ? preview.totals.campaigns : undefined)}</> : <>{label} <ArrowRight /></>}
+    </Button>
+  );
 
   return (
     <div className="flex min-h-[calc(100svh-6.5rem)] flex-col gap-3">
       <h1 className="sr-only">Criar campanha</h1>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="pt-9 text-[13px] text-muted-foreground">Passo {step + 1} de 4</p>
-        <div className="flex flex-col items-end gap-1">
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {preset}
-            {btnSalvar}
-            {saved && <span className="text-[11px] text-muted-foreground" aria-live="polite">{saved}</span>}
-            {btnVoltar}
-            {btnAvancar("Continuar")}
-          </div>
-          {issue && <p className="text-right text-[11px] text-muted-foreground" role="note">{issue}</p>}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {preset}
+          {btnSalvar("min-w-[152px]")}
+          {saved && <span className="text-[11px] text-muted-foreground" aria-live="polite">{saved}</span>}
+          {btnVoltar("min-w-[90px]")}
+          {btnAvancar("Continuar", "min-w-[113px]")}
         </div>
       </div>
       <Stepper step={step} onGo={setStep} ok={[0, 1, 2, 3].map((i) => !stepIssue(i, cfg, !!ui.existingOn && !cfg.existingCampaign))} />
 
-      {/* 4 colunas: passo em 3, resumo na 4ª (vazia no 1º passo enquanto nada foi escolhido) */}
-      <div className="grid items-start gap-6 lg:grid-cols-4">
-        <div key={step} className="animate-in fade-in-0 slide-in-from-right-2 min-w-0 space-y-4 duration-200 lg:col-span-3">
+      {/* coluna principal flexível + coluna direita fixa de 380px (no 1º passo sem criativo fica vazia, mas reservada) */}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div key={step} className="animate-in fade-in-0 slide-in-from-right-2 min-w-0 space-y-3 duration-200">
           {step === 0 && <Criativos {...props} />}
           {step === 1 && <Campanha {...props} />}
           {step === 2 && <Conjuntos {...props} />}
@@ -173,15 +184,16 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
             </>
           )}
         </div>
-        {showSide && <div className="space-y-4 lg:sticky lg:top-16">
-          <Painel cfg={cfg} ui={ui} lk={lk} />
+        {/* grudada ao rolar; altura até a barra de baixo, com a lista de criativos rolando por dentro */}
+        {(step > 0 || nCriativos > 0) && <div className="flex flex-col gap-3 lg:sticky lg:top-16 lg:h-[calc(100svh-320px)] lg:min-h-[480px]">
+          {step > 0 && <Painel cfg={cfg} ui={ui} lk={lk} />}
           <CriativosSelecionados cfg={cfg} lk={lk} onRemove={(id) => set({ creatives: (cfg.creatives ?? []).filter((x) => x !== id) })} />
         </div>}
       </div>
 
-      <div className="sticky bottom-0 z-10 -mx-4 mt-auto flex items-center justify-between gap-2 border-t border-white/8 bg-background/90 px-4 py-3 backdrop-blur lg:-mx-5 lg:px-5">
-        <div className="flex items-center gap-2">{btnSalvar}{btnVoltar}</div>
-        {btnAvancar("Próximo")}
+      <div className="mt-auto flex items-center justify-between gap-2 border-t border-white/8 pt-4">
+        <div className="flex items-center gap-2">{btnSalvar("min-w-[158px]")}{btnVoltar("min-w-[96px]")}</div>
+        {btnAvancar("Próximo", "min-w-[109px]")}
       </div>
 
       {msg && <p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "" : "text-destructive"}`}>{msg.text}</p>}

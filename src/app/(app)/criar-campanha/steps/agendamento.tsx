@@ -1,9 +1,10 @@
 "use client";
-import { CalendarClock } from "lucide-react";
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { CalendarClock, Clock, Zap } from "lucide-react";
+import { useEffect, useState } from "react";
+import { cn } from "@/lib/utils";
 import type { StepProps } from "../types";
-import { field, Field, RadioCard, Section, Switch } from "./ui";
+import { field, InfoTip, Section, Switch } from "./ui";
+import { Box, Pick as Opcao, Selo } from "./c3";
 import { Select } from "@/components/app/select";
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -16,6 +17,8 @@ export function Agendamento({ cfg, set }: Pick<StepProps, "cfg" | "set">) {
   const lifetime = cfg.budget?.type === "lifetime" || !!cfg.existingCampaign?.lifetime;
   const [endOn, setEndOn] = useState(!!sch.end);
   const [startDate, setStartDate] = useState(!!sch.start);
+  const [agora, setAgora] = useState<string | null>(null); // só no cliente, evita diferença na hidratação
+  useEffect(() => { const t = () => setAgora(new Date().toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).replace(",", "")); const i = setInterval(t, 1000); const o = setTimeout(t, 0); return () => { clearInterval(i); clearTimeout(o); }; }, []);
   // sem tz = rascunho antigo com ISO: converte uma vez para hora de parede antes de editar
   const cur = sch.tz ? sch : { ...sch, start: toLocal(sch.start), end: toLocal(sch.end), tz: "account" as const };
   const upd = (p: Partial<typeof sch>) => set({ schedule: { ...cur, ...p } });
@@ -25,43 +28,50 @@ export function Agendamento({ cfg, set }: Pick<StepProps, "cfg" | "set">) {
 
   return (
     <Section title="Agendamento" icon={CalendarClock}>
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 px-3 py-2.5">
-        <span className="text-[14px] font-medium">Data de término{lifetime && <span className="ml-2 text-[11px] font-normal text-muted-foreground">obrigatória com orçamento total</span>}</span>
-        <Switch on={endShown} disabled={lifetime} label="Data de término" onChange={(v) => { setEndOn(v); if (!v) upd({ end: undefined, hours: undefined }); }} />
+      <div className="flex items-center justify-between gap-3">
+        <span className="flex items-center gap-1.5 text-[13px] font-semibold"><Clock className="size-3.5 text-primary" />Programação{lifetime && <span className="ml-2 text-[11px] font-normal text-muted-foreground">término obrigatório com orçamento total</span>}</span>
+        <label className="flex items-center gap-2 text-[13px]">Data de término
+          <Switch on={endShown} disabled={lifetime} label="Data de término" onChange={(v) => { setEndOn(v); if (!v) upd({ end: undefined, hours: undefined }); }} />
+        </label>
+      </div>
+
+      <div className="space-y-1.5">
+        <span className="flex items-center gap-1.5 text-xs font-medium">Modo de fuso horário<InfoTip text="Fuso de cada conta: a mesma hora de parede vale no fuso de cada conta. Fuso único: horário de Brasília (America/Sao_Paulo) em todas as contas." /></span>
+        <div role="radiogroup" aria-label="Modo de fuso horário" className="grid gap-2 sm:grid-cols-2">
+          <Opcao on={cur.tz === "account"} onClick={() => upd({ tz: "account" })} title="Fuso de cada conta de anúncio" />
+          <Opcao on={cur.tz === "single"} onClick={() => upd({ tz: "single" })} title="Fuso único (Brasília)" />
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1">
-          <span className="text-xs font-medium">Início</span>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" variant={startDate ? "outline" : "default"} onClick={() => { setStartDate(false); upd({ start: undefined }); }}>Agora</Button>
-            <Button type="button" size="sm" variant={startDate ? "default" : "outline"} onClick={() => setStartDate(true)}>Data e hora</Button>
+        <Box className="min-h-24 space-y-1.5">
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-xs font-medium">Início<InfoTip text="Agora: a campanha começa assim que for publicada." /></span>
+            <button type="button" onClick={() => { setStartDate(false); upd({ start: undefined }); }} className="inline-flex h-7 items-center gap-1 rounded-lg bg-primary px-2.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/85"><Zap className="size-3" />Agora</button>
           </div>
-          {startDate && <input type="datetime-local" aria-label="Início" className={`${field} w-full`} value={cur.start ?? ""} onChange={(e) => upd({ start: e.target.value || undefined })} />}
-        </div>
-        {endShown && (
-          <Field label="Término"><input type="datetime-local" className={`${field} w-full`} value={cur.end ?? ""} onChange={(e) => upd({ end: e.target.value || undefined })} /></Field>
-        )}
+          <Select aria-label="Início" className={`${field} w-full`} value={startDate ? "date" : "now"} onChange={(e) => { const d = e.target.value === "date"; setStartDate(d); if (!d) upd({ start: undefined }); }}>
+            <option value="now">Agora</option><option value="date">Data e hora</option>
+          </Select>
+          {startDate
+            ? <input type="datetime-local" aria-label="Data e hora de início" className={`${field} w-full`} value={cur.start ?? ""} onChange={(e) => upd({ start: e.target.value || undefined })} />
+            : <p className="flex items-center gap-1 text-[11px] text-muted-foreground" suppressHydrationWarning><Clock className="size-3" /><b className="font-semibold text-foreground">Agora</b> {agora ?? "…"}{!endShown && <span className="text-amber-400">(contínuo)</span>}</p>}
+        </Box>
+        <Box className={cn("min-h-24 space-y-1.5", !endShown && "opacity-60")}>
+          <span className="block text-xs font-medium">Término</span>
+          {endShown
+            ? <input type="datetime-local" aria-label="Término" className={`${field} w-full`} value={cur.end ?? ""} onChange={(e) => upd({ end: e.target.value || undefined })} />
+            : <input disabled aria-label="Término" value="Sem limite" readOnly className={`${field} w-full`} />}
+        </Box>
       </div>
 
-      {(startDate || endShown) && (
-        <div className="space-y-1.5">
-          <span className="text-xs font-medium">Fuso horário</span>
-          <div role="radiogroup" aria-label="Fuso horário" className="grid gap-2 sm:grid-cols-2">
-            <RadioCard on={cur.tz === "account"} onClick={() => upd({ tz: "account" })} title="Fuso de cada conta" text="A mesma hora de parede vale no fuso de cada conta." />
-            <RadioCard on={cur.tz === "single"} onClick={() => upd({ tz: "single" })} title="Fuso único" text="Horário de Brasília (America/Sao_Paulo) em todas as contas." />
-          </div>
+      <div className="space-y-2 border-t border-white/8 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-[13px] font-semibold"><Clock className="size-3.5 text-primary" />Horários de veiculação</span>
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">Veicular só em horários específicos
+            <Switch on={!!h && hoursOk} disabled={!hoursOk} label="Horários de veiculação" onChange={(v) => upd({ hours: v ? { days: [0, 1, 2, 3, 4, 5, 6], startHour: 8, endHour: 22 } : undefined })} />
+          </label>
         </div>
-      )}
-
-      <div className="space-y-2 rounded-lg border border-white/10 px-3 py-2.5">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <span className="text-[14px] font-medium">Horários de veiculação</span>
-            {!hoursOk && <p className="text-xs text-muted-foreground">Requer orçamento total e data de término</p>}
-          </div>
-          <Switch on={!!h && hoursOk} disabled={!hoursOk} label="Horários de veiculação" onChange={(v) => upd({ hours: v ? { days: [0, 1, 2, 3, 4, 5, 6], startHour: 8, endHour: 22 } : undefined })} />
-        </div>
+        {!hoursOk && <Selo tone="amber">Requer Orçamento vitalício e Data de término</Selo>}
         {h && hoursOk && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             {DIAS.map((d, i) => (

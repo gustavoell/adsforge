@@ -1,18 +1,18 @@
 "use client";
-import { Check, ChevronRight, Coins, Eye, Heart, Layers, Megaphone, MousePointerClick, RefreshCw, Settings2, ShoppingBag, ShoppingCart, Smartphone, UserPlus, Wand2 } from "lucide-react";
+import { Check, ChevronRight, Coins, Eye, Heart, Layers, Megaphone, MousePointerClick, RefreshCw, ShoppingBag, ShoppingCart, Smartphone, Target, UserPlus, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/app/modal";
 import { Button } from "@/components/ui/button";
 import { SPECIAL_CATEGORIES } from "@/lib/bulk/schema";
 import { MAX_NAME_BYTES, renderName } from "@/lib/naming";
-import { BID_LABELS, bidOptions, coerceBid, currencySymbol } from "@/lib/bulk/wizard";
+import { bidOptions, coerceBid, currencySymbol } from "@/lib/bulk/wizard";
 import { cn } from "@/lib/utils";
 import { listExistingCampaigns, sincronizarContas, type ExistingCampaign } from "../actions";
-import type { Draft, StepProps } from "../types";
+import type { StepProps } from "../types";
 import { AccountPicker } from "./account-picker";
 import { NomenclaturaModal, previewVars, type Level } from "./nomenclatura";
-import { Eyebrow, field, Field, GerarButton, InfoTip, num, RadioCard, Switch } from "./ui";
+import { Eyebrow, field, InfoTip, num, Switch } from "./ui";
 import { Select } from "@/components/app/select";
 
 const OBJETIVOS = [
@@ -25,6 +25,22 @@ const OBJ_SOON = [["Engajamento", Heart], ["Promoção de app", Smartphone]] as 
 type Obj = (typeof OBJETIVOS)[number][0];
 const CATEGORIAS: [string, string][] = [["", "Nenhuma"], ["FINANCIAL_PRODUCTS_SERVICES", "Produtos e serviços financeiros"], ["EMPLOYMENT", "Emprego"], ["HOUSING", "Moradia"], ["ISSUES_ELECTIONS_POLITICS", "Questões sociais, eleições ou política"], ["ONLINE_GAMBLING_AND_GAMING", "Jogos de azar online"]]
 const PAISES = ["BR", "US", "PT", "AR", "MX", "CO", "CL", "ES"];
+// rótulos curtos da referência; as descrições viram dica (i)
+const BID_UI: Record<string, [string, string]> = {
+  LOWEST_COST_WITHOUT_CAP: ["Volume mais alto", "A Meta busca o maior volume pelo orçamento."],
+  COST_CAP: ["Meta de custo por resultado", "Mantém o custo médio perto do valor informado."],
+  LOWEST_COST_WITH_BID_CAP: ["Limite de lance (bid cap)", "Nunca dá lances acima do valor informado."],
+  LOWEST_COST_WITH_MIN_ROAS: ["Meta de ROAS", "Só entrega se o retorno ficar acima da meta."],
+};
+// cartão-rádio da referência: bolinha à esquerda, ícone opcional e título
+function OptCard({ on, onClick, icon: Icon, title, hint, disabled, tall }: { on: boolean; onClick: () => void; icon?: LucideIcon; title: string; hint?: string; disabled?: boolean; tall?: boolean }) {
+  return (
+    <button type="button" role="radio" aria-checked={on} aria-label={title} title={hint} disabled={disabled} onClick={onClick} className={cn("flex w-full gap-2.5 rounded-[10px] border px-3 text-left text-[14px] font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50", tall ? "h-[72px] items-start py-3" : "h-[46px] items-center", on ? "border-primary bg-primary/10" : "border-white/13 bg-white/[0.02] hover:bg-white/[0.05]")}>
+      <span aria-hidden className={cn("flex size-4 shrink-0 items-center justify-center rounded-full border", tall && "mt-0.5", on ? "border-primary" : "border-white/30")}>{on && <span className="size-2 rounded-full bg-primary" />}</span>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">{Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />}<span className="leading-snug">{title}</span></span>
+    </button>
+  );
+}
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
@@ -38,16 +54,12 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
   const objective: Obj = cfg.objective ?? "OUTCOME_SALES";
   const bid = coerceBid(objective, cfg.bidStrategy ?? "LOWEST_COST_WITHOUT_CAP");
   const naming = cfg.naming ?? { campaign: "", adset: "", ad: "" };
-  const namingPresets = lk.presets.filter((p) => p.kind === "naming");
-  const [nIdx, setNIdx] = useState(0);
   const [nom, setNom] = useState<{ level: Level; id: number; open: boolean }>({ level: "campaign", id: 0, open: false });
   const openNom = (level: Level) => setNom((n) => ({ level, id: n.id + 1, open: true }));
-  const [hoje] = useState(() => new Date());
   const ex = cfg.existingCampaign;
   const exOn = !!ex || !!ui.existingOn;
   const mode = ex?.budgetMode ?? budget.mode;
   const multi = accounts.length > 1;
-  const objNome = OBJETIVOS.find((o) => o[0] === objective)![1];
   const ativar = cfg.activateOnPublish ?? false;
   const cats = cfg.specialAdCategories ?? [];
 
@@ -64,12 +76,6 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
     else set({ accounts: list, ...(ex ? { existingCampaign: undefined } : {}) }); // trocar a conta invalida a campanha escolhida
   };
   const setObjective = (o: Obj) => set({ objective: o, bidStrategy: coerceBid(o, bid) });
-  const gerar = () => {
-    if (!namingPresets.length) return set({ naming: { campaign: "{objetivo} | {conta} | {n}", adset: "Conjunto {conjunto_n}", ad: "{criativo} | {anuncio_n}" } });
-    set({ naming: namingPresets[nIdx % namingPresets.length].data as Draft["naming"] });
-    setNIdx(nIdx + 1);
-  };
-  const conta0 = lk.accounts.find((a) => a.id === accounts[0]?.adAccountId)?.name ?? "Conta";
   const exemplo = renderName(naming.campaign, previewVars(cfg, lk, "campaign", naming.seqStart ?? "1", naming.custom ?? {})).name;
 
   async function sincronizar() {
@@ -90,15 +96,15 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
     <>
       <section className="space-y-3 rounded-[14px] border border-border bg-card p-4">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="flex items-center gap-2 text-sm font-semibold"><Settings2 className="size-4 text-primary" />Configurações da campanha<InfoTip text="O objetivo diz à Meta o que você quer da campanha: vendas, alcance, contatos ou visitas ao site. Ele define quais otimizações e estratégias de lance ficam disponíveis." /></h2>
+          <h2 className="text-[16px] font-semibold">Configurações da Campanha</h2>
           <ObjectivePicker value={objective} onChange={setObjective} disabled={!!ex} />
         </div>
 
         <div className="space-y-2">
           <Eyebrow>Identificação</Eyebrow>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium">Contas de anúncio <span className="text-destructive">*</span></span>
-            <Button type="button" size="sm" variant="outline" disabled={syncing} onClick={() => void sincronizar()}><RefreshCw className={syncing ? "animate-spin" : ""} /> Sincronizar</Button>
+            <span className="text-xs font-medium">Contas de Anúncio <span className="text-destructive">*</span></span>
+            <Button type="button" size="sm" variant="outline" className="h-7 w-[102px] text-xs" disabled={syncing} onClick={() => void sincronizar()}><RefreshCw className={syncing ? "animate-spin" : ""} /> Sincronizar</Button>
           </div>
           {syncMsg && <p role={syncMsg.ok ? "status" : "alert"} className={`text-xs ${syncMsg.ok ? "text-muted-foreground" : "text-destructive"}`}>{syncMsg.text}</p>}
           <AccountPicker
@@ -107,13 +113,13 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
             onChange={(ids) => setAccounts(ids.map((id) => accounts.find((a) => a.adAccountId === id) ?? mk(id)))}
           />
 
-          <div className="space-y-3 rounded-lg border border-white/10 px-3 py-2.5">
+          {accounts.length > 0 && <div className="space-y-3 rounded-lg border border-white/10 px-3 py-2.5">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <span className="text-[14px] font-medium">Adicionar a uma campanha existente</span>
-                <p className="text-xs text-muted-foreground">{multi ? "Disponível só com uma conta de anúncio selecionada." : !accounts.length ? "Selecione uma conta para escolher a campanha." : "Cria só os conjuntos e anúncios, dentro de uma campanha que já existe na Meta."}</p>
+                <span className="flex items-center gap-1.5 text-[14px] font-medium">Adicionar a uma campanha existente<InfoTip text="Cria só os conjuntos e anúncios, dentro de uma campanha que já existe na Meta." /></span>
+                {multi && <p className="text-xs text-muted-foreground">Disponível só com uma conta de anúncio selecionada.</p>}
               </div>
-              <Switch on={exOn} onChange={toggleExisting} label="Adicionar a uma campanha existente" disabled={multi || !accounts.length} />
+              <Switch on={exOn} onChange={toggleExisting} label="Adicionar a uma campanha existente" disabled={multi} />
             </div>
             {exOn && accounts.length === 1 && (
               <ExistingPicker key={accounts[0].adAccountId} accountId={accounts[0].adAccountId} chosen={ex?.id}
@@ -123,41 +129,40 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
                   set({ existingCampaign: { id: c.id, name: c.name, budgetMode: c.budgetMode, bidStrategy: c.budgetMode === "CBO" ? c.bidStrategy : undefined, lifetime: c.lifetime }, objective: o, bidStrategy: coerceBid(o, c.budgetMode === "CBO" && c.bidStrategy && bidOptions(o).includes(c.bidStrategy as typeof bid) ? (c.bidStrategy as typeof bid) : bid), budget: { ...budget, mode: c.budgetMode } });
                 }} />
             )}
-          </div>
+          </div>}
         </div>
 
         {!ex && (
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium">Nome da campanha <span className="text-destructive">*</span></span>
-              <span className={cn("text-xs tabular-nums", bytes(exemplo) >= MAX_NAME_BYTES ? "text-amber-500" : "text-muted-foreground")}>{bytes(exemplo)}/{MAX_NAME_BYTES}</span>
+              <span className="text-xs font-medium">Nome da Campanha <span className="text-destructive">*</span></span>
+              <span className={cn("text-[10px] tabular-nums", bytes(exemplo) >= MAX_NAME_BYTES ? "text-amber-500" : "text-muted-foreground")}>{bytes(exemplo)}/{MAX_NAME_BYTES}</span>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <input aria-label="Nome da campanha" className={`${field} min-w-64 flex-1`} value={naming.campaign} onChange={(e) => set({ naming: { ...naming, campaign: e.target.value } })} />
-              <GerarButton onClick={gerar}><Wand2 /> Gerar</GerarButton>
-              <GerarButton onClick={() => openNom("campaign")}>Montar nome</GerarButton>
+            <div className="relative">
+              <input aria-label="Nome da campanha" placeholder="Digite o nome da campanha..." className={`${field} w-full pr-20 font-mono`} value={naming.campaign} onChange={(e) => set({ naming: { ...naming, campaign: e.target.value } })} />
+              <button type="button" onClick={() => openNom("campaign")} title="Montar nome com variáveis" className="absolute right-1.5 top-1/2 inline-flex h-6 w-[67px] -translate-y-1/2 items-center justify-center rounded-full border border-violet-500/70 bg-violet-500/10 text-[10px] font-medium text-violet-200 transition-colors hover:bg-violet-500/20 hover:text-white">Gerar</button>
             </div>
-            <p className="flex flex-wrap items-center gap-1 text-xs" aria-label="Variáveis do nome">
+            <p className="flex flex-wrap items-center gap-1 text-[11px]" aria-label="Variáveis do nome">
               {naming.campaign.split(/(\{\w+(?::[^{}]*)?\})/).map((p, i) => (/^\{\w+(?::[^{}]*)?\}$/.test(p) ? <code key={i} className="rounded bg-primary/15 px-1.5 py-0.5 text-primary">{p.slice(1, -1)}</code> : p ? <span key={i} className="text-muted-foreground">{p}</span> : null))}
             </p>
-            <p className="text-xs text-muted-foreground">Prévia: <span className="text-foreground">{exemplo}</span></p>
+            <p className="text-[11px] text-muted-foreground">Prévia: <span className="text-foreground">{exemplo}</span></p>
           </div>
         )}
 
         <div className="space-y-2">
           <Eyebrow>Tipo de campanha <InfoTip text="CBO: a Meta distribui um orçamento único entre os conjuntos da campanha. ABO: cada conjunto tem o próprio orçamento. O valor é definido no passo Conjuntos." /></Eyebrow>
-          <div role="radiogroup" aria-label="Tipo de campanha" className="grid gap-2 sm:grid-cols-3">
-            <RadioCard on={mode === "CBO"} disabled={!!ex} onClick={() => set({ budget: { ...budget, mode: "CBO" } })} icon={Coins} title="CBO" text="Orçamento na campanha" />
-            <RadioCard on={mode === "ABO"} disabled={!!ex} onClick={() => set({ budget: { ...budget, mode: "ABO" } })} icon={Layers} title="ABO" text="Orçamento no conjunto" />
-            <RadioCard on={false} disabled onClick={() => {}} icon={ShoppingBag} title="Catálogo" text="Anúncios de produtos" badge="Em breve" />
+          <div role="radiogroup" aria-label="Tipo de campanha" className="grid grid-cols-3 gap-2">
+            <OptCard tall on={mode === "CBO"} disabled={!!ex} onClick={() => set({ budget: { ...budget, mode: "CBO" } })} icon={Coins} title="CBO (Orçamento de Campanha)" />
+            <OptCard tall on={mode === "ABO"} disabled={!!ex} onClick={() => set({ budget: { ...budget, mode: "ABO" } })} icon={Layers} title="ABO (Orçamento por Conjunto)" />
+            <OptCard tall on={false} disabled onClick={() => {}} icon={ShoppingBag} title="Catálogo" hint="Em breve" />
           </div>
           {ex && <p className="text-xs text-muted-foreground">Tipo definido pela campanha existente ({ex.budgetMode}).</p>}
         </div>
 
         <div className="space-y-2">
-          <Eyebrow>Estratégia de lance <InfoTip text="Como a Meta gasta o orçamento nos leilões. Mais resultados busca o maior volume; as demais limitam custo, lance ou retorno e pedem um valor." /></Eyebrow>
-          <div role="radiogroup" aria-label="Estratégia de lance" className="grid gap-2 sm:grid-cols-2">
-            {bidOptions(objective).map((v) => <RadioCard key={v} on={bid === v} disabled={!!ex?.bidStrategy && ex.bidStrategy !== v} onClick={() => set({ bidStrategy: v, ...(v === "LOWEST_COST_WITH_MIN_ROAS" ? { performanceGoal: "VALUE" as const } : v === "COST_CAP" || v === "LOWEST_COST_WITH_BID_CAP" ? { performanceGoal: "CONVERSIONS" as const } : {}) })} title={BID_LABELS[v].label} text={BID_LABELS[v].hint} />)}
+          <span className="flex items-center gap-1.5 text-xs font-medium"><Target className="size-3.5 text-primary" />Estratégia de Lance <InfoTip text="Como a Meta gasta o orçamento nos leilões. Volume mais alto busca o maior volume; as demais limitam custo, lance ou retorno e pedem um valor." /></span>
+          <div role="radiogroup" aria-label="Estratégia de lance" className="grid grid-cols-2 gap-2">
+            {bidOptions(objective).map((v) => <OptCard key={v} on={bid === v} disabled={!!ex?.bidStrategy && ex.bidStrategy !== v} hint={BID_UI[v][1]} title={BID_UI[v][0]} onClick={() => set({ bidStrategy: v, ...(v === "LOWEST_COST_WITH_MIN_ROAS" ? { performanceGoal: "VALUE" as const } : v === "COST_CAP" || v === "LOWEST_COST_WITH_BID_CAP" ? { performanceGoal: "CONVERSIONS" as const } : {}) })} />)}
           </div>
           {(bid === "COST_CAP" || bid === "LOWEST_COST_WITH_BID_CAP") && (
             <div className="space-y-1 rounded-[10px] border border-white/10 bg-white/[0.03] p-3">
@@ -177,10 +182,10 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
 
         {!ex && (
           <div className="space-y-2">
-            <Eyebrow>Categoria especial <InfoTip text="Obrigatória para anúncios de crédito, emprego, moradia, política ou jogos. A Meta aplica restrições de segmentação a essas categorias." /></Eyebrow>
-            <Select aria-label="Categoria especial" className={`${field} w-full`} value={cats[0] ?? ""} onChange={(e) => (SPECIAL_CATEGORIES as readonly string[]).includes(e.target.value) ? set({ specialAdCategories: [e.target.value as (typeof SPECIAL_CATEGORIES)[number]], specialAdCategoryCountry: cfg.specialAdCategoryCountry?.length ? cfg.specialAdCategoryCountry : ["BR"] }) : set({ specialAdCategories: [], specialAdCategoryCountry: undefined })}>
-              {CATEGORIAS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </Select>
+            <Eyebrow>Categoria especial</Eyebrow>
+            <div className="flex items-center gap-2"><Select aria-label="Categoria especial" className={cn(field, "h-[34px] min-w-0 flex-1")} value={cats[0] ?? ""} onChange={(e) => (SPECIAL_CATEGORIES as readonly string[]).includes(e.target.value) ? set({ specialAdCategories: [e.target.value as (typeof SPECIAL_CATEGORIES)[number]], specialAdCategoryCountry: cfg.specialAdCategoryCountry?.length ? cfg.specialAdCategoryCountry : ["BR"] }) : set({ specialAdCategories: [], specialAdCategoryCountry: undefined })}>
+              {CATEGORIAS.map(([v, l]) => <option key={v} value={v}>{v ? l : "Declarar categoria se aplicável"}</option>)}
+            </Select><InfoTip text="Obrigatória para anúncios de crédito, emprego, moradia, política ou jogos. A Meta aplica restrições de segmentação a essas categorias." /></div>
             {cats.length > 0 && (
               <div role="group" aria-label="Países da categoria especial" className="flex flex-wrap gap-2">
                 {PAISES.map((p) => {
@@ -192,10 +197,11 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
           </div>
         )}
 
-        <div className={cn("flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5", ativar ? "border-destructive/50 bg-destructive/10" : "border-amber-500/40 bg-amber-500/10")}>
-          <div>
-            <span className="text-[14px] font-medium">{ativar ? "Publicar ativas" : "Publicar pausadas"}</span>
-            <p className="flex items-center gap-2 text-xs text-muted-foreground"><Eye className="size-3.5" />{ativar ? "As campanhas começam a gastar assim que forem criadas; vamos pedir uma confirmação antes de publicar." : "Tudo é criado pausado na Meta; você ativa quando quiser."}</p>
+        <div className={cn("flex min-h-[58px] items-center gap-3 rounded-[10px] border px-3 py-2", ativar ? "border-destructive/50 bg-destructive/10" : "border-amber-500/40 bg-amber-500/10")}>
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/20 text-amber-500"><Eye className="size-4" /></span>
+          <div className="min-w-0 flex-1">
+            <span className="flex items-center gap-1.5 text-[14px] font-semibold text-amber-500">{ativar ? "Publicar ativas" : "Publicar pausadas"}<InfoTip text={ativar ? "As campanhas começam a gastar assim que forem criadas; vamos pedir uma confirmação antes de publicar." : "Tudo é criado pausado na Meta; você ativa quando quiser."} /></span>
+            {ativar && <p className="text-xs text-muted-foreground">As campanhas começam a gastar assim que forem criadas; vamos pedir uma confirmação antes de publicar.</p>}
           </div>
           <Switch on={ativar} onChange={(v) => set({ activateOnPublish: v })} label="Publicar ativas" />
         </div>

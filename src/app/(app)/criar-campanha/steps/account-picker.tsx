@@ -48,10 +48,10 @@ export function AccountPicker({ accounts, selected, onChange }: { accounts: Acco
     <div ref={box} className="relative">
       <button
         type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}
-        className="flex min-h-[38px] w-full items-center gap-2 rounded-[9px] border border-border bg-secondary px-3 py-1.5 text-left text-[14px] transition-colors hover:border-white/15"
+        className="flex min-h-[42px] w-full items-center gap-2 rounded-[9px] border border-border bg-secondary px-3 py-1.5 text-left text-[14px] transition-colors hover:border-white/15"
       >
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-          {picked.length === 0 && <span className="text-subtle-foreground">Selecionar contas de anúncio…</span>}
+          {picked.length === 0 && <span className="text-subtle-foreground">Selecione uma ou mais contas</span>}
           {picked.slice(0, 6).map((a) => (
             <span key={a.id} className="inline-flex items-center gap-1.5 rounded-md bg-background/60 px-2 py-0.5">
               <span className="size-1.5 rounded-full bg-emerald-400" />
@@ -94,7 +94,7 @@ export function AccountPicker({ accounts, selected, onChange }: { accounts: Acco
                     type="button" disabled={disabled} onClick={() => toggle(a.id)} title={a.block ?? undefined}
                     className={cn("flex w-full items-center gap-3 px-3 py-2 text-left transition-colors", disabled ? "cursor-not-allowed opacity-45" : "hover:bg-secondary/70", on && "bg-primary/8")}
                   >
-                    <span className={cn("flex size-4 shrink-0 items-center justify-center rounded-[5px] border", on ? "border-primary bg-primary text-white" : "border-white/25")}>
+                    <span className={cn("flex size-4 shrink-0 items-center justify-center rounded-full border", on ? "border-primary bg-primary text-white" : "border-white/25")}>
                       {on && <Check className="size-3" strokeWidth={3} />}
                     </span>
                     <span className="min-w-0 flex-1">

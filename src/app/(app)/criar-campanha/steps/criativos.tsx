@@ -1,5 +1,5 @@
 "use client";
-import { Film, Image as ImageIcon, Images, LayoutGrid, List, Search } from "lucide-react";
+import { Film, Image as ImageIcon, Images, LayoutGrid, List, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { EmptyState } from "@/components/app/empty-state";
@@ -21,9 +21,8 @@ function Thumb({ m, className }: { m: MediaOpt; className?: string }) {
   );
 }
 
-export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
+export function Criativos({ cfg, set, lk }: StepProps) {
   const sel = cfg.creatives ?? [];
-  const byId = new Map(lk.media.map((m) => [m.id, m]));
   const [view, setView] = useState<"grid" | "list">("list");
   const [q, setQ] = useState("");
   const [tipo, setTipo] = useState<"" | "image" | "video">("");
@@ -32,11 +31,6 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
 
   const apply = (creatives: string[]) => set({ creatives });
   const toggle = (id: string) => apply(sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]);
-  const move = (i: number, d: number) => {
-    const next = [...sel];
-    [next[i], next[i + d]] = [next[i + d], next[i]];
-    apply(next);
-  };
   const filtered = lk.media.filter((m) => (!tipo || m.kind === tipo) && m.name.toLowerCase().includes(q.trim().toLowerCase()));
   const page = paginate(filtered, pg, size);
 
@@ -49,21 +43,25 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
     );
   }
 
+  // com seleção, os botões descem para a linha de baixo e o título ganha o contador vermelho + "Remover seleção" (como na referência)
+  const tools = (
+    <div className="flex items-center gap-2">
+      <div className="flex rounded-[8px] border border-border p-0.5">
+        <button type="button" aria-label="Ver em grade" aria-pressed={view === "grid"} onClick={() => setView("grid")} className={cn("flex size-8 items-center justify-center rounded-[6px] transition-colors", view === "grid" ? "bg-primary text-white" : "text-muted-foreground hover:text-foreground")}><LayoutGrid className="size-4" /></button>
+        <button type="button" aria-label="Ver em lista" aria-pressed={view === "list"} onClick={() => setView("list")} className={cn("flex size-8 items-center justify-center rounded-[6px] transition-colors", view === "list" ? "bg-primary text-white" : "text-muted-foreground hover:text-foreground")}><List className="size-4" /></button>
+      </div>
+      <Uploader pasta={null} uploadLabel="Fazer Upload" uploadClassName="bg-gradient-to-r from-fuchsia-500 to-violet-600 text-white shadow-md shadow-fuchsia-600/25 hover:brightness-110" />
+    </div>
+  );
+
   return (
     <div className="space-y-3">
       <Section
         icon={Images}
-        title={<>Selecione os criativos {sel.length > 0 && <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium tabular-nums text-primary">{sel.length}</span>}{sel.length > 0 && <button type="button" onClick={() => apply([])} className="text-[12px] font-normal text-muted-foreground hover:text-foreground">Remover seleção</button>}</>}
-        right={
-          <div className="flex items-center gap-2">
-            <div className="flex rounded-[8px] border border-border p-0.5">
-              <button type="button" aria-label="Ver em grade" aria-pressed={view === "grid"} onClick={() => setView("grid")} className={cn("flex size-8 items-center justify-center rounded-[6px] transition-colors", view === "grid" ? "bg-primary text-white" : "text-muted-foreground hover:text-foreground")}><LayoutGrid className="size-4" /></button>
-              <button type="button" aria-label="Ver em lista" aria-pressed={view === "list"} onClick={() => setView("list")} className={cn("flex size-8 items-center justify-center rounded-[6px] transition-colors", view === "list" ? "bg-primary text-white" : "text-muted-foreground hover:text-foreground")}><List className="size-4" /></button>
-            </div>
-            <Uploader pasta={null} uploadLabel="Fazer Upload" uploadClassName="bg-gradient-to-r from-fuchsia-500 to-violet-600 text-white shadow-md shadow-fuchsia-600/25 hover:brightness-110" />
-          </div>
-        }
+        title={<>Selecione os criativos{sel.length > 0 && <><span aria-label={`${sel.length} selecionados`} className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-semibold tabular-nums text-white">{sel.length}</span><button type="button" onClick={() => apply([])} className="ml-1 inline-flex items-center gap-1 text-[12px] font-normal text-muted-foreground transition-colors hover:text-foreground"><X className="size-3" />Remover seleção</button></>}</>}
+        right={sel.length ? undefined : tools}
       >
+        {sel.length > 0 && <div className="-mt-1 flex justify-end">{tools}</div>}
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-56 flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -97,14 +95,13 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
               const i = sel.indexOf(m.id);
               return (
                 <li key={m.id}>
-                  <label className={cn("flex w-full cursor-pointer items-center gap-4 rounded-[14px] border border-border bg-background px-4 py-3.5 text-[14px] transition-colors hover:border-primary/50", i >= 0 && "border-primary bg-primary/10")}>
+                  <label className="flex w-full cursor-pointer items-center gap-4 rounded-[14px] border border-border bg-background px-4 py-3.5 text-[14px] transition-colors hover:border-primary/50">
                     <input type="checkbox" checked={i >= 0} onChange={() => toggle(m.id)} aria-label={`Selecionar ${m.name}`} className="size-4 shrink-0 accent-primary" />
                     <Thumb m={m} className="size-12 shrink-0 overflow-hidden rounded-lg" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[16px] font-medium">{m.name}</span>
                       <span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-muted-foreground">{m.kind === "video" ? <Film className="size-3.5" /> : <ImageIcon className="size-3.5" />}{mediaLine(m)}</span>
                     </span>
-                    {i >= 0 && <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white">{i + 1}</span>}
                   </label>
                 </li>
               );
@@ -125,24 +122,6 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
         </div>
       </Section>
 
-      {sel.length > 0 && (
-        <Section title="Ordem e grupos" hint="Os grupos só valem quando o nível do criativo for “Grupos” (passo Campanha): criativos do mesmo grupo vão juntos no mesmo conjunto.">
-          <ol className="space-y-1">
-            {sel.map((id, i) => (
-              <li key={id} className="flex items-center gap-2 text-[14px]">
-                <span className="w-6 text-right text-muted-foreground">{i + 1}.</span>
-                <span className="min-w-0 flex-1 truncate">{byId.get(id)?.name ?? id}</span>
-                <label className="flex items-center gap-1 text-xs">Grupo
-                  <input type="number" min={1} max={50} value={ui.groupOf[id] ?? 1} onChange={(e) => setUI({ groupOf: { ...ui.groupOf, [id]: Math.max(1, Math.round(Number(e.target.value) || 1)) } })} className={`${field} w-16`} />
-                </label>
-                <Button type="button" size="xs" variant="outline" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Subir">↑</Button>
-                <Button type="button" size="xs" variant="outline" disabled={i === sel.length - 1} onClick={() => move(i, 1)} aria-label="Descer">↓</Button>
-                <Button type="button" size="xs" variant="ghost" onClick={() => toggle(id)}>Remover</Button>
-              </li>
-            ))}
-          </ol>
-        </Section>
-      )}
     </div>
   );
 }
