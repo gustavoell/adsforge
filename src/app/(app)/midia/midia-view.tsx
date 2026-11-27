@@ -15,6 +15,8 @@ import { criarPasta, excluirMidia, excluirPasta, moverMidia, moverPasta, renomea
 import { ConfirmButton } from "./confirm-button";
 import { Preview } from "./preview";
 import { Uploader } from "./uploader";
+import { Select } from "@/components/app/select";
+import { toast } from "sonner";
 
 export type MidiaProps = {
   pastas: MediaFolder[]; atual: string | null; sem: boolean; sub: boolean; itens: Media[]; thumbs: Record<string, string>;
@@ -47,7 +49,7 @@ export function MidiaView(p: MidiaProps) {
     setRenBusy(true); setRenErro(null);
     const r = await renomearMidia(ren.id, nome);
     setRenBusy(false);
-    if (r.ok) { setRen(null); router.refresh(); } else setRenErro(r.error);
+    if (r.ok) { setRen(null); toast.success("Mídia renomeada"); router.refresh(); } else setRenErro(r.error);
   };
   const anchor = useRef<string | null>(null);
   const byId = new Map(p.pastas.map((f) => [f.id, f]));
@@ -84,9 +86,9 @@ export function MidiaView(p: MidiaProps) {
       <span>Mostrando {de}-{ate} de {p.total}</span>
       <div className="flex items-center gap-3">
         <label className="flex items-center gap-2">Exibir:
-          <select aria-label="Itens por página" className={`${selectClass} h-8 w-20`} value={p.por} onChange={(e) => router.push(href({ por: Number(e.target.value), pagina: null }))}>
+          <Select aria-label="Itens por página" className={`${selectClass} h-8 w-20`} value={p.por} onChange={(e) => router.push(href({ por: Number(e.target.value), pagina: null }))}>
             {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
+          </Select>
         </label>
         <div className="flex items-center gap-3">
           {p.pagina > 1 ? <Link href={href({ pagina: p.pagina - 1 })} className={pgBtn}>Anterior</Link> : <span className={`${pgBtn} opacity-50`}>Anterior</span>}
@@ -143,10 +145,10 @@ export function MidiaView(p: MidiaProps) {
                     </form>
                     <form action={moverPasta} className="flex gap-1">
                       <input type="hidden" name="id" value={atualF.id} /><input type="hidden" name="pasta" value={atualF.id} />
-                      <select name="destino" defaultValue={atualF.parent_id ?? ""} aria-label="Mover pasta para" className={`${input} min-w-0 flex-1`}>
+                      <Select name="destino" defaultValue={atualF.parent_id ?? ""} aria-label="Mover pasta para" className={`${input} min-w-0 flex-1`}>
                         <option value="">Raiz</option>
                         {opcoes.filter((o) => !fora.has(o.id)).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-                      </select>
+                      </Select>
                       <Button type="submit" size="sm" variant="outline">Mover</Button>
                     </form>
                     <form action={excluirPasta}>
@@ -186,11 +188,11 @@ export function MidiaView(p: MidiaProps) {
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar..." aria-label="Buscar por nome (em toda a biblioteca)" className={`${input} w-full pl-9`} />
             </div>
-            <select aria-label="Tipo" className={`${selectClass} h-8 w-[130px]`} value={p.tipo} onChange={(e) => router.push(href({ tipo: e.target.value || null, pagina: null }))}>
+            <Select aria-label="Tipo" className={`${selectClass} h-8 w-[130px]`} value={p.tipo} onChange={(e) => router.push(href({ tipo: e.target.value || null, pagina: null }))}>
               <option value="">Todos</option>
               <option value="image">Imagens</option>
               <option value="video">Vídeos</option>
-            </select>
+            </Select>
             <div className="flex overflow-hidden rounded-lg border border-white/8" role="group" aria-label="Modo de exibição">
               {([["grade", "Grade", LayoutGrid], ["lista", "Lista", List]] as const).map(([id, label, Icon]) => (
                 <Button key={id} type="button" size="icon-sm" className="h-8 w-9 rounded-none" title={label} aria-label={label} variant={modo === id ? "default" : "ghost"} aria-pressed={modo === id} onClick={() => setModo(id)}><Icon /></Button>
@@ -216,10 +218,10 @@ export function MidiaView(p: MidiaProps) {
             {p.podeEditar && sel.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/8 p-2 text-sm">
                 <span className="text-muted-foreground">{sel.length} {sel.length === 1 ? "selecionado" : "selecionados"}</span>
-                <select name="destino" aria-label="Pasta de destino" className={input}>
+                <Select name="destino" aria-label="Pasta de destino" className={input}>
                   <option value="">Raiz</option>
                   {opcoes.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-                </select>
+                </Select>
                 <Button type="submit" size="sm" variant="outline">Mover para a pasta</Button>
                 <ConfirmButton formAction={excluirMidia} mensagem="Excluir os arquivos selecionados? Isso também remove o arquivo do armazenamento e não pode ser desfeito.">Excluir selecionados</ConfirmButton>
                 <Button type="button" size="sm" variant="ghost" onClick={() => setSel([])}>Limpar</Button>

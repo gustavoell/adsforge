@@ -21,7 +21,7 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
       <Link
         key={href} href={href} title={label}
         className={cn(
-          "relative flex h-8 items-center gap-2 rounded-[8px] px-2 text-[14px] transition-colors duration-150",
+          "relative flex h-8 items-center gap-2 rounded-[8px] px-2 text-[14px]",
           primary
             ? "bg-brand mb-1 font-normal text-white shadow-md shadow-rose-600/15 hover:brightness-110"
             : active
@@ -56,7 +56,7 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
         {!collapsed && (
           <button
             type="button" aria-expanded={isOpen} onClick={() => setClosed({ ...closed, [g]: isOpen })}
-            className="flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-[14px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent/60"
+            className="flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-[14px] text-sidebar-foreground hover:bg-sidebar-accent/60"
           >
             {GIcon && <GIcon className="size-4 shrink-0" />}
             <span className="flex-1 truncate text-left">{g}</span>

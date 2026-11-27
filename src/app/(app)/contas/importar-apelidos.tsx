@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { parseApelidosCsv, parseCsv, toCsv, type ApelidoRow } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 import { importarApelidos } from "./actions";
+import { copyText } from "@/lib/copy";
 
 const MAX_BYTES = 1_000_000;
 const HEAD = ["account_name", "account_id", "nickname"];
@@ -34,7 +35,7 @@ export function ImportarApelidos({ contas }: { contas: { name: string; fbId: str
 
   const tabela = [HEAD, ...contas.map((c) => [c.name, c.fbId, c.nickname ?? ""])];
   const fechar = () => { setOpen(false); setRows([]); setAvisos([]); setErro(null); setOk(null); setArquivo(null); };
-  const copiar = () => { void navigator.clipboard?.writeText(tabela.map((r) => r.join("\t")).join("\n")).then(() => { setCopiado(true); setTimeout(() => setCopiado(false), 1500); }); };
+  const copiar = () => { void copyText(tabela.map((r) => r.join("\t")).join("\n")).then((ok) => { if (!ok) return; setCopiado(true); setTimeout(() => setCopiado(false), 1500); }); };
   const baixar = () => {
     const url = URL.createObjectURL(new Blob([toCsv(tabela)], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a"); a.href = url; a.download = "modelo-apelidos.csv"; a.click(); URL.revokeObjectURL(url);

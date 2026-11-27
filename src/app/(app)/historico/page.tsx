@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { requireMember } from "@/lib/auth/require-member";
 import { actionLabel, TIPOS, tipoLabel } from "@/lib/labels";
 import { createClient } from "@/lib/supabase/server";
+import { Select } from "@/components/app/select";
 
 const PAGE = 50;
 const sel = "h-8 rounded-lg border bg-background px-2 text-sm";
@@ -31,15 +32,15 @@ export default async function HistoricoPage({ searchParams }: { searchParams: Pr
       <h1 className="text-2xl font-semibold">Histórico</h1>
       <form className="flex flex-wrap items-center gap-2">
         <input name="q" defaultValue={q} placeholder="Buscar ação ou id" className={`${sel} w-56`} />
-        <select name="tipo" defaultValue={sp.tipo ?? ""} className={sel} aria-label="Tipo">
+        <Select name="tipo" defaultValue={sp.tipo ?? ""} className={sel} aria-label="Tipo">
           <option value="">Todos os tipos</option>
           {Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
+        </Select>
         {me.role === "dono" && (
-          <select name="membro" defaultValue={sp.membro ?? ""} className={sel} aria-label="Membro">
+          <Select name="membro" defaultValue={sp.membro ?? ""} className={sel} aria-label="Membro">
             <option value="">Todos os membros</option>
             {(membros ?? []).map((m) => <option key={m.user_id} value={m.user_id}>{m.name}</option>)}
-          </select>
+          </Select>
         )}
         <Button type="submit" variant="outline">Filtrar</Button>
       </form>

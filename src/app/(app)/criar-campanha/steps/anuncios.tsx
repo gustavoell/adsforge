@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import type { Draft, StepProps } from "../types";
 import { NomenclaturaModal } from "./nomenclatura";
 import { area, field, Field, GerarButton, Section, Switch } from "./ui";
+import { Select } from "@/components/app/select";
 
 const CTAS: Record<string, string> = {
   LEARN_MORE: "Saiba mais", SHOP_NOW: "Comprar agora", SIGN_UP: "Cadastre-se", CONTACT_US: "Fale conosco", GET_OFFER: "Obter oferta",
@@ -90,16 +91,16 @@ export function Anuncios({ cfg, set, lk }: StepProps) {
                   <div className="text-[14px] font-medium">{info?.name ?? a.adAccountId}</div>
                   <div className="grid gap-2 sm:grid-cols-2">
                     <Field label="Página *">
-                      <select className={`${field} w-full`} value={a.pageId} onChange={(e) => { const p = pages.find((x) => x.fbPageId === e.target.value); patchAcc(a.adAccountId, { pageId: e.target.value, instagramId: p?.igId ?? undefined }); }}>
+                      <Select className={`${field} w-full`} value={a.pageId} onChange={(e) => { const p = pages.find((x) => x.fbPageId === e.target.value); patchAcc(a.adAccountId, { pageId: e.target.value, instagramId: p?.igId ?? undefined }); }}>
                         <option value="">Selecione…</option>
                         {pages.map((p) => <option key={p.id} value={p.fbPageId}>{p.name}</option>)}
-                      </select>
+                      </Select>
                     </Field>
                     <Field label="Instagram (opcional)">
-                      <select className={`${field} w-full`} value={a.instagramId ?? ""} onChange={(e) => patchAcc(a.adAccountId, { instagramId: e.target.value || undefined })}>
+                      <Select className={`${field} w-full`} value={a.instagramId ?? ""} onChange={(e) => patchAcc(a.adAccountId, { instagramId: e.target.value || undefined })}>
                         <option value="">Automático (Instagram da página)</option>
                         {pages.filter((p) => p.igId).map((p) => <option key={p.id} value={p.igId!}>{p.igUser ?? p.igId}</option>)}
-                      </select>
+                      </Select>
                     </Field>
                   </div>
                 </li>
@@ -120,10 +121,10 @@ export function Anuncios({ cfg, set, lk }: StepProps) {
         <Section title="Conteúdo do anúncio" icon={Type}
           right={<label className="flex items-center gap-2 text-xs font-medium">Variações de texto <Switch on={multi} onChange={toggleMulti} label="Variações de texto" /></label>}
           hint={multi ? "Adicione mais de uma opção; a Meta testa as combinações." : undefined}>
-          <select aria-label="Preset de textos" className={`${field} w-full sm:w-72`} value="" onChange={(e) => { const p = lk.presets.find((x) => x.id === e.target.value); if (p) { const d = p.data as Draft["texts"]; set({ texts: d }); setMulti(!!d && (d.primaryTexts.length > 1 || d.headlines.length > 1 || d.descriptions.length > 1)); setVer(ver + 1); } }}>
+          <Select aria-label="Preset de textos" className={`${field} w-full sm:w-72`} value="" onChange={(e) => { const p = lk.presets.find((x) => x.id === e.target.value); if (p) { const d = p.data as Draft["texts"]; set({ texts: d }); setMulti(!!d && (d.primaryTexts.length > 1 || d.headlines.length > 1 || d.descriptions.length > 1)); setVer(ver + 1); } }}>
             <option value="">Aplicar preset de textos…</option>
             {lk.presets.filter((p) => p.kind === "text").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          </Select>
           {multi ? (
             <>
               <ListField key={`p${ver}`} label="Texto principal" counter items={t.primaryTexts} onChange={(primaryTexts) => setT({ primaryTexts })} />
@@ -146,7 +147,7 @@ export function Anuncios({ cfg, set, lk }: StepProps) {
             <Field label="URL de destino *"><input type="url" className={`${field} w-full`} value={t.url} onChange={(e) => setT({ url: e.target.value })} placeholder="https://" /></Field>
             <Field label="Link de exibição"><input className={`${field} w-full`} value={t.displayLink ?? ""} onChange={(e) => setT({ displayLink: e.target.value || undefined })} placeholder="seusite.com.br" /></Field>
             <Field label="Botão (CTA)">
-              <select className={`${field} w-full`} value={t.cta} onChange={(e) => setT({ cta: e.target.value })}>{Object.entries(CTAS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+              <Select className={`${field} w-full`} value={t.cta} onChange={(e) => setT({ cta: e.target.value })}>{Object.entries(CTAS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
             </Field>
           </div>
           {accounts.length > 0 && (

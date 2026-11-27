@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { StepProps } from "../types";
 import { field, Field, RadioCard, Section, Switch } from "./ui";
+import { Select } from "@/components/app/select";
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const HORAS = Array.from({ length: 25 }, (_, h) => h);
@@ -69,10 +70,10 @@ export function Agendamento({ cfg, set }: Pick<StepProps, "cfg" | "set">) {
               </label>
             ))}
             <label className="flex items-center gap-1.5">Das
-              <select aria-label="Hora inicial" className={`${field} w-20`} value={h.startHour} onChange={(e) => upd({ hours: { ...h, startHour: Number(e.target.value) } })}>{HORAS.slice(0, 24).map((x) => <option key={x} value={x}>{x}h</option>)}</select>
+              <Select aria-label="Hora inicial" className={`${field} w-20`} value={h.startHour} onChange={(e) => upd({ hours: { ...h, startHour: Number(e.target.value) } })}>{HORAS.slice(0, 24).map((x) => <option key={x} value={x}>{x}h</option>)}</Select>
             </label>
             <label className="flex items-center gap-1.5">às
-              <select aria-label="Hora final" className={`${field} w-20`} value={h.endHour} onChange={(e) => upd({ hours: { ...h, endHour: Number(e.target.value) } })}>{HORAS.slice(1).map((x) => <option key={x} value={x}>{x}h</option>)}</select>
+              <Select aria-label="Hora final" className={`${field} w-20`} value={h.endHour} onChange={(e) => upd({ hours: { ...h, endHour: Number(e.target.value) } })}>{HORAS.slice(1).map((x) => <option key={x} value={x}>{x}h</option>)}</Select>
             </label>
             <span className="text-[11px] text-muted-foreground">No fuso de cada conta.</span>
           </div>

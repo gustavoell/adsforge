@@ -17,6 +17,8 @@ import { Criativos } from "./steps/criativos";
 import { CriativosSelecionados, Painel } from "./steps/painel";
 import { Resumo } from "./steps/resumo";
 import type { Draft, Lookups, UI } from "./types";
+import { Select } from "@/components/app/select";
+import { toast } from "sonner";
 
 const PRESET_KEYS = ["objective", "conversionEvent", "budget", "bidStrategy", "bidAmount", "roasGoal", "creativeLevel", "campaignCount", "campaignsPerCreative", "adSetsPerCampaign", "adsPerCreative", "schedule"] as const;
 
@@ -92,6 +94,7 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
     if (!r.ok) { setMsg({ ok: false, text: r.error }); return null; }
     setJobId(r.id);
     setSavedAt(Date.now());
+    toast.success("Rascunho salvo");
     setNow(Date.now());
     setMsg(null);
     if (!jobId) router.replace(`/criar-campanha?rascunho=${r.id}`);
@@ -127,11 +130,11 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
   // única fonte dos handlers: a barra do topo e a do rodapé usam os mesmos botões
   // preset em todos os passos (como na referência); a última opção leva à tela de presets
   const preset = (
-    <select aria-label="Selecionar preset" className={`${field} w-48`} value="" onChange={(e) => { const v = e.target.value; if (v === "__gerenciar") router.push("/presets"); else if (v) aplicarPreset(v); }}>
+    <Select aria-label="Selecionar preset" className={`${field} w-48`} value="" onChange={(e) => { const v = e.target.value; if (v === "__gerenciar") router.push("/presets"); else if (v) aplicarPreset(v); }}>
       <option value="">Selecionar preset</option>
       {lk.presets.filter((p) => p.kind === "campaign").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
       <option value="__gerenciar">Gerenciar presets…</option>
-    </select>
+    </Select>
   );
   const btnSalvar = <Button type="button" variant="outline" className="text-[14px]" disabled={busy} onClick={() => void salvar()}><Save /> Salvar rascunho</Button>;
   const btnVoltar = <Button type="button" variant="outline" className="text-[14px]" disabled={step === 0 || busy} onClick={() => setStep(step - 1)}><ArrowLeft /> Voltar</Button>;

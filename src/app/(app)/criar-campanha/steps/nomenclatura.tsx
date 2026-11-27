@@ -9,6 +9,8 @@ import { cn } from "@/lib/utils";
 import { salvarNamingPreset } from "../../presets/actions";
 import type { Draft, Lookups } from "../types";
 import { field } from "./ui";
+import { Select } from "@/components/app/select";
+import { copyText } from "@/lib/copy";
 
 export type Level = "campaign" | "adset" | "ad";
 export type NamingDraft = NonNullable<Draft["naming"]>;
@@ -195,7 +197,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
         <aside aria-label="Variáveis" className="min-h-0 space-y-4 overflow-y-auto pr-1">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">Variáveis</h3>
-            <Button type="button" size="sm" variant="outline" onClick={() => { void navigator.clipboard?.writeText(tpl); setCopied(true); setTimeout(() => setCopied(false), 1500); }}><Copy /> {copied ? "Copiado" : "Copiar"}</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => { void copyText(tpl).then((ok) => { if (!ok) return; setCopied(true); setTimeout(() => setCopied(false), 1500); }); }}><Copy /> {copied ? "Copiado" : "Copiar"}</Button>
           </div>
           {GROUPS.map((g) => <Group key={g.title} title={g.title}>{g.chips.map((c) => chipEl(c))}</Group>)}
           <Group title="Sequencial">
@@ -239,10 +241,10 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
 
         <section className="min-h-0 min-w-0 space-y-3 overflow-y-auto">
           <div className="flex flex-wrap items-center gap-2">
-            <select aria-label="Preset de nomenclatura" className={`${field} min-w-44 flex-1`} value={presetId} onChange={(e) => loadPreset(e.target.value)}>
+            <Select aria-label="Preset de nomenclatura" className={`${field} min-w-44 flex-1`} value={presetId} onChange={(e) => loadPreset(e.target.value)}>
               <option value="">Preset…</option>
               {presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
+            </Select>
             <Button type="button" variant="outline" onClick={() => { setSaveMsg(null); setSaving({ name: presets.find((p) => p.id === presetId)?.name ?? "" }); }}>Salvar</Button>
             <Button type="button" variant="ghost" onClick={() => { setTpl(""); setAc(null); ta.current?.focus(); }}>Limpar</Button>
           </div>

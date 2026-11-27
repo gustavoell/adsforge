@@ -11,6 +11,7 @@ import { PageCard } from "@/components/app/page-card";
 import { Button } from "@/components/ui/button";
 import type { Bloco } from "@/lib/metricas";
 import { PERIODS, type Period } from "@/lib/meta/manage";
+import { Select } from "@/components/app/select";
 
 const int = (v: number) => new Intl.NumberFormat("pt-BR").format(v);
 const money = (v: number | null, cur: string) => { if (v == null) return "—"; try { return new Intl.NumberFormat("pt-BR", { style: "currency", currency: cur }).format(v); } catch { return `${v.toFixed(2)} ${cur}`; } };
@@ -31,9 +32,9 @@ export function MetricasView({ contas, selecionadas, periodo, blocos, errors, li
         actions={
           <>
             <MultiSelect label="Contas" emptyLabel="Escolher contas" options={contas} value={sel} onChange={setSel} />
-            <select aria-label="Período" className={selectClass} value={per} onChange={(e) => setPer(e.target.value)}>
+            <Select aria-label="Período" className={selectClass} value={per} onChange={(e) => setPer(e.target.value)}>
               {(Object.keys(PERIODS) as Period[]).map((p) => <option key={p} value={p}>{PERIODS[p].label}</option>)}
-            </select>
+            </Select>
             <Button onClick={aplicar}>Aplicar</Button>
           </>
         }

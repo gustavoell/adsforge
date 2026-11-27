@@ -10,6 +10,7 @@ import { convidar, liberarContas, mudarPapel, remover } from "./actions";
 import { Conta } from "./conta";
 import { fieldClass, SettingsCard } from "./settings-card";
 import { Notificacoes } from "./notificacoes";
+import { Select } from "@/components/app/select";
 
 const papeis = [["dono", "Dono"], ["gestor", "Gestor"], ["visualizador", "Visualizador"]] as const;
 type Aba = "conta" | "equipe" | "notificacoes";
@@ -72,9 +73,9 @@ async function Equipe({ meId, erro }: { meId: string; erro?: string }) {
           <label className="space-y-1.5 text-[14px] font-medium">Nome<input name="nome" required className={fieldClass} /></label>
           <label className="space-y-1.5 text-[14px] font-medium">E-mail<input name="email" type="email" required className={fieldClass} /></label>
           <label className="space-y-1.5 text-[14px] font-medium">Papel
-            <select name="papel" defaultValue="gestor" className={fieldClass}>
+            <Select name="papel" defaultValue="gestor" className={fieldClass}>
               {papeis.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            </Select>
           </label>
           <Button type="submit" className="h-9">Convidar</Button>
         </form>
@@ -96,9 +97,9 @@ async function Equipe({ meId, erro }: { meId: string; erro?: string }) {
                     <div className="flex items-center gap-2">
                       <form action={mudarPapel} className="flex gap-2">
                         <input type="hidden" name="userId" value={m.user_id} />
-                        <select name="papel" defaultValue={m.role} aria-label={`Papel de ${m.name}`} className={cn(fieldClass, "w-auto")}>
+                        <Select name="papel" defaultValue={m.role} aria-label={`Papel de ${m.name}`} className={cn(fieldClass, "w-auto")}>
                           {papeis.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                        </select>
+                        </Select>
                         <Button type="submit" variant="outline">Mudar papel</Button>
                       </form>
                       <form action={remover}>

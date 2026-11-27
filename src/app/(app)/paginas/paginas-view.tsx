@@ -5,6 +5,7 @@ import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { sincronizarTodas } from "@/app/(app)/contas/actions";
 import { DataTable, type Column } from "@/components/app/data-table";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/app/select";
 
 export type PaginaRow = {
   id: string; fbId: string; name: string; picture: string | null; canAdvertise: boolean; ig: string | null;
@@ -17,8 +18,7 @@ function SelectBtn({ label, w, icon, value, onChange, children }: { label: strin
   return (
     <label className={`relative ${w}`}>
       <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">{icon}</span>
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="h-9 w-full appearance-none rounded-[8px] border border-input bg-secondary pl-9 pr-8 text-[14px] outline-none transition-colors hover:border-white/15 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40">{children}</select>
-      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="h-9 w-full rounded-[8px] border border-input bg-secondary pl-9 pr-3 text-[14px] outline-none transition-[color,box-shadow] hover:bg-input/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40">{children}</Select>
     </label>
   );
 }

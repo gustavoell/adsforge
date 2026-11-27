@@ -1,0 +1,27 @@
+import { toast } from "sonner";
+
+// método antigo (textarea + execCommand): funciona onde a Clipboard API é bloqueada (iframes, alguns navegadores embutidos)
+function legacyCopy(text: string): boolean {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none";
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+// copia e avisa no canto da tela, como no painel de referência
+export async function copyText(text: string): Promise<boolean> {
+  let ok = false;
+  try {
+    if (navigator.clipboard) { await navigator.clipboard.writeText(text); ok = true; }
+  } catch { /* bloqueada: tenta o método antigo */ }
+  if (!ok) ok = legacyCopy(text);
+  if (ok) toast.success("Copiado para a área de transferência");
+  else toast.error("Não foi possível copiar");
+  return ok;
+}

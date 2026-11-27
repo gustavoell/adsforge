@@ -13,6 +13,7 @@ import { PERIODS, type BudgetKind, type Period } from "@/lib/meta/manage";
 import { cn } from "@/lib/utils";
 import { AccountPicker, DuplicacoesButton, PeriodPicker, type Duplicacao } from "./filtros-ui";
 import { deleteObject, duplicateCampaign, setBudget, setStatus } from "./actions";
+import { Select } from "@/components/app/select";
 
 export type Row = {
   id: string; accountId: string; accountName: string; currency: string; name: string; status: string; effective: string;
@@ -182,9 +183,9 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
           <PeriodPicker periodo={periodo} range={range} onPreset={(p) => go({ periodo: p })} onRange={(de, ate) => go({ de, ate })} />
           <label className="relative block w-[200px]">
             <Filter className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />
-            <select aria-label="Status" className={cn(selectClass, "w-full pl-9")} value={f.status} onChange={(e) => set({ status: e.target.value as Filtros["status"] })}>
+            <Select aria-label="Status" className={cn(selectClass, "w-full pl-9")} value={f.status} onChange={(e) => set({ status: e.target.value as Filtros["status"] })}>
               <option value="todos">Todos os status</option><option value="ativas">Ativas</option><option value="pausadas">Pausadas</option>
-            </select>
+            </Select>
           </label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.reprovados} onChange={(e) => set({ reprovados: e.target.checked })} /> Só reprovados</label>
           <label className="relative ml-auto block w-[200px]">

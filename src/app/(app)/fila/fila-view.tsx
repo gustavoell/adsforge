@@ -11,6 +11,7 @@ import { canTrash, ERROR_KIND_LABEL, JOB_LABEL } from "@/lib/bulk/queue";
 import { toCsv } from "@/lib/csv";
 import { BID_LABEL, CONN_KIND_LABEL, exportRows, formatDuration, inTab, ITEM_LABEL, LEVEL_LABEL, progressSegments, relativeTime, TABS, type TabId, type summarizeItems } from "@/lib/fila";
 import { backToDraft, cancelJob, itensParaExportar, moverParaLixeira, restaurarLote, retryFailed, reutilizarConfig } from "./actions";
+import { Select } from "@/components/app/select";
 
 export type FilaJob = {
   id: string; name: string; status: string; total: number; done: number; failed: number; createdAt: string; stuck: boolean;
@@ -267,8 +268,7 @@ function SelectBtn({ label, w, icon, value, onChange, children }: { label: strin
   return (
     <label className="relative inline-flex h-7 items-center rounded-[8px] border border-input bg-white/6 text-[12px] font-medium hover:border-primary/50" style={{ width: w }}>
       {icon && <span className="pointer-events-none absolute left-2 text-muted-foreground">{icon}</span>}
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={`h-full w-full cursor-pointer appearance-none bg-transparent pr-6 outline-none ${icon ? "pl-6" : "pl-2.5"}`}>{children}</select>
-      <ChevronDown className="pointer-events-none absolute right-2 size-3 text-muted-foreground" />
+      <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={`h-full w-full bg-transparent pr-2 outline-none ${icon ? "pl-6" : "pl-2.5"}`}>{children}</Select>
     </label>
   );
 }

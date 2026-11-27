@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { selectClass } from "@/components/app/filter-bar";
+import { Select } from "@/components/app/select";
 
 export type Day = { dia: string; campanhas: number; anuncios: number; falhas: number };
 const RANGES = [7, 30, 90] as const;
@@ -21,9 +22,9 @@ export function CreatedChart({ data }: { data: Day[] }) {
           <h2 className="text-base font-semibold">Campanhas criadas</h2>
           <p className="text-xs text-subtle-foreground">{total} {total === 1 ? "campanha" : "campanhas"}</p>
         </div>
-        <select aria-label="Período do gráfico" value={days} onChange={(e) => setDays(Number(e.target.value) as (typeof RANGES)[number])} className={`${selectClass} h-8 w-40`}>
+        <Select aria-label="Período do gráfico" value={days} onChange={(e) => setDays(Number(e.target.value) as (typeof RANGES)[number])} className={`${selectClass} h-8 w-40`}>
           {RANGES.map((d) => <option key={d} value={d}>Últimos {d} dias</option>)}
-        </select>
+        </Select>
       </div>
       {vazio ? (
         <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Nenhuma campanha criada no período</div>

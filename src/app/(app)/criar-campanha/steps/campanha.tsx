@@ -13,6 +13,7 @@ import type { Draft, StepProps } from "../types";
 import { AccountPicker } from "./account-picker";
 import { NomenclaturaModal, previewVars, type Level } from "./nomenclatura";
 import { Eyebrow, field, Field, GerarButton, InfoTip, num, RadioCard, Switch } from "./ui";
+import { Select } from "@/components/app/select";
 
 const OBJETIVOS = [
   ["OUTCOME_SALES", "Vendas", ShoppingCart],
@@ -177,9 +178,9 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
         {!ex && (
           <div className="space-y-2">
             <Eyebrow>Categoria especial <InfoTip text="Obrigatória para anúncios de crédito, emprego, moradia, política ou jogos. A Meta aplica restrições de segmentação a essas categorias." /></Eyebrow>
-            <select aria-label="Categoria especial" className={`${field} w-full`} value={cats[0] ?? ""} onChange={(e) => (SPECIAL_CATEGORIES as readonly string[]).includes(e.target.value) ? set({ specialAdCategories: [e.target.value as (typeof SPECIAL_CATEGORIES)[number]], specialAdCategoryCountry: cfg.specialAdCategoryCountry?.length ? cfg.specialAdCategoryCountry : ["BR"] }) : set({ specialAdCategories: [], specialAdCategoryCountry: undefined })}>
+            <Select aria-label="Categoria especial" className={`${field} w-full`} value={cats[0] ?? ""} onChange={(e) => (SPECIAL_CATEGORIES as readonly string[]).includes(e.target.value) ? set({ specialAdCategories: [e.target.value as (typeof SPECIAL_CATEGORIES)[number]], specialAdCategoryCountry: cfg.specialAdCategoryCountry?.length ? cfg.specialAdCategoryCountry : ["BR"] }) : set({ specialAdCategories: [], specialAdCategoryCountry: undefined })}>
               {CATEGORIAS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            </Select>
             {cats.length > 0 && (
               <div role="group" aria-label="Países da categoria especial" className="flex flex-wrap gap-2">
                 {PAISES.map((p) => {

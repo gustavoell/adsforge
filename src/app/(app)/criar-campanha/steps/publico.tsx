@@ -8,6 +8,7 @@ import { targetsEU } from "@/lib/bulk/schema";
 import { calcularAlcance, listAudiences, searchGeo, searchInterests, searchLocales, sugerirDsa, type Found } from "../actions";
 import type { Draft, StepProps } from "../types";
 import { Eyebrow, field, Field, InfoTip, Search, Section, Segmented, Switch } from "./ui";
+import { Select } from "@/components/app/select";
 
 const PLATAFORMAS = [["facebook", "Facebook"], ["instagram", "Instagram"], ["audience_network", "Audience Network"], ["messenger", "Messenger"]] as const;
 type AudField = "customAudienceIds" | "excludedAudienceIds";
@@ -63,10 +64,10 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
         right={<label className="flex items-center gap-2 text-[14px]">Advantage+ público<InfoTip text="A Meta pode ampliar o público além das suas sugestões para achar mais resultados. Idade e locais continuam como limites." /><Switch on={t.advantage} onChange={(v) => edit({ advantage: v, ...(v ? { ageMax: 65, ageMin: Math.min(t.ageMin, 25) } : {}) })} label="Advantage+ público" /></label>}>
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Usar público salvo">
-            <select className={`${field} w-72`} value="" onChange={(e) => { const p = lk.presets.find((x) => x.id === e.target.value); if (p) { set({ targeting: p.data }); setUI({ customTargeting: p.name }); } }}>
+            <Select className={`${field} w-72`} value="" onChange={(e) => { const p = lk.presets.find((x) => x.id === e.target.value); if (p) { set({ targeting: p.data }); setUI({ customTargeting: p.name }); } }}>
               <option value="">Escolher da página Públicos…</option>
               {lk.presets.filter((p) => p.kind === "targeting").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
+            </Select>
           </Field>
           <Link href="/publicos" target="_blank" className="pb-1.5 text-sm underline">Gerenciar públicos</Link>
         </div>

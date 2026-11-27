@@ -12,6 +12,7 @@ import { conectarPerfil, removerConexao, sincronizar } from "./actions";
 import { ConectarModal, type Preset } from "./conectar-modal";
 import { EditarModal } from "./editar-modal";
 import { RemoverButton } from "./remover-button";
+import { Select } from "@/components/app/select";
 
 export type ConexaoRow = {
   id: string; kind: "profile" | "system_user" | "app"; name: string; businessId: string | null; appId: string | null;
@@ -113,17 +114,17 @@ export function ConexoesView({ rows, dono, erro }: { rows: ConexaoRow[]; dono: b
           <div className="flex flex-wrap items-center gap-2">
             <label className="relative">
               <Filter className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />
-              <select aria-label="Status" value={fStatus} onChange={(e) => setFStatus(e.target.value)} className={`${selectClass} pl-9`}>
+              <Select aria-label="Status" value={fStatus} onChange={(e) => setFStatus(e.target.value)} className={`${selectClass} pl-9`}>
                 <option value="">Todos os status</option>
                 {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-              </select>
+              </Select>
             </label>
             <label className="relative">
               <Tag className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />
-              <select aria-label="Tipo" value={fTipo} onChange={(e) => setFTipo(e.target.value)} className={`${selectClass} pl-9`}>
+              <Select aria-label="Tipo" value={fTipo} onChange={(e) => setFTipo(e.target.value)} className={`${selectClass} pl-9`}>
                 <option value="">Todos os tipos</option>
                 {Object.entries(TIPO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
+              </Select>
             </label>
             <label className="relative ml-auto w-[300px] max-w-full">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />

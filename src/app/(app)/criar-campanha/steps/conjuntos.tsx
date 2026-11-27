@@ -11,6 +11,7 @@ import { Agendamento } from "./agendamento";
 import { NomenclaturaModal } from "./nomenclatura";
 import { PublicoSections } from "./publico";
 import { field, Field, GerarButton, InfoTip, num, RadioCard, Section, Segmented, Switch } from "./ui";
+import { Select } from "@/components/app/select";
 
 const NIVEIS = [["AD", "Todos os criativos no mesmo conjunto"], ["ADSET", "Um conjunto por criativo"], ["CAMPAIGN", "Uma campanha por criativo"]] as const;
 const EVENTOS = ["PURCHASE", "LEAD", "COMPLETE_REGISTRATION", "ADD_TO_CART", "INITIATE_CHECKOUT", "VIEW_CONTENT"];
@@ -73,9 +74,9 @@ export function Conjuntos(props: StepProps) {
         </div>
         {nivel !== "GROUPS" && (
           <Field label="Como distribuir os criativos">
-            <select className={`${field} w-full sm:w-80`} value={nivel} onChange={(e) => set({ creativeLevel: e.target.value as Draft["creativeLevel"] })}>
+            <Select className={`${field} w-full sm:w-80`} value={nivel} onChange={(e) => set({ creativeLevel: e.target.value as Draft["creativeLevel"] })}>
               {NIVEIS.filter(([v]) => !(ex && v === "CAMPAIGN")).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            </Select>
           </Field>
         )}
         <div className="grid gap-2 sm:grid-cols-3">
@@ -96,9 +97,9 @@ export function Conjuntos(props: StepProps) {
             </Field>
             {!ex && (
               <Field label="Tipo de orçamento">
-                <select className={`${field} w-36`} value={budget.type} onChange={(e) => set({ budget: { ...budget, type: e.target.value as "daily" | "lifetime" } })}>
+                <Select className={`${field} w-36`} value={budget.type} onChange={(e) => set({ budget: { ...budget, type: e.target.value as "daily" | "lifetime" } })}>
                   <option value="daily">Diário</option><option value="lifetime">Total</option>
-                </select>
+                </Select>
               </Field>
             )}
           </div>
@@ -129,10 +130,10 @@ export function Conjuntos(props: StepProps) {
             </div>
             {!valor && (
               <Field label="Evento de conversão">
-                <select className={`${field} w-full sm:w-72`} value={cfg.conversionEvent ?? ""} onChange={(e) => set({ conversionEvent: e.target.value || undefined })}>
+                <Select className={`${field} w-full sm:w-72`} value={cfg.conversionEvent ?? ""} onChange={(e) => set({ conversionEvent: e.target.value || undefined })}>
                   <option value="">Padrão do objetivo</option>
                   {EVENTOS.map((v) => <option key={v}>{v}</option>)}
-                </select>
+                </Select>
               </Field>
             )}
           </>
@@ -148,10 +149,10 @@ export function Conjuntos(props: StepProps) {
             return (
               <li key={a.adAccountId} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 p-3 text-sm">
                 <span className="w-56 min-w-0"><span className="block truncate font-medium">{info?.name ?? a.adAccountId}</span><span className="block text-[11px] text-muted-foreground">ID {info?.fbId?.replace(/^act_/, "") ?? "—"}</span></span>
-                <select aria-label={`Pixel de ${info?.name ?? a.adAccountId}`} className={`${field} min-w-56 flex-1`} value={a.pixelId ?? ""} onChange={(e) => escolherPixel(a.adAccountId, e.target.value)}>
+                <Select aria-label={`Pixel de ${info?.name ?? a.adAccountId}`} className={`${field} min-w-56 flex-1`} value={a.pixelId ?? ""} onChange={(e) => escolherPixel(a.adAccountId, e.target.value)}>
                   <option value="">{precisaPixel ? "Selecione o pixel…" : "Nenhum"}</option>
                   {pixelsOf(a.adAccountId).map((p) => <option key={p.fbPixelId} value={p.fbPixelId}>{p.name}</option>)}
-                </select>
+                </Select>
               </li>
             );
           })}

@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { Uploader } from "../../midia/uploader";
 import type { MediaOpt, StepProps } from "../types";
 import { field, Section } from "./ui";
+import { Select } from "@/components/app/select";
 
 const SIZES = [20, 50, 100];
 
@@ -68,9 +69,9 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <input value={q} onChange={(e) => { setQ(e.target.value); setPg(0); }} placeholder="Buscar criativos por nome..." aria-label="Buscar criativos" className={`${field} w-full pl-8`} />
           </div>
-          <select aria-label="Tipo" value={tipo} onChange={(e) => { setTipo(e.target.value as typeof tipo); setPg(0); }} className={`${field} w-40`}>
+          <Select aria-label="Tipo" value={tipo} onChange={(e) => { setTipo(e.target.value as typeof tipo); setPg(0); }} className={`${field} w-40`}>
             <option value="">Todos</option><option value="image">Imagens</option><option value="video">Vídeos</option>
-          </select>
+          </Select>
         </div>
 
         {filtered.length === 0 && <p className="py-6 text-center text-[14px] text-muted-foreground">Nenhum criativo encontrado para esse filtro.</p>}
@@ -115,7 +116,7 @@ export function Criativos({ cfg, set, ui, setUI, lk }: StepProps) {
           <span className="tabular-nums">Mostrando {filtered.length ? page.page * size + 1 : 0}-{Math.min((page.page + 1) * size, filtered.length)} de {filtered.length}</span>
           <div className="flex items-center gap-3">
             <label className="flex items-center gap-2">Exibir:
-              <select aria-label="Itens por página" value={size} onChange={(e) => { setSize(Number(e.target.value)); setPg(0); }} className={`${field} w-20`}>{SIZES.map((n) => <option key={n} value={n}>{n}</option>)}</select>
+              <Select aria-label="Itens por página" value={size} onChange={(e) => { setSize(Number(e.target.value)); setPg(0); }} className={`${field} w-20`}>{SIZES.map((n) => <option key={n} value={n}>{n}</option>)}</Select>
             </label>
             <Button type="button" size="icon-sm" variant="outline" aria-label="Página anterior" disabled={page.page === 0} onClick={() => setPg(page.page - 1)}>‹</Button>
             <span className="tabular-nums">{page.page + 1} de {Math.max(1, page.pages)}</span>

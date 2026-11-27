@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { AtualizadoHa } from "./atualizado-ha";
 import { filtrarContas, SEM_BM, SITUACAO_LABEL, type ContaAlvo, type Situacao } from "./pixel-rules";
 import { CompartilharPixel, FiltroBm, type Alvo, type Tipo } from "./compartilhar";
+import { Select } from "@/components/app/select";
 
 export type PixelRow = { key: string; id: string; name: string; account: string; accountId: string; bm: string | null; ativa: boolean };
 type Pixel = { id: string; name: string; bms: string[]; ativa: boolean; contas: { name: string; id: string }[] };
@@ -111,22 +112,22 @@ export function PixelsView({ rows, contas, situacao, dono, perfis, lidoEm }: { r
         </label>
         {aba === "pixels" ? (
           <>
-            <select aria-label="Situação" className={cn(selectClass, "h-8")} value={sit} onChange={(e) => setSit(e.target.value as "" | Situacao)}>
+            <Select aria-label="Situação" className={cn(selectClass, "h-8")} value={sit} onChange={(e) => setSit(e.target.value as "" | Situacao)}>
               <option value="">Situação: todas</option>
               {(Object.keys(SITUACAO_LABEL) as Situacao[]).map((k) => <option key={k} value={k}>{SITUACAO_LABEL[k]}</option>)}
-            </select>
+            </Select>
             <FiltroBm bms={bms} value={bm} onChange={setBm} />
-            <select aria-label="Ordem" className={cn(selectClass, "h-8")} value={ordem} onChange={(e) => setOrdem(e.target.value as "problemas" | "nome")}>
+            <Select aria-label="Ordem" className={cn(selectClass, "h-8")} value={ordem} onChange={(e) => setOrdem(e.target.value as "problemas" | "nome")}>
               <option value="problemas">Ordem: Problemas</option>
               <option value="nome">Ordem: Nome</option>
-            </select>
+            </Select>
           </>
         ) : (
           <>
-            <select aria-label="Situação da conta" className={cn(selectClass, "h-8")} value={soAtivas ? "ativas" : ""} onChange={(e) => setSoAtivas(e.target.value === "ativas")}>
+            <Select aria-label="Situação da conta" className={cn(selectClass, "h-8")} value={soAtivas ? "ativas" : ""} onChange={(e) => setSoAtivas(e.target.value === "ativas")}>
               <option value="">Situação: todas</option>
               <option value="ativas">Ativas</option>
-            </select>
+            </Select>
             <FiltroBm bms={bms} value={bm} onChange={setBm} />
           </>
         )}

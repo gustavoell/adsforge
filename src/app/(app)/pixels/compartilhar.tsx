@@ -7,6 +7,7 @@ import type { Catalogo } from "@/lib/meta/catalog-rules";
 import { cn } from "@/lib/utils";
 import { catalogosDoPixel, compartilharComBm, compartilharComCatalogos, compartilharComContas, type ResultadoPixel } from "./actions";
 import { filtrarContas, idDeBm, SEM_BM, resumoResultado, type ContaAlvo } from "./pixel-rules";
+import { Select } from "@/components/app/select";
 
 export type Tipo = "contas" | "bm" | "catalogos";
 export type Alvo = { tipo: Tipo; pixelId: string | null; marcadas: string[] };
@@ -80,10 +81,10 @@ export function CompartilharPixel({ alvo, onClose, pixels, contas, bms }: {
           {!alvo.pixelId && (
             <label className="block space-y-1.5">
               <span className="text-[14px] font-medium">Pixel</span>
-              <select data-autofocus aria-label="Pixel" className={cn(selectClass, "w-full")} value={pixelId} onChange={(e) => { setPixelId(e.target.value); setCats(null); setMarcadas(new Set(alvo.marcadas)); }}>
+              <Select data-autofocus aria-label="Pixel" className={cn(selectClass, "w-full")} value={pixelId} onChange={(e) => { setPixelId(e.target.value); setCats(null); setMarcadas(new Set(alvo.marcadas)); }}>
                 <option value="">Escolha o pixel</option>
                 {pixels.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.id}</option>)}
-              </select>
+              </Select>
             </label>
           )}
 
@@ -95,10 +96,10 @@ export function CompartilharPixel({ alvo, onClose, pixels, contas, bms }: {
                   <input data-autofocus={alvo.pixelId ? true : undefined} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Conta ou BM" aria-label="Buscar conta" className={cn(selectClass, "w-full pl-9")} />
                 </label>
                 <FiltroBm bms={bms} value={bm} onChange={setBm} />
-                <select aria-label="Situação da conta" className={selectClass} value={soAtivas ? "ativas" : ""} onChange={(e) => setSoAtivas(e.target.value === "ativas")}>
+                <Select aria-label="Situação da conta" className={selectClass} value={soAtivas ? "ativas" : ""} onChange={(e) => setSoAtivas(e.target.value === "ativas")}>
                   <option value="ativas">Ativas</option>
                   <option value="">Todas</option>
-                </select>
+                </Select>
               </div>
               <label className="inline-flex cursor-pointer items-center gap-2 text-[13px]">
                 <input type="checkbox" checked={esconder} onChange={(e) => setEsconder(e.target.checked)} className="accent-primary" />
@@ -198,10 +199,10 @@ export function CompartilharPixel({ alvo, onClose, pixels, contas, bms }: {
 
 export function FiltroBm({ bms, value, onChange }: { bms: [string, string][]; value: string; onChange: (v: string) => void }) {
   return (
-    <select aria-label="BM" className={selectClass} value={value} onChange={(e) => onChange(e.target.value)}>
+    <Select aria-label="BM" className={selectClass} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">Todas as BMs</option>
       {bms.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       <option value={SEM_BM}>Sem BM</option>
-    </select>
+    </Select>
   );
 }

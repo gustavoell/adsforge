@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { rangeSelect } from "@/lib/selection";
 import { loadVisible, PAGE_SIZES, paginate, saveVisible, sortRows, type SortDir } from "@/lib/table";
 import { selectClass } from "./filter-bar";
+import { Select } from "@/components/app/select";
 
 export type Column<T> = {
   id: string;
@@ -67,9 +68,9 @@ export function DataTable<T>({
         <span className="tabular-nums">{sorted.length ? `${pg.from}-${pg.to} de ${sorted.length}` : "0 registros"}</span>
         {!hidePager && <label className="flex items-center gap-2">
           Por página:
-          <select className={`${selectClass} h-9 w-[85px] px-2 text-[12px]`} value={perPage} onChange={(e) => { setPerPage(Number(e.target.value)); setPage(1); }}>
+          <Select className={`${selectClass} h-9 w-[85px] px-2 text-[12px]`} value={perPage} onChange={(e) => { setPerPage(Number(e.target.value)); setPage(1); }}>
             {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
+          </Select>
         </label>}
       </div>
       {!hidePager && (
@@ -116,7 +117,7 @@ export function DataTable<T>({
             {pageRows.map((r) => {
               const k = rowKey(r);
               return (
-                <tr key={k} className="border-b border-border transition-colors last:border-0 hover:bg-secondary">
+                <tr key={k} className="border-b border-border transition-colors last:border-0 hover:bg-muted/50">
                   {selectable && (
                     <td className="px-3 py-3">
                       <input

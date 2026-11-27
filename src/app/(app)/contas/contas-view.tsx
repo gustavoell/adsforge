@@ -12,6 +12,7 @@ import { ContaMenu, CopyId } from "./conta-menu";
 import { DetalhesConta, EditarApelido } from "./conta-modais";
 import { AnunciosRejeitados, FazerLimpeza, VerificarSetup } from "./ferramentas";
 import { ImportarApelidos } from "./importar-apelidos";
+import { Select } from "@/components/app/select";
 
 export type ContaRow = {
   id: string; fbId: string; name: string; nickname: string | null; bm: string; ownership: "propria" | "cliente" | "indefinida";
@@ -19,14 +20,16 @@ export type ContaRow = {
   paymentState: string | null; archived: boolean; lastSyncAt: string | null;
 };
 
+// status de conta na Meta, na ordem do painel de referência (valor gravado pela sincronização → rótulo)
+const STATUS_OPTS: [string, string][] = [["ativa", "Ativa"], ["desativada", "Bloqueada"], ["pendente", "Pendente / em análise"], ["3", "Aguardando liquidação"], ["100", "Pendente fechamento"], ["encerrada", "Fechada"]];
+
 export type LimpezaRow = { id: string; quando: string; contaId: string | null; quem: string; acao: string; total: number; feitas: number; puladas: number; erros: number };
 
 function SelectBtn({ label, w, icon, value, onChange, children }: { label: string; w: string; icon: ReactNode; value: string; onChange: (v: string) => void; children: ReactNode }) {
   return (
     <label className={`relative ${w}`}>
       <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">{icon}</span>
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="h-9 w-full appearance-none rounded-[8px] border border-input bg-secondary pl-9 pr-8 text-[14px] outline-none transition-colors hover:border-white/15 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40">{children}</select>
-      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="h-9 w-full rounded-[8px] border border-input bg-secondary pl-9 pr-3 text-[14px] outline-none transition-[color,box-shadow] hover:bg-input/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40">{children}</Select>
     </label>
   );
 }
@@ -156,15 +159,16 @@ export function ContasView({ rows, dono, limpezas }: { rows: ContaRow[]; dono: b
                   className="h-9 w-full rounded-[8px] border border-input bg-secondary pl-9 pr-3 text-[14px] outline-none transition-colors placeholder:text-subtle-foreground hover:border-white/15 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40"
                 />
               </label>
-              <SelectBtn label="Status" w="w-[180px]" icon={<Circle className="size-4" />} value={status} onChange={setStatus}>
+              <SelectBtn label="Status" w="w-[196px]" icon={<Circle className="size-4" />} value={status} onChange={setStatus}>
                 <option value="">Todos os status</option>
-                {statuses.map((s) => <option key={s} value={s}>{s}</option>)}
+                {STATUS_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                {statuses.filter((s) => !STATUS_OPTS.some(([v]) => v === s)).map((s) => <option key={s} value={s}>{s}</option>)}
               </SelectBtn>
-              <SelectBtn label="Moeda" w="w-[162px]" icon={<DollarSign className="size-4" />} value={moeda} onChange={setMoeda}>
+              <SelectBtn label="Moeda" w="w-[176px]" icon={<DollarSign className="size-4" />} value={moeda} onChange={setMoeda}>
                 <option value="">Todas moedas</option>
                 {moedas.map((m) => <option key={m} value={m}>{m}</option>)}
               </SelectBtn>
-              <SelectBtn label="Origem" w="w-[176px]" icon={<Building2 className="size-4" />} value={origem} onChange={setOrigem}>
+              <SelectBtn label="Origem" w="w-[196px]" icon={<Building2 className="size-4" />} value={origem} onChange={setOrigem}>
                 <option value="">Todas as origens</option>
                 {Object.entries(OWNERSHIP_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </SelectBtn>

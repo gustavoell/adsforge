@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { editarConta } from "./actions";
+import { copyText } from "@/lib/copy";
 
 const item = "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-secondary [&_svg]:size-4 [&_svg]:text-muted-foreground";
 
@@ -15,10 +16,10 @@ export function CopyId({ value }: { value: string }) {
       {value}
       <button
         type="button" aria-label="Copiar ID" title="Copiar ID"
-        onClick={() => { void navigator.clipboard?.writeText(value).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); }); }}
+        onClick={() => { void copyText(value).then((ok) => { if (!ok) return; setDone(true); setTimeout(() => setDone(false), 1500); }); }}
         className="inline-flex items-center gap-1 rounded p-0.5 font-sans text-muted-foreground hover:text-foreground"
       >
-        {done ? <><Check className="size-3.5 text-emerald-400" /><span className="text-[11px] text-emerald-400">Copiado</span></> : <Copy className="size-3.5" />}
+        {done ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />}
       </button>
     </span>
   );
