@@ -71,8 +71,16 @@ function usageWait(h: Headers): number {
       }
     }
     const acc = h.get("x-ad-account-usage");
-    if (acc && Number((JSON.parse(acc) as Record<string, number>).acc_id_util_pct ?? 0) >= USAGE_LIMIT) {
-      wait = Math.max(wait, DEFAULT_WAIT_MS);
+    if (acc) {
+      const a = JSON.parse(acc) as Record<string, number>;
+      // reset_time_duration: segundos até o uso da conta zerar (quando a Meta informa)
+      if (Number(a.acc_id_util_pct ?? 0) >= USAGE_LIMIT) wait = Math.max(wait, Number(a.reset_time_duration) > 0 ? Number(a.reset_time_duration) * 1000 : DEFAULT_WAIT_MS);
+    }
+    // limite do app (chamadas com token de usuário/app): percentuais de chamadas, CPU e tempo
+    const app = h.get("x-app-usage");
+    if (app) {
+      const u = JSON.parse(app) as Record<string, number>;
+      if (Math.max(u.call_count ?? 0, u.total_cputime ?? 0, u.total_time ?? 0) >= USAGE_LIMIT) wait = Math.max(wait, DEFAULT_WAIT_MS);
     }
   } catch {
     // cabeçalho malformado: ignora

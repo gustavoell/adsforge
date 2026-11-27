@@ -1,4 +1,4 @@
-import { planShape, type BulkConfig } from "./schema";
+import { DSA_MSG, planShape, targetsEU, type BulkConfig } from "./schema";
 
 type Draft = Partial<BulkConfig>;
 type Objective = BulkConfig["objective"];
@@ -58,6 +58,7 @@ export function stepIssue(step: number, c: Draft, existingPending = false): stri
     if (c.schedule?.hours && (c.budget?.type !== "lifetime" || !c.schedule.end)) return "Horários de veiculação exigem orçamento total e data de término.";
     if (c.schedule?.hours && c.schedule.hours.endHour <= c.schedule.hours.startHour) return "O fim do horário de veiculação deve ser depois do início.";
     if ((c.objective === "OUTCOME_SALES" || c.objective === "OUTCOME_LEADS") && c.accounts?.some((a) => !a.pixelId)) return "Selecione o pixel de todas as contas.";
+    if (targetsEU(c.targeting) && !(c.dsa?.beneficiary.trim() && c.dsa.payor.trim())) return DSA_MSG;
     return null;
   }
   if (c.accounts?.some((a) => !a.pageId)) return "Selecione a página de todas as contas.";

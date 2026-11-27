@@ -1,7 +1,7 @@
 import { renderName, type NameVars } from "@/lib/naming";
 import { toMinorUnits } from "@/lib/meta/money";
 import { wallToIso } from "@/lib/tz";
-import { planShape, type BulkConfig } from "./schema";
+import { planShape, targetsEU, type BulkConfig } from "./schema";
 
 export type PlannedItem = {
   key: string;
@@ -63,6 +63,8 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
   const mode = ex ? ex.budgetMode : budget.mode; // com campanha existente quem manda é o tipo dela
   // campanha existente com CBO: o orçamento já está na Meta, nada a gastar daqui
   totals.budgetPerAccount = ex?.budgetMode === "CBO" ? 0 : budget.amount * (mode === "CBO" ? shape.length : adsetsPerAccount);
+  // DSA: beneficiário e pagador só vão nos conjuntos que alcançam a UE
+  const dsa = targetsEU(config.targeting) && config.dsa ? { dsa_beneficiary: config.dsa.beneficiary, dsa_payor: config.dsa.payor } : {};
 
   for (const acc of config.accounts) {
     const id = acc.adAccountId;
@@ -111,7 +113,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
         const skey = `${ckey}:s${si + 1}`;
         const creative = set.creative ?? camp.creative;
         const event = value ? "PURCHASE" : config.conversionEvent || (config.objective === "OUTCOME_LEADS" ? "LEAD" : "PURCHASE");
-        const targeting: Record<string, unknown> = structuredClone(config.targeting);
+        const targeting: Record<string, unknown> = stripGeoCountry(structuredClone(config.targeting));
         for (const [key, ids] of [["custom_audiences", acc.customAudienceIds], ["excluded_custom_audiences", acc.excludedAudienceIds]] as const) {
           if (ids?.length) targeting[key] = [...((targeting[key] as { id: string }[] | undefined) ?? []), ...ids.map((x) => ({ id: x }))];
         }
@@ -128,6 +130,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
             ...(sch?.hours ? { pacing_type: ["day_parting"], adset_schedule: [{ start_minute: sch.hours.startHour * 60, end_minute: sch.hours.endHour * 60, days: sch.hours.days, timezone_type: "ADVERTISER" }] } : {}),
             ...(mode === "ABO" ? budgetFields() : {}),
             ...adsetBid(),
+            ...dsa,
           },
         });
         set.ads.forEach((cid, ai) => {
@@ -148,4 +151,17 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
   // o nome já truncado vai no payload também
   for (const it of items) it.payload.name = it.name;
   return { items, totals, warnings };
+}
+
+// o país das regiões/cidades só serve para detectar a UE (DSA); não vai para a Meta, que não documenta esse campo na criação
+function stripGeoCountry(t: Record<string, unknown>): Record<string, unknown> {
+  for (const k of ["geo_locations", "excluded_geo_locations"]) {
+    const g = t[k] as Record<string, unknown> | undefined;
+    if (!g) continue;
+    for (const list of ["regions", "cities"]) {
+      const arr = g[list] as Record<string, unknown>[] | undefined;
+      if (arr) g[list] = arr.map(({ country: _c, ...rest }) => { void _c; return rest; });
+    }
+  }
+  return t;
 }

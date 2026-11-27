@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC = ["/login", "/definir-senha", "/auth/confirm"];
+// privacidade/exclusão e os callbacks da Meta: o robô e os callbacks da Meta chegam sem sessão
+const PUBLIC = ["/login", "/definir-senha", "/auth/confirm", "/privacidade", "/exclusao-de-dados", "/api/meta/deauthorize", "/api/meta/data-deletion"];
 
 // renova a sessão e manda para /login quem não está logado
 export async function proxy(request: NextRequest) {

@@ -8,6 +8,17 @@ export const SPECIAL_CATEGORIES = ["FINANCIAL_PRODUCTS_SERVICES", "EMPLOYMENT", 
 const count = z.number({ error: "Informe um número" }).int("Use um número inteiro").min(1, "Mínimo 1").max(MAX_ADS_PER_JOB, `Máximo ${MAX_ADS_PER_JOB}`);
 const httpUrl = z.string().regex(/^https?:\/\/\S+$/, "Informe uma URL começando com http:// ou https://");
 
+// DSA (Digital Services Act): países da UE e territórios associados
+const EU = new Set(["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "AX", "GF", "GP", "MQ", "RE", "YT", "MF"]);
+export const DSA_MSG = "Informe beneficiário e pagador (a Meta exige para anúncios na União Europeia)";
+const dsaText = z.string().trim().min(1, DSA_MSG).max(512, "Beneficiário e pagador: no máximo 512 caracteres");
+
+// a segmentação alcança a UE? países em geo_locations.countries ou o `country` de regiões, cidades etc. (exclusões não contam)
+export function targetsEU(targeting: unknown): boolean {
+  const geo = (targeting as { geo_locations?: Record<string, unknown> } | null | undefined)?.geo_locations ?? {};
+  return Object.entries(geo).some(([k, v]) => Array.isArray(v) && v.some((x) => EU.has(String(k === "countries" ? x : x?.country).toUpperCase())));
+}
+
 export const bulkConfigSchema = z
   .object({
     accounts: z
@@ -59,6 +70,7 @@ export const bulkConfigSchema = z
     specialAdCategoryCountry: z.array(z.string().regex(/^[A-Z]{2}$/, "País inválido")).max(250).optional(), // obrigatório com categoria especial
     // adiciona conjuntos/anúncios a uma campanha que já existe na Meta (uma conta só)
     existingCampaign: z.object({ id: z.string().regex(/^\d{5,25}$/, "Campanha existente inválida"), name: z.string().min(1).max(400), budgetMode: z.enum(["CBO", "ABO"]), bidStrategy: z.string().optional(), lifetime: z.boolean().optional() }).optional(),
+    dsa: z.object({ beneficiary: dsaText, payor: dsaText }).optional(), // obrigatório se a segmentação alcança a UE
   })
   .superRefine((c, ctx) => {
     const bad = (message: string, path: (string | number)[] = []) => ctx.addIssue({ code: "custom", message, path });
@@ -95,6 +107,7 @@ export const bulkConfigSchema = z
     if (c.existingCampaign?.lifetime && !c.schedule?.end) fail("A campanha existente tem orçamento total: informe a data de término", ["schedule", "end"]);
     if (c.existingCampaign?.budgetMode === "CBO" && c.existingCampaign.bidStrategy && c.existingCampaign.bidStrategy !== c.bidStrategy) fail("A estratégia de lance deve ser a da campanha existente", ["bidStrategy"]);
     if (c.existingCampaign && c.creativeLevel === "CAMPAIGN") fail("Com campanha existente, o nível \"Campanha\" não é permitido", ["creativeLevel"]);
+    if (targetsEU(c.targeting) && !c.dsa) fail(DSA_MSG, ["dsa"]);
 
     if (c.objective === "OUTCOME_SALES" || c.objective === "OUTCOME_LEADS") {
       c.accounts.forEach((a, i) => !a.pixelId && fail(`A conta ${a.adAccountId} não tem pixel selecionado`, ["accounts", i, "pixelId"]));

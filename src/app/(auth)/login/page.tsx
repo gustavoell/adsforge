@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/logo";
@@ -40,7 +41,7 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden p-4">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden p-4 pb-12">
       {/* brilho de fundo */}
       <div aria-hidden className="bg-brand pointer-events-none absolute -top-40 left-1/2 size-[520px] -translate-x-1/2 rounded-full opacity-20 blur-3xl" />
       <form onSubmit={enviar} className="relative w-full max-w-sm space-y-5 rounded-2xl border bg-card/80 p-8 shadow-2xl backdrop-blur">
@@ -65,6 +66,10 @@ export default function LoginPage() {
           {esqueci ? "Voltar ao login" : "Esqueci a senha"}
         </button>
       </form>
+      <footer className="absolute inset-x-0 bottom-4 flex justify-center gap-4 text-xs text-muted-foreground">
+        <Link href="/privacidade" className="hover:text-foreground hover:underline">Privacidade</Link>
+        <Link href="/exclusao-de-dados" className="hover:text-foreground hover:underline">Exclusão de dados</Link>
+      </footer>
     </main>
   );
 }

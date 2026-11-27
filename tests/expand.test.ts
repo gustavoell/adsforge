@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bulkConfigSchema, type BulkConfig } from "@/lib/bulk/schema";
+import { bulkConfigSchema, DSA_MSG, type BulkConfig } from "@/lib/bulk/schema";
 import { expand } from "@/lib/bulk/expand";
 
 const acc = (id: string, extra: object = {}) => ({ adAccountId: id, pageId: "p1", pixelId: "px" + id, ...extra });
@@ -126,6 +126,19 @@ describe("expand: payloads", () => {
     expect(r.totals.budgetPerAccount).toBe(40);
     expect(t({}).budgetPerAccount).toBe(50);
   });
+  it("DSA: beneficiário e pagador no conjunto só quando a segmentação alcança a UE", () => {
+    const dsa = { beneficiary: "Loja X", payor: "Agência Y" };
+    const ue = run({ dsa, targeting: { geo_locations: { countries: ["BR", "FR"] } } });
+    expect(of(ue, "adset")[0].payload).toMatchObject({ dsa_beneficiary: "Loja X", dsa_payor: "Agência Y" });
+    expect(of(ue, "campaign")[0].payload).not.toHaveProperty("dsa_beneficiary");
+    const fora = of(run({ dsa }), "adset")[0].payload; // base: só BR
+    expect(fora).not.toHaveProperty("dsa_beneficiary");
+    // cidade na UE: detecta pelo país, mas o país interno não vai para a Meta
+    const paris = of(run({ dsa, targeting: { geo_locations: { cities: [{ key: "2", name: "Paris", country: "FR" }] } } }), "adset")[0].payload;
+    expect(paris).toMatchObject({ dsa_beneficiary: "Loja X" });
+    expect((paris.targeting as { geo_locations: { cities: unknown[] } }).geo_locations.cities).toEqual([{ key: "2", name: "Paris" }]);
+    expect(fora).not.toHaveProperty("dsa_payor");
+  });
   it("nome truncado vira warning", () => {
     const r = run({ naming: { ...base.naming, campaign: "x".repeat(500) } });
     expect(r.warnings.length).toBe(1);
@@ -168,6 +181,14 @@ describe("bulkConfigSchema", () => {
   });
   it("limita 5000 anúncios", () => {
     expect(bulkConfigSchema.safeParse({ ...base, campaignCount: 100, adSetsPerCampaign: 20 }).success).toBe(false);
+  });
+  it("DSA: UE exige beneficiário e pagador (1–512, sem espaços nas pontas)", () => {
+    const ue = { ...base, targeting: { geo_locations: { cities: [{ key: "1", name: "Paris", country: "FR" }] } } };
+    expect(bulkConfigSchema.safeParse(ue).error?.issues.map((i) => i.message)).toContain(DSA_MSG);
+    expect(bulkConfigSchema.safeParse({ ...ue, dsa: { beneficiary: "X", payor: "  " } }).error?.issues[0].message).toBe(DSA_MSG);
+    expect(bulkConfigSchema.safeParse({ ...ue, dsa: { beneficiary: "X", payor: "y".repeat(513) } }).success).toBe(false);
+    expect(bulkConfigSchema.parse({ ...ue, dsa: { beneficiary: " X ", payor: "Y" } }).dsa).toEqual({ beneficiary: "X", payor: "Y" });
+    expect(bulkConfigSchema.safeParse(base).success).toBe(true); // fora da UE continua opcional
   });
 });
 

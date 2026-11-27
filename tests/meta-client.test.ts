@@ -125,6 +125,21 @@ describe("graph", () => {
     await graph(TOKEN, "me", lo);
     expect(lo.sleep).not.toHaveBeenCalled();
   });
+
+  it("x-ad-account-usage usa reset_time_duration (segundos) quando vem", async () => {
+    const s = setup([json({}, 200, { "x-ad-account-usage": JSON.stringify({ acc_id_util_pct: 95, reset_time_duration: 45 }) })]);
+    await graph(TOKEN, "me", s);
+    expect(s.sleep).toHaveBeenCalledWith(45_000);
+  });
+
+  it("x-app-usage alto (limite do app) também dorme", async () => {
+    const s = setup([json({}, 200, { "x-app-usage": JSON.stringify({ call_count: 10, total_cputime: 80, total_time: 5 }) })]);
+    await graph(TOKEN, "me", s);
+    expect(s.sleep).toHaveBeenCalledWith(60_000);
+    const lo = setup([json({}, 200, { "x-app-usage": JSON.stringify({ call_count: 10, total_cputime: 20, total_time: 5 }) })]);
+    await graph(TOKEN, "me", lo);
+    expect(lo.sleep).not.toHaveBeenCalled();
+  });
 });
 
 describe("limites de tempo", () => {

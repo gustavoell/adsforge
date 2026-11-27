@@ -66,6 +66,11 @@ export function fakeDb(now: () => Date) {
       for (const i of hit) Object.assign(i, { status: "failed", error, error_kind: errorKind });
       return [...new Set(hit.map((i) => i.job_id))];
     },
+    async failPendingByAccount(adAccountId, error, errorKind = "permissao") {
+      const hit = s.items.filter((i) => i.status === "pending" && i.ad_account_id === adAccountId);
+      for (const i of hit) Object.assign(i, { status: "failed", error, error_kind: errorKind });
+      return [...new Set(hit.map((i) => i.job_id))];
+    },
     async getAccount(id) {
       const a = s.accounts.find((x) => x.id === id)!;
       const c = s.conns.find((x) => x.id === a.connection_id);

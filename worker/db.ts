@@ -18,6 +18,7 @@ export interface WorkerDb {
   failDescendants(id: string, error: string, errorKind?: string): Promise<void>;
   // devolve os jobs afetados
   failPendingByConnection(connectionId: string, error: string, errorKind?: string): Promise<string[]>;
+  failPendingByAccount(adAccountId: string, error: string, errorKind?: string): Promise<string[]>;
   getAccount(adAccountId: string): Promise<{ fb_account_id: string; connection: { id: string; name: string; kind: string; token_enc: string; app_secret_enc?: string | null } | null }>;
   markConnectionExpired(id: string, error: string): Promise<void>;
   getMedia(id: string): Promise<Pick<Media, "id" | "kind" | "storage_path"> | null>;
@@ -75,6 +76,10 @@ export function supabaseWorkerDb(): WorkerDb {
       const accs = (ok(await sb.from("ad_accounts").select("id").eq("connection_id", connectionId)) as { id: string }[]).map((a) => a.id);
       if (!accs.length) return [];
       const rows = ok(await sb.from("bulk_items").update({ status: "failed", error, error_kind: errorKind }).in("ad_account_id", accs).eq("status", "pending").select("job_id")) as { job_id: string }[];
+      return [...new Set(rows.map((r) => r.job_id))];
+    },
+    async failPendingByAccount(adAccountId, error, errorKind = "permissao") {
+      const rows = ok(await sb.from("bulk_items").update({ status: "failed", error, error_kind: errorKind }).eq("ad_account_id", adAccountId).eq("status", "pending").select("job_id")) as { job_id: string }[];
       return [...new Set(rows.map((r) => r.job_id))];
     },
     async getAccount(id) {

@@ -42,7 +42,7 @@ export function formatBudget(amount: number, currency: string): string {
 }
 
 // ---------- segmentação a partir do formulário ----------
-export type Geo = { type: "country" | "region" | "city"; key: string; name: string };
+export type Geo = { type: "country" | "region" | "city"; key: string; name: string; country?: string }; // country: país da região/cidade (vem da busca; usado no DSA)
 export type TForm = {
   geo: Geo[]; ageMin: number; ageMax: number; gender: "all" | "1" | "2";
   interests: { id: string; name: string }[]; advantage: boolean; platforms: string[]; // platforms vazio = posicionamentos automáticos
@@ -56,10 +56,11 @@ export const defaultTForm: TForm = { geo: [{ type: "country", key: "BR", name: "
 
 const geoSpec = (list: Geo[]) => {
   const of = (type: Geo["type"]) => list.filter((g) => g.type === type);
+  const item = (g: Geo) => ({ key: g.key, name: g.name, ...(g.country ? { country: g.country } : {}) });
   return {
     ...(of("country").length ? { countries: of("country").map((g) => g.key) } : {}),
-    ...(of("region").length ? { regions: of("region").map((g) => ({ key: g.key, name: g.name })) } : {}),
-    ...(of("city").length ? { cities: of("city").map((g) => ({ key: g.key, name: g.name })) } : {}),
+    ...(of("region").length ? { regions: of("region").map(item) } : {}),
+    ...(of("city").length ? { cities: of("city").map(item) } : {}),
   };
 };
 

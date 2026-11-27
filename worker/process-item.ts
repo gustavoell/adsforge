@@ -76,6 +76,12 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
         await db.markConnectionExpired(conn.id, msg);
         for (const j of await db.failPendingByConnection(conn.id, msg, errorKindOf(e.kind))) if (j !== job.id) await recompute(j);
         return out;
+      } else if (e instanceof MetaError && e.kind === "permission") {
+        // sem permissão vale para a conta inteira: insistir nos outros itens só acumula erros na Meta
+        const msg = `Sem permissão na Meta para esta conta: ${e.userMessage}`;
+        const out = await fail(msg, false, e.kind);
+        for (const j of await db.failPendingByAccount(item.ad_account_id, `${msg} (os demais itens desta conta foram parados)`, errorKindOf(e.kind))) if (j !== job.id) await recompute(j);
+        return out;
       } else if (e instanceof Uncertain || !(e instanceof MetaError) || e.kind === "rate_limit" || e.kind === "temporary") {
         const meta = e instanceof Uncertain ? e.cause : e instanceof MetaError ? e : null;
         const attempts = item.attempts + 1;

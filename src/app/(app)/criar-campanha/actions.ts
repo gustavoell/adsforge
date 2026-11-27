@@ -1,7 +1,7 @@
 "use server";
 import { z } from "zod";
 import { logActivity } from "@/lib/activity";
-import { canAct } from "@/lib/auth/permissions";
+import { canAct, canView } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
 import { loadCtx } from "@/lib/bulk/ctx";
 import { expand } from "@/lib/bulk/expand";
@@ -161,7 +161,7 @@ async function tokenOf(accountId: string): Promise<{ token: string; appSecret: s
 const erroMeta = (e: unknown) =>
   e instanceof MetaError ? (e.kind === "auth" ? "O perfil expirou; reconecte em Perfis." : e.kind === "rate_limit" ? "A Meta limitou as buscas; aguarde um instante." : "A Meta recusou a busca.") : "Falha ao buscar na Meta.";
 
-export type Found = { key: string; name: string; detail?: string };
+export type Found = { key: string; name: string; detail?: string; country?: string }; // country: só em locais (código do país)
 type SearchResult = { ok: true; results: Found[] } | { ok: false; error: string };
 
 export async function searchGeo(accountId: string, q: string): Promise<SearchResult> {
@@ -170,10 +170,10 @@ export async function searchGeo(accountId: string, q: string): Promise<SearchRes
   const query = q.trim().slice(0, 80);
   if (query.length < 2) return { ok: true, results: [] };
   try {
-    const r = await graph<{ data: { key: string; name: string; type: string; country_name?: string; region?: string }[] }>(t.token, "search", {
+    const r = await graph<{ data: { key: string; name: string; type: string; country_code?: string; country_name?: string; region?: string }[] }>(t.token, "search", {
       params: { type: "adgeolocation", q: query, location_types: ["country", "region", "city"], limit: 12 }, appSecret: t.appSecret,
     });
-    return { ok: true, results: (r.data ?? []).map((g) => ({ key: `${g.type}:${g.key}`, name: g.name, detail: [g.type === "country" ? "País" : g.type === "region" ? "Região" : "Cidade", g.region, g.country_name].filter(Boolean).join(" · ") })) };
+    return { ok: true, results: (r.data ?? []).map((g) => ({ key: `${g.type}:${g.key}`, name: g.name, detail: [g.type === "country" ? "País" : g.type === "region" ? "Região" : "Cidade", g.region, g.country_name].filter(Boolean).join(" · "), ...(g.country_code ? { country: g.country_code } : {}) })) };
   } catch (e) { return { ok: false, error: erroMeta(e) }; }
 }
 
@@ -214,6 +214,20 @@ export async function calcularAlcance(accountId: string, targeting: Record<strin
   } catch (e) {
     return { ok: false, error: e instanceof MetaError && e.kind === "invalid" ? "A Meta não conseguiu estimar este público; revise a segmentação." : erroMeta(e) };
   }
+}
+
+// sugestão da Meta para beneficiário/pagador (DSA); só leitura, então basta poder ver a conta
+export async function sugerirDsa(accountId: string): Promise<{ ok: true; value: string } | { ok: false; error: string }> {
+  const me = await requireMember(); // fora do try: redirect() não pode ser engolido
+  if (!z.uuid().safeParse(accountId).success) return { ok: false, error: "Selecione uma conta antes de pedir a sugestão." };
+  if (!canView(me.role, accountId, me.allowedAccountIds)) return { ok: false, error: SEM_PERMISSAO };
+  const t = await accountToken(accountId, me, false);
+  if (typeof t === "string") return { ok: false, error: t };
+  try {
+    const r = await graph<{ data?: { recommendations?: string[] }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/dsa_recommendations`, { appSecret: t.appSecret });
+    const value = (r.data ?? []).flatMap((d) => d.recommendations ?? []).map((s) => String(s).trim()).find(Boolean)?.slice(0, 512);
+    return value ? { ok: true, value } : { ok: false, error: "A Meta não tem sugestão para esta conta; preencha à mão." };
+  } catch (e) { return { ok: false, error: erroMeta(e) }; }
 }
 
 export async function listAudiences(accountId: string): Promise<SearchResult> {

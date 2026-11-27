@@ -112,6 +112,23 @@ describe("processItem", () => {
     expect(t.s.conns[1].status).toBe("ok");
   });
 
+  it("sem permissão na conta para os outros itens dessa conta e não mexe nas outras contas", async () => {
+    const t = setup({ "POST act_1/campaigns": new MetaError("x", 200, "permission", "Sem acesso à conta") });
+    const [c1, a1] = tree(t.s, "A1");
+    const outro = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", payload: { status: "PAUSED" } });
+    const [c2] = tree(t.s, "A2");
+    t.s.items.push(outro);
+    const it = (await t.db.claimNext(["A2"]))!;
+    expect(it.id).toBe(c1.id);
+    await processItem(it, t.deps);
+    expect(get(t.s, c1.id)).toMatchObject({ status: "failed", error_kind: "permissao" });
+    expect(get(t.s, c1.id).error).toContain("Sem permissão na Meta para esta conta");
+    expect(get(t.s, a1.id).status).toBe("failed");
+    expect(get(t.s, outro.id)).toMatchObject({ status: "failed", error_kind: "permissao" });
+    expect(get(t.s, c2.id).status).toBe("pending");
+    expect(t.s.conns.every((c) => c.status === "ok")).toBe(true); // permissão não derruba a conexão
+  });
+
   it("invalid falha com a userMessage da Meta", async () => {
     const t = setup({ "POST act_1/campaigns": new MetaError("x", 100, "invalid", "Orçamento baixo demais") });
     const [c] = tree(t.s);

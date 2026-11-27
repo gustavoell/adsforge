@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { coerceBid } from "@/lib/bulk/wizard";
 import { buildTargeting, groupsOf } from "@/lib/bulk/plan";
+import { targetsEU } from "@/lib/bulk/schema";
 import { createLabel, savedAgo, stepIssue } from "@/lib/bulk/wizard";
 import { field } from "./steps/ui";
 import { previewJob, publishJob, saveDraft, type Preview } from "./actions";
@@ -42,6 +43,8 @@ const normalize = (c: Draft): Draft => ({
   ...(c.performanceGoal === "VALUE" && c.objective !== "OUTCOME_SALES" ? { performanceGoal: "CONVERSIONS" as const } : {}),
   // horários de veiculação só existem com orçamento total + término
   ...(c.schedule?.hours && (c.budget?.type !== "lifetime" || !c.schedule.end) ? { schedule: { ...c.schedule, hours: undefined } } : {}),
+  // beneficiário/pagador (DSA) só existem com segmentação na UE; fora dela o cartão some e um valor incompleto travaria o schema
+  ...(c.dsa && !targetsEU(c.targeting) ? { dsa: undefined } : {}),
   ...(c.objective && c.bidStrategy ? { bidStrategy: coerceBid(c.objective, c.bidStrategy) } : {}),
   ...(c.texts ? { texts: { ...c.texts, primaryTexts: c.texts.primaryTexts.map((s) => s.trim()), headlines: c.texts.headlines.map((s) => s.trim()), descriptions: c.texts.descriptions.map((s) => s.trim()) } } : {}),
 });

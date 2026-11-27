@@ -1,10 +1,11 @@
 "use client";
-import { Settings2, Users } from "lucide-react";
+import { Landmark, Settings2, Users, Wand2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { buildTargeting, type Geo, type TForm } from "@/lib/bulk/plan";
-import { calcularAlcance, listAudiences, searchGeo, searchInterests, searchLocales, type Found } from "../actions";
+import { targetsEU } from "@/lib/bulk/schema";
+import { calcularAlcance, listAudiences, searchGeo, searchInterests, searchLocales, sugerirDsa, type Found } from "../actions";
 import type { Draft, StepProps } from "../types";
 import { Eyebrow, field, Field, InfoTip, Search, Section, Segmented, Switch } from "./ui";
 
@@ -22,7 +23,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
   };
   const geoOf = (f: Found): Geo | null => {
     const [type, key] = f.key.split(":");
-    return type === "country" || type === "region" || type === "city" ? { type, key, name: f.name } : null;
+    return type === "country" || type === "region" || type === "city" ? { type, key, name: f.name, ...(f.country ? { country: f.country } : {}) } : null;
   };
   const addGeo = (field: "geo" | "excludedGeo") => (f: Found) => {
     const g = geoOf(f);
@@ -119,6 +120,8 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
         <Chips items={(t.excludedInterests ?? []).map((i) => ({ k: i.id, l: i.name }))} onRemove={(k) => edit({ excludedInterests: (t.excludedInterests ?? []).filter((i) => i.id !== k) })} />
       </Section>
 
+      {targetsEU(cfg.targeting) && <TransparenciaUE dsa={cfg.dsa} set={set} first={first} />}
+
       <Section title="Alcance estimado" hint="Estimativa da Meta para a segmentação acima (primeira conta selecionada).">
         <div className="flex flex-wrap items-center gap-3">
           <Button type="button" size="sm" variant="outline" disabled={!first || alcance?.busy} onClick={() => void calcular()}>{alcance?.busy ? "Calculando…" : "Calcular alcance"}</Button>
@@ -168,6 +171,37 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
         </div>
       </details>
     </>
+  );
+}
+
+// DSA: a Meta só publica na UE com beneficiário e pagador; um valor vale para todos os conjuntos do lote
+function TransparenciaUE({ dsa = { beneficiary: "", payor: "" }, set, first }: { dsa?: Draft["dsa"]; set: StepProps["set"]; first: string }) {
+  const [igual, setIgual] = useState(() => dsa.payor === dsa.beneficiary);
+  const [sug, setSug] = useState<{ busy?: boolean; text?: string; error?: string }>({});
+  const salvar = (beneficiary: string, payor: string) => set({ dsa: { beneficiary, payor } });
+  const sugerir = async () => {
+    setSug({ busy: true });
+    const r = await sugerirDsa(first);
+    if (r.ok) salvar(r.value, igual || !dsa.payor.trim() ? r.value : dsa.payor); // não apaga um pagador diferente já digitado
+    setSug(r.ok ? { text: "Sugestão da Meta para a primeira conta. Confira antes de publicar." } : { error: r.error });
+  };
+  return (
+    <Section title="Transparência na União Europeia" icon={Landmark} hint="A segmentação alcança a União Europeia: a Meta exige informar quem se beneficia e quem paga pelos anúncios. Vale para todos os conjuntos."
+      right={<Button type="button" size="sm" variant="outline" disabled={!first || sug.busy} onClick={() => void sugerir()}><Wand2 /> {sug.busy ? "Buscando…" : "Sugerir"}</Button>}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Beneficiário" hint="Pessoa ou empresa que se beneficia do anúncio.">
+          <input maxLength={512} className={`${field} w-full`} value={dsa.beneficiary} onChange={(e) => salvar(e.target.value, igual ? e.target.value : dsa.payor)} />
+        </Field>
+        <Field label="Pagador" hint="Pessoa ou empresa que paga pelo anúncio.">
+          <input maxLength={512} disabled={igual} className={`${field} w-full`} value={igual ? dsa.beneficiary : dsa.payor} onChange={(e) => salvar(dsa.beneficiary, e.target.value)} />
+        </Field>
+      </div>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={igual} onChange={(e) => { setIgual(e.target.checked); if (e.target.checked) salvar(dsa.beneficiary, dsa.beneficiary); }} /> Pagador é o mesmo que o beneficiário
+      </label>
+      {sug.text && <p role="status" className="text-xs text-muted-foreground">{sug.text}</p>}
+      {sug.error && <p role="alert" className="text-xs text-destructive">{sug.error}</p>}
+    </Section>
   );
 }
 
