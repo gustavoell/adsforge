@@ -138,7 +138,9 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
     insert: async (r) => (await admin().from("bulk_items").insert(r)).error?.message ?? null,
     deleteItems: async (ids) => !(await admin().from("bulk_items").delete().eq("job_id", jobId).in("id", ids)).error,
     finish: async (id, total) => {
-      const { data } = await sb.from("bulk_jobs").update({ config, status: "queued", total }).eq("id", id).eq("status", "publishing").select("id");
+      // como na referência, a fila mostra o nome da (primeira) campanha no lugar de "Lote dd/mm"
+      const nome = rows.campaign[0]?.name;
+      const { data } = await sb.from("bulk_jobs").update({ config, status: "queued", total, ...(nome ? { name: nome } : {}) }).eq("id", id).eq("status", "publishing").select("id");
       return !!data?.length;
     },
     revert: async (id) => void (await sb.from("bulk_jobs").update({ status: "draft" }).eq("id", id).eq("status", "publishing")),

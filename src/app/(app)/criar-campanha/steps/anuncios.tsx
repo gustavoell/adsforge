@@ -33,11 +33,11 @@ const INFO = {
   vars: "As variáveis do Facebook são resolvidas na entrega do anúncio. Variáveis fora desta lista seguem intactas na URL.",
 };
 const cartao = "rounded-[14px] border border-border bg-card";
-const caixaTexto = cn(area, "min-h-16 px-3 py-2 leading-5"); // textarea de 64px, padding 8×12, entrelinha 20
+const caixaTexto = cn(area, "block min-h-16 px-3 py-2 leading-5"); // textarea de 64px, padding 8×12, entrelinha 20; block: sem sobra de linha embaixo
 
 const Titulo = ({ icon, className, children }: { icon?: React.ReactNode; className?: string; children: React.ReactNode }) => <h2 className={cn("flex items-center gap-2 text-[16px] font-semibold leading-6", className)}>{icon}{children}</h2>;
 
-const Rotulo = ({ children, info }: { children: React.ReactNode; info: string }) => <span className="flex items-center gap-1.5 text-[14px] font-medium leading-none">{children}<InfoTip text={info} /></span>;
+const Rotulo = ({ children, info }: { children: React.ReactNode; info: string }) => <span className="flex items-center gap-2 text-[14px] font-medium leading-none">{children}<InfoTip text={info} /></span>;
 
 // acima do limite fica âmbar, sem travar
 const Counter = ({ n, max = MAX_PRIMARY }: { n: number; max?: number }) => <span className={cn("text-[10px] tabular-nums", n > max ? "font-medium text-[#fbbf24]" : "text-muted-foreground")}>{n}/{max}</span>;
@@ -107,12 +107,11 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
   const urlRuim = !!urlErro;
 
   return (
-    <div className="max-w-[670px] space-y-3">
-        {/* cabeçalho 10px 16px 0 e corpo 8px 16px 16px, como na referência */}
+    <div className="space-y-3">
+        {/* cabeçalho de 42px (10px em cima, título 24, 8 embaixo) e corpo 8px 16px 16px, como na referência; a coluna ocupa toda a largura */}
         <section className={cartao}>
-          <div className="px-4 pt-2.5">
-            <Titulo icon={<Facebook className="size-4 text-[oklch(0.546_0.245_262.881)]" />}>Página do Facebook</Titulo>
-            <p className="text-[13px] text-muted-foreground">Selecione a página para cada conta de anúncios</p>
+          <div className="px-4 pb-2 pt-2.5">
+            <Titulo icon={<Facebook className="size-4 text-[oklch(0.546_0.245_262.881)]" />}>Páginas</Titulo>
           </div>
           <div className="space-y-2 px-4 pb-4 pt-2">
             {accounts.length > 0 && (
@@ -159,9 +158,11 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
           <NomenclaturaModal key={nom.id} open={nom.open} level="ad" cfg={cfg} lk={lk} onClose={() => setNom((n) => ({ ...n, open: false }))} onUse={(n) => set({ naming: n })} />
         </section>
 
-        {/* título sozinho na 1ª linha e controles à direita na 2ª; padding e espaço de 24 */}
-        <section className={cn(cartao, "space-y-6 p-6")}>
-          <Titulo className="leading-4" icon={<AppWindow className="size-4 text-foreground" />}>Conteúdo do Anúncio</Titulo>
+        {/* como na referência: cabeçalho de 24px, depois dois blocos (textos | URL e CTA) com 16px por dentro, 24px e uma linha entre eles */}
+        <section className={cn(cartao, "flex flex-col gap-6 py-6")}>
+          <div className="h-6 px-6"><Titulo className="leading-4" icon={<AppWindow className="size-4 text-foreground" />}>Conteúdo do Anúncio</Titulo></div>
+          <div className="space-y-6 px-6">
+          <div className="space-y-4">
           <div className="flex items-center justify-end gap-3">
             <label className="flex items-center gap-2 text-xs text-muted-foreground"><Switch on={multi} onChange={toggleMulti} label="Variações de texto" />Variações de texto</label>
             <SalvarTexto texts={t} />
@@ -194,34 +195,23 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
               </div>
             </>
           )}
-          <div className="grid gap-4 border-t border-border pt-6 sm:grid-cols-2">
-            <div className="space-y-2 sm:col-span-2">
+          </div>
+          <div role="none" className="h-px bg-border" />
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2 pb-2 md:col-span-2">
               <Rotulo info="Link de destino do anúncio.">URL de Destino *</Rotulo>
               <input type="url" aria-label="URL de destino" aria-invalid={urlRuim || undefined} aria-describedby={urlRuim ? "url-destino-erro" : undefined} className={cn(field, "w-full", urlRuim && "border-[rgb(234,81,83)]")} value={t.url} onChange={(e) => setT({ url: e.target.value })} onBlur={() => setUrlTocada(true)} placeholder="https://yoursite.com/offer" />
               {urlErro && <p id="url-destino-erro" className="text-xs text-[rgb(234,81,83)]">{urlErro}</p>}
             </div>
-            <div className="space-y-2"><Rotulo info="Texto que aparece no lugar da URL completa.">Link de exibição</Rotulo><input aria-label="Link de exibição" className={`${field} w-full`} value={t.displayLink ?? ""} onChange={(e) => setT({ displayLink: e.target.value || undefined })} placeholder="seu-site.com" /></div>
-            <div className="space-y-2"><Rotulo info="Texto do botão do anúncio.">Botão de Ação (CTA)</Rotulo>
+            <div className="space-y-2 pb-2"><Rotulo info="Texto que aparece no lugar da URL completa.">Link de exibição</Rotulo><input aria-label="Link de exibição" className={`${field} w-full`} value={t.displayLink ?? ""} onChange={(e) => setT({ displayLink: e.target.value || undefined })} placeholder="seu-site.com" /></div>
+            <div className="space-y-2 pb-2"><Rotulo info="Texto do botão do anúncio.">Botão de Ação (CTA)</Rotulo>
               <Select aria-label="Botão de Ação (CTA)" alignItemWithTrigger className={field} value={t.cta} onChange={(e) => setT({ cta: e.target.value })}>
                 {!CTAS[t.cta] && <option value={t.cta}>{t.cta}</option>}
                 {Object.entries(CTAS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </Select>
             </div>
           </div>
-          {accounts.length > 0 && (
-            <details className="text-[14px]">
-              <summary className="flex cursor-pointer items-center gap-1.5 text-muted-foreground"><Link2 className="size-3.5" /> URL por conta (opcional)</summary>
-              <ul className="mt-2 space-y-2">
-                {accounts.map((a) => (
-                  <li key={a.adAccountId}>
-                    <Field label={lk.accounts.find((x) => x.id === a.adAccountId)?.name ?? a.adAccountId} hint="Vazio = usa a URL de destino acima">
-                      <input type="url" placeholder="Usar a URL padrão" className={`${field} w-full`} value={a.url ?? ""} onChange={(e) => patchAcc(a.adAccountId, { url: e.target.value })} />
-                    </Field>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
+          </div>
         </section>
 
         {/* o cabeçalho inteiro (52px) abre e fecha; seta branca gira em 150 ms e o conteúdo entra sem animação */}
@@ -250,6 +240,21 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
                     {URL_VARS.map((v) => <button key={v} type="button" onClick={() => insertVar(v)} className="rounded-[4px] bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">{v}</button>)}
                   </div>
                 </div>
+              )}
+              {/* extra do AdsForge (a referência não tem): fica aqui para não mudar o cartão de conteúdo */}
+              {accounts.length > 0 && (
+                <details className="pt-2 text-[14px]">
+                  <summary className="flex cursor-pointer items-center gap-1.5 text-muted-foreground"><Link2 className="size-3.5" /> URL por conta (opcional)</summary>
+                  <ul className="mt-2 space-y-2">
+                    {accounts.map((a) => (
+                      <li key={a.adAccountId}>
+                        <Field label={lk.accounts.find((x) => x.id === a.adAccountId)?.name ?? a.adAccountId} hint="Vazio = usa a URL de destino acima">
+                          <input type="url" placeholder="Usar a URL padrão" className={`${field} w-full`} value={a.url ?? ""} onChange={(e) => patchAcc(a.adAccountId, { url: e.target.value })} />
+                        </Field>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
               )}
             </div>
           )}
