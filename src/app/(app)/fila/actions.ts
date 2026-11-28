@@ -124,3 +124,17 @@ export async function itensParaExportar(jobIds: string[]): Promise<{ ok: true; i
   const acct = new Map((accts ?? []).map((a) => [a.id as string, a.name as string]));
   return { ok: true, items: (items ?? []).map((i) => ({ job: job.get(i.job_id) ?? "", level: i.level, name: i.name, account: acct.get(i.ad_account_id) ?? "", status: i.status, error: i.error, errorKind: i.error_kind })) };
 }
+
+// itens do lote para a árvore "Detalhes do processamento" (abre na hora, sem recarregar a página); o RLS limita ao que o membro vê
+export type ItemLote = { id: string; level: string; name: string; status: string; error: string | null; errorKind: string | null; account: string; accountId: string; parentId: string | null };
+export async function itensDoLote(jobId: string): Promise<{ ok: true; items: ItemLote[] } | { ok: false; error: string }> {
+  await requireMember();
+  if (!z.uuid().safeParse(jobId).success) return { ok: false, error: "Lote inválido." };
+  const sb = await createClient();
+  const { data: rows, error } = await sb.from("bulk_items").select("id,level,name,status,error,error_kind,ad_account_id,parent_id").eq("job_id", jobId).order("seq").limit(1000);
+  if (error) return { ok: false, error: "Não foi possível carregar os itens do lote." };
+  const ids = [...new Set((rows ?? []).map((r) => r.ad_account_id as string))];
+  const { data: accts } = ids.length ? await sb.from("ad_accounts").select("id,name").in("id", ids) : { data: [] };
+  const nome = new Map((accts ?? []).map((a) => [a.id as string, a.name as string]));
+  return { ok: true, items: (rows ?? []).map((i) => ({ id: i.id, level: i.level, name: i.name, status: i.status, error: i.error, errorKind: i.error_kind, account: nome.get(i.ad_account_id) ?? "—", accountId: i.ad_account_id, parentId: i.parent_id })) };
+}

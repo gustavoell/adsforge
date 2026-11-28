@@ -1,8 +1,8 @@
 import { ERROR_KIND_LABEL } from "@/lib/bulk/queue";
 // regras puras da Fila (tests/fila.test.ts)
 export const TABS = [
-  { id: "todos", label: "Todos" }, { id: "rascunhos", label: "Rascunhos" }, { id: "fila", label: "Na fila" },
-  { id: "processando", label: "Processando" }, { id: "concluidos", label: "Concluídos" }, { id: "falha", label: "Com falha" }, { id: "lixeira", label: "Lixeira" },
+  { id: "todos", label: "Todos" }, { id: "rascunhos", label: "Rascunhos" }, { id: "fila", label: "Na Fila" },
+  { id: "processando", label: "Processando" }, { id: "concluidos", label: "Concluídos" }, { id: "falha", label: "Com Falha" }, { id: "lixeira", label: "Lixeira" },
 ] as const;
 export type TabId = (typeof TABS)[number]["id"];
 
