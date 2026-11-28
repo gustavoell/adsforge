@@ -13,8 +13,11 @@ async function main() {
   const { graph } = await import("@/lib/meta/client");
   const { supabaseWorkerDb } = await import("./db");
   const { processItem } = await import("./process-item");
+  const { comMetaSimulada } = await import("./meta-simulada");
   const db = supabaseWorkerDb();
-  const deps = { graph, db, now: () => new Date() };
+  // META_SIMULADO=1: a conta de teste (token falso) recebe respostas simuladas; as reais seguem para a Meta
+  const simulado = process.env.META_SIMULADO === "1";
+  const deps = { graph: simulado ? comMetaSimulada(graph) : graph, db, now: () => new Date() };
   const inflight = new Map<Promise<void>, string>(); // promessa → conta
   const lastStart = new Map<string, number>(); // conta → início do último item
   let stopping = false;
@@ -25,7 +28,7 @@ async function main() {
     });
   }
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  console.log("[worker] iniciado");
+  console.log(simulado ? "[worker] iniciado (Meta simulada para a conta de teste)" : "[worker] iniciado");
 
   while (!stopping) {
     let item = null;

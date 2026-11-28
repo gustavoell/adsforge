@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 type Run = () => Promise<{ ok: true } | { ok: false; error: string }>;
 
 // Botão que roda uma server action, confirma antes se pedido (pt-BR) e mostra o erro ao lado.
-export function ActionButton({ run, confirmText, variant = "outline", size = "sm", title, children }: {
-  run: Run; confirmText?: string; variant?: "outline" | "destructive" | "default" | "ghost"; size?: "sm" | "xs" | "icon-sm" | "default"; title?: string; children: React.ReactNode;
+export function ActionButton({ run, confirmText, variant = "outline", size = "sm", title, className, children }: {
+  run: Run; confirmText?: string; variant?: "outline" | "destructive" | "default" | "ghost"; size?: "sm" | "xs" | "icon-sm" | "default"; title?: string; className?: string; children: React.ReactNode;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -15,7 +15,7 @@ export function ActionButton({ run, confirmText, variant = "outline", size = "sm
   return (
     <span className="inline-flex flex-col items-start gap-1">
       <Button
-        type="button" variant={variant} size={size} title={title} disabled={pending}
+        type="button" variant={variant} size={size} title={title} className={className} disabled={pending}
         onClick={() => {
           if (confirmText && !window.confirm(confirmText)) return;
           setError(null);

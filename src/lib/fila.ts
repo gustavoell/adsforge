@@ -65,14 +65,15 @@ export function formatDuration(ms: number): string {
 }
 
 export function relativeTime(iso: string, now = Date.now()): string {
+  // mesmas faixas e palavras da referência ("há 12 minutos", "há cerca de 10 horas")
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
-  if (s < 60) return "agora";
-  const m = Math.floor(s / 60);
-  if (m < 60) return `há ${m} min`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `há ${h} ${h === 1 ? "hora" : "horas"}`;
-  const d = Math.floor(h / 24);
-  return `há ${d} ${d === 1 ? "dia" : "dias"}`;
+  if (s < 30) return "há menos de um minuto";
+  const m = Math.max(1, Math.round(s / 60));
+  if (m < 45) return `há ${m} ${m === 1 ? "minuto" : "minutos"}`;
+  const h = Math.max(1, Math.round(m / 60));
+  if (m < 1440) return `há cerca de ${h} ${h === 1 ? "hora" : "horas"}`;
+  if (m < 2520) return "há 1 dia";
+  return `há ${Math.round(m / 1440)} dias`;
 }
 
 // larguras (%) da barra: verde = criados, vermelho = falhas; pct = trabalho terminado

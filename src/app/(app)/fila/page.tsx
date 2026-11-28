@@ -13,7 +13,8 @@ export default async function FilaPage({ searchParams }: { searchParams: Promise
   const sb = await createClient(); // RLS: só lotes e itens que o membro pode ver
   const { data } = await sb.from("bulk_jobs").select("id,name,status,config,total,done,failed,created_by,created_at,publishing_at,deleted_at").order("created_at", { ascending: false }).limit(200);
   const jobs = data ?? [];
-  const count = (status: string) => sb.from("bulk_items").select("id,bulk_jobs!inner(deleted_at)", { count: "exact", head: true }).is("bulk_jobs.deleted_at", null).eq("status", status);
+  // os cartões do topo dizem "Anúncios ...": conta só itens de anúncio (campanha e conjunto ficam de fora)
+  const count = (status: string) => sb.from("bulk_items").select("id,bulk_jobs!inner(deleted_at)", { count: "exact", head: true }).is("bulk_jobs.deleted_at", null).eq("level", "ad").eq("status", status);
   // o PostgREST corta em ~1000 linhas por resposta: busca em páginas (até 20 mil itens)
   const ids = jobs.map((j) => j.id);
   const pairs: (ItemRow & { job_id: string })[] = [];
@@ -52,8 +53,8 @@ export default async function FilaPage({ searchParams }: { searchParams: Promise
     };
   });
   const aberto = lotes.find((j) => j.id === open && j.status !== "draft");
-  const { data: rows } = aberto ? await sb.from("bulk_items").select("id,level,name,status,error,error_kind,ad_account_id").eq("job_id", aberto.id).order("seq").limit(1000) : { data: null };
-  const items: FilaItem[] = (rows ?? []).map((i) => ({ id: i.id, level: i.level, name: i.name, status: i.status, error: i.error, errorKind: i.error_kind, account: names.get(i.ad_account_id) ?? "—" }));
+  const { data: rows } = aberto ? await sb.from("bulk_items").select("id,level,name,status,error,error_kind,ad_account_id,parent_id").eq("job_id", aberto.id).order("seq").limit(1000) : { data: null };
+  const items: FilaItem[] = (rows ?? []).map((i) => ({ id: i.id, level: i.level, name: i.name, status: i.status, error: i.error, errorKind: i.error_kind, account: names.get(i.ad_account_id) ?? "—", accountId: i.ad_account_id, parentId: i.parent_id }));
   const connections = (conns ?? []).map((c) => ({ id: c.id as string, name: c.name as string }));
 
   return (

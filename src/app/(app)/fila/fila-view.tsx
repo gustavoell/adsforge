@@ -1,15 +1,15 @@
 "use client";
-import { AppWindow, ArchiveRestore, ArrowUpDown, Check, ChevronRight, Clock, Download, ExternalLink, Filter, Folder, LayoutGrid, List, ListChecks, Play, RefreshCw, RotateCcw, Search, Store, Trash2, Undo2, User, Users, X } from "lucide-react";
+import { AppWindow, ArchiveRestore, ArrowUpDown, Check, ChevronRight, Clock, Download, ExternalLink, Filter, Folder, Hourglass, LayoutGrid, List, ListChecks, Play, RefreshCw, RotateCcw, Search, Store, Trash2, Undo2, User, Users, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { ActionButton } from "@/components/action-button";
-import { DataTable, type Column } from "@/components/app/data-table";
 import { EmptyState } from "@/components/app/empty-state";
 import { Button } from "@/components/ui/button";
 import { canTrash, ERROR_KIND_LABEL, JOB_LABEL } from "@/lib/bulk/queue";
 import { toCsv } from "@/lib/csv";
-import { BID_LABEL, CONN_KIND_LABEL, exportRows, formatDuration, inTab, ITEM_LABEL, LEVEL_LABEL, progressSegments, relativeTime, TABS, type TabId, type summarizeItems } from "@/lib/fila";
+import { BID_LABEL, CONN_KIND_LABEL, exportRows, formatDuration, inTab, progressSegments, relativeTime, TABS, type TabId, type summarizeItems } from "@/lib/fila";
+import { Arvore } from "./arvore";
 import { backToDraft, cancelJob, itensParaExportar, moverParaLixeira, restaurarLote, retryFailed, reutilizarConfig } from "./actions";
 import { Select } from "@/components/app/select";
 
@@ -19,21 +19,20 @@ export type FilaJob = {
   connectionIds: string[]; connectionName: string | null; connectionKind: string | null;
   levels: ReturnType<typeof summarizeItems>["levels"]; kinds: string[]; durationMs: number | null;
 };
-export type FilaItem = { id: string; level: string; name: string; status: string; error: string | null; errorKind: string | null; account: string };
+export type FilaItem = { id: string; level: string; name: string; status: string; error: string | null; errorKind: string | null; account: string; accountId: string; parentId: string | null };
 
-const tone = (s: string) => (s === "failed" ? "bg-destructive/15 text-destructive" : s === "done" ? "bg-emerald-500/15 text-emerald-400" : s === "partial" ? "bg-amber-500/15 text-amber-400" : s === "canceled" || s === "draft" ? "bg-muted text-muted-foreground" : "bg-primary/15 text-primary");
-const Badge = ({ s, children }: { s: string; children: React.ReactNode }) => <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${tone(s)}`}>{children}</span>;
 // cartão do lote como na referência: pílulas de 20px, contorno fraco, 10px/500
 const Chip = ({ children }: { children: React.ReactNode }) => <span className="inline-flex h-5 items-center gap-1 rounded-full border border-border/40 bg-muted/30 px-1.5 text-[10px] font-medium tabular-nums text-foreground">{children}</span>;
 const Conta = ({ done, total }: { done: number; total: number }) => <span className={done === total && total > 0 ? "text-[#4ade80]" : undefined}>{done} / {total}</span>;
 const cor = (s: string) => (s === "failed" ? "text-[#f87171]" : s === "done" ? "text-[#4ade80]" : s === "partial" ? "text-amber-400" : s === "canceled" || s === "draft" ? "text-muted-foreground" : "text-primary");
 const Sr = ({ children }: { children: React.ReactNode }) => <span className="sr-only">{children}</span>;
 
+// rótulos e cores da referência (número da fila em branco)
 const STATS = [
-  { key: "queued", label: "Anúncios na fila", icon: Clock, box: "text-amber-400", num: "" },
-  { key: "running", label: "Anúncios processando", icon: Play, box: "text-blue-400", num: "text-blue-400" },
-  { key: "done", label: "Anúncios criados", icon: Check, box: "text-emerald-400", num: "text-emerald-400" },
-  { key: "failed", label: "Anúncios com falha", icon: X, box: "text-red-400", num: "text-red-400" },
+  { key: "queued", label: "Anúncios na Fila", icon: Clock, box: "text-amber-400", num: "text-foreground" },
+  { key: "running", label: "Anúncios Processando", icon: Play, box: "text-sky-400", num: "text-sky-400" },
+  { key: "done", label: "Anúncios Criados", icon: Check, box: "text-[#4ade80]", num: "text-[#4ade80]" },
+  { key: "failed", label: "Anúncios com Falha", icon: X, box: "text-red-500", num: "text-red-500" },
 ] as const;
 
 export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
@@ -80,13 +79,8 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
     if (r.ok) router.push(`/criar-campanha?rascunho=${r.id}`); else setMsg(r.error);
   });
 
-  const colunas: Column<FilaItem>[] = [
-    { id: "nivel", header: "Nível", sortable: true, sortValue: (i) => LEVEL_LABEL[i.level as keyof typeof LEVEL_LABEL], cell: (i) => LEVEL_LABEL[i.level as keyof typeof LEVEL_LABEL] ?? i.level },
-    { id: "nome", header: "Nome", sortable: true, sortValue: (i) => i.name, cell: (i) => i.name },
-    { id: "conta", header: "Conta", sortable: true, sortValue: (i) => i.account, cell: (i) => i.account },
-    { id: "status", header: "Status", sortable: true, sortValue: (i) => i.status, cell: (i) => <Badge s={i.status}>{ITEM_LABEL[i.status as keyof typeof ITEM_LABEL] ?? i.status}</Badge> },
-    { id: "erro", header: "Erro", cell: (i) => <span className="text-destructive">{i.error ?? ""}{i.errorKind ? ` (${ERROR_KIND_LABEL[i.errorKind] ?? i.errorKind})` : ""}</span> },
-  ];
+  // árvore do lote aberto; o erro leva a classe junto, como antes na tabela
+  const arvore = items.map((i) => ({ ...i, error: i.error ? `${i.error}${i.errorKind ? ` (${ERROR_KIND_LABEL[i.errorKind] ?? i.errorKind})` : ""}` : null }));
 
   const lances = [...new Set(jobs.map((j) => j.bid).filter((b): b is string => !!b))];
   const now = Date.now();
@@ -96,52 +90,52 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
   const statusIcon = (s: string) => (s === "failed" ? <X className={`size-4 ${cor(s)}`} /> : s === "done" ? <Check className={`size-4 ${cor(s)}`} /> : s === "draft" || s === "canceled" ? null : <Clock className={`size-4 ${cor(s)}`} />);
 
   return (
-    <div className="space-y-4">
-      <div className="grid min-h-[67px] grid-cols-2 items-center rounded-[14px] bg-muted/50 lg:grid-cols-4">
-        {STATS.map((s) => (
-          <div key={s.key} className="flex items-center gap-3 px-5 py-2">
+    <div>
+      {/* contadores num quadro com contorno e divisórias, 24px acima das abas, como na referência */}
+      <div className="mb-6 grid grid-cols-2 overflow-hidden rounded-[14px] border border-border bg-card/50 backdrop-blur-sm lg:grid-cols-4">
+        {STATS.map((s, i) => (
+          <div key={s.key} className={`flex items-center gap-3 border-border/50 px-4 py-3.5 ${i < 3 ? "lg:border-r" : ""}`}>
             <s.icon className={`size-4 shrink-0 ${s.box}`} />
-            <div>
-              <div className={`text-[18px] leading-6 font-bold tabular-nums ${s.num || s.box}`}>{kpis[s.key]}</div>
-              <div className="text-[12px] text-muted-foreground">{s.label}</div>
+            <div className="min-w-0">
+              <div className={`text-lg font-bold leading-none tabular-nums ${s.num}`}>{kpis[s.key]}</div>
+              <div className="mt-0.5 truncate text-[11px] leading-[17px] text-muted-foreground">{s.label}</div>
             </div>
           </div>
         ))}
       </div>
 
-      <div role="tablist" className="inline-flex flex-wrap gap-1 rounded-[10px] bg-muted p-[3px]">
+      <div role="tablist" className="inline-flex flex-wrap gap-1 rounded-[10px] bg-muted/50 p-1">
         {tabs.map((t) => (
           <button
             key={t.id} role="tab" type="button" aria-selected={tab === t.id} onClick={() => setTab(t.id)} title={`${t.count} ${t.count === 1 ? "lote" : "lotes"}`}
-            className={`flex h-[26px] items-center rounded-[8px] px-3 text-[12px] font-medium transition-colors ${tab === t.id ? "bg-white/6 text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+            className={`flex h-[26px] items-center rounded-[8px] border px-2 text-[12px] font-medium transition-colors ${tab === t.id ? "border-input bg-input/30 text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
           >
             {t.label}
           </button>
         ))}
       </div>
 
-      <section className="rounded-[14px] bg-muted/30 p-6">
+      {/* cartão da lista: cabeçalho, filtros e lotes separados por 24px */}
+      <section className="mt-10 flex flex-col gap-6 rounded-[14px] border border-border/50 bg-card/30 py-6 backdrop-blur-sm">
         <h1 className="sr-only">Fila de processamento</h1>
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-2 text-[16px] font-semibold">
-              <ListChecks className="size-4" />
-              {novos > 0 && <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[12px] font-medium text-emerald-400">{novos} {novos === 1 ? "novo" : "novos"}</span>}
-              <span className="text-[14px] font-normal text-muted-foreground">({shown.length} {shown.length === 1 ? "registro" : "registros"})</span>
+          <div className="flex items-center justify-between gap-2 px-6 pb-5">
+            <span className="flex flex-wrap items-center gap-2 text-base font-semibold">
+              <Hourglass className="size-4 text-muted-foreground" />
+              {novos > 0 && <span className="ml-1 inline-flex animate-pulse items-center gap-1 rounded-full border border-[#4ade80]/50 bg-[#4ade80]/10 px-1.5 text-[10px] font-medium text-[#4ade80]"><Check className="size-2.5" />{novos} {novos === 1 ? "novo" : "novos"}</span>}
+              <span className="ml-2 text-xs font-normal text-muted-foreground">({shown.length} {shown.length === 1 ? "registro" : "registros"})</span>
             </span>
-            <div className="flex items-center gap-2">
-              <Button variant="ghost" className="h-8 text-[12px] font-medium" disabled={busy || !shown.some((j) => j.status !== "draft")} onClick={exportar}><Download className="size-3.5" /> Exportar CSV</Button>
+            <div className="flex items-center gap-1">
+              <Button variant="ghost" className="h-8 gap-1 px-[9px] text-xs font-medium" disabled={busy || !shown.some((j) => j.status !== "draft")} onClick={exportar}><Download className="size-4" />Exportar CSV</Button>
               <Button variant="ghost" className="size-8 p-0" title="Atualizar" onClick={() => start(() => router.refresh())}><RefreshCw className={`size-4 ${busy ? "animate-spin" : ""}`} /><Sr>Atualizar</Sr></Button>
             </div>
           </div>
 
-          {msg && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{msg}</p>}
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
+          {msg && <p role="alert" className="mx-6 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{msg}</p>}
+            <div className="flex flex-wrap items-start gap-2 px-6 pb-3">
               <label className="relative w-[280px] max-w-full">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-subtle-foreground" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar: nome, perfil, conta…" aria-label="Buscar"
-                  className="h-7 w-full rounded-[8px] border border-input bg-white/6 pl-8 pr-3 text-[12px] outline-none placeholder:text-subtle-foreground focus-visible:border-ring" />
+                  className="h-7 w-full rounded-[8px] border border-input bg-input/30 pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring" />
               </label>
               <SelectBtn label="Tipo" w={66} value={tipo} onChange={setTipo}>
                 <option value="">Tipo</option><option value="novo">Novo lote</option><option value="existente">Campanha existente</option>
@@ -149,20 +143,20 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
               <SelectBtn label="Lance" w={73} value={lance} onChange={setLance}>
                 <option value="">Lance</option>{lances.map((b) => <option key={b} value={b}>{BID_LABEL[b] ?? b}</option>)}
               </SelectBtn>
-              <SelectBtn label="Classe de erro" w={140} icon={<Filter className="size-3" />} value={erro} onChange={setErro}>
+              <SelectBtn label="Classe de erro" w={116} icon={<Filter className="size-3.5" />} value={erro} onChange={setErro}>
                 <option value="">Classe de erro</option>{Object.entries(ERROR_KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </SelectBtn>
               <SelectBtn label="Perfil" w={141} icon={<Users className="size-3" />} value={conexao} onChange={setConexao}>
                 <option value="">Todos os perfis</option>{connections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </SelectBtn>
+              <div className="ml-auto">
+                <SelectBtn label="Ordenar" w={115} icon={<ArrowUpDown className="size-3.5" />} value={ordem} onChange={(v) => setOrdem(v as "novos" | "antigos")}>
+                  <option value="novos">Mais recentes</option><option value="antigos">Mais antigos</option>
+                </SelectBtn>
+              </div>
             </div>
-            <div className="flex justify-end">
-              <SelectBtn label="Ordenar" w={135} icon={<ArrowUpDown className="size-3" />} value={ordem} onChange={(v) => setOrdem(v as "novos" | "antigos")}>
-                <option value="novos">Mais recentes</option><option value="antigos">Mais antigos</option>
-              </SelectBtn>
-            </div>
-          </div>
 
+          <div className="px-6">
           {!shown.length ? (
             <EmptyState icon={ListChecks} title="Nenhum lote por aqui" text={jobs.length ? "Ajuste a aba, a busca ou os filtros." : "Os lotes criados em Criar campanha aparecem aqui."} />
           ) : (
@@ -210,13 +204,13 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
                             <Button variant="ghost" className="size-8 p-0 text-muted-foreground hover:text-primary" title="Reutilizar configuração" disabled={busy} onClick={() => reutilizar(j.id)}><Undo2 className="size-4" /><Sr>Reutilizar configuração</Sr></Button>
                           )}
                           {w && !j.deleted && j.failed > 0 && fin && (
-                            <ActionButton variant="ghost" size="icon-sm" title="Tentar de novo os que falharam" run={retryFailed.bind(null, j.id)}><RotateCcw /><Sr>Tentar de novo os que falharam</Sr></ActionButton>
+                            <ActionButton variant="ghost" size="icon-sm" className="size-8 text-muted-foreground hover:text-primary" title="Tentar de novo os que falharam" run={retryFailed.bind(null, j.id)}><RotateCcw /><Sr>Tentar de novo os que falharam</Sr></ActionButton>
                           )}
                           {w && !j.deleted && canTrash(j.status) && (
-                            <ActionButton variant="ghost" size="icon-sm" title="Mover para a lixeira" confirmText="Mover este lote para a lixeira?" run={moverParaLixeira.bind(null, j.id)}><Trash2 /><Sr>Mover para a lixeira</Sr></ActionButton>
+                            <ActionButton variant="ghost" size="icon-sm" className="size-8 text-muted-foreground hover:text-red-600" title="Mover para a lixeira" confirmText="Mover este lote para a lixeira?" run={moverParaLixeira.bind(null, j.id)}><Trash2 /><Sr>Mover para a lixeira</Sr></ActionButton>
                           )}
                           {w && j.deleted && (
-                            <ActionButton variant="ghost" size="icon-sm" title="Restaurar" run={restaurarLote.bind(null, j.id)}><ArchiveRestore /><Sr>Restaurar</Sr></ActionButton>
+                            <ActionButton variant="ghost" size="icon-sm" className="size-8 text-muted-foreground hover:text-primary" title="Restaurar" run={restaurarLote.bind(null, j.id)}><ArchiveRestore /><Sr>Restaurar</Sr></ActionButton>
                           )}
                           {j.status !== "draft" && (
                             <Link href={isOpen ? "/fila" : `/fila?job=${j.id}`} scroll={false} title="Expandir" aria-expanded={isOpen} className="inline-flex size-8 items-center justify-center rounded-[8px] hover:bg-accent">
@@ -253,14 +247,10 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
                     )}
                     {L.campaign.done > 0 && (
                       <Link href={`/campanhas?contas=${j.accountIds.join(",")}`} className="mt-3 inline-flex h-9 items-center gap-2 rounded-[8px] bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-                        <ExternalLink className="size-4" /> Ver campanhas criadas
+                        <ExternalLink className="size-4" />Ver campanhas criadas
                       </Link>
                     )}
-                    {isOpen && (
-                      <div className="animate-in fade-in-0 slide-in-from-top-2 mt-4 border-t border-border pt-4 duration-200">
-                        <DataTable id="fila-itens" columns={colunas} rows={items} rowKey={(i) => i.id} empty="Este lote não tem itens." />
-                      </div>
-                    )}
+                    {isOpen && <Arvore items={arvore} />}
                   </li>
                 );
               })}
@@ -275,7 +265,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
 // select nativo com cara de botão pequeno (28px, 12px/500) e chevron
 function SelectBtn({ label, w, icon, value, onChange, children }: { label: string; w: number; icon?: React.ReactNode; value: string; onChange: (v: string) => void; children: React.ReactNode }) {
   return (
-    <label className="relative inline-flex h-7 items-center rounded-[8px] border border-input bg-white/6 text-[12px] font-medium hover:border-primary/50" style={{ width: w }}>
+    <label className="relative inline-flex h-7 items-center rounded-[8px] border border-input bg-input/30 text-xs font-medium shadow-xs hover:bg-accent" style={{ width: w }}>
       {icon && <span className="pointer-events-none absolute left-2 text-muted-foreground">{icon}</span>}
       <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={`h-full w-full bg-transparent pr-2 outline-none ${icon ? "pl-6" : "pl-2.5"}`}>{children}</Select>
     </label>

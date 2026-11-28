@@ -28,7 +28,7 @@ describe("fila", () => {
     expect([0, 19_000, 125_000, 3_600_000, 3_780_000].map(formatDuration)).toEqual(["0s", "19s", "2min 5s", "1h", "1h 3min"]);
     const now = Date.parse("2026-11-22T12:00:00Z");
     expect(["2026-11-22T11:59:40Z", "2026-11-22T11:55:00Z", "2026-11-22T10:00:00Z", "2026-11-20T12:00:00Z", "2026-11-21T11:00:00Z"].map((d) => relativeTime(d, now)))
-      .toEqual(["agora", "há 5 min", "há 2 horas", "há 2 dias", "há 1 dia"]);
+      .toEqual(["há menos de um minuto", "há 5 minutos", "há cerca de 2 horas", "há 2 dias", "há 1 dia"]);
   });
   it("segmentos da barra de progresso", () => {
     expect(progressSegments(0, 0, 0)).toEqual({ donePct: 0, failPct: 0, pct: 0 });
