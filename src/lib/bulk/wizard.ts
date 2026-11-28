@@ -1,4 +1,4 @@
-import { DSA_MSG, planShape, targetsEU, type BulkConfig } from "./schema";
+import { planShape, type BulkConfig } from "./schema";
 
 type Draft = Partial<BulkConfig>;
 type Objective = BulkConfig["objective"];
@@ -23,7 +23,23 @@ export function bidOptions(objective: Objective): Bid[] {
 export const coerceBid = (objective: Objective, bid: Bid): Bid => (bidOptions(objective).includes(bid) ? bid : "LOWEST_COST_WITHOUT_CAP");
 
 const okCount = (n?: number) => Number.isInteger(n) && (n as number) >= 1;
-const isUrl = (u?: string) => /^https?:\/\/\S+$/.test(u ?? "");
+// http(s) com domínio de verdade; recusa espaço e esquema duplicado ("https://ttps://...")
+const isUrl = (u?: string) => {
+  if (!u || /\s/.test(u) || !/^https?:\/\//i.test(u) || /^https?:\/\/[a-z]*:\/\//i.test(u)) return false;
+  try { return new URL(u).hostname.includes("."); } catch { return false; }
+};
+export const URL_VAZIA = "URL de Destino obrigatória";
+export const URL_ERRO = 'URL do site inválida. Verifique erros de digitação, como esquema duplicado (ex.: "https://ttps://...")';
+export const urlIssue = (u?: string): string | null => (!u?.trim() ? URL_VAZIA : isUrl(u) ? null : URL_ERRO);
+
+// agora como hora de parede "YYYY-MM-DDTHH:mm" no fuso (sem fuso, ou fuso inválido, = o do navegador)
+export const agoraEm = (ms: number, timeZone?: string | null): string => {
+  const f = (tz?: string) => new Intl.DateTimeFormat("sv-SE", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(ms).replace(" ", "T");
+  try { return f(timeZone ?? undefined); } catch { return f(); }
+};
+// minutos entre duas horas de parede "YYYY-MM-DDTHH:mm"
+export const minutos = (de: string, ate: string) => (Date.parse(`${ate}:00Z`) - Date.parse(`${de}:00Z`)) / 60000;
+export const MIN_DURACAO = 24 * 60;
 
 // meta de desempenho x estratégia de lance (a Meta só combina VALUE com "Mais resultados" ou ROAS mínimo)
 export function goalBidIssue(c: Draft): string | null {
@@ -32,40 +48,59 @@ export function goalBidIssue(c: Draft): string | null {
   return null;
 }
 
-// motivo (pt-BR) pelo qual o passo não pode avançar; null = válido
-export function stepIssue(step: number, c: Draft, existingPending = false): string | null {
-  if (step === 0) return c.creatives?.length ? null : "Selecione ao menos 1 criativo.";
+const MAX_ADS_CAMPANHA = 250;
+
+/**
+ * Todas as pendências (pt-BR, na ordem da referência) que impedem o passo de avançar; [] = válido.
+ * `agoras`: hora de parede atual no fuso de cada conta (fica de fora nos testes e na validação sem relógio).
+ */
+export function stepIssues(step: number, c: Draft, existingPending = false, agoras: string[] = []): string[] {
+  const out: string[] = [];
+  if (step === 0) return c.creatives?.length ? out : ["Selecione ao menos 1 criativo."];
   if (step === 1) {
-    if (!c.accounts?.length) return "Selecione ao menos 1 conta de anúncio.";
-    if (c.specialAdCategories?.length && !c.specialAdCategoryCountry?.length) return "Escolha ao menos um país para a categoria especial.";
-    if (existingPending) return "Escolha a campanha existente ou desative a opção.";
-    if (c.existingCampaign && c.accounts.length !== 1) return "Campanha existente só funciona com uma conta.";
-    if (c.existingCampaign && c.creativeLevel === "CAMPAIGN") return "Com campanha existente, escolha outro nível de criativo.";
-    if ((c.bidStrategy === "COST_CAP" || c.bidStrategy === "LOWEST_COST_WITH_BID_CAP") && !((c.bidAmount ?? 0) > 0)) return "Informe o valor do lance.";
-    if (c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" && !((c.roasGoal ?? 0) > 0)) return "Informe a meta de ROAS.";
+    if (!c.accounts?.length) out.push("Selecione ao menos uma conta de anúncio");
+    if (!c.existingCampaign && c.naming && !c.naming.campaign.trim()) out.push("Nome da campanha obrigatório");
+    const lance = (c.bidStrategy === "COST_CAP" || c.bidStrategy === "LOWEST_COST_WITH_BID_CAP") ? !((c.bidAmount ?? 0) > 0)
+      : c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" ? !(c.roasGoal !== undefined && c.roasGoal >= 0.001 && c.roasGoal <= 1000) : false;
+    if (lance) out.push("Defina o valor da estratégia de lance");
+    if (c.specialAdCategories?.length && !c.specialAdCategoryCountry?.length) out.push("Escolha ao menos um país para a categoria especial.");
+    if (existingPending) out.push("Escolha a campanha existente ou desative a opção.");
+    if (c.existingCampaign && c.accounts && c.accounts.length !== 1) out.push("Campanha existente só funciona com uma conta.");
+    if (c.existingCampaign && c.creativeLevel === "CAMPAIGN") out.push("Com campanha existente, escolha outro nível de criativo.");
     const g = goalBidIssue(c);
-    if (g) return g;
+    if (g) out.push(g);
     const perCampaign = (c.creativeLevel ?? "AD") === "CAMPAIGN" ? c.campaignsPerCreative : c.campaignCount;
-    if (![perCampaign, c.adSetsPerCampaign, c.adsPerCreative].every(okCount)) return "As quantidades devem ser números inteiros a partir de 1.";
-    return null;
+    if (![perCampaign, c.adSetsPerCampaign, c.adsPerCreative].every(okCount)) out.push("As quantidades devem ser números inteiros a partir de 1.");
+    return out;
   }
   if (step === 2) {
-    if (!((c.budget?.amount ?? 0) > 0) && c.existingCampaign?.budgetMode !== "CBO") return "Informe um orçamento maior que zero.";
-    if (c.existingCampaign?.lifetime && !c.schedule?.end) return "A campanha existente tem orçamento total: informe a data de término.";
-    if (c.budget?.type === "lifetime" && !c.schedule?.end) return "Orçamento total exige data de término.";
-    if (c.schedule?.tz && [c.schedule.start, c.schedule.end].some((v) => v && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v))) return "Data ou hora inválida no agendamento.";
-    if (c.schedule?.start && c.schedule.end && c.schedule.end <= c.schedule.start) return "O término deve ser depois do início.";
-    if (c.schedule?.hours && (c.budget?.type !== "lifetime" || !c.schedule.end)) return "Horários de veiculação exigem orçamento total e data de término.";
-    if (c.schedule?.hours && c.schedule.hours.endHour <= c.schedule.hours.startHour) return "O fim do horário de veiculação deve ser depois do início.";
-    if ((c.objective === "OUTCOME_SALES" || c.objective === "OUTCOME_LEADS") && c.accounts?.some((a) => !a.pixelId)) return "Selecione o pixel de todas as contas.";
-    if (targetsEU(c.targeting) && !(c.dsa?.beneficiary.trim() && c.dsa.payor.trim())) return DSA_MSG;
-    return null;
+    const geo = (c.targeting as { geo_locations?: Record<string, unknown> } | undefined)?.geo_locations;
+    if (c.targeting && !Object.values(geo ?? {}).some((v) => Array.isArray(v) && v.length)) out.push("Selecione ao menos uma localização geográfica");
+    if (!((c.budget?.amount ?? 0) > 0) && c.existingCampaign?.budgetMode !== "CBO") out.push("Orçamento obrigatório");
+    const sch = c.schedule;
+    if (c.existingCampaign?.lifetime && !sch?.end) out.push("A campanha existente tem orçamento vitalício: informe a data de término.");
+    else if (c.budget?.type === "lifetime" && !sch?.end) out.push("Orçamento vitalício exige data de término.");
+    if (sch?.tz && [sch.start, sch.end].some((v) => v && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v))) out.push("Data ou hora inválida no agendamento.");
+    else {
+      const inicio = sch?.start ?? (agoras.length ? agoras.reduce((a, b) => (a > b ? a : b)) : undefined);
+      if (sch?.end && inicio && minutos(inicio, sch.end) < MIN_DURACAO) out.push("Agendamento inválido (mínimo 24 horas)");
+      if (sch?.start && agoras.length && agoras.every((a) => a > sch.start!)) out.push("O horário de início já passou em todas as contas; escolha um horário futuro ou o dia seguinte");
+    }
+    if (sch?.hours && sch.hours.endHour <= sch.hours.startHour) out.push("O fim do horário de veiculação deve ser depois do início.");
+    if ((c.objective === "OUTCOME_SALES" || c.objective === "OUTCOME_LEADS") && c.accounts?.some((a) => !a.pixelId)) out.push("Selecione o pixel de todas as contas.");
+    const s = structureSummary(c, c.groups);
+    if (s && s.campaigns && Math.ceil(s.ads / s.campaigns) > MAX_ADS_CAMPANHA) out.push(`${Math.ceil(s.ads / s.campaigns).toLocaleString("pt-BR")} anúncios por campanha • Excede limite de ${MAX_ADS_CAMPANHA}`);
+    return out;
   }
-  if (c.accounts?.some((a) => !a.pageId)) return "Selecione a página de todas as contas.";
-  if (!isUrl(c.texts?.url)) return "Informe a URL de destino (http:// ou https://).";
-  if (c.accounts?.some((a) => a.url && !isUrl(a.url))) return "Há uma URL por conta inválida.";
-  return null;
+  const u = urlIssue(c.texts?.url);
+  if (u) out.push(u);
+  if (c.accounts?.some((a) => !a.pageId)) out.push("Selecione uma página do Facebook");
+  if (c.accounts?.some((a) => a.url && !isUrl(a.url))) out.push("Há uma URL por conta inválida.");
+  return out;
 }
+
+// primeira pendência do passo; null = válido
+export const stepIssue = (step: number, c: Draft, existingPending = false, agoras: string[] = []): string | null => stepIssues(step, c, existingPending, agoras)[0] ?? null;
 
 // "2 contas × 3 campanhas × 1 conjunto × 4 anúncios = 24 anúncios"; null se os números ainda não valem
 export function structureSummary(c: Draft, groups?: string[][]): { campaigns: number; adsets: number; ads: number; line: string } | null {
@@ -96,7 +131,7 @@ export function liveSummary(c: Draft, groups?: string[][]) {
   return { adsets: adsetsPerAccount, adsPerAdset: t.adsets ? t.ads / t.adsets : 0, ads: t.ads / n, totalCampaigns: t.campaigns, totalAdsets: t.adsets, totalAds: t.ads, perCampaign };
 }
 
-export const createLabel = (campaigns?: number) => (campaigns && campaigns > 1 ? `Criar ${campaigns} campanhas` : "Criar campanha");
+export const createLabel = (campaigns?: number) => (campaigns && campaigns > 1 ? `Criar ${campaigns} Campanhas` : "Criar Campanha");
 
 // "salvo agora" / "salvo há 3 min"
 export function savedAgo(savedAt: number | null, now: number): string | null {

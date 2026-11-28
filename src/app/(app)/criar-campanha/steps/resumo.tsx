@@ -15,6 +15,7 @@ export function Resumo({ preview, busy, cfg, onRefresh }: { preview: Preview | n
   const [pg, setPg] = useState(0);
   const lista = preview?.ok ? preview.names : [];
   const page = paginate(lista, pg, PAGE);
+  // conteúdo da janela de revisão antes de criar
   return (
     <Section title="Resumo antes de publicar">
       <div className="flex items-center gap-2">
@@ -26,10 +27,10 @@ export function Resumo({ preview, busy, cfg, onRefresh }: { preview: Preview | n
         <div className="space-y-3">
           <div className="grid grid-cols-3 gap-3">
             {([["Campanhas", preview.totals.campaigns], ["Conjuntos", preview.totals.adsets], ["Anúncios", preview.totals.ads]] as const).map(([l, v]) => (
-              <div key={l} className="rounded-[10px] border border-white/10 bg-white/[0.02] p-3 text-center"><div className="text-2xl font-semibold tabular-nums">{v}</div><div className="text-[11px] text-muted-foreground">{l}</div></div>
+              <div key={l} className="rounded-[10px] border border-border bg-muted/30 p-3 text-center"><div className="text-2xl font-semibold tabular-nums">{v}</div><div className="text-[11px] text-muted-foreground">{l}</div></div>
             ))}
           </div>
-          <div className="rounded-[10px] border border-white/10 bg-white/[0.02] p-3">
+          <div className="rounded-[10px] border border-border bg-muted/30 p-3">
             <div className="text-[14px] font-medium">Orçamento somado por conta</div>
             <ul className="mt-1 space-y-0.5 text-[14px]">{preview.budgets.map((b) => <li key={b.id}>{b.name}: {b.label} {cfg.budget?.type === "lifetime" ? "no total" : "por dia"}</li>)}</ul>
           </div>
@@ -39,8 +40,8 @@ export function Resumo({ preview, busy, cfg, onRefresh }: { preview: Preview | n
           <button type="button" aria-expanded={aberto} className="text-[14px] underline" onClick={() => setAberto(!aberto)}>{aberto ? "Ocultar nomes" : `Ver os ${lista.length} nomes`}</button>
           {aberto && (
             <div className="space-y-2">
-              <ul className="max-h-80 overflow-auto rounded-lg border border-white/10 text-xs">
-                {page.rows.map((n, i) => <li key={i} className="border-b border-white/8 px-2 py-1 last:border-0"><span className="text-muted-foreground">{NIVEL[n.level as keyof typeof NIVEL]} · {n.account}</span><br />{n.name}</li>)}
+              <ul className="max-h-80 overflow-auto rounded-lg border border-border text-xs">
+                {page.rows.map((n, i) => <li key={i} className="border-b border-border px-2 py-1 last:border-0"><span className="text-muted-foreground">{NIVEL[n.level as keyof typeof NIVEL]} · {n.account}</span><br />{n.name}</li>)}
               </ul>
               <div className="flex items-center gap-2 text-[14px]">
                 <Button type="button" size="xs" variant="outline" disabled={page.page === 0} onClick={() => setPg(page.page - 1)}>Anterior</Button>

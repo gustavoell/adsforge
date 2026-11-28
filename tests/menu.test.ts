@@ -21,8 +21,8 @@ describe("menuItems", () => {
     expect(sec("Tutoriais")).toBe("Aprendizado");
     expect(sec("Pixels")).toBe("Contas");
   });
-  it("Presets, Métricas, Histórico e Configurações saem do menu lateral (abrem por outros caminhos)", () => {
-    expect(menuItems.filter((i) => i.hidden).map((i) => i.label)).toEqual(["Presets", "Métricas", "Histórico", "Configurações"]);
+  it("Métricas, Histórico e Configurações saem do menu lateral (abrem por outros caminhos); Presets fica, é o único caminho", () => {
+    expect(menuItems.filter((i) => i.hidden).map((i) => i.label)).toEqual(["Métricas", "Histórico", "Configurações"]);
   });
   it("nenhum item exclusivo do dono (a aba Equipe é que é)", () => {
     expect(menuItems.filter((i) => i.donoOnly).map((i) => i.label)).toEqual([]);

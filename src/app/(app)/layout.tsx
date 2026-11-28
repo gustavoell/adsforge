@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { HeaderTitle } from "@/components/header-title";
 import { HelpBubble } from "@/components/help-bubble";
-import { Sidebar } from "@/components/sidebar";
+import { Sidebar, SidebarProvider, SidebarToggle } from "@/components/sidebar";
 import { HelpPill, NotificationsBell, UsagePill, UserMenu } from "@/components/top-menus";
 import { requireMember } from "@/lib/auth/require-member";
 import { actionLabel, tipoLabel } from "@/lib/labels";
@@ -23,32 +23,38 @@ async function Shell({ children }: { children: React.ReactNode }) {
   ]);
   const notices = (log ?? []).map((r) => ({
     id: r.id as string, ok: r.result === "ok", at: r.created_at as string,
-    text: `${r.actor_name ? `${r.actor_name}: ` : ""}${actionLabel(r.action)} · ${tipoLabel(r.target_type)}${r.result === "erro" ? " (erro)" : ""}`,
+    title: `${actionLabel(r.action)} · ${tipoLabel(r.target_type)}${r.result === "erro" ? " (erro)" : ""}`,
+    text: (r.actor_name as string | null) ?? "",
   }));
-  // moldura escura com a área de conteúdo "flutuando" arredondada, como no painel de referência
+  // moldura escura com a área de conteúdo "flutuando" arredondada, como no painel de referência:
+  // altura fixa e rolagem dentro dela, para o topo e os cantos de cima ficarem sempre à vista
   return (
-    <div className="flex min-h-screen bg-sidebar">
-      <Sidebar isDono={role === "dono"} />
-      <div className="my-2 mr-2 flex min-w-0 flex-1 flex-col rounded-[14px] border border-border bg-background">
-        <header className="sticky top-0 z-20 flex h-12 items-center gap-2 rounded-t-[14px] border-b border-border bg-background/60 px-6 backdrop-blur">
-          <HeaderTitle />
-          <span className="flex-1" />
-          <HelpPill />
-          <UsagePill count={noMes ?? 0} />
-          <NotificationsBell items={notices} />
-          <UserMenu name={m?.name ?? ""} email={user?.email ?? ""} role={role} adsNoMes={noMes ?? 0} />
-        </header>
-        <main className="flex-1 p-4 lg:p-6">{children}</main>
+    <SidebarProvider>
+      <div className="flex min-h-screen bg-sidebar">
+        <Sidebar isDono={role === "dono"} />
+        <div className="flex h-svh min-w-0 flex-1 flex-col overflow-y-auto bg-background shadow-sm md:my-2 md:mr-2 md:h-[calc(100svh-1rem)] md:rounded-[14px]">
+          <header className="sticky top-0 z-50 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background/60 px-3 backdrop-blur md:rounded-t-[14px] md:px-6">
+            <SidebarToggle />
+            <HeaderTitle />
+            <span className="flex-1" />
+            <HelpPill />
+            <UsagePill count={noMes ?? 0} />
+            <NotificationsBell items={notices} />
+            <UserMenu name={m?.name ?? ""} email={user?.email ?? ""} role={role} adsNoMes={noMes ?? 0} />
+          </header>
+          <main className="flex-1 p-4 lg:p-6">{children}</main>
+        </div>
+        <HelpBubble name={m?.name ?? ""} />
       </div>
-      <HelpBubble />
-    </div>
+    </SidebarProvider>
   );
 }
 
 // cacheComponents: o acesso a cookies (sessão) precisa ficar dentro de Suspense
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Carregando...</div>}>
+    // como na referência: até a casca chegar, só um anel de 48px girando no centro da tela
+    <Suspense fallback={<div role="status" aria-label="Carregando" className="flex min-h-screen items-center justify-center bg-sidebar"><div className="size-12 animate-spin rounded-full border-b-2 border-primary" /></div>}>
       <Shell>{children}</Shell>
     </Suspense>
   );

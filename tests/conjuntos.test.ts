@@ -92,7 +92,8 @@ describe("schema do passo 3", () => {
     const hours = { days: [1], startHour: 8, endHour: 20 };
     expect(bulkConfigSchema.safeParse({ ...base, schedule: { end: "2026-12-10T18:00", tz: "account", hours } }).success).toBe(false);
     expect(bulkConfigSchema.safeParse({ ...base, budget: { mode: "CBO", amount: 5, type: "lifetime" }, schedule: { end: "2026-12-10T18:00", tz: "account", hours } }).success).toBe(true);
-    expect(stepIssue(2, { ...base, schedule: { hours } })).toMatch(/Horários/);
+    // a tela não deixa ligar horários sem vitalício + término (trocar para Diário desliga); o schema continua recusando
+    expect(stepIssue(2, { ...base, schedule: { hours } })).toBeNull();
   });
   it("janela de atribuição inválida é rejeitada", () => {
     expect(bulkConfigSchema.safeParse({ ...base, attribution: { click: 3, view: 1, engagedView: 0 } }).success).toBe(false);

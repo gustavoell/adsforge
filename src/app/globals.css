@@ -48,63 +48,64 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.52 0.11 178);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  /* tema claro do painel de referência */
+  --background: #ffffff;
+  --foreground: #0b0e1d;
+  --card: #ffffff;
+  --card-foreground: #0b0e1d;
+  --popover: #ffffff;
+  --popover-foreground: #0b0e1d;
+  --primary: #1877f2;
+  --primary-foreground: #ffffff;
+  --secondary: #f1f0f4; /* no AdsForge o secondary é o fundo dos campos (no claro da referência é o vermelho, que aqui fica nos selos) */
+  --secondary-foreground: #0b0e1d;
+  --muted: #f1f0f4;
+  --muted-foreground: #4b5563;
   --subtle-foreground: oklch(0.65 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
+  --accent: #f1f0f4;
+  --accent-foreground: #0b0e1d;
+  --destructive: #ea5153;
+  --border: #bfc3cc;
+  --input: #bfc3cc;
+  --ring: #00a6e2;
+  --chart-1: #1877f2;
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.52 0.11 178);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0b0e1d;
+  --sidebar-primary: #1877f2;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f1f0f4;
+  --sidebar-accent-foreground: #0b0e1d;
+  --sidebar-border: #bfc3cc;
+  --sidebar-ring: #00a6e2;
 }
 
 /* tema escuro azul-marinho (padrão) */
 .dark {
   /* neutros: moldura #0f1422, área de conteúdo #0b0e1d, cartões #141827, bordas azuladas */
   --background: #0b0e1d;
-  --foreground: #f5f7fb;
+  --foreground: #ffffff;
   --card: #141827;
-  --card-foreground: #f5f7fb;
-  --popover: #171c2d;
-  --popover-foreground: #f5f7fb;
+  --card-foreground: #ffffff;
+  --popover: #141827;
+  --popover-foreground: #ffffff;
   --primary: #1877f2;
   --primary-foreground: #ffffff;
   --secondary: rgb(184 207 240 / 6%);
-  --secondary-foreground: #f5f7fb;
+  --secondary-foreground: #ffffff;
   --muted: #1f2435;
   --muted-foreground: #bfc3cc;
   --subtle-foreground: #8a92a6;
   --accent: #1f2435;
   --accent-foreground: #ffffff;
-  --destructive: oklch(0.68 0.2 22);
+  --destructive: #ea5153;
   --border: rgb(163 204 238 / 15%);
   --input: rgb(163 204 238 / 20%);
-  --ring: #1877f2;
+  --ring: #00a6e2;
   --chart-1: #1877f2;
   --chart-2: oklch(0.7 0.17 320);
   --chart-3: oklch(0.72 0.15 200);
@@ -117,7 +118,21 @@
   --sidebar-accent: #1f2435;
   --sidebar-accent-foreground: #ffffff;
   --sidebar-border: rgb(163 204 238 / 15%);
-  --sidebar-ring: #1877f2;
+  --sidebar-ring: #00a6e2;
+  color-scheme: dark;
+}
+/* barras de rolagem: polegar azulado, azul com o mouse sobre a área */
+.dark * { scrollbar-color: rgb(163 204 238 / 20%) transparent; }
+.dark :hover { scrollbar-color: var(--primary) transparent; }
+
+/* brilho do botão Gerar e pulso do botão flutuante */
+@keyframes glow-pulse {
+  0%, 100% { box-shadow: 0 0 4px rgba(0, 166, 226, 0.3); }
+  50% { box-shadow: 0 0 10px 2px rgba(0, 166, 226, 0.5); }
+}
+@keyframes fab-pulse {
+  0%, 100% { box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5), 0 0 0 0 rgba(37, 211, 102, 0.4); }
+  50% { box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5), 0 0 0 8px rgba(37, 211, 102, 0); }
 }
 
 /* degradê da marca AdsForge (botão Criar campanha, logo, login) */

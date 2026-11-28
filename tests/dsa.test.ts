@@ -32,10 +32,10 @@ describe("targetsEU", () => {
 
 describe("stepIssue: DSA no passo Conjuntos", () => {
   const c = { objective: "OUTCOME_TRAFFIC" as const, budget: { mode: "CBO" as const, amount: 10, type: "daily" as const }, targeting: geo({ countries: ["PT"] }) };
-  it("UE sem beneficiário ou pagador trava o passo", () => {
-    expect(stepIssue(2, c)).toBe(DSA_MSG);
-    expect(stepIssue(2, { ...c, dsa: { beneficiary: "Loja", payor: " " } })).toBe(DSA_MSG);
+  // como na referência, o passo não trava: o cartão avisa e a exigência fica na validação da publicação (schema)
+  it("UE sem beneficiário ou pagador não trava o passo", () => {
+    expect(stepIssue(2, c)).toBeNull();
     expect(stepIssue(2, { ...c, dsa: { beneficiary: "Loja", payor: "Loja" } })).toBeNull();
-    expect(stepIssue(2, { ...c, targeting: geo({ countries: ["BR"] }) })).toBeNull();
+    expect(DSA_MSG).toMatch(/beneficiário/);
   });
 });

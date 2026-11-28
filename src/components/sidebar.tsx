@@ -1,40 +1,97 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { ChevronDown, CirclePlus, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { createContext, use, useEffect, useState } from "react";
+import { ChevronDown, CirclePlus, PanelLeft, X } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { MENU_GROUPS, menuItems, type MenuItem } from "@/lib/menu";
 import { cn } from "@/lib/utils";
 
-// medidas do painel de referência (1440px): barra de 288px, itens de 32px com 4px entre eles,
-// rótulo de seção de 32px com 24px acima, texto 14px
-export function Sidebar({ isDono }: { isDono: boolean }) {
+// menu aberto/fechado, dividido entre o menu lateral e o topo (o botão vai para o topo quando o menu sai da tela)
+const MenuCtx = createContext<[boolean, (v: boolean) => void]>([false, () => {}]);
+// abaixo de 768px o menu vira gaveta por cima da tela (como na referência), aberta pelo botão do topo
+const GavetaCtx = createContext<[boolean, (v: boolean) => void]>([false, () => {}]);
+// como na referência: Ctrl/⌘+B abre e fecha, e o estado fica no navegador ("sidebar_state" = aberto)
+export function SidebarProvider({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
-  const [closed, setClosed] = useState<Record<string, boolean>>({});
-  const path = usePathname();
-  const items = menuItems.filter((i) => !i.hidden && (isDono || !i.donoOnly));
+  const gaveta = useState(false);
+  const [lido, setLido] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage só existe no navegador
+    if (localStorage.getItem("sidebar_state") === "false") setCollapsed(true);
+    setLido(true);
+    const tecla = (e: KeyboardEvent) => { if (e.key.toLowerCase() === "b" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); setCollapsed((c) => !c); } };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, []);
+  useEffect(() => { if (lido) localStorage.setItem("sidebar_state", String(!collapsed)); }, [collapsed, lido]);
+  return <MenuCtx value={[collapsed, setCollapsed]}><GavetaCtx value={gaveta}>{children}</GavetaCtx></MenuCtx>;
+}
 
-  const link = ({ label, href, icon: Icon, primary }: MenuItem, nested = false) => {
-    const active = path.startsWith(href);
-    return (
+function Toggle({ className }: { className?: string }) {
+  const [collapsed, setCollapsed] = use(MenuCtx);
+  return (
+    <button type="button" onClick={() => setCollapsed(!collapsed)} aria-label="Abrir ou fechar a barra lateral" className={cn("flex size-7 shrink-0 items-center justify-center rounded-[8px] text-muted-foreground outline-none transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-[#00a6e2]/50", className)}>
+      <PanelLeft className="size-4" />
+    </button>
+  );
+}
+
+// no topo, antes do título: no celular sempre (abre a gaveta); no computador só com o menu fechado
+export function SidebarToggle() {
+  const [collapsed] = use(MenuCtx);
+  const [, setGaveta] = use(GavetaCtx);
+  return (
+    <>
+      <button type="button" onClick={() => setGaveta(true)} aria-label="Abrir menu" className="-ml-2 mr-1 flex size-11 shrink-0 items-center justify-center rounded-[8px] text-muted-foreground outline-none transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-[#00a6e2]/50 md:hidden"><PanelLeft className="size-4" /></button>
+      {collapsed && <Toggle className="-ml-1 mr-2 hidden md:flex" />}
+    </>
+  );
+}
+
+// medidas do painel de referência (1440px): barra de 288px, itens de 32px com 4px entre eles,
+// rótulo de seção de 32px com 24px acima, texto 14px; fechado, sai inteiro da tela (offcanvas)
+export function Sidebar({ isDono }: { isDono: boolean }) {
+  const [collapsed] = use(MenuCtx);
+  const [gaveta, setGaveta] = use(GavetaCtx);
+  // grupo aberto/fechado guardado no navegador ("menu-grupo-<nome>"), sobrevive ao F5
+  const [closed, setClosedState] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    const lidos = Object.fromEntries(Object.keys(MENU_GROUPS).flatMap((g) => { const v = localStorage.getItem(`menu-grupo-${g}`); return v === null ? [] : [[g, v === "fechado"]]; }));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage só existe no navegador
+    setClosedState(lidos);
+  }, []);
+  const setClosed = (g: string, v: boolean) => { setClosedState((c) => ({ ...c, [g]: v })); localStorage.setItem(`menu-grupo-${g}`, v ? "fechado" : "aberto"); };
+  const path = usePathname();
+  const noAssistente = path.startsWith("/criar-campanha");
+  // como na referência: no assistente o botão de criar some e "Campanhas" fica ativo
+  const items = menuItems.filter((i) => !i.hidden && (isDono || !i.donoOnly) && !(i.primary && noAssistente));
+
+  // badge: selo opcional à direita (ex.: "Beta" em Pixels), vem do menu.ts
+  const link = ({ label, href, icon: Icon, primary, badge }: MenuItem & { badge?: string }, nested = false) => {
+    const active = path.startsWith(href) || (href === "/campanhas" && noAssistente);
+    const el = (
       <Link
-        key={href} href={href} title={label}
+        key={href} href={href} aria-current={active ? "page" : undefined}
         className={cn(
-          "relative flex h-8 items-center gap-2 rounded-[8px] px-2 text-[14px]",
+          "relative flex shrink-0 items-center gap-2 overflow-hidden rounded-[8px] px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#00a6e2]",
+          nested ? "h-7" : "h-8",
           primary
-            ? "bg-brand mb-1 font-normal text-white shadow-md shadow-rose-600/15 hover:brightness-110"
+            ? "bg-brand mb-1 font-bold text-white hover:opacity-90 active:opacity-85"
             : active
               ? cn("bg-sidebar-accent", nested ? "text-primary" : "font-medium text-white")
-              : "text-sidebar-foreground hover:bg-sidebar-accent/60",
-          collapsed && "justify-center px-0",
+              : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
         )}
       >
-        {active && !primary && <span aria-hidden className={cn("absolute top-1.5 bottom-1.5 w-[3px] rounded-r bg-primary", nested ? "-left-[7px]" : "-left-2")} />}
-        {primary ? <CirclePlus className="size-4 shrink-0" /> : <Icon className="size-4 shrink-0" />}
-        {!collapsed && <span className="truncate">{label}</span>}
+        {/* barrinha do ativo: sempre no DOM, aparece com fade de 150 ms */}
+        {!primary && !nested && <span aria-hidden className={cn("absolute top-1/2 left-0 h-5 w-[3px] -translate-y-1/2 rounded-full bg-[#00a6e2] transition-opacity duration-150", active ? "opacity-100" : "opacity-0")} />}
+        {primary ? <CirclePlus className="size-4 shrink-0 fill-white text-[#8b5cf6]" /> : <Icon className="size-4 shrink-0" />}
+        <span className="truncate">{label}</span>
+        {badge && <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded bg-amber-900/30 px-1 text-[10px] leading-4 font-semibold text-amber-400">{badge}</span>}
       </Link>
     );
+    // subitem ativo: barrinha azul 2×16 sobre a linha vertical do grupo
+    return nested ? <div key={href} className="relative">{active && <span aria-hidden className="pointer-events-none absolute top-1/2 -left-2.5 h-4 w-0.5 -translate-y-1/2 rounded-full bg-primary" />}{el}</div> : el;
   };
 
   // agrupa por seção: cada seção é um bloco recuado 8px, como na referência
@@ -50,51 +107,65 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
     i--;
     const GIcon = MENU_GROUPS[g];
     // como na referência: o grupo começa fechado e só abre sozinho quando uma tela dele está aberta
-    const isOpen = collapsed || (closed[g] === undefined ? kids.some((k) => path.startsWith(k.href)) : !closed[g]);
+    const filhoAtivo = kids.some((k) => path.startsWith(k.href));
+    const isOpen = closed[g] === undefined ? filhoAtivo : !closed[g];
     nodes.push(
-      <div key={`g-${g}`}>
-        {!collapsed && (
-          <button
-            type="button" aria-expanded={isOpen} onClick={() => setClosed({ ...closed, [g]: isOpen })}
-            className="flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-[14px] text-sidebar-foreground hover:bg-sidebar-accent/60"
-          >
-            {GIcon && <GIcon className="size-4 shrink-0" />}
-            <span className="flex-1 truncate text-left">{g}</span>
-            <ChevronDown className={cn("size-4 transition-transform duration-200", !isOpen && "-rotate-90")} />
-          </button>
-        )}
-        <div className={cn("grid transition-[grid-template-rows] duration-200", isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
-          <div className={cn("flex flex-col gap-1 overflow-hidden", !collapsed && "mt-1 ml-4 pl-1.5")}>
-            {kids.map((k) => link(k, true))}
+      <div key={`g-${g}`} className={cn("rounded-[8px]", isOpen && "bg-sidebar-accent/40")}>
+        <button
+          type="button" aria-expanded={isOpen} onClick={() => setClosed(g, isOpen)}
+          className={cn("relative flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-sm text-sidebar-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-[#00a6e2]", !isOpen && filhoAtivo && "bg-sidebar-accent font-medium")}
+        >
+          {!isOpen && filhoAtivo && <span aria-hidden className="absolute top-1/2 left-0 h-5 w-[3px] -translate-y-1/2 rounded-full bg-[#00a6e2]" />}
+          {GIcon && <GIcon className="size-4 shrink-0" />}
+          <span className="flex-1 truncate text-left">{g}</span>
+          <ChevronDown className={cn("size-4 transition-transform duration-200", !isOpen && "-rotate-90")} />
+        </button>
+        <div inert={!isOpen} className={cn("grid transition-[grid-template-rows] duration-200", isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
+          {/* a linha e o espaço ficam dentro da parte que some, para não sobrar nada com o grupo fechado */}
+          <div className="min-h-0 overflow-hidden">
+            <div className="mx-3.5 mt-1 flex flex-col gap-1 border-l border-sidebar-border px-2.5 py-0.5">
+              {kids.map((k) => link(k, true))}
+            </div>
           </div>
         </div>
       </div>,
     );
   }
 
+  const corpo = (celular: boolean) => (
+    <>
+        <div className="mx-4 mt-4 mb-2 flex h-8 items-center justify-between">
+          <Link href="/dashboard" className="flex h-8 flex-1 items-center gap-2.5 rounded-[8px] p-1.5 transition-colors hover:bg-sidebar-accent">
+            <Logo />
+          </Link>
+          {celular
+            ? <button type="button" aria-label="Fechar menu" onClick={() => setGaveta(false)} className="flex size-8 shrink-0 items-center justify-center rounded-[8px] text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"><X className="size-4" /></button>
+            : <Toggle />}
+        </div>
+        <nav className={cn("flex flex-1 flex-col overflow-y-auto px-2 pb-4", celular && "[&_a]:h-11")}>
+          {blocks.map((b, n) => (
+            <div key={b.section ?? `top-${n}`} className={cn("flex flex-col gap-1", b.section && (n === 1 ? "mt-4 px-2" : "mt-6 px-2"))}>
+              {/* -mb-1: o título fica colado no 1º item, como na referência */}
+              {b.section && <p className="-mb-1 flex h-8 items-center px-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{b.section}</p>}
+              {b.nodes}
+            </div>
+          ))}
+        </nav>
+    </>
+  );
+
   return (
-    <aside className={cn("sticky top-0 flex h-screen shrink-0 flex-col bg-sidebar transition-[width] duration-200", collapsed ? "w-[64px]" : "w-[288px]")}>
-      <div className="mx-4 mt-4 mb-2 flex h-8 items-center justify-between">
-        <Logo compact={collapsed} />
-        {!collapsed && (
-          <button type="button" onClick={() => setCollapsed(true)} aria-label="Recolher menu" className="flex size-7 items-center justify-center rounded-[8px] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground">
-            <PanelLeftClose className="size-4" />
-          </button>
-        )}
-      </div>
-      {collapsed && (
-        <button type="button" onClick={() => setCollapsed(false)} aria-label="Expandir menu" className="mx-auto mb-2 rounded-[8px] p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground">
-          <PanelLeftOpen className="size-4" />
-        </button>
+    <>
+      <aside inert={collapsed} className={cn("sticky top-0 hidden h-screen shrink-0 overflow-hidden bg-sidebar transition-[width] duration-200 ease-linear md:block", collapsed ? "w-2" : "w-[288px]")}>
+        <div className={cn("flex h-full w-[288px] flex-col transition-transform duration-200 ease-linear", collapsed && "-translate-x-full")}>{corpo(false)}</div>
+      </aside>
+      {/* celular: gaveta de 288px que entra da esquerda em 300 ms, fundo preto 50%; tocar num link ou fora fecha */}
+      {gaveta && (
+        <div role="dialog" aria-modal="true" aria-label="Menu" className="fixed inset-0 z-[55] md:hidden" onKeyDown={(e) => e.key === "Escape" && setGaveta(false)}>
+          <div className="absolute inset-0 bg-black/50 animate-in fade-in-0 duration-150" onClick={() => setGaveta(false)} />
+          <div className="absolute inset-y-0 left-0 flex w-72 flex-col bg-sidebar animate-in slide-in-from-left duration-300 ease-in-out" onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setGaveta(false); }}>{corpo(true)}</div>
+        </div>
       )}
-      <nav className="flex flex-1 flex-col overflow-y-auto px-2 pb-4">
-        {blocks.map((b, n) => (
-          <div key={b.section ?? `top-${n}`} className={cn("flex flex-col gap-1", b.section && !collapsed && (n === 1 ? "mt-4 px-2" : "mt-6 px-2"))}>
-            {b.section && !collapsed && <p className="flex h-8 items-center px-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{b.section}</p>}
-            {b.nodes}
-          </div>
-        ))}
-      </nav>
-    </aside>
+    </>
   );
 }

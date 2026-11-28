@@ -1,25 +1,31 @@
 "use client";
-import { ArrowLeft, ArrowRight, Bookmark, Check, Save } from "lucide-react";
+import { Dialog } from "@base-ui/react/dialog";
+import { ArrowLeft, ArrowRight, Check, Loader2, Save, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Dica } from "@/components/dica";
 import { Button } from "@/components/ui/button";
-import { coerceBid } from "@/lib/bulk/wizard";
 import { buildTargeting, groupsOf } from "@/lib/bulk/plan";
 import { targetsEU } from "@/lib/bulk/schema";
-import { createLabel, savedAgo, stepIssue } from "@/lib/bulk/wizard";
-import { field } from "./steps/ui";
+import { agoraEm, coerceBid, createLabel, stepIssues } from "@/lib/bulk/wizard";
+import { cn } from "@/lib/utils";
 import { previewJob, publishJob, saveDraft, type Preview } from "./actions";
 import { Stepper } from "./stepper";
 import { Anuncios } from "./steps/anuncios";
 import { Campanha } from "./steps/campanha";
 import { Conjuntos } from "./steps/conjuntos";
-import { Criativos } from "./steps/criativos";
+import { Criativos, FILTROS_PADRAO, type FiltrosCriativos } from "./steps/criativos";
 import { CriativosSelecionados, Painel } from "./steps/painel";
+import { PresetMenu } from "./steps/preset-menu";
 import { Resumo } from "./steps/resumo";
+import { Switch } from "./steps/ui";
 import type { Draft, Lookups, UI } from "./types";
-import { Select } from "@/components/app/select";
-import { toast } from "sonner";
-import { cn } from "@/lib/utils";
+
+const SEM_CRIATIVO = "Selecione pelo menos um criativo na etapa de Criativos. Só o modo Catálogo dispensa criativos.";
+const SP = "America/Sao_Paulo";
+// formulário guardado no navegador enquanto não há rascunho no servidor (F5 devolve os dados; o passo volta ao 1)
+const LOCAL = "adsforge:criar-campanha";
 
 const PRESET_KEYS = ["objective", "conversionEvent", "budget", "bidStrategy", "bidAmount", "roasGoal", "creativeLevel", "campaignCount", "campaignsPerCreative", "adSetsPerCampaign", "adsPerCreative", "schedule"] as const;
 
@@ -28,11 +34,13 @@ const DEFAULTS: Draft = {
   budget: { mode: "CBO", amount: 50, type: "daily" },
   bidStrategy: "LOWEST_COST_WITHOUT_CAP",
   performanceGoal: "CONVERSIONS",
-  attribution: { click: 7, view: 1, engagedView: 0 },
+  attribution: { click: 1, view: 1, engagedView: 0 },
   creativeLevel: "AD",
   campaignCount: 1, campaignsPerCreative: 1, adSetsPerCampaign: 1, adsPerCreative: 1,
-  naming: { campaign: "{objetivo} | {conta} | {n}", adset: "Conjunto {conjunto_n}", ad: "{criativo} | {anuncio_n}" },
+  // anúncio vazio = nome do criativo (expand.ts)
+  naming: { campaign: "{objetivo} | {conta} | {n}", adset: "Conjunto {conjunto_n}", ad: "" },
   texts: { primaryTexts: [], headlines: [], descriptions: [], url: "", cta: "LEARN_MORE" },
+  urlTags: "utm_source=FB&utm_campaign={{campaign.id}}&utm_medium={{adset.id}}&utm_content={{ad.id}}&utm_term={{placement}}",
   creatives: [], accounts: [],
 };
 
@@ -55,24 +63,57 @@ const normalize = (c: Draft): Draft => ({
 export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Lookups; jobId?: string; initial: Draft; initialUI: UI }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
+  const [visited, setVisited] = useState<ReadonlySet<number>>(() => new Set([0]));
+  const [presetId, setPresetId] = useState<string | null>(null);
   const [cfg, setCfg] = useState<Draft>(() => normalize({ ...DEFAULTS, targeting: buildTargeting(initialUI.tform), ...initial }));
   const [ui, setUi] = useState<UI>(initialUI);
+  const [filtros, setF] = useState<FiltrosCriativos>(FILTROS_PADRAO);
   const [jobId, setJobId] = useState(jobInicial);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [confirmando, setConfirmando] = useState(false);
-  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [revisao, setRevisao] = useState(false); // janela de revisão antes de criar
+  const [tentou, setTentou] = useState(false); // clicou em "Criar Campanha" com pendência: os campos mostram o erro
+  const [pronto, setPronto] = useState(false); // já leu o formulário guardado no navegador
   const [now, setNow] = useState(() => Date.now());
 
   const set = (p: Draft) => { setCfg((c) => ({ ...c, ...p })); setPreview(null); };
   const setUI = (p: Partial<UI>) => { setUi((u) => ({ ...u, ...p })); setPreview(null); };
+  const setFiltros = (p: Partial<FiltrosCriativos>) => setF((f) => ({ ...f, ...p }));
   // grupos derivados da seleção/ordem; só entram quando o nível é GROUPS
   const buildConfig = (): Draft => normalize({ ...cfg, activateOnPublish: cfg.activateOnPublish ?? false, groups: cfg.creativeLevel === "GROUPS" ? groupsOf(cfg.creatives ?? [], ui.groupOf) : undefined });
   const ativar = cfg.activateOnPublish ?? false;
 
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(t); }, []);
+
+  // sem rascunho no servidor, o formulário volta do navegador (seleção, vista e dados dos passos)
+  useEffect(() => {
+    if (!jobInicial) {
+      try {
+        const s = JSON.parse(localStorage.getItem(LOCAL) ?? "null") as { cfg?: Draft; ui?: UI; view?: FiltrosCriativos["view"] } | null;
+        if (s?.cfg) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage só existe no navegador
+          setCfg(normalize({ ...DEFAULTS, targeting: buildTargeting((s.ui ?? initialUI).tform), ...s.cfg }));
+          if (s.ui) setUi(s.ui);
+          if (s.view) setF((f) => ({ ...f, view: s.view! }));
+        }
+      } catch { /* dado guardado inválido: começa do zero */ }
+    }
+    setPronto(true);
+    // só ao abrir a tela
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (pronto && !jobId) localStorage.setItem(LOCAL, JSON.stringify({ cfg, ui, view: filtros.view }));
+  }, [pronto, jobId, cfg, ui, filtros.view]);
+
+  // como na referência: o navegador pergunta antes de recarregar ou fechar a aba; sair pelo menu e voltar reabre no passo 1
+  useEffect(() => {
+    const aviso = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", aviso);
+    return () => { window.removeEventListener("beforeunload", aviso); setStep(0); };
+  }, []);
 
   // no último passo o resumo se calcula sozinho; qualquer edição zera `preview` e recalcula
   useEffect(() => {
@@ -90,126 +131,176 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
 
   async function salvar(): Promise<string | null> {
     setBusy(true);
-    const r = await saveDraft({ ...buildConfig(), _ui: ui } as Draft, jobId);
-    setBusy(false);
-    if (!r.ok) { setMsg({ ok: false, text: r.error }); return null; }
-    setJobId(r.id);
-    setSavedAt(Date.now());
-    toast.success("Rascunho salvo");
-    setNow(Date.now());
-    setMsg(null);
-    if (!jobId) router.replace(`/criar-campanha?rascunho=${r.id}`);
-    return r.id;
+    try {
+      const r = await saveDraft({ ...buildConfig(), _ui: ui } as Draft, jobId);
+      if (!r.ok) { toast.error(r.error || "Erro ao salvar rascunho"); return null; }
+      setJobId(r.id);
+      localStorage.removeItem(LOCAL); // daqui em diante o rascunho do servidor é que vale
+      toast.success("Rascunho salvo", { description: "Você pode continuar editando a qualquer momento pela fila" });
+      if (!jobId) router.replace(`/criar-campanha?rascunho=${r.id}`);
+      return r.id;
+    } catch {
+      toast.error("Erro ao salvar rascunho");
+      return null;
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function publicar() {
-    setConfirmando(false);
+    if (busy) return;
     const id = await salvar();
     if (!id) return;
     setBusy(true);
     const r = await publishJob(id, ativar ? { activateOnPublish: true, confirmActivate: true } : { activateOnPublish: false });
     setBusy(false);
-    if (!r.ok) return setMsg({ ok: false, text: r.error });
+    if (!r.ok) { setRevisao(false); return setMsg(r.error); }
+    localStorage.removeItem(LOCAL);
     router.push(`/fila?job=${id}`);
   }
 
   // preset de campanha: só copia os campos de campanha; lance volta a ser válido para o objetivo
   const aplicarPreset = (id: string) => {
-    const d = lk.presets.find((p) => p.id === id)?.data ?? {};
+    const p = lk.presets.find((x) => x.id === id);
+    const d = p?.data ?? {};
     const patch: Record<string, unknown> = {};
     for (const k of PRESET_KEYS) if (k in d) patch[k] = d[k];
     if (patch.objective || patch.bidStrategy) patch.bidStrategy = coerceBid((patch.objective ?? cfg.objective ?? "OUTCOME_SALES") as NonNullable<Draft["objective"]>, (patch.bidStrategy ?? cfg.bidStrategy ?? "LOWEST_COST_WITHOUT_CAP") as NonNullable<Draft["bidStrategy"]>);
     set(patch as Draft);
+    setPresetId(id);
+    if (p) toast.success(`Preset "${p.name}" aplicado!`);
+  };
+  const dadosPreset = () => {
+    const c = buildConfig() as Record<string, unknown>;
+    return Object.fromEntries(PRESET_KEYS.filter((k) => c[k] !== undefined).map((k) => [k, c[k]]));
   };
 
   const last = step === 3;
-  const issue = stepIssue(step, cfg, !!ui.existingOn && !cfg.existingCampaign) ?? (last ? (preview?.ok ? null : preview ? preview.errors[0] : "Calculando o resumo…") : null);
-  const props = { cfg, set, ui, setUI, lk };
-  const saved = savedAgo(savedAt, now);
   const nCriativos = cfg.creatives?.length ?? 0;
+  // hora atual no fuso de cada conta (início no passado / mínimo de 24 h)
+  const agoras = (cfg.accounts ?? []).map((a) => agoraEm(now, cfg.schedule?.tz === "single" ? SP : lk.accounts.find((x) => x.id === a.adAccountId)?.timezone));
+  // como na referência, o passo 1 nunca trava: sem criativo quem fica apagado é o "Continuar" dos passos seguintes
+  const pendencias = step === 0 ? [] : !nCriativos ? [SEM_CRIATIVO] : stepIssues(step, cfg, !!ui.existingOn && !cfg.existingCampaign, agoras);
+  const carregandoPlano = last && !pendencias.length && (previewBusy || !preview);
+  const issues = pendencias.length ? pendencias : last && preview && !preview.ok ? preview.errors : [];
+  const issue = issues.length > 0 || carregandoPlano;
+  const props = { cfg, set, ui, setUI, lk };
+
+  const go = (i: number) => { setStep(i); setVisited((v) => new Set(v).add(i)); };
+  // stepper: só passos já visitados; para frente, a etapa atual precisa estar completa
+  const irPara = (i: number) => {
+    if (i === step || !visited.has(i)) return;
+    if (i > step && issue) return void toast.warning("Complete a configuração desta etapa antes de avançar");
+    go(i);
+  };
 
   // única fonte dos handlers: a barra do topo e a do rodapé usam os mesmos botões (larguras da referência em `w`)
-  // preset em todos os passos (como na referência); a última opção leva à tela de presets
-  const preset = (
-    <div className="relative">
-      <Bookmark aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-      <Select aria-label="Selecionar preset" className={`${field} h-8 w-[180px] pl-8 pr-2.5 text-[13px] font-medium`} value="" onChange={(e) => { const v = e.target.value; if (v === "__gerenciar") router.push("/presets"); else if (v) aplicarPreset(v); }}>
-        <option value="">Selecionar preset</option>
-        {lk.presets.filter((p) => p.kind === "campaign").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        <option value="__gerenciar">Gerenciar presets…</option>
-      </Select>
-    </div>
-  );
-  const btnSalvar = (w: string) => <Button type="button" variant="outline" className={`text-[14px] ${w}`} disabled={busy} onClick={() => void salvar()}><Save /> Salvar rascunho</Button>;
-  const btnVoltar = (w: string) => <Button type="button" variant="outline" className={`text-[14px] ${w}`} disabled={step === 0 || busy} onClick={() => setStep(step - 1)}><ArrowLeft /> Voltar</Button>;
-  // com pendência o botão fica apagado e, ao clicar, diz o que falta (aviso no canto, como na referência)
+  // ícone com mr-2/ml-2 além do gap: 14px até o texto no topo (px-2.5) e 16px no rodapé (gap-2 px-3)
+  const pad = (rodape?: boolean) => (rodape ? "gap-2 px-3" : "px-2.5");
+  const btnSalvar = (w: string, rodape?: boolean) => <Button type="button" variant="outline" className={cn("text-[14px]", w, pad(rodape))} disabled={busy} onClick={() => void salvar()}>{busy ? <Loader2 className="mr-2 animate-spin" /> : <Save className="mr-2" />}Salvar rascunho</Button>;
+  const btnVoltar = (w: string, rodape?: boolean) => <Button type="button" variant="outline" className={cn("text-[14px]", w, pad(rodape))} disabled={step === 0 || busy} onClick={() => go(step - 1)}><ArrowLeft className="mr-2" />Voltar</Button>;
+  // passos 1-3: com pendência o botão fica apagado (sem clique) e a dica branca embaixo lista o que falta.
+  // último passo: continua clicável; o clique avisa, marca os campos e rola até o primeiro pendente
   const avancar = () => {
-    if (issue) { toast.error(issue); return; }
-    if (!last) setStep(step + 1);
-    else if (ativar) setConfirmando(true);
-    else void publicar();
+    if (!last) { if (!issue) go(step + 1); return; }
+    if (carregandoPlano) return;
+    if (issues.length) {
+      setTentou(true);
+      toast.warning("Complete a configuração desta etapa antes de criar as campanhas");
+      requestAnimationFrame(() => document.querySelector("main [aria-invalid=\"true\"]")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+      return;
+    }
+    setRevisao(true);
   };
-  const btnAvancar = (label: string, w: string) => (
-    <Button type="button" title={issue ?? undefined} aria-disabled={!!issue || undefined} disabled={busy} onClick={avancar}
-      className={cn("text-[14px]", w, last && "bg-emerald-500 text-white hover:bg-emerald-500/85", issue && "opacity-50")}>
-      {last ? <><Check /> {busy ? "Aguarde..." : createLabel(preview?.ok ? preview.totals.campaigns : undefined)}</> : <>{label} <ArrowRight /></>}
-    </Button>
+  const rotuloFinal = createLabel(preview?.ok ? preview.totals.campaigns : undefined);
+  const btnAvancar = (label: string, w: string, rodape?: boolean) => (
+    <Dica side="bottom" sideOffset={10} className="max-w-[300px]" text={issues.length > 0 && <ul className="space-y-1 text-xs">{issues.map((t) => <li key={t}>{t}</li>)}</ul>}>
+      {last ? (
+        <Button type="button" disabled={busy} aria-disabled={issue || undefined} onClick={avancar}
+          className={cn("bg-[#4ade80] text-[14px] text-[#06210f] hover:bg-[#4ade80]/90 aria-disabled:opacity-50 aria-disabled:hover:bg-[#4ade80]", w, pad(rodape))}>
+          {carregandoPlano ? <><Loader2 className="mr-2 animate-spin" />Carregando plano...</> : busy ? <><Loader2 className="mr-2 animate-spin" />Criando...</> : <><Check className="mr-2" />{rotuloFinal}</>}
+        </Button>
+      ) : (
+        <Button type="button" disabled={busy || issue} focusableWhenDisabled={issue} onClick={avancar}
+          className={cn("text-[14px] data-[disabled]:cursor-default data-[disabled]:opacity-50 data-[disabled]:hover:bg-primary", w, pad(rodape))}>
+          {label}<ArrowRight className="ml-2" />
+        </Button>
+      )}
+    </Dica>
   );
 
   return (
-    <div className="flex min-h-[calc(100svh-6.5rem)] flex-col gap-3">
-      <h1 className="sr-only">Criar campanha</h1>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="pt-9 text-[13px] text-muted-foreground">Passo {step + 1} de 4</p>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {preset}
+    <div className="flex min-h-[calc(100svh-6.5rem)] flex-col">
+      {/* referência: botões 8px abaixo da barra do topo no passo 1 e 16px nos demais (o main tem 24px); "Passo" em linha própria */}
+      <div className={cn("mb-4 flex flex-col gap-1", step === 0 ? "-mt-2 lg:-mt-4" : "lg:-mt-2")}>
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <PresetMenu presets={lk.presets.filter((p) => p.kind === "campaign")} aplicado={presetId} onAplicar={aplicarPreset} onLimpar={() => setPresetId(null)} dados={dadosPreset} onSalvo={setPresetId} />
           {btnSalvar("min-w-[152px]")}
-          {saved && <span className="text-[11px] text-muted-foreground" aria-live="polite">{saved}</span>}
           {btnVoltar("min-w-[90px]")}
           {btnAvancar("Continuar", "min-w-[113px]")}
         </div>
+        <p className="text-sm text-muted-foreground">Passo {step + 1} de 4</p>
       </div>
-      <Stepper step={step} onGo={setStep} ok={[0, 1, 2, 3].map((i) => !stepIssue(i, cfg, !!ui.existingOn && !cfg.existingCampaign))} />
+      <div className="mb-5"><Stepper step={step} onGo={irPara} visited={visited} /></div>
 
-      {/* coluna principal flexível + coluna direita fixa de 380px (no 1º passo sem criativo fica vazia, mas reservada) */}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div key={step} className="animate-in fade-in-0 slide-in-from-right-2 min-w-0 space-y-3 duration-200">
-          {step === 0 && <Criativos {...props} />}
+      {/* coluna principal + coluna direita (340px até 1280, 380px depois; some abaixo de 1024, como na referência); a direita
+          acompanha a altura da esquerda e a lista de criativos rola por dentro; troca de passo instantânea */}
+      <div className="grid flex-1 content-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:content-normal xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0 space-y-3">
+          {step === 0 && <Criativos {...props} filtros={filtros} setFiltros={setFiltros} />}
           {step === 1 && <Campanha {...props} />}
           {step === 2 && <Conjuntos {...props} />}
-          {step === 3 && (
-            <>
-              <Anuncios {...props} />
-              <Resumo preview={preview} busy={previewBusy} cfg={cfg} onRefresh={() => setPreview(null)} />
-            </>
-          )}
+          {step === 3 && <Anuncios {...props} tentou={tentou} />}
         </div>
-        {/* grudada ao rolar; altura até a barra de baixo, com a lista de criativos rolando por dentro */}
-        {(step > 0 || nCriativos > 0) && <div className="flex flex-col gap-3 lg:sticky lg:top-16 lg:h-[calc(100svh-320px)] lg:min-h-[480px]">
-          {step > 0 && <Painel cfg={cfg} ui={ui} lk={lk} />}
-          <CriativosSelecionados cfg={cfg} lk={lk} onRemove={(id) => set({ creatives: (cfg.creatives ?? []).filter((x) => x !== id) })} />
-        </div>}
-      </div>
-
-      <div className="mt-auto flex items-center justify-between gap-2 border-t border-white/8 pt-4">
-        <div className="flex items-center gap-2">{btnSalvar("min-w-[158px]")}{btnVoltar("min-w-[96px]")}</div>
-        {btnAvancar("Próximo", "min-w-[109px]")}
-      </div>
-
-      {msg && <p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "" : "text-destructive"}`}>{msg.text}</p>}
-
-      {confirmando && (
-        <div role="dialog" aria-modal="true" aria-label="Confirmar ativação" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="max-w-md space-y-3 rounded-xl border bg-background p-5">
-            <h2 className="font-medium">Ativar ao publicar?</h2>
-            <p className="text-sm">As campanhas vão começar a gastar assim que forem criadas.</p>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setConfirmando(false)}>Cancelar</Button>
-              <Button type="button" variant="destructive" onClick={() => void publicar()}>Publicar e ativar</Button>
+        {(step > 0 || nCriativos > 0) && (
+          <div className="relative hidden lg:block">
+            <div className="flex flex-col gap-3 lg:absolute lg:inset-0 lg:overflow-hidden">
+              {step > 0 && <Painel cfg={cfg} ui={ui} lk={lk} />}
+              {nCriativos > 0 && <CriativosSelecionados cfg={cfg} lk={lk} onRemove={(id) => set({ creatives: (cfg.creatives ?? []).filter((x) => x !== id) })} />}
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
+
+      {msg && <p role="alert" className="mt-3 text-sm text-destructive">{msg}</p>}
+
+      <div className="mt-8 flex items-center justify-between gap-2 border-t border-border pb-14 pt-6">
+        <div className="flex items-center gap-2">{btnSalvar("min-w-[158px]", true)}{btnVoltar("min-w-[96px]", true)}</div>
+        {btnAvancar("Próximo", "min-w-[109px]", true)}
+      </div>
+
+      {/* revisão antes de criar (pausadas ou ativas): resumo completo, status e Voltar / Salvar rascunho / Criar (Ctrl+Enter) */}
+      <Dialog.Root open={revisao} onOpenChange={(o) => { if (!busy) setRevisao(o); }}>
+        <Dialog.Portal>
+          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+          <Dialog.Popup
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void publicar(); } }}
+            className="fixed left-1/2 top-1/2 z-50 flex h-[90vh] w-[min(1024px,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[14px] border border-border bg-background p-0 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0"
+          >
+            <div className="px-6 pb-3 pt-5 pr-12">
+              <Dialog.Title className="text-lg font-semibold leading-none">Revise antes de criar</Dialog.Title>
+              <Dialog.Description className="mt-2 text-sm text-muted-foreground">Confira contas, estrutura, orçamento e nomes. Nada é enviado à Meta até você clicar em {rotuloFinal}.</Dialog.Description>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-4">
+              <Resumo preview={preview} busy={previewBusy} cfg={cfg} onRefresh={() => setPreview(null)} />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
+              <label className={cn("flex items-center gap-3 rounded-[10px] px-3 py-2 text-sm", ativar ? "bg-emerald-400/10 text-emerald-400" : "bg-amber-400/10 text-amber-400")}>
+                <Switch on={ativar} tone="green" disabled={busy} label="Ativar ao publicar" onChange={(v) => set({ activateOnPublish: v })} />
+                {ativar ? "Ativa: as campanhas começam a gastar assim que forem criadas." : "Pausada: as campanhas são criadas sem gastar."}
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <Dialog.Close disabled={busy} render={<Button type="button" variant="outline" />}>Voltar</Dialog.Close>
+                <Button type="button" variant="outline" disabled={busy} onClick={() => void salvar()}><Save className="mr-2" />Salvar rascunho</Button>
+                <Button type="button" disabled={busy || !preview?.ok} onClick={() => void publicar()} className="bg-[#4ade80] text-[#06210f] hover:bg-[#4ade80]/90">
+                  {busy ? <><Loader2 className="mr-2 animate-spin" />{(preview?.ok ? preview.totals.campaigns : 1) > 1 ? "Criando Campanhas..." : "Criando..."}</> : <><Check className="mr-2" />{rotuloFinal}</>}
+                </Button>
+              </div>
+            </div>
+            <Dialog.Close aria-label="Fechar" disabled={busy} className="absolute right-4 top-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 disabled:pointer-events-none"><X className="size-4" /></Dialog.Close>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Geist_Mono } from "next/font/google";
-import { Toaster } from "sonner";
+import { AppToaster } from "@/components/app-toaster";
 import "./globals.css";
 
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -10,8 +10,8 @@ export const metadata: Metadata = {
   description: "Criação em massa de campanhas Meta Ads",
 };
 
-// aplica o tema salvo antes da pintura para não piscar; o padrão é o escuro
-const themeScript = `try{if(localStorage.getItem('tema')!=='claro')document.documentElement.classList.add('dark')}catch(e){document.documentElement.classList.add('dark')}`;
+// aplica o tema salvo antes da pintura para não piscar; o padrão é o escuro e "sistema" segue o aparelho
+const themeScript = `try{var t=localStorage.getItem('tema');if(t!=='claro'&&!(t==='sistema'&&matchMedia('(prefers-color-scheme: light)').matches))document.documentElement.classList.add('dark')}catch(e){document.documentElement.classList.add('dark')}`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -21,8 +21,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full flex flex-col">
         {children}
-        {/* avisos no canto de baixo à direita, ao lado do botão de ajuda (como no painel de referência) */}
-        <Toaster theme="dark" position="bottom-right" richColors offset={{ right: 84, bottom: 24 }} />
+        <AppToaster />
       </body>
     </html>
   );

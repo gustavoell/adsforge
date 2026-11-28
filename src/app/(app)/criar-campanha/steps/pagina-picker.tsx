@@ -1,0 +1,119 @@
+"use client";
+import { Popover } from "@base-ui/react/popover";
+import { Check, ChevronDown, Search } from "lucide-react";
+import { useRef, useState } from "react";
+import { Facebook } from "@/components/app/facebook-icon";
+import { cn } from "@/lib/utils";
+import type { PageOpt } from "../types";
+import { caixa } from "./account-picker";
+
+// ícones de marca (tabler, traço 2) que o lucide não tem, como na referência
+const tabler = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+export { Facebook };
+const Instagram = ({ className }: { className?: string }) => <svg {...tabler} className={className}><path d="M4 8a4 4 0 0 1 4 -4h8a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-8a4 4 0 0 1 -4 -4z" /><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /><path d="M16.5 7.5v.01" /></svg>;
+
+// gatilho de largura total: 36px, fundo branco/6, borda do campo, 14/500, seta de 14px a 50%
+const gatilho = "flex h-9 w-full cursor-pointer items-center gap-2 rounded-[8px] border border-input bg-input/30 px-3 py-2 text-left text-[14px] font-medium outline-none transition-colors hover:bg-input/50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[popup-open]:border-ring";
+
+// busca de 32px com lupa por dentro (padding 4 12 4 32) e borda ciano no foco
+function Busca({ ref, value, onChange, placeholder }: { ref?: React.Ref<HTMLInputElement>; value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <div className="relative">
+      <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 opacity-50" />
+      <input ref={ref} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder.replace(/\.\.\.$/, "")} className="h-8 w-full rounded-[8px] border border-input bg-input/30 py-1 pl-8 pr-3 text-[14px] outline-none transition-colors placeholder:text-muted-foreground focus:border-[rgb(0,166,226)]" />
+    </div>
+  );
+}
+
+// página da conta: caixa de 400px, 4px abaixo e alinhada à esquerda; linha de 56px com caixa de marcar, ícone do Facebook e nome
+export function PaginaPicker({ pages, value, onPick, necessario = 1, invalid }: { pages: PageOpt[]; value: string; onPick: (p: PageOpt) => void; necessario?: number; invalid?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const busca = useRef<HTMLInputElement>(null);
+  const f = q.trim().toLowerCase();
+  const vis = pages.filter((p) => !f || p.name.toLowerCase().includes(f) || p.fbPageId.includes(f));
+  const sel = pages.find((p) => p.fbPageId === value);
+  const abrir = (o: boolean) => { setOpen(o); if (!o) setQ(""); };
+  return (
+    <Popover.Root open={open} onOpenChange={abrir}>
+      <Popover.Trigger aria-label="Página" aria-invalid={invalid || undefined} className={cn(gatilho, invalid && "border-[rgb(234,81,83)]")}>
+        {sel && <Facebook className="size-4 shrink-0 text-[oklch(0.546_0.245_262.881)]" />}
+        <span className={cn("min-w-0 flex-1 truncate", !sel && "text-muted-foreground")}>{sel?.name ?? (value || "Selecione…")}</span>
+        <ChevronDown className="size-4 shrink-0 opacity-50" />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
+          <Popover.Popup initialFocus={busca} className={cn(caixa, "w-[400px] max-w-[var(--available-width)]")}>
+            <div className="space-y-2 border-b border-border p-2">
+              <p className="text-xs text-muted-foreground">Necessário: <b className="font-medium text-foreground">{necessario} {necessario === 1 ? "anúncio" : "anúncios"}</b> · {pages.length} páginas disponíveis</p>
+              <Busca ref={busca} value={q} onChange={setQ} placeholder="Buscar por nome ou ID..." />
+            </div>
+            <ul role="listbox" aria-label="Páginas" className="h-[250px] space-y-1 overflow-y-auto p-1">
+              {vis.map((p) => {
+                const on = p.fbPageId === value;
+                return (
+                  <li key={p.id} role="option" aria-selected={on}>
+                    <button type="button" onClick={() => { onPick(p); abrir(false); }} className={cn("flex min-h-14 w-full items-center gap-3 rounded-[8px] border p-2 text-left transition-colors", on ? "border-primary/30 bg-primary/10" : "border-transparent hover:bg-accent")}>
+                      <span aria-hidden className={cn("flex size-4 shrink-0 items-center justify-center rounded-[4px] border", on ? "border-primary bg-primary text-white" : "border-input bg-input/30")}>{on && <Check className="size-3" strokeWidth={3} />}</span>
+                      <Facebook className="size-4 shrink-0 text-[oklch(0.546_0.245_262.881)]" />
+                      <span className="min-w-0 flex-1 truncate text-[14px]">{p.name}</span>
+                    </button>
+                  </li>
+                );
+              })}
+              {!vis.length && <li className="p-4 text-center text-sm text-muted-foreground">Nenhuma página encontrada para esta busca</li>}
+            </ul>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+// perfil do Instagram (escolha única; vazio = o Instagram da página): caixa de 320px com busca e lista de até 240px
+export function InstagramPicker({ pages, value, onChange }: { pages: PageOpt[]; value?: string; onChange: (id?: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const busca = useRef<HTMLInputElement>(null);
+  const perfis = [...new Map(pages.filter((p) => p.igId).map((p) => [p.igId!, p.igUser])).entries()]; // um por perfil
+  const f = q.trim().toLowerCase().replace(/^@/, "");
+  const vis = perfis.filter(([id, user]) => !f || id.includes(f) || (user ?? "").toLowerCase().includes(f));
+  const sel = perfis.find(([id]) => id === value);
+  const abrir = (o: boolean) => { setOpen(o); if (!o) setQ(""); };
+  return (
+    <Popover.Root open={open} onOpenChange={abrir}>
+      <Popover.Trigger aria-label="Perfis do Instagram" className={gatilho}>
+        <Instagram className="size-4 shrink-0 text-pink-500" />
+        <span className={cn("min-w-0 flex-1 truncate", !value && "text-muted-foreground")}>{sel ? `@${sel[1] ?? sel[0]}` : value || "Automático (Instagram da página)"}</span>
+        <ChevronDown className="size-3.5 shrink-0 opacity-50" />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
+          <Popover.Popup initialFocus={busca} className={cn(caixa, "w-[320px] max-w-[var(--available-width)]")}>
+            <div className="border-b border-border p-2"><Busca ref={busca} value={q} onChange={setQ} placeholder="Buscar por @username ou ID..." /></div>
+            {!vis.length ? <p className="p-3 text-xs text-muted-foreground">Nenhum perfil do Instagram vinculado a esta conta de anúncio na BM</p> : (
+              <ul role="listbox" aria-label="Perfis do Instagram" className="max-h-60 space-y-1 overflow-y-auto p-1">
+                {vis.map(([id, user]) => {
+                  const on = id === value;
+                  return (
+                    <li key={id} role="option" aria-selected={on}>
+                      {/* clicar no escolhido volta ao automático */}
+                      <button type="button" onClick={() => { onChange(on ? undefined : id); abrir(false); }} className={cn("flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left transition-colors", on ? "bg-primary/10" : "hover:bg-accent")}>
+                        <Instagram className="size-4 shrink-0 text-pink-500" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[14px]">@{user ?? id}</span>
+                          <span className="block truncate font-mono text-[10px] text-muted-foreground">ID: {id}</span>
+                        </span>
+                        {on && <Check className="size-4 shrink-0 text-primary" />}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
