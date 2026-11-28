@@ -51,6 +51,15 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
   // lotes abertos: abrem e fecham na hora (sem recarregar a página), vários ao mesmo tempo, como na referência
   const [abertos, setAbertos] = useState<Set<string>>(() => new Set(openId ? [openId] : []));
   const [itensDe, setItensDe] = useState<Record<string, FilaItem[]>>(() => (openId ? { [openId]: items } : {}));
+  // o Next guarda esta tela ao sair; ao voltar de "Criar Campanha" com ?job=, abre o lote novo mesmo assim
+  const [visto, setVisto] = useState({ openId, items });
+  if (visto.openId !== openId || visto.items !== items) {
+    setVisto({ openId, items });
+    if (openId) {
+      if (visto.openId !== openId) setAbertos((a) => new Set(a).add(openId));
+      setItensDe((m) => ({ ...m, [openId]: items }));
+    }
+  }
   const carregar = (id: string) => void itensDoLote(id).then((r) => { if (r.ok) setItensDe((m) => ({ ...m, [id]: r.items })); else setMsg(r.error); });
   const alternar = (id: string) => {
     const abrir = !abertos.has(id);
@@ -253,7 +262,8 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
                         <div className="mt-4">
                           <div className="mb-1.5 flex items-center justify-between text-xs"><span className="text-[11px] text-muted-foreground">Progresso</span><span className="text-[13px] font-semibold tabular-nums">{seg.pct}%</span></div>
                           <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-primary/20" role="progressbar" aria-valuenow={seg.pct} aria-valuemin={0} aria-valuemax={100}>
-                            <div className="h-full bg-primary transition-all" style={{ width: `${seg.donePct}%` }} />
+                            {/* concluído: degradê verde por cima do trilho azul, como na referência; em andamento, azul */}
+                            <div className={`h-full transition-all ${j.status === "done" ? "bg-gradient-to-r from-[#4ade80] to-[#4ade80]/80" : "bg-primary"}`} style={{ width: `${seg.donePct}%` }} />
                             <div className="h-full bg-red-500 transition-all" style={{ width: `${seg.failPct}%` }} />
                           </div>
                         </div>
