@@ -3,7 +3,7 @@ import { appSecretOf } from "@/lib/meta/app-secret";
 import { MetaError, type GraphOpts } from "@/lib/meta/client";
 import { errorKindOf } from "@/lib/bulk/queue";
 import type { BulkItem, BulkJob } from "@/lib/db-types";
-import type { WorkerDb } from "./db";
+import { detalheDoErro, type WorkerDb } from "./db";
 
 type Graph = <T>(token: string, path: string, opts?: GraphOpts) => Promise<T>;
 export type Deps = { graph: Graph; db: WorkerDb; now: () => Date };
@@ -51,7 +51,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
   };
   // needs_check só é limpo em sucesso/adoção ou após lookup vazio; falhar nunca o limpa
   const fail = async (error: string, needsCheck = false, meta?: MetaError | null, kind = errorKindOf(meta?.kind, meta?.code, meta?.subcode)) => {
-    await finish({ status: "failed", error, error_kind: kind, ...(needsCheck ? { needs_check: true } : {}) });
+    await finish({ status: "failed", error, error_kind: kind, ...detalheDoErro(meta), ...(needsCheck ? { needs_check: true } : {}) });
     await db.failDescendants(item.id, PARENT_FAILED, "cascata"); // filhos que nunca rodaram: classe Cascade, como na referência
     return `failed: ${error}`;
   };
@@ -97,6 +97,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
           needs_check: check,
           error: meta?.userMessage ?? GENERIC,
           error_kind: kind,
+          ...detalheDoErro(meta),
         });
         return `retry ${attempts}: ${meta ? `${meta.kind} ${meta.code}` : String((e as Error)?.message ?? e)}`;
       }
@@ -118,7 +119,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
 
   async function run(): Promise<string> {
     if (item.fb_id) {
-      await finish({ status: "done", error: null, error_kind: null, needs_check: false });
+      await finish({ status: "done", error: null, error_kind: null, needs_check: false, ...detalheDoErro() });
       return `done (já tinha fb_id ${item.fb_id})`;
     }
     const acc = await db.getAccount(item.ad_account_id);
@@ -136,7 +137,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
     const adopt = async () => {
       const id = await lookup(lookupPath);
       if (!id) return null;
-      await finish({ status: "done", fb_id: id, error: null, error_kind: null, needs_check: false });
+      await finish({ status: "done", fb_id: id, error: null, error_kind: null, needs_check: false, ...detalheDoErro() });
       return `done (adotado ${id})`;
     };
 
@@ -163,7 +164,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
       if (adopted) return adopted;
       throw new Uncertain(e);
     }
-    await finish({ status: "done", fb_id: res.id, error: null, error_kind: null, needs_check: false });
+    await finish({ status: "done", fb_id: res.id, error: null, error_kind: null, needs_check: false, ...detalheDoErro() });
     return `done ${res.id}`;
 
     async function lookup(edge: string) {

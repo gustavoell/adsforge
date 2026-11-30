@@ -1,8 +1,33 @@
 import { createClient } from "@supabase/supabase-js";
 import { env } from "@/lib/env";
 import type { BulkItem, BulkJob, Media, MediaUpload } from "@/lib/db-types";
+import type { MetaError } from "@/lib/meta/client";
 
-export type ItemPatch = Partial<Pick<BulkItem, "status" | "fb_id" | "error" | "error_kind" | "attempts" | "next_attempt_at" | "needs_check" | "payload">>;
+export type ItemPatch = Partial<Pick<BulkItem, "status" | "fb_id" | "error" | "error_kind" | "attempts" | "next_attempt_at" | "needs_check" | "payload"
+  | "error_code" | "error_subcode" | "error_user_title" | "error_user_msg" | "error_raw">>;
+
+// detalhe do erro da Meta (migração 0012); sem MetaError fica tudo nulo, para não sobrar o de uma tentativa anterior
+export const detalheDoErro = (m?: MetaError | null) => ({
+  error_code: m?.code || null, // 0 = rede ou tempo esgotado: não é código da Meta
+  error_subcode: m?.subcode ?? null,
+  error_user_title: m?.userTitle ?? null,
+  // userMessage cai na mensagem original quando a Meta não manda error_user_msg: aí ela já está em error_raw
+  error_user_msg: m?.raw && m.userMessage !== m.raw ? m.userMessage : null,
+  error_raw: m?.raw ?? null,
+});
+const DETALHE = Object.keys(detalheDoErro());
+// shortcut: banco sem a 0012 recusa as colunas (42703 ou PGRST204); grava sem elas e as próximas já vão sem até o worker reiniciar.
+// Tirar quando todos os bancos tiverem a 0012
+let sem0012 = false;
+async function gravar<R extends { error: { code?: string } | null }>(patch: object, write: (p: object) => PromiseLike<R>): Promise<R> {
+  const sem = () => Object.fromEntries(Object.entries(patch).filter(([k]) => !DETALHE.includes(k)));
+  if (sem0012) return write(sem());
+  const r = await write(patch);
+  if (!["42703", "PGRST204"].includes(r.error?.code ?? "") || !Object.keys(patch).some((k) => DETALHE.includes(k))) return r;
+  sem0012 = true;
+  console.warn("[worker] banco sem a migração 0012: o detalhe do erro da Meta não será gravado");
+  return write(sem());
+}
 
 // Tudo o que o worker lê/grava. A implementação Supabase usa a service role (fora do Next).
 export interface WorkerDb {
@@ -41,6 +66,8 @@ export function supabaseWorkerDb(): WorkerDb {
   const sb = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  // falha em massa (cascata, conexão, conta): sem detalhe próprio da Meta
+  const falha = (error: string, error_kind: string) => ({ status: "failed", error, error_kind, ...detalheDoErro() });
   const db: WorkerDb = {
     async claimNext(exclude) {
       const rows = ok(await sb.rpc("claim_bulk_item", { p_exclude: exclude })) as BulkItem[] | null;
@@ -60,7 +87,7 @@ export function supabaseWorkerDb(): WorkerDb {
       return (ok(await sb.from("members").select("name").eq("user_id", userId).maybeSingle()) as { name: string } | null)?.name ?? null;
     },
     async updateItem(id, claimToken, patch) {
-      return (ok(await sb.from("bulk_items").update(patch).eq("id", id).eq("claim_token", claimToken!).select("id")) as unknown[]).length > 0;
+      return (ok(await gravar(patch, (p) => sb.from("bulk_items").update(p).eq("id", id).eq("claim_token", claimToken!).select("id"))) as unknown[]).length > 0;
     },
     async touch(id, claimToken) {
       return ok(await sb.rpc("touch_bulk_item", { p_id: id, p_token: claimToken })) === true;
@@ -68,18 +95,18 @@ export function supabaseWorkerDb(): WorkerDb {
     async failDescendants(id, error, errorKind = "outro") {
       let parents = [id];
       while (parents.length) {
-        const rows = ok(await sb.from("bulk_items").update({ status: "failed", error, error_kind: errorKind }).in("parent_id", parents).eq("status", "pending").select("id")) as { id: string }[];
+        const rows = ok(await gravar(falha(error, errorKind), (p) => sb.from("bulk_items").update(p).in("parent_id", parents).eq("status", "pending").select("id"))) as { id: string }[];
         parents = rows.map((r) => r.id);
       }
     },
     async failPendingByConnection(connectionId, error, errorKind = "conexao") {
       const accs = (ok(await sb.from("ad_accounts").select("id").eq("connection_id", connectionId)) as { id: string }[]).map((a) => a.id);
       if (!accs.length) return [];
-      const rows = ok(await sb.from("bulk_items").update({ status: "failed", error, error_kind: errorKind }).in("ad_account_id", accs).eq("status", "pending").select("job_id")) as { job_id: string }[];
+      const rows = ok(await gravar(falha(error, errorKind), (p) => sb.from("bulk_items").update(p).in("ad_account_id", accs).eq("status", "pending").select("job_id"))) as { job_id: string }[];
       return [...new Set(rows.map((r) => r.job_id))];
     },
     async failPendingByAccount(adAccountId, error, errorKind = "permissao") {
-      const rows = ok(await sb.from("bulk_items").update({ status: "failed", error, error_kind: errorKind }).eq("ad_account_id", adAccountId).eq("status", "pending").select("job_id")) as { job_id: string }[];
+      const rows = ok(await gravar(falha(error, errorKind), (p) => sb.from("bulk_items").update(p).eq("ad_account_id", adAccountId).eq("status", "pending").select("job_id"))) as { job_id: string }[];
       return [...new Set(rows.map((r) => r.job_id))];
     },
     async getAccount(id) {

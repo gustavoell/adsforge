@@ -54,6 +54,25 @@ describe("expand: payloads", () => {
     expect(bulkConfigSchema.safeParse({ ...base, urlTags: "a\nb" }).success).toBe(false);
     expect(bulkConfigSchema.safeParse({ ...base, urlTags: "x".repeat(1001) }).success).toBe(false);
   });
+  it("{{sequencial:XX}} começa em 1 com a largura igual ao número de X; número continua sendo o início", () => {
+    const tags = of(run({ urlTags: "a={{sequencial:XX}}&b={{sequencial:XXX}}&c={{sequencial:05}}&d={{sequencial}}&e={{sequencial:xx}}" }), "ad").map((i) => i.payload.urlTags);
+    expect(tags).toEqual(["a=01&b=001&c=05&d=1&e=01", "a=02&b=002&c=06&d=2&e=02", "a=03&b=003&c=07&d=3&e=03"]);
+  });
+  it("Messenger: messenger_home e story saem; sem posição o Messenger sai da lista; sem plataforma nenhuma, recusa", () => {
+    const alvo = (t: object) => of(run({ targeting: { geo_locations: { countries: ["BR"] }, ...t } }), "adset")[0].payload.targeting;
+    expect(alvo({ publisher_platforms: ["facebook", "messenger"], facebook_positions: ["feed", "story"], messenger_positions: ["messenger_home", "story"] }))
+      .toEqual({ geo_locations: { countries: ["BR"] }, publisher_platforms: ["facebook"], facebook_positions: ["feed", "story"] });
+    expect(alvo({ publisher_platforms: ["messenger"], messenger_positions: ["sponsored_messages", "story"] })).toMatchObject({ publisher_platforms: ["messenger"], messenger_positions: ["sponsored_messages"] });
+    expect(alvo({ publisher_platforms: ["facebook"], facebook_positions: ["feed"] })).toEqual({ geo_locations: { countries: ["BR"] }, publisher_platforms: ["facebook"], facebook_positions: ["feed"] });
+    const so = { geo_locations: { countries: ["BR"] }, publisher_platforms: ["messenger"], messenger_positions: ["messenger_home"] };
+    expect(() => run({ targeting: so })).toThrow(/Posicionamentos inválidos/);
+    expect(so).toEqual({ geo_locations: { countries: ["BR"] }, publisher_platforms: ["messenger"], messenger_positions: ["messenger_home"] }); // o config não é alterado
+  });
+  it("campanha existente com o modelo de nome vazio (o rascunho não guarda o nome dela) usa o nome real", () => {
+    const r = run({ existingCampaign: { id: "120000000001", name: "Black Friday", budgetMode: "ABO" }, naming: { ...base.naming, campaign: "" } });
+    expect(of(r, "campaign").map((i) => [i.name, i.payload.name])).toEqual([["Black Friday", "Black Friday"]]);
+    expect(r.warnings).toEqual([]);
+  });
   it("modelo de nome do anúncio vazio usa o nome do criativo", () => {
     const r = run({ naming: { ...base.naming, ad: "" } });
     expect(of(r, "ad").map((i) => i.name)).toEqual(["va", "vb", "vc"]);

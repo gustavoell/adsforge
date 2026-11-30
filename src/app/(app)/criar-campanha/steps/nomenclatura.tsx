@@ -5,7 +5,7 @@ import { ArrowDown01, Calendar, Check, ChevronDown, Code, Copy, Database, Dollar
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Facebook } from "@/components/app/facebook-icon";
 import { Button } from "@/components/ui/button";
-import { DATE_FORMATS_BR, DATE_FORMATS_US, MAX_NAME_BYTES, renderName, type NameVars } from "@/lib/naming";
+import { DATE_FORMATS_BR, DATE_FORMATS_US, MAX_NAME_BYTES, posListaVars, renderName, type NameVars } from "@/lib/naming";
 import { planShape, type BulkConfig } from "@/lib/bulk/schema";
 import { cn } from "@/lib/utils";
 import { salvarNamingPreset } from "../../presets/actions";
@@ -180,8 +180,9 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
   const [newVar, setNewVar] = useState<{ name: string; value: string } | null>(null);
   const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "_").slice(0, 20); // "Será usada como" da referência
   const [copied, setCopied] = useState(false);
-  // lista de variáveis: pelo "{{" digitado (fixed nas coordenadas do cursor, como na referência) ou pelo botão </> (all = todas, presa à direita)
-  const [ac, setAc] = useState<{ from: number; items: string[]; idx: number; all?: boolean; top?: number; left?: number } | null>(null);
+  // lista de variáveis: pelo "{{" digitado (no cursor, filha do Popup) ou pelo botão </> (all = todas, presa à direita do campo)
+  const [ac, setAc] = useState<{ from: number; items: string[]; idx: number; all?: boolean; top?: number; bottom?: number; left?: number; alt?: number } | null>(null);
+  const popup = useRef<HTMLDivElement>(null);
   const ed = useRef<HTMLDivElement>(null);
   const cursor = useRef<number | null>(null); // onde pôr o cursor quando o modelo muda por fora da digitação
   const primeiro = useRef<HTMLDivElement>(null);
@@ -226,8 +227,11 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
     setTpl(v);
     const m = /\{\{([\w:]*)$/.exec(v.slice(0, k)); // como na referência, a lista abre com "{{"
     const items = m ? lista().filter((t) => t.slice(1).startsWith(m[1])).slice(0, 8) : [];
-    const s = getSelection(), r = m && items.length && s?.rangeCount ? s.getRangeAt(0).getBoundingClientRect() : null;
-    setAc(m && r ? { from: k - m[0].length, items, idx: 0, top: r.bottom + 6, left: r.left } : null);
+    const s = getSelection(), p = popup.current, r = m && items.length && p && s?.rangeCount ? s.getRangeAt(0).getBoundingClientRect() : null;
+    if (!m || !p || !r) return setAc(null);
+    // coordenadas no Popup: só a borda dele corta a lista, não a rolagem da seção
+    const c = p.getBoundingClientRect();
+    setAc({ from: k - m[0].length, items, idx: 0, ...posListaVars({ x: c.left + p.clientLeft, y: c.top + p.clientTop, w: p.clientWidth, h: p.clientHeight }, r) });
   }
   function pick(token: string) {
     if (!ac) return;
@@ -241,7 +245,12 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
   }
   function onKeyDown(e: React.KeyboardEvent) {
     if (ac) {
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); return setAc({ ...ac, idx: (ac.idx + (e.key === "ArrowDown" ? 1 : ac.items.length - 1)) % ac.items.length }); }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const idx = (ac.idx + (e.key === "ArrowDown" ? 1 : ac.items.length - 1)) % ac.items.length;
+        popup.current?.querySelectorAll("ul[aria-label=Variáveis] li")[idx]?.scrollIntoView({ block: "nearest" }); // o item realçado nunca fica escondido; o mouse realça por mousemove, que essa rolagem não dispara
+        return setAc({ ...ac, idx });
+      }
       if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); return pick(ac.items[ac.idx]); }
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return setAc(null); } // fecha só a lista
     }
@@ -346,6 +355,21 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
   ));
   // prontos (só campanha) + salvos, num grupo só: "PRESETS PARA CAMPANHA"
   const opcoes = [...(level === "campaign" ? Object.entries(PRONTOS).map(([k, p]) => [k, p.name] as const) : []), ...presets.map((p) => [p.id, p.name] as const)];
+  const listaVars = ac && (
+    <ul role="listbox" aria-label="Variáveis" onMouseDown={(e) => e.preventDefault()} style={ac.all ? undefined : { top: ac.top, bottom: ac.bottom, left: ac.left, maxHeight: ac.alt }} className={cn("absolute z-10 max-h-[320px] overflow-auto rounded-[10px] border border-border bg-card py-1 shadow-xl", ac.all ? "right-0 top-full mt-1 w-[280px]" : "w-[262px]")}>
+      {ac.items.map((t, i) => {
+        const c = INFO.get(t);
+        return (
+          <li key={t} role="option" aria-selected={i === ac.idx} title={ex(t) || undefined} onMouseDown={(e) => { e.preventDefault(); pick(t); }} onMouseMove={() => setAc((a) => a && a.idx !== i ? { ...a, idx: i } : a)}
+            className={cn("flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm transition-colors", i === ac.idx ? "bg-accent text-accent-foreground" : "hover:bg-accent/50")}>
+            <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: hexOf(t) }} />
+            <span className="min-w-0 flex-1 truncate font-medium">{c?.label ?? t.slice(1, -1)}</span>
+            <span className="ml-auto shrink-0 text-xs text-muted-foreground">{t.slice(1, -1)}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
   return (
     <Dialog.Root open={open} onOpenChange={(o, d) => {
       if (o) return;
@@ -356,7 +380,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
         {/* w-screen e 50vw: o Base UI reserva a barra de rolagem (scrollbar-gutter) e inset-0/left-1/2 ficariam 15px para a esquerda */}
         <Dialog.Backdrop className="fixed inset-y-0 left-0 z-50 w-screen bg-black/50 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
         {/* janela da referência: até 1280 de largura, 85% da altura da tela, 24px em volta dos painéis, sem barra nem rodapé, variáveis à esquerda (o foco inicial cai em "Copiar"); abaixo de 1024 os painéis empilham */}
-        <Dialog.Popup className="fixed left-[50vw] top-1/2 z-50 flex h-[90vh] w-full max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[14px] border border-border bg-background shadow-lg outline-none transition-[opacity,scale] duration-300 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 sm:h-[85vh] sm:max-w-[calc(100%-2rem)] sm:p-6 md:max-w-4xl lg:max-w-7xl">
+        <Dialog.Popup ref={popup} className="fixed left-[50vw] top-1/2 z-50 flex h-[90vh] w-full max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[14px] border border-border bg-background shadow-lg outline-none transition-[opacity,scale] duration-300 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 sm:h-[85vh] sm:max-w-[calc(100%-2rem)] sm:p-6 md:max-w-4xl lg:max-w-7xl">
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
           <aside aria-label="Variáveis" className="max-h-[40vh] w-full shrink-0 space-y-4 overflow-y-auto border-b border-border bg-muted/30 p-5 lg:max-h-none lg:w-72 lg:border-b-0 lg:border-r xl:w-80">
             <div className="flex items-center justify-between">
@@ -491,21 +515,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
                     className="min-h-20 w-full whitespace-break-spaces break-words py-2 pl-3 pr-10 font-[ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-[14px] leading-[1.5] outline-none"
                   />
                 </div>
-                {ac && (
-                  <ul role="listbox" aria-label="Variáveis" style={ac.all ? undefined : { top: ac.top, left: ac.left }} className={cn("z-10 max-h-[320px] overflow-auto rounded-[10px] border border-border bg-card py-1 shadow-xl", ac.all ? "absolute right-0 top-full mt-1 w-[280px]" : "fixed w-[262px]")}>
-                    {ac.items.map((t, i) => {
-                      const c = INFO.get(t);
-                      return (
-                        <li key={t} role="option" aria-selected={i === ac.idx} title={ex(t) || undefined} onMouseDown={(e) => { e.preventDefault(); pick(t); }} onMouseEnter={() => setAc((a) => a && { ...a, idx: i })}
-                          className={cn("flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm transition-colors", i === ac.idx ? "bg-accent text-accent-foreground" : "hover:bg-accent/50")}>
-                          <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: hexOf(t) }} />
-                          <span className="min-w-0 flex-1 truncate font-medium">{c?.label ?? t.slice(1, -1)}</span>
-                          <span className="ml-auto shrink-0 text-xs text-muted-foreground">{t.slice(1, -1)}</span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
+                {ac?.all && listaVars}
                 <button type="button" aria-label="Ver variáveis" aria-expanded={!!ac?.all} onMouseDown={(e) => e.preventDefault()} onClick={openAll} className="absolute right-2 top-2 cursor-pointer rounded-[4px] p-1.5 transition-colors hover:bg-muted"><Code className="size-4 text-muted-foreground" /></button>
               </div>
               <p className="text-[10px] text-muted-foreground">Digite {"{{"} para ver variáveis</p>
@@ -534,6 +544,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
             </div>
           </section>
           </div>
+          {ac && !ac.all && listaVars}
           <Dialog.Close aria-label="Fechar" className="absolute right-4 top-4 flex size-6 cursor-pointer items-center justify-center rounded-full bg-background/80 opacity-70 transition-opacity hover:opacity-100"><X className="size-4" /></Dialog.Close>
         </Dialog.Popup>
       </Dialog.Portal>

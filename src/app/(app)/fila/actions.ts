@@ -91,65 +91,38 @@ export async function backToDraft(jobId: string): Promise<R> {
   });
 }
 
-// novo rascunho com a configuração de um lote (qualquer status); criador ou dono, como as outras ações do lote.
-// `connectionId` (outro perfil): contas, páginas e pixels viram os equivalentes dele (ver paraPerfil)
-export async function reutilizarConfig(jobId: string, connectionId?: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+// novo rascunho com a configuração de um lote (qualquer status); criador ou dono, como as outras ações do lote
+export async function reutilizarConfig(jobId: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const c = await ownJob(jobId);
   let id: string | null = null;
   let error: string | null = typeof c === "string" ? c : null;
   if (typeof c !== "string") {
     const { data: src } = await c.sb.from("bulk_jobs").select("name,config").eq("id", jobId).maybeSingle();
-    const config = src && connectionId ? await paraPerfil(c.sb, src.config ?? {}, connectionId) : src?.config;
     if (!src) error = "Lote não encontrado.";
-    else if (typeof config === "string") error = config;
     else {
-      const { data, error: e } = await c.sb.from("bulk_jobs").insert({ name: `Cópia de ${src.name}`.slice(0, 120), config, status: "draft", created_by: c.me.userId }).select("id").single();
+      const { data, error: e } = await c.sb.from("bulk_jobs").insert({ name: `Cópia de ${src.name}`.slice(0, 120), config: src.config, status: "draft", created_by: c.me.userId }).select("id").single();
       if (e || !data) error = "Não foi possível criar o rascunho.";
       else id = data.id as string;
     }
   }
-  await logActivity({ action: "lote.reutilizar", targetType: "bulk_job", targetId: id ?? jobId, result: error ? "erro" : "ok", detail: { origem: jobId, ...(connectionId ? { perfil: connectionId } : {}) } });
+  await logActivity({ action: "lote.reutilizar", targetType: "bulk_job", targetId: id ?? jobId, result: error ? "erro" : "ok", detail: { origem: jobId } });
   return error || !id ? { ok: false, error: error ?? "Falha inesperada." } : { ok: true, id };
 }
 
-// contas, páginas e pixels do lote trocados pelos do perfil escolhido (mesmo ID no Facebook); o que não existe lá sai da configuração e vai
-// em `_ui.semEquivalente`, que o assistente avisa ao abrir. O RLS limita ao que o membro vê; o assistente e a publicação reconferem tudo
-async function paraPerfil(sb: Ctx["sb"], config: Record<string, unknown>, connectionId: string): Promise<Record<string, unknown> | string> {
-  const falha = "Não foi possível trocar para o perfil escolhido. Tente novamente.";
-  if (!z.uuid().safeParse(connectionId).success) return falha;
-  const contas = (Array.isArray(config.accounts) ? config.accounts : []) as { adAccountId: string; pageId?: string; instagramId?: string; pixelId?: string }[];
-  const pageIds = [...new Set(contas.map((a) => a.pageId).filter((p): p is string => !!p))];
-  const pixelIds = [...new Set(contas.map((a) => a.pixelId).filter((p): p is string => !!p))];
-  const [{ data: perfil }, { data: orig, error: e1 }, { data: pags, error: e2 }, { data: pxs, error: e3 }] = await Promise.all([
-    sb.from("connections").select("id").eq("id", connectionId).maybeSingle(),
-    contas.length ? sb.from("ad_accounts").select("id,name,fb_account_id").in("id", contas.map((a) => a.adAccountId)) : { data: [], error: null },
-    pageIds.length ? sb.from("pages").select("fb_page_id,name,connection_id,can_advertise").in("fb_page_id", pageIds) : { data: [], error: null },
-    pixelIds.length ? sb.from("pixels").select("ad_account_id,fb_pixel_id,name").in("fb_pixel_id", pixelIds) : { data: [], error: null },
-  ]);
-  if (!perfil || e1 || e2 || e3) return falha;
-  const origem = new Map((orig ?? []).map((a) => [a.id as string, a as { name: string; fb_account_id: string }]));
-  const fbIds = [...new Set([...origem.values()].map((a) => a.fb_account_id))];
-  const { data: dest, error: e4 } = fbIds.length ? await sb.from("ad_accounts").select("id,fb_account_id").eq("connection_id", connectionId).eq("archived", false).in("fb_account_id", fbIds) : { data: [], error: null };
-  if (e4) return falha;
-  const novaConta = new Map((dest ?? []).map((a) => [a.fb_account_id as string, a.id as string]));
-  const nomePagina = new Map((pags ?? []).map((p) => [p.fb_page_id as string, p.name as string]));
-  const nomePixel = new Map((pxs ?? []).map((p) => [p.fb_pixel_id as string, p.name as string]));
-  const sem = new Set<string>();
-  const accounts = [];
-  for (const a of contas) {
-    const o = origem.get(a.adAccountId), id = o && novaConta.get(o.fb_account_id);
-    if (!id) { sem.add(`Conta ${o?.name ?? a.adAccountId}`); continue; }
-    const pagina = !a.pageId || (pags ?? []).some((p) => p.fb_page_id === a.pageId && p.connection_id === connectionId && p.can_advertise);
-    const pixel = !a.pixelId || (pxs ?? []).some((p) => p.fb_pixel_id === a.pixelId && p.ad_account_id === id);
-    if (!pagina) sem.add(`Página ${nomePagina.get(a.pageId!) ?? a.pageId}`);
-    if (!pixel) sem.add(`Pixel ${nomePixel.get(a.pixelId!) ?? a.pixelId}`);
-    accounts.push({ ...a, adAccountId: id, ...(pagina ? {} : { pageId: "", instagramId: undefined }), ...(pixel ? {} : { pixelId: undefined }) });
+// o PostgREST corta em ~1000 linhas por resposta: lê em páginas (até 20 mil itens), como a página da fila
+async function emPaginas<T>(ler: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: { code?: string } | null }>) {
+  const linhas: T[] = [];
+  for (let p = 0; p < 20; p++) {
+    const { data, error } = await ler(p * 1000, p * 1000 + 999);
+    if (error) return { data: null, error };
+    linhas.push(...(data ?? []));
+    if ((data?.length ?? 0) < 1000) break;
   }
-  return { ...config, accounts, _ui: { ...(config._ui as object | undefined), semEquivalente: sem.size ? [...sem] : undefined } };
+  return { data: linhas, error: null };
 }
 
-// itens dos lotes pedidos, só o que o RLS deixa o membro ver (a CSV é montada no navegador)
-export async function itensParaExportar(jobIds: string[]): Promise<{ ok: true; items: ExportItem[] } | { ok: false; error: string }> {
+// itens dos lotes pedidos, só o que o RLS deixa o membro ver (a CSV é montada no navegador); soFalhas filtra no banco
+export async function itensParaExportar(jobIds: string[], soFalhas = false): Promise<{ ok: true; items: ExportItem[] } | { ok: false; error: string }> {
   await requireMember();
   const ids = z.array(z.uuid()).max(200).safeParse(jobIds);
   if (!ids.success || !ids.data.length) return { ok: false, error: "Nenhum lote para exportar." };
@@ -157,7 +130,11 @@ export async function itensParaExportar(jobIds: string[]): Promise<{ ok: true; i
   const [{ data: jobs }, { data: accts }, { data: items, error }] = await Promise.all([
     sb.from("bulk_jobs").select("id,name").in("id", ids.data),
     sb.from("ad_accounts").select("id,name"),
-    sb.from("bulk_items").select("job_id,level,name,status,error,error_kind,ad_account_id,seq").in("job_id", ids.data).order("seq").limit(20000),
+    // ordem única entre lotes (seq se repete em cada um): senão as páginas pulam ou repetem itens
+    emPaginas((de, ate) => {
+      const q = sb.from("bulk_items").select("job_id,level,name,status,error,error_kind,ad_account_id,seq").in("job_id", ids.data);
+      return (soFalhas ? q.eq("status", "failed") : q).order("job_id").order("seq").order("id").range(de, ate);
+    }),
   ]);
   if (error) return { ok: false, error: "Não foi possível ler os itens." };
   const job = new Map((jobs ?? []).map((j) => [j.id as string, j.name as string]));
@@ -178,14 +155,19 @@ export type ItemLote = {
 };
 const COLS_ITEM = "id,level,name,status,error,error_kind,ad_account_id,parent_id,fb_id,started_at,attempts,pageId:payload->>pageId,creativeId:payload->>creativeId";
 type LinhaItem = Pick<BulkItem, "id" | "level" | "name" | "status" | "error" | "error_kind" | "ad_account_id" | "parent_id" | "fb_id" | "started_at" | "attempts" | "error_code" | "error_subcode" | "error_user_title" | "error_user_msg" | "error_raw"> & { pageId: string | null; creativeId: string | null };
+// shortcut: banco sem a migração 0012 lê sem o detalhe do erro; depois do 1º "coluna não existe" nem tenta mais, até o servidor
+// reiniciar. Tirar quando todos os bancos tiverem a 0012
+let sem0012 = false;
 export async function itensDoLote(jobId: string): Promise<{ ok: true; items: ItemLote[] } | { ok: false; error: string }> {
   await requireMember();
   if (!z.uuid().safeParse(jobId).success) return { ok: false, error: "Lote inválido." };
   const sb = await createClient();
-  const ler = (cols: string) => sb.from("bulk_items").select(cols).eq("job_id", jobId).order("seq").limit(1000).overrideTypes<LinhaItem[], { merge: false }>();
-  let r = await ler(`${COLS_ITEM},error_code,error_subcode,error_user_title,error_user_msg,error_raw`);
-  // shortcut: banco sem a migração 0012 (coluna inexistente) lê sem o detalhe do erro; tirar quando todos os bancos tiverem a 0012
-  if (r.error?.code === "42703") r = await ler(COLS_ITEM);
+  const ler = (cols: string) => emPaginas((de, ate) => sb.from("bulk_items").select(cols).eq("job_id", jobId).order("seq").order("id").range(de, ate).overrideTypes<LinhaItem[], { merge: false }>());
+  let r = await ler(sem0012 ? COLS_ITEM : `${COLS_ITEM},error_code,error_subcode,error_user_title,error_user_msg,error_raw`);
+  if (!sem0012 && ["42703", "PGRST204"].includes(r.error?.code ?? "")) {
+    sem0012 = true;
+    r = await ler(COLS_ITEM);
+  }
   const { data: rows, error } = r;
   if (error) return { ok: false, error: "Não foi possível carregar os itens do lote." };
   // só o anúncio guarda a mídia; conjunto e campanha herdam a do 1º anúncio abaixo deles (seq: o pai vem antes e os filhos em ordem)

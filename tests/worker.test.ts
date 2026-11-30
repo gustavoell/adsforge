@@ -136,6 +136,36 @@ describe("processItem", () => {
     expect(get(t.s, c.id)).toMatchObject({ status: "failed", error: "Orçamento baixo demais", error_kind: "outro" });
   });
 
+  it("falha da Meta grava código, subcódigo, título, mensagem e original; os filhos em cascata ficam sem detalhe", async () => {
+    const t = setup({ "POST act_1/campaigns": new MetaError("x", 100, "invalid", "Orçamento baixo demais", 1487390, "Orçamento", "Invalid parameter") });
+    const [c, a] = tree(t.s);
+    get(t.s, a.id).error_code = 17; // de uma execução anterior
+    await t.run();
+    expect(get(t.s, c.id)).toMatchObject({
+      status: "failed", error_code: 100, error_subcode: 1487390, error_user_title: "Orçamento", error_user_msg: "Orçamento baixo demais", error_raw: "Invalid parameter",
+    });
+    expect(get(t.s, a.id)).toMatchObject({ status: "failed", error: "Item pai falhou", error_code: null, error_raw: null });
+  });
+
+  it("nova tentativa guarda o detalhe da Meta e o sucesso depois o limpa; sem error_user_msg não repete o original", async () => {
+    let falhar = true;
+    const t = setup({ "POST act_1/campaigns": () => { if (falhar) { falhar = false; throw new MetaError("x", 17, "rate_limit", "User request limit reached", 2446079, undefined, "User request limit reached"); } return { id: "c1" }; } });
+    const [c] = tree(t.s);
+    await t.run(1);
+    expect(get(t.s, c.id)).toMatchObject({ status: "pending", error_code: 17, error_subcode: 2446079, error_user_title: null, error_user_msg: null, error_raw: "User request limit reached" });
+    t.advance(60_000);
+    await t.run(1);
+    expect(get(t.s, c.id)).toMatchObject({ status: "done", error: null, error_code: null, error_subcode: null, error_raw: null });
+  });
+
+  it("falha de rede (código 0) não vira código da Meta", async () => {
+    const t = setup({ "GET act_1/campaigns": new MetaError("Falha de rede ao falar com a Meta", 0, "temporary", "Erro ao falar com a Meta.") });
+    const [c] = tree(t.s);
+    Object.assign(get(t.s, c.id), { needs_check: true, attempts: 4 });
+    await t.run(1);
+    expect(get(t.s, c.id)).toMatchObject({ status: "failed", error_code: null, error_user_msg: null, error_raw: null });
+  });
+
   it("item com fb_id não chama a Meta de novo", async () => {
     const t = setup();
     const c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", fb_id: "999", payload: { status: "PAUSED" } });

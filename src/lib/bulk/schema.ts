@@ -1,18 +1,16 @@
 import { z } from "zod";
-import { namingPresetSchema, targetingPresetSchema, textPresetSchema } from "@/lib/presets";
+import { httpUrl, namingPresetSchema, targetingPresetSchema, textPresetSchema } from "@/lib/presets";
 
 export const MAX_ADS_PER_JOB = 5000;
 
 export const SPECIAL_CATEGORIES = ["FINANCIAL_PRODUCTS_SERVICES", "EMPLOYMENT", "HOUSING", "ISSUES_ELECTIONS_POLITICS", "ONLINE_GAMBLING_AND_GAMING"] as const;
 
 const count = z.number({ error: "Informe um número" }).int("Use um número inteiro").min(1, "Mínimo 1").max(MAX_ADS_PER_JOB, `Máximo ${MAX_ADS_PER_JOB}`);
-// sem esquema e com cara de domínio ("www.site.com", que o passo 4 aceita) ganha https://; "abc" e "ftp://x" continuam recusados
-const semEsquema = (v: string) => !/^[a-z][a-z\d+.-]*:\/\//i.test(v) && /^[^\s/:?#]+\.[^\s/:?#]/.test(v);
-const httpUrl = z.preprocess((v) => (typeof v === "string" && semEsquema(v) ? `https://${v}` : v), z.string().regex(/^https?:\/\/\S+$/, "Informe uma URL começando com http:// ou https://"));
 
 // DSA (Digital Services Act): países da UE e territórios associados
 const EU = new Set(["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "AX", "GF", "GP", "MQ", "RE", "YT", "MF"]);
-const EU_GRUPOS = new Set(["worldwide", "europe", "eea"]);
+// grupos conferidos sem território da UE; qualquer outro conta como UE (ex.: América do Sul tem a Guiana Francesa; Caribe, Guadalupe)
+const GRUPOS_FORA_DA_UE = new Set(["mercosur", "nafta", "gcc", "central_america"]);
 export const DSA_MSG = "Informe beneficiário e pagador (a Meta exige para anúncios na União Europeia)";
 export const POSICAO_VAZIA = "Posicionamentos inválidos: Selecione pelo menos um posicionamento válido";
 const dsaText = z.string().trim().min(1, DSA_MSG).max(512, "Beneficiário e pagador: no máximo 512 caracteres");
@@ -20,8 +18,7 @@ const dsaText = z.string().trim().min(1, DSA_MSG).max(512, "Beneficiário e paga
 // a segmentação alcança a UE? países em geo_locations.countries ou o `country` de regiões, cidades etc. (exclusões não contam)
 export function targetsEU(targeting: unknown): boolean {
   const geo = (targeting as { geo_locations?: Record<string, unknown> } | null | undefined)?.geo_locations ?? {};
-  // grupos: "No mundo todo", "Europa" e EEE também alcançam a UE (como na referência)
-  return Object.entries(geo).some(([k, v]) => Array.isArray(v) && v.some((x) => (k === "country_groups" ? EU_GRUPOS.has(String(x)) : EU.has(String(k === "countries" ? x : x?.country).toUpperCase()))));
+  return Object.entries(geo).some(([k, v]) => Array.isArray(v) && v.some((x) => (k === "country_groups" ? !GRUPOS_FORA_DA_UE.has(String(x)) : EU.has(String(k === "countries" ? x : x?.country).toUpperCase()))));
 }
 
 export const bulkConfigSchema = z
@@ -62,7 +59,7 @@ export const bulkConfigSchema = z
     campaignsPerCreative: count,
     adSetsPerCampaign: count,
     adsPerCreative: count,
-    texts: textPresetSchema.extend({ url: httpUrl }),
+    texts: textPresetSchema,
     urlTags: z.string().max(1000, "Máximo de 1000 caracteres").regex(/^[^\r\n]*$/, "Sem quebras de linha").optional(), // parâmetros de URL do criativo
     // Advantage+ Creative (partialRecord: z.record com enum exigiria todas as chaves); ausente = tudo desligado
     creativeFeatures: z.partialRecord(z.enum(["stickerCta", "textImprovements", "productTags", "imageTouchUps", "videoEffects", "dynamicDescription", "siteExtensions", "relevantComments", "enhanceCta"]), z.boolean()).optional(),

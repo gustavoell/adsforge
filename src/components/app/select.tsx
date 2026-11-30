@@ -38,9 +38,9 @@ type Props = {
   children: ReactNode;
 };
 
-// gatilho do Select da referência (padding 8, entrelinha 20, sombra xs); aberto, a borda continua a do campo e o
-// hover não acende, porque a referência bloqueia o ponteiro fora da lista (clicar nele fecha pelo clique fora)
-const trigger = "inline-flex cursor-pointer items-center justify-between gap-2 text-left leading-5 whitespace-nowrap shadow-xs outline-none hover:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 data-[popup-open]:pointer-events-none";
+// gatilho do Select da referência (padding 8, entrelinha 20, sombra xs); aberto, a borda continua a do campo e o hover não acende,
+// só por cor e cursor: com pointer-events-none o clique no gatilho aberto cai no <label> em volta, que o repassa ao gatilho e reabre a lista
+const trigger = "inline-flex cursor-pointer items-center justify-between gap-2 text-left leading-5 whitespace-nowrap shadow-xs outline-none not-data-[popup-open]:hover:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 data-[popup-open]:cursor-default";
 
 export function Select({ value, defaultValue, onChange, name, disabled, required, id, title, className, children, ...aria }: Props) {
   const opts = optionsOf(children);

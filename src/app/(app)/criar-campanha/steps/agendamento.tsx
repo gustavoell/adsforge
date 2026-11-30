@@ -94,7 +94,8 @@ function Grade({ value, onChange }: { value: Horas; onChange: (h: Horas) => void
                   return (
                     <button
                       key={x} type="button" aria-pressed={ligada} aria-label={`${d} ${x}h`} title={`${d} ${String(x).padStart(2, "0")}:00`}
-                      onMouseDown={(e) => { if (e.button) return; arrasto.current = { v: !ligada, s: new Set(on) }; pinta(c); }}
+                      // soltar o botão em qualquer lugar encerra o arrasto: um arrasto que começa fora das células não reaproveita o Set velho
+                      onMouseDown={(e) => { if (e.button) return; arrasto.current = { v: !ligada, s: new Set(on) }; window.addEventListener("mouseup", () => { arrasto.current = null; }, { once: true }); pinta(c); }}
                       // botão solto fora da grade: para de pintar
                       onMouseEnter={(e) => { if (e.buttons & 1) pinta(c); else arrasto.current = null; }}
                       // teclado (Enter/Espaço) chega como clique sem detail; o mouse já alternou no mousedown

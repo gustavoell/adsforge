@@ -82,8 +82,7 @@ export function PresetMenu({ presets, aplicado, onAplicar, onLimpar, dados, onSa
       <Dialog.Root open={aberta} onOpenChange={(o) => { if (!busy) setAberta(o); }}>
         <Dialog.Portal>
           <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-          {/* ao fechar o foco vai para o body, como na referência (sem anel no gatilho) */}
-          <Dialog.Popup initialFocus={nomeRef} finalFocus={false} className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          <Dialog.Popup initialFocus={nomeRef} className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
             <form onSubmit={salvar} className="flex flex-col gap-4">
               <div className="flex flex-col gap-2 pr-6">
                 <Dialog.Title className="text-lg font-semibold leading-none">Salvar Preset de Campanha</Dialog.Title>

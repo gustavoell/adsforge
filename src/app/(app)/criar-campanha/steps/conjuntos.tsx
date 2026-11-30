@@ -123,14 +123,15 @@ export function Conjuntos(props: StepProps) {
   const adsPrevia = blocos.reduce((s, gi) => s + gs[gi].length * apc, 0);
   const nomeMidia = (id: string) => lk.media.find((m) => m.id === id)?.name ?? id;
 
-  // evento de conversão (global no config): no cartão da conta quando há uma só, senão abaixo das contas; continua com "Maximizar Valor", como na referência
+  // evento de conversão (global no config): no cartão da conta quando há uma só, senão abaixo das contas; continua com "Maximizar Valor", como na referência,
+  // mas aí só com Compra: otimizar por valor sempre vai com PURCHASE (expand.ts)
   const padrao = cfg.objective === "OUTCOME_LEADS" ? "Lead" : "Compra";
   const eventos = cfg.objective === "OUTCOME_LEADS" ? EVENTOS_LEADS : EVENTOS;
   const evento = (className?: string) => precisaPixel && (
     <div className={cn("flex flex-col gap-2", className)}>
       <span className="flex min-w-0 items-center gap-2 text-xs font-medium"><Target className="size-4 shrink-0 text-teal-600" /><span className="flex min-w-0 items-center">Evento de conversão<InfoTip text="Associado ao Pixel selecionado" label="Evento de conversão" /></span></span>
-      <ListaBusca label="Selecionar conversão" value={cfg.conversionEvent ?? ""} onChange={(v) => set({ conversionEvent: v || undefined })} placeholder={`${padrao} (padrão)`} busca="Pesquisar por nome..." icon={Target} iconClass="text-teal-600" iconVazio width={320}
-        grupos={[{ fixo: true, items: [{ value: "", label: `${padrao} (padrão)` }] }, { label: "Eventos padrão", items: eventos.map(([value, label]) => ({ value, label })) }, { fixo: true, label: "Conversões personalizadas", items: [] }]} />
+      <ListaBusca label="Selecionar conversão" value={valor ? "" : cfg.conversionEvent ?? ""} onChange={(v) => set({ conversionEvent: v || undefined })} placeholder={`${padrao} (padrão)`} busca="Pesquisar por nome..." icon={Target} iconClass="text-teal-600" iconVazio width={320}
+        grupos={[{ fixo: true, items: [{ value: "", label: `${padrao} (padrão)` }] }, ...(valor ? [] : [{ label: "Eventos padrão", items: eventos.map(([value, label]) => ({ value, label })) }, { fixo: true, label: "Conversões personalizadas", items: [] }])]} />
     </div>
   );
   const diario = ex ? !ex.lifetime : budget.type === "daily";

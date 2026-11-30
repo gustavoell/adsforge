@@ -26,8 +26,12 @@ const PLURAL: Record<string, string> = { campaign: "campaigns", adset: "adsets",
 // link do Gerenciador de Anúncios com o item já selecionado (mesmo formato da referência)
 const linkDe = (n: No) => `https://adsmanager.facebook.com/adsmanager/manage/${PLURAL[n.nivel] ?? "ads"}?selected_${n.nivel}_ids=${n.fbId}${n.act ? `&act=${n.act.replace(/^act_/, "")}` : ""}`;
 
-// como na referência: a conta fica verde quando nada dela está na fila ou processando, mesmo com itens que falharam
-const statusConta = (itens: ItemArvore[]) => (itens.some((i) => i.status === "pending" || i.status === "running") ? "pending" : "done");
+// como na referência: a conta fica verde quando nada dela está na fila ou processando, mesmo com itens que falharam;
+// sem nenhum item criado não é "Concluído": vermelha se algo falhou, neutra se tudo foi cancelado
+const statusConta = (itens: ItemArvore[]) => {
+  const tem = (s: string) => itens.some((i) => i.status === s);
+  return tem("pending") || tem("running") ? "pending" : tem("done") ? "done" : tem("failed") ? "failed" : "canceled";
+};
 
 export function montarArvore(items: ItemArvore[]): No[] {
   const filhos = new Map<string | null, ItemArvore[]>();

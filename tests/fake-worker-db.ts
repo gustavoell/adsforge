@@ -1,5 +1,5 @@
 import type { BulkItem, BulkJob, MediaUpload } from "@/lib/db-types";
-import type { WorkerDb } from "../worker/db";
+import { detalheDoErro, type WorkerDb } from "../worker/db";
 
 type Conn = { id: string; name: string; token_enc: string; status: string; last_error: string | null; kind?: string; app_secret_enc?: string | null };
 type Acc = { id: string; fb_account_id: string; connection_id: string | null };
@@ -56,19 +56,19 @@ export function fakeDb(now: () => Date) {
     },
     async failDescendants(id, error, errorKind = "outro") {
       for (const c of s.items.filter((i) => i.parent_id === id && i.status === "pending")) {
-        Object.assign(c, { status: "failed", error, error_kind: errorKind });
+        Object.assign(c, { status: "failed", error, error_kind: errorKind, ...detalheDoErro() });
         await db.failDescendants(c.id, error, errorKind);
       }
     },
     async failPendingByConnection(connectionId, error, errorKind = "conexao") {
       const accs = s.accounts.filter((a) => a.connection_id === connectionId).map((a) => a.id);
       const hit = s.items.filter((i) => i.status === "pending" && accs.includes(i.ad_account_id));
-      for (const i of hit) Object.assign(i, { status: "failed", error, error_kind: errorKind });
+      for (const i of hit) Object.assign(i, { status: "failed", error, error_kind: errorKind, ...detalheDoErro() });
       return [...new Set(hit.map((i) => i.job_id))];
     },
     async failPendingByAccount(adAccountId, error, errorKind = "permissao") {
       const hit = s.items.filter((i) => i.status === "pending" && i.ad_account_id === adAccountId);
-      for (const i of hit) Object.assign(i, { status: "failed", error, error_kind: errorKind });
+      for (const i of hit) Object.assign(i, { status: "failed", error, error_kind: errorKind, ...detalheDoErro() });
       return [...new Set(hit.map((i) => i.job_id))];
     },
     async getAccount(id) {

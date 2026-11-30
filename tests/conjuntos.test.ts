@@ -166,14 +166,16 @@ describe("buildTargeting: controles e avançadas", () => {
     expect(t.locales).toEqual([6, 24]);
     expect(t.exclusions).toEqual({ interests: [{ id: "1", name: "Moda" }] });
   });
-  it("comportamentos junto dos interesses; grupos de países em country_groups (Europa e mundo todo pedem DSA)", () => {
+  it("comportamentos junto dos interesses; grupos de países em country_groups (só os conferidos sem UE dispensam o DSA)", () => {
     const t = T({ interests: [{ id: "1", name: "Moda" }], behaviors: [{ id: "7", name: "Frequent Travelers" }], excludedBehaviors: [{ id: "8", name: "X" }], geo: [{ type: "country_group", key: "europe", name: "Europa" }, { type: "country", key: "BR", name: "Brasil" }] });
     expect(t.flexible_spec).toEqual([{ interests: [{ id: "1", name: "Moda" }], behaviors: [{ id: "7", name: "Frequent Travelers" }] }]);
     expect(t.exclusions).toEqual({ behaviors: [{ id: "8", name: "X" }] });
     expect(t.geo_locations).toEqual({ countries: ["BR"], country_groups: ["europe"] });
     expect(targetsEU(t)).toBe(true);
     expect(targetsEU(T({ geo: [{ type: "country_group", key: "worldwide", name: "No mundo todo" }] }))).toBe(true);
-    expect(targetsEU(T({ geo: [{ type: "country_group", key: "south_america", name: "América do Sul" }] }))).toBe(false);
+    const grupo = (key: string) => targetsEU(T({ geo: [{ type: "country_group", key, name: key }] }));
+    for (const ue of ["south_america", "africa", "caribbean", "asia", "north_america", "emerging_markets", "oceania"]) expect(grupo(ue), ue).toBe(true); // fora da lista conferida conta como UE
+    for (const fora of ["mercosur", "nafta", "gcc", "central_america"]) expect(grupo(fora), fora).toBe(false);
   });
   it("faixa sugerida só com Advantage+", () => {
     expect(T({ ageRange: [25, 40] })).not.toHaveProperty("age_range");

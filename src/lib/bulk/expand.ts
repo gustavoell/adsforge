@@ -1,7 +1,7 @@
 import { dateParts, renderName, type NameVars } from "@/lib/naming";
 import { toMinorUnits } from "@/lib/meta/money";
 import { wallToIso } from "@/lib/tz";
-import { planShape, targetsEU, type BulkConfig } from "./schema";
+import { planShape, POSICAO_VAZIA, targetsEU, type BulkConfig } from "./schema";
 
 export type PlannedItem = {
   key: string;
@@ -30,10 +30,11 @@ export type ExpandCtx = {
 
 const SINGLE_TZ = "America/Sao_Paulo";
 // variáveis do AdsForge nos parâmetros de URL ({{conta_nome}}, {{sequencial:01}}…), trocadas na criação; as do Facebook
-// ({{campaign.id}}, {{placement}}) não estão em `v` e seguem intactas. Valores vão codificados para não quebrar a query string
+// ({{campaign.id}}, {{placement}}) não estão em `v` e seguem intactas. Valores vão codificados para não quebrar a query string.
+// {{sequencial:XX}} (o da lista, como na referência) começa em 1 com a largura igual ao número de X
 const urlVars = (tags: string, v: Record<string, string | number>) =>
-  tags.replace(/\{\{(\w+)(?::(\d+))?\}\}/g, (m, k: string, ini?: string) =>
-    k === "sequencial" && ini ? String(parseInt(ini, 10) + Number(v.sequencial) - 1).padStart(ini.length, "0") : Object.hasOwn(v, k) ? encodeURIComponent(String(v[k])) : m);
+  tags.replace(/\{\{(\w+)(?::(\d+|X+))?\}\}/gi, (m, k: string, ini?: string) =>
+    k === "sequencial" && ini ? String((/^\d/.test(ini) ? parseInt(ini, 10) : 1) + Number(v.sequencial) - 1).padStart(ini.length, "0") : Object.hasOwn(v, k) ? encodeURIComponent(String(v[k])) : m);
 const WINDOWS = [["click", "CLICK_THROUGH"], ["view", "VIEW_THROUGH"], ["engagedView", "ENGAGED_VIDEO_VIEW"]] as const;
 const GOALS = { OUTCOME_SALES: "OFFSITE_CONVERSIONS", OUTCOME_LEADS: "OFFSITE_CONVERSIONS", OUTCOME_TRAFFIC: "LINK_CLICKS", OUTCOME_AWARENESS: "REACH" } as const;
 
@@ -127,7 +128,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
         const skey = `${ckey}:s${si + 1}`;
         const creative = set.creative ?? camp.creative;
         const event = value ? "PURCHASE" : config.conversionEvent || (config.objective === "OUTCOME_LEADS" ? "LEAD" : "PURCHASE");
-        const targeting: Record<string, unknown> = stripGeoCountry(structuredClone(config.targeting));
+        const targeting: Record<string, unknown> = semMessengerVelho(stripGeoCountry(structuredClone(config.targeting)));
         for (const [key, ids] of [["custom_audiences", acc.customAudienceIds], ["excluded_custom_audiences", acc.excludedAudienceIds]] as const) {
           if (ids?.length) targeting[key] = [...((targeting[key] as { id: string }[] | undefined) ?? []), ...ids.map((x) => ({ id: x }))];
         }
@@ -179,6 +180,21 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
   // o nome já truncado vai no payload também
   for (const it of items) it.payload.name = it.name;
   return { items, totals, warnings };
+}
+
+// a Meta tirou messenger_home e story do Messenger (OCC 2025 e v26.0), mas rascunhos e presets antigos ainda os têm: saem daqui,
+// e o Messenger sai da lista se ficar sem posição; sem nenhuma plataforma sobrando, recusa como o posicionamento manual vazio
+function semMessengerVelho(t: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(t.messenger_positions)) return t;
+  const resto = t.messenger_positions.filter((p) => p !== "messenger_home" && p !== "story");
+  if (resto.length) { t.messenger_positions = resto; return t; }
+  delete t.messenger_positions;
+  if (Array.isArray(t.publisher_platforms)) {
+    const pp = t.publisher_platforms.filter((p) => p !== "messenger");
+    if (!pp.length) throw new Error(POSICAO_VAZIA);
+    t.publisher_platforms = pp;
+  }
+  return t;
 }
 
 // o país das regiões/cidades/bairros só serve para detectar a UE (DSA); não vai para a Meta, que não documenta esse campo na criação

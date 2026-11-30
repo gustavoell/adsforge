@@ -71,16 +71,19 @@ type Icone = keyof typeof ICONES;
 const Tb = ({ i, className }: { i: Icone; className?: string }) => <svg {...tabler} className={cn("shrink-0", className)}>{ICONES[i].map((d) => <path key={d} d={d} />)}</svg>;
 
 // Advantage+ Creative da referência sem catálogo: 6 no Preview Avançado e 3 essenciais, tudo desligado; `ia` = selo de IA
-type Recurso = { k: string; l: string; i: Icone; ia?: boolean };
+// `breve`: sem chave conferida na Meta (o worker não envia): desligada com "Em breve", fora de "Todas as Otimizações" e da contagem
+type Recurso = { k: string; l: string; i: Icone; ia?: boolean; breve?: boolean };
 const AVANCADO: Recurso[] = [
   { k: "stickerCta", l: "Sticker CTA", i: "sticker", ia: true }, { k: "textImprovements", l: "Melhorias de Texto", i: "texto", ia: true },
-  { k: "productTags", l: "Tags de Produto", i: "etiqueta" }, { k: "imageTouchUps", l: "Retoques de Vídeo/Imagem", i: "foto", ia: true },
-  { k: "videoEffects", l: "Efeitos de Vídeo", i: "video" }, { k: "dynamicDescription", l: "Descrição Dinâmica", i: "mensagem", ia: true },
+  { k: "productTags", l: "Tags de Produto", i: "etiqueta", breve: true }, { k: "imageTouchUps", l: "Retoques de Vídeo/Imagem", i: "foto", ia: true },
+  { k: "videoEffects", l: "Efeitos de Vídeo", i: "video", breve: true }, { k: "dynamicDescription", l: "Descrição Dinâmica", i: "mensagem", ia: true },
 ];
 const ESSENCIAL: Recurso[] = [
   { k: "siteExtensions", l: "Extensões do Site", i: "mundo" }, { k: "relevantComments", l: "Comentários Relevantes", i: "mensagem" },
-  { k: "enhanceCta", l: "Melhorar CTA", i: "ponteiro" },
+  { k: "enhanceCta", l: "Melhorar CTA", i: "ponteiro", breve: true },
 ];
+// selo "Em breve" do passo Campanha
+const soon = "inline-flex h-4 items-center rounded-full border border-transparent bg-muted px-1.5 text-[10px] font-medium text-muted-foreground";
 type Campo = "primaryTexts" | "headlines" | "descriptions";
 type Linhas = Partial<Record<Campo, string[]>>;
 type Textos = Pick<NonNullable<Draft["texts"]>, Campo>;
@@ -358,36 +361,42 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
   );
 }
 
-// Advantage+ Creative: a chave geral liga ou desliga as 9; os grupos abrem sem animação (Melhorias Essenciais já aberto)
+// Advantage+ Creative: a chave geral liga ou desliga as que não são "Em breve"; os grupos abrem sem animação (Melhorias Essenciais já aberto)
 function AdvantageCreative({ value, onChange }: { value: Record<string, boolean>; onChange: (v: Record<string, boolean>) => void }) {
   const [abertos, setAbertos] = useState(["essencial"]);
-  const todos = [...AVANCADO, ...ESSENCIAL];
+  const todos = [...AVANCADO, ...ESSENCIAL].filter((r) => !r.breve);
   const grupo = (id: string, titulo: string, icone: Icone, itens: Recurso[]) => {
     const aberto = abertos.includes(id);
+    const prontos = itens.filter((r) => !r.breve);
     return (
       <div>
         <button type="button" aria-expanded={aberto} onClick={() => setAbertos(aberto ? abertos.filter((x) => x !== id) : [...abertos, id])} className="flex w-full cursor-pointer items-center justify-between rounded-[10px] border border-border p-2.5 transition-colors hover:bg-muted/50">
           <span className="flex items-center gap-2">
             <Tb i={icone} className="size-4 text-muted-foreground" />
             <span className="text-sm font-medium">{titulo}</span>
-            <span className="rounded-full border border-border bg-background px-2 text-[9px] font-medium">{itens.filter((r) => value[r.k]).length}/{itens.length}</span>
+            <span className="rounded-full border border-border bg-background px-2 text-[9px] font-medium">{prontos.filter((r) => value[r.k]).length}/{prontos.length}</span>
           </span>
           <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", aberto && "rotate-180")} />
         </button>
         {aberto && (
           <div className="grid grid-cols-1 gap-2 pt-2 sm:grid-cols-2 sm:pl-2">
-            {itens.map((r) => (
-              <div key={r.k} className={cn("flex items-center justify-between rounded-[10px] border p-2 transition-colors", value[r.k] ? "border-primary/30 bg-primary/5" : "border-border hover:border-muted-foreground/30")}>
-                <span className="flex items-center gap-2">
-                  <Tb i={r.i} className={cn("size-3.5", value[r.k] ? "text-primary" : "text-muted-foreground")} />
-                  <span className="flex items-center gap-1">
-                    <span className="text-[11px] font-medium leading-none">{r.l}</span>
-                    {r.ia && <span className="inline-flex h-3.5 items-center rounded-full border border-border bg-background px-0.5" title="IA"><Tb i="brilho" className="size-3" /></span>}
+            {itens.map((r) => {
+              const on = !r.breve && !!value[r.k]; // rascunho antigo com a chave ligada aparece desligado: o worker não a envia
+              return (
+                <div key={r.k} className={cn("flex items-center justify-between rounded-[10px] border p-2 transition-colors", r.breve ? "cursor-not-allowed border-border bg-muted/30" : on ? "border-primary/30 bg-primary/5" : "border-border hover:border-muted-foreground/30")}>
+                  {/* a chave desabilitada já fica a 50%: o apagado vai só no rótulo, sem somar */}
+                  <span className={cn("flex items-center gap-2", r.breve && "opacity-50")}>
+                    <Tb i={r.i} className={cn("size-3.5", on ? "text-primary" : "text-muted-foreground")} />
+                    <span className="flex items-center gap-1">
+                      <span className="text-[11px] font-medium leading-none">{r.l}</span>
+                      {r.ia && <span className="inline-flex h-3.5 items-center rounded-full border border-border bg-background px-0.5" title="IA"><Tb i="brilho" className="size-3" /></span>}
+                      {r.breve && <span className={soon}>Em breve</span>}
+                    </span>
                   </span>
-                </span>
-                <Switch on={!!value[r.k]} onChange={(v) => onChange({ ...value, [r.k]: v })} label={r.l} className="scale-90" />
-              </div>
-            ))}
+                  <Switch on={on} disabled={r.breve} onChange={(v) => onChange({ ...value, [r.k]: v })} label={r.l} className="scale-90" />
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
@@ -441,7 +450,7 @@ function SalvarTexto({ texts }: { texts: NonNullable<Draft["texts"]> }) {
         <Dialog.Portal>
           <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
           {/* 50vw: o Base UI reserva a barra de rolagem (scrollbar-gutter) e left-1/2 sairia 7,5px à esquerda do centro da referência; fechar não devolve o foco ao disquete */}
-          <Dialog.Popup initialFocus={campo} finalFocus={false} className="fixed left-[50vw] top-1/2 z-50 w-[calc(100%-2rem)] max-w-[512px] -translate-x-1/2 -translate-y-1/2 rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          <Dialog.Popup initialFocus={campo} className="fixed left-[50vw] top-1/2 z-50 w-[calc(100%-2rem)] max-w-[512px] -translate-x-1/2 -translate-y-1/2 rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
             <form onSubmit={salvar} className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">
                 <Dialog.Title className="text-lg font-semibold leading-none">Salvar texto</Dialog.Title>

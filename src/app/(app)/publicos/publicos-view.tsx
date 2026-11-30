@@ -150,7 +150,7 @@ function PublicoModal({ row, buscaConta, onClose, onSaved }: { row: PublicoRow |
           </div>
           <label className="block space-y-1.5 text-sm">
             <span className="font-medium">Nome *</span>
-            <input data-autofocus autoFocus className={field} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Digite aqui" />
+            <input data-autofocus autoFocus className={field} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder="Digite aqui" />
           </label>
           {error && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
           <div className="mt-auto space-y-2 pt-4">
@@ -182,7 +182,7 @@ function PublicoModal({ row, buscaConta, onClose, onSaved }: { row: PublicoRow |
               {buscaConta && achados?.de === "geo" && (
                 <ul className="max-h-36 overflow-y-auto rounded-lg border border-white/8">
                   {achados.list.map((g) => { const k = parseGeoKey(g.key); return k && (
-                    <li key={g.key}><button type="button" className="w-full px-3 py-1.5 text-left hover:bg-muted" onClick={() => addGeo({ ...k, name: g.name })}>{g.name} <span className="text-xs text-muted-foreground">{g.detail}</span></button></li>
+                    <li key={g.key}><button type="button" className="w-full px-3 py-1.5 text-left hover:bg-muted" onClick={() => addGeo({ ...k, name: g.name, ...(g.country ? { country: g.country } : {}) })}>{g.name} <span className="text-xs text-muted-foreground">{g.detail}</span></button></li>
                   ); })}
                   {!achados.list.length && <li className="px-3 py-1.5 text-muted-foreground">Nada encontrado.</li>}
                 </ul>

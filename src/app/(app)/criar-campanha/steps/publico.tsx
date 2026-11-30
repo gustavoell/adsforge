@@ -626,8 +626,8 @@ function SalvarPreset({ dados }: { dados: () => Record<string, unknown> }) {
       <Dialog.Root open={aberta} onOpenChange={(o) => { if (!busy) setAberta(o); }}>
         <Dialog.Portal>
           <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-          {/* left 50vw: centro da janela inteira, como na referência (o Base UI deixa scrollbar-gutter no html); sem devolver o foco ao disquete */}
-          <Dialog.Popup initialFocus={nomeRef} finalFocus={false} className="fixed left-[50vw] top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          {/* left 50vw: centro da janela inteira, como na referência (o Base UI deixa scrollbar-gutter no html) */}
+          <Dialog.Popup initialFocus={nomeRef} className="fixed left-[50vw] top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
             <form onSubmit={salvar} className="flex flex-col gap-4">
               <div className="flex flex-col gap-2 pr-6">
                 <Dialog.Title className="text-lg font-semibold leading-none">Salvar Preset de Segmentação</Dialog.Title>

@@ -9,12 +9,16 @@ export const namingPresetSchema = z.object({
   seqStart: z.string().regex(/^\d{1,9}$/, "Início inválido").optional(),
   custom: z.record(z.string().regex(/^[a-z0-9_]{1,20}$/), z.string().max(100)).optional(),
 });
+// sem esquema e com cara de domínio ("www.site.com", que o passo 4 aceita) ganha https://; "abc" e "ftp://x" continuam recusados
+const semEsquema = (v: string) => !/^[a-z][a-z\d+.-]*:\/\//i.test(v) && /^[^\s/:?#]+\.[^\s/:?#]/.test(v);
+// aqui e não no bulk/schema.ts: ele já importa este arquivo, e o inverso viraria import circular
+export const httpUrl = z.preprocess((v) => (typeof v === "string" && semEsquema(v) ? `https://${v}` : v), z.string().regex(/^https?:\/\/\S+$/, "Informe uma URL começando com http:// ou https://"));
 const lista = z.array(z.string().trim().min(1));
 export const textPresetSchema = z.object({
   primaryTexts: lista,
   headlines: lista,
   descriptions: lista,
-  url: z.url(),
+  url: httpUrl,
   displayLink: z.string().trim().optional(),
   cta: z.string().trim().min(1),
 });

@@ -9,6 +9,11 @@ export const isStuckPublishing = (status: string, publishingAt: string | null, n
 
 export const ACTIVE_JOB = new Set(["publishing", "queued", "running"]);
 export const hasActiveJob = (jobs: { status: string }[]): boolean => jobs.some((j) => ACTIVE_JOB.has(j.status));
+// lotes que estavam publicando/na fila/rodando na leitura anterior e não estão mais (terminaram ou foram cancelados)
+export const leftActive = (before: { id: string; status: string }[], after: { id: string; status: string }[]): string[] => {
+  const was = new Map(before.map((j) => [j.id, j.status]));
+  return after.filter((j) => ACTIVE_JOB.has(was.get(j.id) ?? "") && !ACTIVE_JOB.has(j.status)).map((j) => j.id);
+};
 
 // selo do lote com os nomes da referência
 export const JOB_LABEL: Record<string, string> = {

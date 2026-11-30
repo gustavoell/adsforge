@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RETRY_RESET, canTrash, ERROR_KIND_LABEL, errorKindOf, hasActiveJob, isStuckPublishing, jobActionAllowed, normalizeKind } from "@/lib/bulk/queue";
+import { RETRY_RESET, canTrash, ERROR_KIND_LABEL, errorKindOf, hasActiveJob, isStuckPublishing, jobActionAllowed, leftActive, normalizeKind } from "@/lib/bulk/queue";
 import { approvalRate, budgetUpdate, copyBlock, effectiveFilter, levelMatches, periodPreset, resultsOf, reviewReasons } from "@/lib/meta/manage";
 
 describe("fila", () => {
@@ -37,6 +37,12 @@ describe("fila", () => {
   it("polling só com lote ativo", () => {
     expect(hasActiveJob([{ status: "done" }, { status: "failed" }])).toBe(false);
     expect(hasActiveJob([{ status: "done" }, { status: "running" }])).toBe(true);
+  });
+  it("lotes que saíram da fila/processamento entre duas leituras", () => {
+    const antes = [{ id: "a", status: "running" }, { id: "b", status: "queued" }, { id: "c", status: "done" }, { id: "d", status: "publishing" }];
+    const depois = [{ id: "a", status: "partial" }, { id: "b", status: "running" }, { id: "c", status: "done" }, { id: "d", status: "canceled" }, { id: "e", status: "done" }];
+    expect(leftActive(antes, depois)).toEqual(["a", "d"]); // lote que já chegou terminado (c, e) não conta
+    expect(leftActive([], depois)).toEqual([]);
   });
 });
 

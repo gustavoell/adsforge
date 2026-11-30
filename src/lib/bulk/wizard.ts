@@ -79,6 +79,9 @@ export function stepIssues(step: number, c: Draft, existingPending = false, agor
     const pp = (c.targeting as { publisher_platforms?: unknown } | undefined)?.publisher_platforms;
     if (Array.isArray(pp) && !pp.length) out.push(POSICAO_VAZIA); // posicionamento manual sem nada marcado
     if (!((c.budget?.amount ?? 0) > 0) && c.existingCampaign?.budgetMode !== "CBO") out.push("Orçamento obrigatório");
+    // limites de gasto por conjunto só valem (e só vão para a Meta) em CBO
+    const b = c.budget;
+    if ((c.existingCampaign?.budgetMode ?? b?.mode) === "CBO" && b?.adsetSpendMin && b.adsetSpendMax && b.adsetSpendMin >= b.adsetSpendMax) out.push("O mínimo precisa ser menor que o máximo.");
     const sch = c.schedule;
     if (c.existingCampaign?.lifetime && !sch?.end) out.push("A campanha existente tem orçamento vitalício: informe a data de término.");
     else if (c.budget?.type === "lifetime" && !sch?.end) out.push("Orçamento vitalício exige data de término.");

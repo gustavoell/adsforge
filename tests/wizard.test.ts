@@ -41,6 +41,13 @@ describe("wizard helpers", () => {
     expect(stepIssue(2, ag(undefined, "2026-01-02T10:00"), false, ["2026-01-01T12:00"])).toBe("Agendamento inválido (mínimo 24 horas)");
     expect(stepIssue(2, ag("2026-01-01T10:00", "2026-01-05T10:00"), false, ["2026-01-01T11:00"])).toMatch(/já passou/);
     expect(stepIssue(1, { ...base, bidStrategy: "LOWEST_COST_WITH_MIN_ROAS", performanceGoal: "VALUE", roasGoal: 1500 })).toBe("Defina o valor da estratégia de lance");
+    // limites de gasto: mínimo >= máximo trava o passo 3 só em CBO (em ABO nem vão para a Meta)
+    const lim = (mode: "CBO" | "ABO", adsetSpendMin: number, adsetSpendMax: number, extra: Partial<BulkConfig> = {}) => stepIssues(2, { ...base, objective: "OUTCOME_TRAFFIC", budget: { mode, amount: 50, type: "daily", adsetSpendMin, adsetSpendMax }, ...extra });
+    expect(lim("CBO", 40, 30)).toEqual(["O mínimo precisa ser menor que o máximo."]);
+    expect(lim("CBO", 30, 30)).toEqual(["O mínimo precisa ser menor que o máximo."]);
+    expect(lim("CBO", 20, 30)).toEqual([]);
+    expect(lim("ABO", 40, 30)).toEqual([]);
+    expect(lim("ABO", 40, 30, { existingCampaign: { id: "123456", name: "x", budgetMode: "CBO" } })).toEqual(["O mínimo precisa ser menor que o máximo."]);
   });
   it("mídia e moeda", () => {
     expect(mediaLine({ kind: "image", width: 1254, height: 1254, sizeBytes: 3_430_000 })).toBe("Imagem · 1254×1254 · 3,43 MB");

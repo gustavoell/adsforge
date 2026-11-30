@@ -2,7 +2,7 @@
 import { Search } from "lucide-react";
 import type { ReactNode } from "react";
 
-export const selectClass = "h-9 rounded-[8px] border border-input bg-secondary px-3 text-[14px] outline-none transition-colors hover:border-primary/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
+export const selectClass = "h-9 rounded-[8px] border border-input bg-secondary px-3 text-[14px] outline-none transition-colors not-data-[popup-open]:hover:border-primary/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
 
 export function FilterBar({ value, onChange, placeholder = "Buscar...", children }: { value: string; onChange: (v: string) => void; placeholder?: string; children?: ReactNode }) {
   return (

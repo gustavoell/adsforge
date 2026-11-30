@@ -25,6 +25,17 @@ async function getWriter() {
 
 const issues = (e: z.ZodError) => [...new Set(e.issues.map((i) => i.message))].slice(0, 8);
 
+// o rascunho guarda o que a tela mostra; o schema ainda exige o nome com campanha existente (o expand usa o dela) e confere limites de gasto que só valem em CBO
+function paraValidar(c: Partial<BulkConfig>): Partial<BulkConfig> {
+  if (!c || typeof c !== "object") return c; // lixo: o schema recusa
+  const ex = c.existingCampaign, b = c.budget;
+  return {
+    ...c,
+    ...(ex?.name && c.naming && !c.naming.campaign ? { naming: { ...c.naming, campaign: ex.name } } : {}),
+    ...(b && (ex?.budgetMode ?? b.mode) !== "CBO" ? { budget: { ...b, adsetSpendMin: undefined, adsetSpendMax: undefined } } : {}),
+  };
+}
+
 // ---------- rascunho ----------
 const draftSchema = z.record(z.string(), z.unknown()).refine((d) => JSON.stringify(d).length < 500_000, "Rascunho grande demais");
 
@@ -58,7 +69,7 @@ export type Preview =
 export async function previewJob(config: Partial<BulkConfig>): Promise<Preview> {
   const me = await getWriter();
   if (!me) return { ok: false, errors: [SEM_PERMISSAO] };
-  const p = bulkConfigSchema.safeParse(config);
+  const p = bulkConfigSchema.safeParse(paraValidar(config));
   if (!p.success) return { ok: false, errors: issues(p.error) };
   try {
     const sb = await createClient();
@@ -99,7 +110,7 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
   if (job.status !== "draft") return fail("Este lote já foi publicado.");
 
   // o servidor revalida e recalcula tudo: nunca confia em lista de itens do cliente
-  const p = bulkConfigSchema.safeParse({ ...(job.config as object), activateOnPublish: confirm.activateOnPublish });
+  const p = bulkConfigSchema.safeParse(paraValidar({ ...(job.config as Partial<BulkConfig>), activateOnPublish: confirm.activateOnPublish }));
   if (!p.success) return fail(issues(p.error).join(" · "));
   const config = p.data;
 
@@ -152,10 +163,18 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
 }
 
 // ---------- "Verificando tokens..." ao sair do passo 1 ----------
-// só lê o banco: perfil marcado como vencido pela sincronização ou com token já expirado
-export async function verificarTokens(): Promise<{ ok: true } | { ok: false; error: string }> {
+// só lê o banco: perfil marcado como vencido pela sincronização ou com token já expirado, só dos perfis das contas escolhidas
+export async function verificarTokens(accountIds: string[]): Promise<{ ok: true } | { ok: false; error: string }> {
   await requireMember();
-  const { data, error } = await (await createClient()).from("connections").select("name,status,token_expires_at");
+  const ids = z.array(z.uuid()).max(100).safeParse(accountIds);
+  if (!ids.success) return { ok: false, error: "Contas inválidas." };
+  if (!ids.data.length) return { ok: true };
+  const sb = await createClient();
+  const { data: contas, error: e } = await sb.from("ad_accounts").select("connection_id").in("id", ids.data);
+  if (e) return { ok: false, error: "Não foi possível verificar os tokens." };
+  const conns = [...new Set((contas ?? []).map((a) => a.connection_id as string | null).filter((c): c is string => !!c))];
+  if (!conns.length) return { ok: true };
+  const { data, error } = await sb.from("connections").select("name,status,token_expires_at").in("id", conns);
   if (error) return { ok: false, error: "Não foi possível verificar os tokens." };
   const agora = Date.now();
   const vencidos = (data ?? []).filter((c) => c.status === "expired" || (!!c.token_expires_at && Date.parse(c.token_expires_at) <= agora));
@@ -187,9 +206,11 @@ export async function searchGeo(accountId: string, q: string): Promise<SearchRes
   const query = q.trim().slice(0, 80);
   if (query.length < 2) return { ok: true, results: [] };
   try {
-    const r = await graph<{ data: { key: string; name: string; type: string; country_code?: string; country_name?: string; region?: string }[] }>(t.token, "search", {
-      params: { type: "adgeolocation", q: query, location_types: ["country", "region", "city", "neighborhood"], limit: 30 }, appSecret: t.appSecret,
+    const buscar = (tipos: string[]) => graph<{ data: { key: string; name: string; type: string; country_code?: string; country_name?: string; region?: string }[] }>(t.token, "search", {
+      params: { type: "adgeolocation", q: query, location_types: tipos, limit: 30 }, appSecret: t.appSecret,
     });
+    // a doc da busca não lista "neighborhood": se a Meta recusar o tipo, a busca segue sem bairros
+    const r = await buscar(["country", "region", "city", "neighborhood"]).catch((e) => (e instanceof MetaError && e.kind === "invalid" ? buscar(["country", "region", "city"]) : Promise.reject(e)));
     return {
       ok: true, results: (r.data ?? []).map((g) => {
         const name = g.type === "city" && g.region ? `${g.name}, ${g.region}` : g.name;

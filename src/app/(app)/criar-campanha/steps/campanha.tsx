@@ -1,7 +1,7 @@
 "use client";
 import { Dialog } from "@base-ui/react/dialog";
 import { Popover } from "@base-ui/react/popover";
-import { Briefcase, Check, ChevronDown, ChevronRight, ChevronsUpDown, CreditCard, Eye, Folder, Globe, Heart, House, LayoutGrid, Layers, Lock, Megaphone, MousePointerClick, Package, Pause, Play, RefreshCw, ShoppingCart, Smartphone, TextCursorInput, Users, Wand2, X, type LucideIcon } from "lucide-react";
+import { Briefcase, Check, ChevronDown, ChevronRight, ChevronsUpDown, CreditCard, Dices, Eye, Folder, Globe, Heart, House, LayoutGrid, Layers, Lock, Megaphone, MousePointerClick, Package, Pause, Play, RefreshCw, ShoppingCart, Smartphone, TextCursorInput, Users, Wand2, X, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,8 @@ const CATEGORIAS: [Cat, string, LucideIcon, string][] = [
   ["HOUSING", "Moradia", House, "Anúncios de imóveis, seguro residencial, financiamento imobiliário ou outras oportunidades relacionadas."],
   ["ISSUES_ELECTIONS_POLITICS", "Questões sociais, eleições ou política", Megaphone, "Anúncios sobre questões sociais (como a economia, ou direitos civis e sociais), eleições, ou figuras ou campanhas políticas."],
 ];
+// fora da lista da referência, mas rascunhos antigos podem tê-la: só aparece quando já está declarada, para dar para tirar
+const ANTIGAS: typeof CATEGORIAS = [["ONLINE_GAMBLING_AND_GAMING", "Jogos de azar online", Dices, "Anúncios de apostas, cassinos, pôquer, loterias ou outros jogos com dinheiro real."]];
 // rótulos da referência, na ordem da grade
 const BID_UI: Record<Bid, string> = { LOWEST_COST_WITHOUT_CAP: "Volume mais alto", COST_CAP: "Meta de custo por resultado", LOWEST_COST_WITH_BID_CAP: "Limite de lance (bid cap)", LOWEST_COST_WITH_MIN_ROAS: "Meta de ROAS" };
 const BIDS = Object.keys(BID_UI) as Bid[];
@@ -330,8 +332,8 @@ function ObjectivePicker({ value, onChange, disabled }: { value: Obj; onChange: 
       }}>
         <Dialog.Portal>
           <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-          {/* como na referência, fechar (mouse, Esc ou escolha) deixa o foco no body: o botão não fica com anel */}
-          <Dialog.Popup tabIndex={-1} finalFocus={false} className="fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          {/* como na referência, fechar com mouse, Esc ou escolha não deixa anel no botão */}
+          <Dialog.Popup tabIndex={-1} className="fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
             <div className="flex items-center gap-1 pr-6">
               <Dialog.Title className="text-lg font-semibold leading-none">Selecione um objetivo</Dialog.Title>
               <InfoTip open={dica} onOpenChange={setDica} label="Selecione um objetivo" text="Vendas: exibe anúncios para quem tem maior probabilidade de comprar. Reconhecimento: exibe seu anúncio para o maior número de pessoas. Tráfego: leva pessoas ao seu site. Leads: capta cadastros e contatos, otimizando por eventos do seu pixel no site. Os demais objetivos chegam nas próximas atualizações." />
@@ -430,7 +432,9 @@ function ExistingPicker({ accountId, chosen, onPick }: { accountId: string; chos
 
 // categoria especial: várias de uma vez, cada uma com a explicação no "?"; a lista fica aberta ao marcar
 function CategoriaPicker({ value, onChange, disabled }: { value: Cat[]; onChange: (v: Cat[]) => void; disabled?: boolean }) {
-  const nomes = CATEGORIAS.filter(([v]) => value.includes(v)).map(([, l]) => l).join(", ");
+  // lida ao abrir o passo: desmarcar a antiga não a tira da lista na hora (dá para remarcar e o foco não some)
+  const [opcoes] = useState(() => [...CATEGORIAS, ...ANTIGAS.filter(([v]) => value.includes(v))]);
+  const nomes = opcoes.filter(([v]) => value.includes(v)).map(([, l]) => l).join(", ");
   return (
     <Popover.Root>
       <Popover.Trigger aria-label="Categoria especial" disabled={disabled} className={cn(selecao, "h-auto min-h-[34px] flex-1 focus-visible:ring-1 focus-visible:ring-ring")}>
@@ -440,7 +444,7 @@ function CategoriaPicker({ value, onChange, disabled }: { value: Cat[]; onChange
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
           <Popover.Popup className={cn(caixa, "w-[var(--anchor-width)] space-y-0.5 p-1")}>
-            {CATEGORIAS.map(([v, l, Icon, d]) => {
+            {opcoes.map(([v, l, Icon, d]) => {
               const on = value.includes(v);
               return (
                 <label key={v} className="flex cursor-pointer items-center gap-2.5 rounded-[8px] p-2 hover:bg-accent">

@@ -21,12 +21,13 @@ function fim(kind: string, erro?: string): never {
   redirect(`/presets?aba=${encodeURIComponent(kindSchema.safeParse(kind).data ?? "naming")}${erro ? `&erro=${encodeURIComponent(erro)}` : ""}`);
 }
 
+// 200 = limite do assistente (preset-actions.ts); nomenclatura fica em 80 porque o "Sobrescrever" do construtor reenvia o nome ao salvarNamingPreset
 const base = z.object({
   id: z.uuid().optional(),
   kind: z.enum(["naming", "text", "targeting", "campaign"]),
-  name: z.string().trim().min(1).max(80),
+  name: z.string().trim().min(1).max(200),
   data: z.string(),
-});
+}).refine((b) => b.kind !== "naming" || b.name.length <= 80);
 
 export async function salvarPreset(fd: FormData) {
   const me = await requireWriter();

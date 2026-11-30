@@ -109,3 +109,9 @@ export function formatMinor(amount: number | null, currency: string | null): str
     return `${v} ${cur}`;
   }
 }
+
+// lista do "{{" no Template: posição na caixa interna do Popup (p) a partir do cursor (r); embaixo se couber, senão do lado com mais espaço, com a altura limitada ao que sobra (6px do cursor + 6px da borda)
+export function posListaVars(p: { x: number; y: number; w: number; h: number }, r: { left: number; top: number; bottom: number }) {
+  const baixo = p.y + p.h - r.bottom, cima = r.top - p.y, emBaixo = baixo >= 326 || baixo >= cima;
+  return { left: Math.min(r.left - p.x, p.w - 270), alt: Math.min(320, (emBaixo ? baixo : cima) - 12), ...(emBaixo ? { top: r.bottom - p.y + 6 } : { bottom: p.y + p.h - r.top + 6 }) };
+}

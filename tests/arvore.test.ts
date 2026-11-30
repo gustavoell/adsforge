@@ -19,4 +19,11 @@ describe("árvore do lote na fila", () => {
     expect(r[1].filhos.map((f) => f.id)).toEqual(["s9"]);
     expect(montarArvore([it_("c2", "campaign", null, "running")])[0].status).toBe("pending");
   });
+
+  it("conta sem nada criado não fica 'Concluído': falhou se algo falhou, cancelada se tudo foi cancelado", () => {
+    expect(montarArvore([it_("c1", "campaign", null, "failed"), it_("s1", "adset", "c1", "failed")])[0].status).toBe("failed");
+    expect(montarArvore([it_("c1", "campaign", null, "canceled"), it_("s1", "adset", "c1", "canceled")])[0].status).toBe("canceled");
+    expect(montarArvore([it_("c1", "campaign", null, "failed"), it_("s1", "adset", "c1", "canceled")])[0].status).toBe("failed");
+    expect(montarArvore([it_("c1", "campaign", null, "done"), it_("s1", "adset", "c1", "canceled")])[0].status).toBe("done");
+  });
 });

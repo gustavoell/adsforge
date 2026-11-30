@@ -10,10 +10,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { ActionButton } from "@/components/action-button";
-import { Select } from "@/components/app/select";
 import { Dica } from "@/components/dica";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { canTrash, ERROR_KIND_LABEL, JOB_LABEL } from "@/lib/bulk/queue";
+import { canTrash, ERROR_KIND_LABEL, JOB_LABEL, leftActive } from "@/lib/bulk/queue";
 import { copyText } from "@/lib/copy";
 import { toCsv } from "@/lib/csv";
 import { BID_LABEL, CONN_KIND_LABEL, exportRows, formatDuration, inTab, progressSegments, relativeTime, TABS, type ExportItem, type TabId, type summarizeItems } from "@/lib/fila";
@@ -31,7 +30,7 @@ export type FilaJob = {
   accounts: string; accountIds: string[]; mine: boolean; deleted: boolean; existing: boolean; bid: string | null;
   connectionIds: string[]; connectionName: string | null; connectionKind: string | null;
   levels: ReturnType<typeof summarizeItems>["levels"]; kinds: string[]; durationMs: number | null;
-  budgetMode?: string | null; cfg?: FilaCfg | null;
+  budgetMode?: string | null; cfg?: FilaCfg | null; publishedAt?: string | null;
 };
 // fbId, startedAt, act (act_… da conta), page (página do anúncio), media (criativo do item), attempts e o erro da Meta (code, subcode,
 // userTitle, userMsg, raw) alimentam a árvore e o painel de detalhes; sem eles essas partes somem
@@ -59,11 +58,12 @@ const ESTADO: Record<string, [typeof Check, string, string]> = {
   partial: [CircleAlert, "text-[#fbbf24]", "border-l-yellow-500"], failed: [X, "text-red-400", "border-l-red-500"],
   canceled: [Pause, "text-gray-500 dark:text-gray-400", "border-l-gray-400"], draft: [CircleDashed, "text-gray-400 dark:text-gray-500", "border-l-gray-300"],
 };
-// origem do erro por classe, como na referência ("invalido" é a chave antiga de Unknown); "Gravidade" põe a mais grave primeiro
+// origem do erro por classe, como na referência ("invalido" é a chave antiga de Unknown); "Gravidade" põe a mais grave primeiro.
+// Cascata fica sem origem e fora da gravidade: a causa é a falha do item pai, que já tem a classe dela
 const ORIGEM: Record<string, string> = {
   checkpoint: "client_infra", app_dev: "client_infra", conta_desativada: "client_infra", pagina_permissao: "client_infra", pagamento: "client_infra",
   limite_conta: "client_infra", conexao: "client_infra", permissao: "client_infra", limite: "facebook", temporario: "facebook", politica: "facebook",
-  infra: "adsforge", cascata: "adsforge", outro: "adsforge", invalido: "adsforge",
+  infra: "adsforge", outro: "adsforge", invalido: "adsforge",
 };
 const PESO: Record<string, number> = { adsforge: 3, facebook: 2, client_infra: 1 };
 const gravidade = (j: FilaJob) => Math.max(0, ...j.kinds.map((k) => PESO[ORIGEM[k]] ?? 0));
@@ -155,25 +155,32 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
   // painel e confirmação guardam o último lote para o conteúdo não sumir durante a animação de saída
   const [painel, setPainel] = useState({ id: "", aberto: false, aba: "resumo", filtro: "todos" });
   const [conf, setConf] = useState<{ tipo: keyof typeof CONFIRMA; id: string; aberto: boolean }>({ tipo: "lixeira", id: "", aberto: false });
-  const [perfil, setPerfil] = useState(""); // perfil de destino do "Reutilizar configuração"
-  const [dispensados, setDispensados] = useState<ReadonlySet<string>>(new Set());
+  // lotes que esta tela viu sair da fila/processamento: relidos uma última vez (o retrato guardado é de antes do fim) e contados em "N novos" até o clique que dispensa
+  const [antes, setAntes] = useState({ jobs, saiu: [] as string[] });
+  const [novosIds, setNovosIds] = useState<ReadonlySet<string>>(new Set());
+  if (antes.jobs !== jobs) {
+    const saiu = leftActive(antes.jobs, jobs);
+    setAntes({ jobs, saiu });
+    if (saiu.length) setNovosIds((s) => new Set([...s, ...saiu]));
+  }
   const [rodando, setRodando] = useState<ReadonlySet<string>>(new Set());
   const [busy, start] = useTransition();
 
   const marcar = (chave: string, on: boolean) => setRodando((s) => { const n = new Set(s); if (on) n.add(chave); else n.delete(chave); return n; });
   // id fixo: o recarregamento automático não empilha o mesmo erro
   const carregar = (id: string) => void itensDoLote(id).then((r) => { if (r.ok) setItensDe((m) => ({ ...m, [id]: r.items })); else toast.error(r.error, { id: `itens-${id}` }); });
+  // abrir sempre relê (mostrando o guardado enquanto chega): o cartão recolhido enquanto o lote rodava guardou um retrato velho
   const alternar = (id: string) => {
     const abrir = !abertos.has(id);
     setAbertos((a) => { const n = new Set(a); if (abrir) n.add(id); else n.delete(id); return n; });
-    if (abrir && !itensDe[id]) carregar(id);
+    if (abrir) carregar(id);
   };
-  const abrirPainel = (id: string) => { setPainel({ id, aberto: true, aba: "resumo", filtro: "todos" }); if (!itensDe[id]) carregar(id); };
-  // a página se atualiza sozinha enquanto há lote rodando: a árvore aberta e o painel acompanham
+  const abrirPainel = (id: string) => { setPainel({ id, aberto: true, aba: "resumo", filtro: "todos" }); carregar(id); };
+  // a página se atualiza sozinha enquanto há lote rodando: a árvore aberta e o painel acompanham, e releem quando o lote sai da fila
   useEffect(() => {
     const ids = new Set(abertos);
     if (painel.aberto) ids.add(painel.id);
-    for (const id of ids) if (ATIVO.includes(jobs.find((j) => j.id === id)?.status ?? "")) carregar(id);
+    for (const id of ids) if (antes.saiu.includes(id) || ATIVO.includes(jobs.find((j) => j.id === id)?.status ?? "")) carregar(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só quando chegam dados novos do servidor
   }, [jobs]);
 
@@ -202,13 +209,13 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
   const pagina = Math.min(pag.filtros === filtros ? pag.n : 1, totalPag);
   const irPara = (n: number) => setPag({ filtros, n });
   const visiveis = shown.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
-  // "N novos": terminados na página exibida até o clique que dispensa
-  const novos = visiveis.filter((j) => FIN.includes(j.status) && !dispensados.has(j.id)).map((j) => j.id);
+  // "N novos": lotes da página exibida que esta tela viu terminar, fora da lixeira
+  const novos = visiveis.filter((j) => novosIds.has(j.id) && FIN.includes(j.status) && !j.deleted).map((j) => j.id);
 
   const exportar = async () => {
     marcar("exportar", true);
     const ids = shown.filter((j) => j.status !== "draft").map((j) => j.id);
-    const r = ids.length ? await itensParaExportar(ids).catch(() => null) : { ok: true as const, items: [] };
+    const r = ids.length ? await itensParaExportar(ids, true).catch(() => null) : { ok: true as const, items: [] };
     marcar("exportar", false);
     if (!r?.ok) return void toast.error(r?.error ?? "Não foi possível ler os itens.");
     const falhas = r.items.filter((i) => i.status === "failed");
@@ -234,15 +241,12 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
   const restaurar = (id: string) => void acao(`restaurar:${id}`, () => restaurarLote(id), "Erro ao restaurar", () => (jobs.find((j) => j.id === id)?.status === "draft"
     ? toast.success("Rascunho restaurado", { description: "Abra o rascunho para continuar editando e enviar a fila." })
     : toast.success("Registro restaurado")));
-  // "Reutilizar configuração": perfil de destino começa no do lote
-  const perfilDe = (id: string) => jobs.find((j) => j.id === id)?.connectionIds[0] ?? "";
-  const pedir = (tipo: keyof typeof CONFIRMA, id: string) => { setConf({ tipo, id, aberto: true }); if (tipo === "reutilizar") setPerfil(perfilDe(id)); };
+  const pedir = (tipo: keyof typeof CONFIRMA, id: string) => setConf({ tipo, id, aberto: true });
   const confirmar = () => {
     const { tipo, id } = conf;
     if (tipo === "reutilizar") start(async () => {
-      const troca = !!perfil && perfil !== perfilDe(id);
-      const r = await reutilizarConfig(id, troca ? perfil : undefined).catch(() => ({ ok: false as const, error: "Falha inesperada." }));
-      if (r.ok) router.push(`/criar-campanha?rascunho=${r.id}`); else toast.error(troca ? "Não foi possível trocar para o perfil escolhido. Tente novamente." : r.error);
+      const r = await reutilizarConfig(id).catch(() => ({ ok: false as const, error: "Falha inesperada." }));
+      if (r.ok) router.push(`/criar-campanha?rascunho=${r.id}`); else toast.error(r.error);
     });
     else if (tipo === "repetir") void acao(`repetir:${id}`, () => retryFailed(id), "Erro ao repetir", () => toast.success("Itens com falha serão repetidos"));
     else if (tipo === "cancelar") void acao(`cancelar:${id}`, () => cancelJob(id), "Erro ao cancelar", () => toast.success("Processamento cancelado"));
@@ -292,7 +296,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
           <span className="flex flex-wrap items-center gap-2 text-base font-semibold">
             <Hourglass className="size-4 text-muted-foreground" />
             {novos.length > 0 && (
-              <button type="button" className="ml-1 cursor-pointer" title="Clique para dispensar" aria-label={`${novos.length} ${novos.length === 1 ? "lote acabou" : "lotes acabaram"} de concluir`} onClick={() => setDispensados((d) => new Set([...d, ...novos]))}>
+              <button type="button" className="ml-1 cursor-pointer" title="Clique para dispensar" aria-label={`${novos.length} ${novos.length === 1 ? "lote acabou" : "lotes acabaram"} de concluir`} onClick={() => setNovosIds((s) => new Set([...s].filter((id) => !novos.includes(id))))}>
                 <span className="inline-flex animate-pulse items-center gap-1 rounded-full border border-[#4ade80]/50 bg-[#4ade80]/10 px-1.5 text-[10px] font-medium text-[#4ade80]"><Check className="size-3" />{novos.length} {novos.length === 1 ? "novo" : "novos"}</span>
               </button>
             )}
@@ -359,7 +363,8 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
                 const fin = FIN.includes(j.status);
                 const processado = j.durationMs !== null && fin;
                 const naFila = j.status === "queued";
-                const desde = formatDuration(now - Date.parse(j.createdAt));
+                // desde a publicação: o rascunho pode ter nascido dias antes (lote antigo sem publishing_at usa a criação)
+                const desde = formatDuration(now - Date.parse(j.publishedAt ?? j.createdAt));
                 // mini-selos C/CJ/A: o que não foi criado em cada nível de um lote terminado
                 const falhou = { C: fin ? L.campaign.total - L.campaign.done : 0, CJ: fin ? L.adset.total - L.adset.done : 0, A: fin ? L.ad.total - L.ad.done : 0 };
                 const [Icone, tom, borda] = ESTADO[j.status] ?? ESTADO.canceled;
@@ -537,15 +542,6 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
               <AlertDialog.Title className="text-lg font-semibold">{c.titulo}</AlertDialog.Title>
               <AlertDialog.Description className="text-sm text-muted-foreground">{c.texto}</AlertDialog.Description>
             </div>
-            {conf.tipo === "reutilizar" && !!perfilDe(conf.id) && (
-              <div className="grid gap-1.5">
-                <span className="text-sm font-medium">Perfil de destino</span>
-                <Select aria-label="Perfil de destino" value={perfil} onChange={(e) => setPerfil(e.target.value)} className="h-9 w-full rounded-[8px] border border-input bg-input/30 px-3 text-sm">
-                  {connections.map((p) => <option key={p.id} value={p.id}>{p.id === perfilDe(conf.id) ? `${p.name} (atual)` : p.name}</option>)}
-                </Select>
-                <p className="text-xs text-muted-foreground">Escolha o perfil de destino. Contas, páginas, pixel e catálogo são traduzidos automaticamente; itens sem equivalente no novo perfil são avisados no assistente.</p>
-              </div>
-            )}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <AlertDialog.Close render={<Button variant="outline" />}>{c.nao}</AlertDialog.Close>
               <AlertDialog.Close render={<Button className={cn(conf.tipo === "cancelar" && "bg-destructive hover:bg-destructive/90")} />} onClick={confirmar}>{c.sim}</AlertDialog.Close>

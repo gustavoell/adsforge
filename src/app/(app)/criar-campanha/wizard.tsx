@@ -83,22 +83,20 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
   const set = (p: Draft) => { setCfg((c) => ({ ...c, ...p })); setPreview(null); };
   const setUI = (p: Partial<UI>) => { setUi((u) => ({ ...u, ...p })); setPreview(null); };
   const setFiltros = (p: Partial<FiltrosCriativos>) => setF((f) => ({ ...f, ...p }));
-  // grupos derivados da seleção/ordem; só entram quando o nível é GROUPS
-  const buildConfig = (): Draft => {
-    const c = normalize({ ...cfg, activateOnPublish: cfg.activateOnPublish ?? false, groups: cfg.creativeLevel === "GROUPS" ? groupsOf(cfg.creatives ?? [], ui.groupOf) : undefined });
-    // campanha existente usa o nome dela (expand.ts), mas o schema ainda exige um modelo: o campo fica vazio nesse caso
-    return c.existingCampaign && c.naming && !c.naming.campaign.trim() ? { ...c, naming: { ...c.naming, campaign: c.existingCampaign.name } } : c;
-  };
+  // grupos derivados da seleção/ordem; só entram quando o nível é GROUPS; com campanha existente o nome fica vazio (o expand usa o dela)
+  const buildConfig = (): Draft => normalize({ ...cfg, activateOnPublish: cfg.activateOnPublish ?? false, groups: cfg.creativeLevel === "GROUPS" ? groupsOf(cfg.creatives ?? [], ui.groupOf) : undefined });
   const ativar = cfg.activateOnPublish ?? false;
 
-  // preset de campanha: só copia os campos de campanha; lance volta a ser válido para o objetivo
+  // preset de campanha: só copia os campos de campanha; lance volta a ser válido para o objetivo e o normalize acerta a meta
+  // para o lance (ROAS mínimo => valor), senão o passo Campanha trava com uma meta que fica no passo seguinte
   const aplicarPreset = (id: string) => {
     const p = lk.presets.find((x) => x.id === id);
     const d = p?.data ?? {};
     const patch: Record<string, unknown> = {};
     for (const k of PRESET_KEYS) if (k in d) patch[k] = d[k];
     if (patch.objective || patch.bidStrategy) patch.bidStrategy = coerceBid((patch.objective ?? cfg.objective ?? "OUTCOME_SALES") as NonNullable<Draft["objective"]>, (patch.bidStrategy ?? cfg.bidStrategy ?? "LOWEST_COST_WITHOUT_CAP") as NonNullable<Draft["bidStrategy"]>);
-    set(patch as Draft);
+    setCfg((c) => normalize({ ...c, ...patch } as Draft));
+    setPreview(null);
     setPresetId(id);
     if (p) toast.success(`Preset "${p.name}" aplicado!`, { id: "preset-aplicado" }); // id: o efeito duplo do modo estrito (dev) não repete o aviso
   };
@@ -225,7 +223,7 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
       // como na referência, sair do passo 1 pelo botão confere os tokens (o stepper vai direto); perfil vencido só avisa
       if (step === 0) {
         const id = toast.loading("Verificando tokens...");
-        const r = await verificarTokens().catch(() => null);
+        const r = await verificarTokens((cfg.accounts ?? []).map((a) => a.adAccountId)).catch(() => null);
         toast.dismiss(id);
         if (r && !r.ok) toast.error(r.error);
       }
@@ -260,7 +258,7 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
 
   return (
     // referência: o assistente vai até o fim da tela sem barra de rolagem; abaixo sobram 8px no passo 1 e 16px nos demais (o main tem 24)
-    <div className={cn("flex min-h-[calc(100svh-5rem)] flex-col", step === 0 ? "lg:-mb-4" : "lg:-mb-2")}>
+    <div className={cn("flex flex-col", step === 0 ? "min-h-[calc(100svh-6rem)] lg:-mb-4" : "min-h-[calc(100svh-6.5rem)] lg:-mb-2")}>
       {/* referência: botões 8px abaixo da barra do topo no passo 1 e 16px nos demais (o main tem 24px); "Passo" em linha própria */}
       <div className={cn("mb-4 flex flex-col gap-1", step === 0 ? "-mt-2 lg:-mt-4" : "lg:-mt-2")}>
         {/* preset 12px antes do grupo Salvar/Voltar/Continuar, que tem 8px entre si */}

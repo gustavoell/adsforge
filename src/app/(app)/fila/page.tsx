@@ -50,7 +50,7 @@ export default async function FilaPage({ searchParams }: { searchParams: Promise
       adSetsPerCampaign?: number; adsPerCreative?: number; creativeLevel?: string; campaignsPerCreative?: number; creatives?: string[];
     };
     return {
-      id: j.id, name: j.name, status: j.status, total: j.total, done: j.done, failed: j.failed, createdAt: j.created_at, stuck: isStuckPublishing(j.status, j.publishing_at),
+      id: j.id, name: j.name, status: j.status, total: j.total, done: j.done, failed: j.failed, createdAt: j.created_at, publishedAt: j.publishing_at, stuck: isStuckPublishing(j.status, j.publishing_at),
       accounts: accs.map((a) => `${a!.name}${a!.nickname ? ` ${a!.nickname}` : ""}`).join(" "), accountIds: sum.accountIds,
       mine: me.role === "dono" || (me.role === "gestor" && j.created_by === me.userId),
       // filtro Tipo (CBO/ABO): com campanha existente vale o tipo dela
