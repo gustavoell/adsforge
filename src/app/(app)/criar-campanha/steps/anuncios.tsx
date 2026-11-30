@@ -219,7 +219,8 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
         <section className={cartao}>
           <div className="flex min-h-[52px] items-start px-4 py-2.5"><Titulo icon={<Tb i="janela" className="size-4 text-foreground" />}>Nome do Anúncio<InfoTip text="Se vazio, usará o nome do arquivo criativo" label="Nome do Anúncio" /></Titulo></div>
           <div className="space-y-2 px-6 pb-3.5">
-            <div className="flex items-center justify-end">{naming.ad && <span className="text-[10px] tabular-nums text-muted-foreground">{/\{[^}]+\}/.test(naming.ad) ? "~" : ""}{nomeAd.length}/{MAX_NAME_BYTES}</span>}</div>
+            <div className="flex items-center justify-end">{naming.ad && <span className="text-[10px] tabular-nums text-muted-foreground">{/* "~" como na referência: só com variável trocada ou "{{" digitado; "{x}" solto conta exato */}
+              {naming.ad.includes("{{") || nomeAd !== naming.ad ? "~" : ""}{nomeAd.length}/{MAX_NAME_BYTES}</span>}</div>
             <div className="flex items-center gap-2">
               {/* editor da referência: ui-monospace 13px, placeholder em Geist Mono 14/20, sem sombra nem transição; o foco é anel de 2px com folga */}
               <CampoModelo aria-label="Nome do anúncio" placeholder="Digite aqui" className="flex-1" value={naming.ad} onChange={(ad) => set({ naming: { ...naming, ad } })} />
@@ -235,7 +236,7 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
           <div className="space-y-6 px-6">
           <div className="space-y-4">
           <div className="flex items-center justify-end gap-3">
-            <label className="flex items-center gap-2 text-xs text-muted-foreground"><Switch on={multi} onChange={toggleMulti} label="Variações de texto" />Variações de texto</label>
+            <label className="flex select-none items-center gap-2 text-xs text-muted-foreground"><Switch on={multi} onChange={toggleMulti} label="Variações de texto" />Variações de texto</label>
             <SalvarTexto texts={t} />
             {/* extra do AdsForge: só aparece quando há preset de textos salvo */}
             {textPresets.length > 0 && (
@@ -448,9 +449,9 @@ function SalvarTexto({ texts }: { texts: NonNullable<Draft["texts"]> }) {
       <Button type="button" variant="outline" size="icon" aria-label="Salvar texto" title={vazio ? "Preencha ao menos um campo de texto para salvar" : "Salvar texto"} disabled={vazio} onClick={() => { setErro(null); setAberta(true); }}><Tb i="disquete" className="size-4" /></Button>
       <Dialog.Root open={aberta} onOpenChange={(o) => { if (!busy) setAberta(o); }}>
         <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 ease-[ease] data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
           {/* 50vw: o Base UI reserva a barra de rolagem (scrollbar-gutter) e left-1/2 sairia 7,5px à esquerda do centro da referência; fechar não devolve o foco ao disquete */}
-          <Dialog.Popup initialFocus={campo} className="fixed left-[50vw] top-1/2 z-50 w-[calc(100%-2rem)] max-w-[512px] -translate-x-1/2 -translate-y-1/2 rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          <Dialog.Popup initialFocus={campo} className="fixed left-[50vw] top-1/2 z-50 w-[calc(100%-2rem)] max-w-[512px] -translate-x-1/2 -translate-y-1/2 rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 ease-[ease] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
             <form onSubmit={salvar} className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">
                 <Dialog.Title className="text-lg font-semibold leading-none">Salvar texto</Dialog.Title>

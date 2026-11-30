@@ -1,11 +1,12 @@
 "use client";
 import { Dialog } from "@base-ui/react/dialog";
 import { Tooltip } from "@base-ui/react/tooltip";
-import { Activity, Ban, Building2, CheckCheck, ChevronDown, CircleHelp, Globe, Info as InfoCircle, Languages, Lightbulb, Loader2, MapPin, Monitor, Plus, RefreshCw, Save, Settings, Smartphone, Sparkles, Target, TriangleAlert, UserMinus, UserPlus, Users, UsersRound, Wifi, X, type LucideIcon } from "lucide-react";
+import { Activity, Ban, Building2, CheckCheck, ChevronDown, Info as InfoCircle, Languages, Lightbulb, Loader2, MapPin, Monitor, Plus, RefreshCw, Settings, Smartphone, Sparkles, Target, TriangleAlert, UserMinus, UserPlus, Users, UsersRound, Wifi, X, type LucideIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Facebook } from "@/components/app/facebook-icon";
 import { Select } from "@/components/app/select";
+import { IconDeviceFloppy } from "@/components/icons/tabler";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { buildTargeting, type Geo, type TForm } from "@/lib/bulk/plan";
 import { targetsEU } from "@/lib/bulk/schema";
@@ -14,19 +15,20 @@ import { listAudiences, searchBehaviors, searchGeo, searchInterests, searchLocal
 import type { Draft, StepProps } from "../types";
 import { Box } from "./c3";
 import { salvarPresetSegmentacao } from "./preset-actions";
-import { azul, Balao, Caixa, Chave, Escolher, Fichas, Info, mini, neutra, Recolhivel, Titulo, type Opcao } from "./publico-ui";
+import { Ajuda, azul, Balao, Caixa, Chave, Escolher, Fichas, Info, mini, neutra, Recolhivel, tabler, Titulo, type Opcao } from "./publico-ui";
 import { field, Section } from "./ui";
 
 // posicionamentos manuais: posições de cada plataforma na ordem da referência (chaves de *_positions da Meta); `true` = desabilitada
 type Plataforma = "facebook" | "instagram" | "audience_network" | "messenger";
 type Posicoes = Partial<Record<Plataforma, string[]>>;
-const tabler = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 const Instagram = ({ className }: { className?: string }) => <svg {...tabler} className={className}><path d="M4 8a4 4 0 0 1 4 -4h8a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-8a4 4 0 0 1 -4 -4z" /><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /><path d="M16.5 7.5v.01" /></svg>;
 const Messenger = ({ className }: { className?: string }) => <svg {...tabler} className={className}><path d="M3 20l1.3 -3.9a9 8 0 1 1 3.4 2.9l-4.7 1" /><path d="M8 13l3 -2l2 2l3 -2" /></svg>;
+// world do tabler da referência (mesmo desenho do "mundo" de anuncios.tsx)
+const Mundo = ({ className }: { className?: string }) => <svg {...tabler} className={className}><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /><path d="M3.6 9h16.8" /><path d="M3.6 15h16.8" /><path d="M11.5 3a17 17 0 0 0 0 18" /><path d="M12.5 3a17 17 0 0 1 0 18" /></svg>;
 const PLATAFORMAS: { id: Plataforma; nome: string; Icone: React.ComponentType<{ className?: string }>; sub?: string; pos: [string, string, boolean?][] }[] = [
   { id: "facebook", nome: "Facebook", Icone: Facebook, pos: [["feed", "Feed"], ["profile_feed", "Feed do Perfil"], ["marketplace", "Marketplace"], ["right_hand_column", "Coluna Direita"], ["video_feeds", "Feeds de Vídeo", true], ["story", "Stories"], ["facebook_reels", "Facebook Reels"], ["instream_video", "In-stream para Reels"], ["facebook_reels_overlay", "Anúncios no Facebook Reels"], ["search", "Resultados de Pesquisa"], ["notification", "Notificações"]] },
   { id: "instagram", nome: "Instagram", Icone: Instagram, pos: [["stream", "Instagram Feed"], ["profile_feed", "Feed do Perfil"], ["story", "Instagram Stories"], ["reels", "Instagram Reels"], ["profile_reels", "Reels do Perfil"], ["ig_search", "Pesquisa"]] },
-  { id: "audience_network", nome: "Audience Network", Icone: Globe, sub: "Anúncios em apps e sites parceiros", pos: [["classic", "Nativo, Banner e Intersticial", true], ["rewarded_video", "Vídeo com Recompensa", true], ["instream_video", "Vídeos In-stream", true]] },
+  { id: "audience_network", nome: "Audience Network", Icone: Mundo, sub: "Anúncios em apps e sites parceiros", pos: [["classic", "Nativo, Banner e Intersticial", true], ["rewarded_video", "Vídeo com Recompensa", true], ["instream_video", "Vídeos In-stream", true]] },
   { id: "messenger", nome: "Messenger", Icone: Messenger, pos: [["messenger_home", "Caixa de Entrada", true], ["sponsored_messages", "Mensagens Patrocinadas", true], ["story", "Stories", true]] }, // a Meta tirou messenger_home e story do Messenger (OCC 2025 e v26.0)
 ];
 const livres = (p: Plataforma) => PLATAFORMAS.find((x) => x.id === p)!.pos.filter((x) => !x[2]).map((x) => x[0]);
@@ -46,7 +48,7 @@ const IDADES = Array.from({ length: 48 }, (_, i) => i + 18); // 18 a 65, como na
 const POPULARES = [["BR", "Brazil"], ["US", "United States"], ["PT", "Portugal"], ["AR", "Argentina"], ["MX", "Mexico"]] as const;
 const TIPO: Record<string, string> = { country: "🌍 País", region: "📍 Estado/Região", city: "🏙️ Cidade" };
 const NOME: Record<Geo["type"], string> = { country: "País", region: "Estado/Região", city: "Cidade", country_group: "Continente/Grupo", neighborhood: "Bairro" };
-const ICONE: Record<Geo["type"], LucideIcon> = { country: Globe, region: MapPin, city: Building2, country_group: Globe, neighborhood: MapPin };
+const ICONE: Record<Geo["type"], React.ComponentType<{ className?: string }>> = { country: Mundo, region: MapPin, city: Building2, country_group: Mundo, neighborhood: MapPin };
 // continentes e grupos de países da Meta (geo_locations.country_groups), na ordem da referência; ficam no topo da lista sem texto
 const GRUPOS = [["worldwide", "No mundo todo"], ["africa", "África"], ["asia", "Ásia"], ["europe", "Europa"], ["north_america", "América do Norte"], ["south_america", "América do Sul"], ["oceania", "Oceania"], ["caribbean", "Caribe"], ["central_america", "América Central"], ["mercosur", "Mercosul"], ["nafta", "NAFTA"], ["eea", "Espaço Econômico Europeu (EEE)"], ["gcc", "Conselho de Cooperação do Golfo (CCG)"], ["emerging_markets", "Mercados Emergentes"]] as const;
 const mundo = (g: Geo) => g.type === "country_group" && g.key === "worldwide";
@@ -172,6 +174,8 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
   const posicoes = t.positions;
   const auto = !posicoes && t.platforms.length === 0;
   const marcadas = (p: Plataforma) => (posicoes ? posicoes[p] ?? [] : t.platforms.includes(p) ? livres(p) : []);
+  // recém-desligado (nada tocado ainda): os 4 cartões nascem azuis, como na referência; depois só fica azul quem tem posição marcada
+  const fresco = !!posicoes && !Object.keys(posicoes).length;
   const setPosicoes = (v: Posicoes) => edit({ platforms: PLATAFORMAS.map((p) => p.id).filter((p) => v[p]?.length), positions: v });
   const devices = t.devices?.length ? t.devices : (["mobile", "desktop"] as const);
   const toggleDevice = (d: "mobile" | "desktop", on: boolean) => {
@@ -232,15 +236,15 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
 
   const locais = (
     <Box className={cn("space-y-2", neutra)}>
-      <Titulo icon={Globe}>Localizações<Info ajuda rotulo="Localizações" text="Busque países, estados ou cidades. Digite pelo menos 2 caracteres para buscar." /></Titulo>
+      <Titulo icon={Mundo}>Localizações<Info ajuda rotulo="Localizações" text="Busque países, estados ou cidades. Digite pelo menos 2 caracteres para buscar." /></Titulo>
       <div className="flex flex-wrap gap-2">
         <Fichas className="contents" tom="grupo" items={geoItems(t.geo.filter((g) => g.type === "country_group"))} onRemove={(k) => edit({ geo: t.geo.filter((g) => g.type + g.key !== k) })} />
         <Fichas className="contents" items={geoItems(t.geo.filter((g) => g.type !== "country_group"))} onRemove={(k) => edit({ geo: t.geo.filter((g) => g.type + g.key !== k) })} />
         <Local lista={t.geo} first={first} onPick={addGeo("geo")} className={cn(mini, "border-dashed text-primary")}><Plus />Adicionar localização</Local>
       </div>
       {t.geo.length > 0 && (t.geo.every(mundo)
-        ? <p className="flex items-center gap-1 text-xs text-primary"><Globe className="size-3" />Alcançando o mundo todo</p>
-        : <p className="text-xs text-muted-foreground"><Globe className="inline size-3" /> País • <MapPin className="inline size-3" /> Estado • <Building2 className="inline size-3" /> Cidade</p>)}
+        ? <p className="flex items-center gap-1 text-xs text-primary"><Mundo className="size-3" />Alcançando o mundo todo</p>
+        : <p className="text-xs text-muted-foreground"><Mundo className="inline size-3" /> País • <MapPin className="inline size-3" /> Estado • <Building2 className="inline size-3" /> Cidade</p>)}
     </Box>
   );
   const faixa = (
@@ -261,7 +265,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
   const botoesGenero = (pick: (v: TForm["gender"]) => void) => (
     <div role="radiogroup" aria-label="Gênero" className="flex gap-2">
       {GENEROS.map(([v, l]) => (
-        <button key={v} type="button" role="radio" aria-checked={t.gender === v} onClick={() => pick(v)} className={cn("min-h-8 min-w-0 flex-1 cursor-pointer whitespace-normal rounded-[8px] px-3 py-1.5 text-sm font-medium leading-tight outline-none transition-all duration-150 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50", t.gender === v ? "bg-primary text-white shadow-sm" : "border border-input bg-input/30 shadow-xs hover:bg-input/50")}>{l}</button>
+        <button key={v} type="button" role="radio" aria-checked={t.gender === v} onClick={() => pick(v)} className={cn("min-h-8 min-w-0 flex-1 cursor-pointer whitespace-normal rounded-[8px] px-3 py-1.5 text-sm font-medium leading-tight outline-none transition-all duration-150 focus-visible:ring-[3px] focus-visible:ring-ring/50", t.gender === v ? "bg-primary text-white shadow-sm hover:bg-primary/90" : "border border-input bg-input/30 shadow-xs hover:bg-input/50")}>{l}</button>
       ))}
     </div>
   );
@@ -343,7 +347,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
       <Escolher {...segmentacao(true)} className={cn(grande, "text-destructive")}><Plus className="mr-2 size-4" />Adicionar exclusão</Escolher>
     </div>
   ) : (
-    <button type="button" onClick={() => setExIntOpen(true)} className="flex cursor-pointer items-center gap-1 px-3 text-xs text-muted-foreground transition-colors hover:text-destructive"><Ban className="size-3" />Excluir interesses ou comportamentos</button>
+    <button type="button" onClick={() => setExIntOpen(true)} className="flex items-center gap-1 px-3 text-xs text-muted-foreground transition-colors hover:text-destructive"><Ban className="size-3" />Excluir interesses ou comportamentos</button>
   );
   const incluirInfo = "Com o Advantage+ ligado, a Meta usa estes públicos como sugestão e também alcança pessoas fora deles quando for provável melhorar a performance.";
 
@@ -451,7 +455,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
             </Recolhivel>
 
             {t.advantage && (
-              <button type="button" onClick={() => setLimitar(true)} className="flex w-full cursor-pointer items-center gap-2 rounded-[10px] border border-dashed border-primary/30 p-3 text-sm text-primary outline-none transition-colors hover:border-primary/50 hover:bg-primary/5 focus-visible:ring-[3px] focus-visible:ring-ring/50">
+              <button type="button" onClick={() => setLimitar(true)} className="flex w-full cursor-pointer items-center gap-2 rounded-[10px] border border-dashed border-primary/30 p-3 text-sm text-primary transition-colors hover:border-primary/50 hover:bg-primary/5">
                 <Settings className="size-4" /><span className="font-medium">Limitar ainda mais o alcance dos seus anúncios</span>
               </button>
             )}
@@ -473,7 +477,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
               <h3 className="mb-2 flex items-center gap-2 text-sm font-medium"><Sparkles className="size-4 text-primary" />Posicionamentos</h3>
               <div className="rounded-[10px] border border-border bg-linear-to-r from-primary/5 to-primary/10 p-4">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="flex items-center gap-3 text-[14px] font-medium"><span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Sparkles className="size-5" /></span><span className="flex items-center">Advantage+ Posicionamentos<Info ajuda rotulo="Advantage+ Posicionamentos" text="Meta otimiza automaticamente onde seus anúncios aparecem" /></span></span>
+                  <span className="flex items-center gap-3 text-sm font-medium"><span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Sparkles className="size-5" /></span><span className="flex items-center">Advantage+ Posicionamentos<Info ajuda rotulo="Advantage+ Posicionamentos" text="Meta otimiza automaticamente onde seus anúncios aparecem" /></span></span>
                   {/* desligar começa sem nada marcado, como na referência */}
                   <Chave on={auto} label="Posicionamentos Advantage+" onChange={(v) => edit({ platforms: [], positions: v ? undefined : {} })} />
                 </div>
@@ -483,7 +487,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
               <div className="space-y-2">
                 <span className="block text-xs font-medium text-muted-foreground">Configurações Rápidas</span>
                 <div className="flex flex-wrap gap-2">
-                  {RAPIDAS.map(([l, v], i) => <Button key={l} type="button" variant="outline" className="h-8 text-xs has-[>svg]:px-2.5" onClick={() => setPosicoes(v)}>{i === 0 && <CheckCheck className="size-3.5" />}{l}</Button>)}
+                  {RAPIDAS.map(([l, v], i) => <Button key={l} type="button" variant="outline" className="h-8 text-xs has-[>svg]:px-2.5" onClick={() => setPosicoes(v)}>{i === 0 && <CheckCheck className="mr-1 size-3.5" />}{l}</Button>)}
                 </div>
               </div>
             )}
@@ -521,17 +525,17 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
               </label>
             </div>
             {!auto && (
-              <div className="space-y-2">
+              <div className="animate-in slide-in-from-top-2 space-y-2 duration-200">
                 <span className="block text-xs font-medium text-muted-foreground">Plataformas</span>
-                <div className="space-y-3">
-                  {PLATAFORMAS.map((p) => <CartaoPlataforma key={p.id} p={p} marcadas={marcadas(p.id)} onChange={(v) => setPosicoes({ ...Object.fromEntries(PLATAFORMAS.map((x) => [x.id, marcadas(x.id)])), [p.id]: v })} />)}
+                <div className="space-y-2">
+                  {PLATAFORMAS.map((p) => <CartaoPlataforma key={p.id} p={p} ativa={fresco || marcadas(p.id).length > 0} marcadas={marcadas(p.id)} onChange={(v) => setPosicoes({ ...Object.fromEntries(PLATAFORMAS.map((x) => [x.id, marcadas(x.id)])), [p.id]: v })} />)}
                 </div>
-                {!PLATAFORMAS.some((p) => marcadas(p.id).length) && (
-                  <div role="alert" className="flex items-start gap-2 rounded-[10px] border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
-                    <InfoCircle className="mt-0.5 size-4 shrink-0" />
-                    <div><p className="font-semibold">Posicionamentos inválidos:</p><p>Selecione pelo menos um posicionamento válido</p></div>
-                  </div>
-                )}
+              </div>
+            )}
+            {!auto && !PLATAFORMAS.some((p) => marcadas(p.id).length) && (
+              <div role="alert" className="flex items-start gap-2 rounded-[10px] border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+                <InfoCircle className="mt-0.5 size-4 shrink-0" />
+                <div><p className="font-semibold">Posicionamentos inválidos:</p><p className="mt-0.5">Selecione pelo menos um posicionamento válido</p></div>
               </div>
             )}
             {t.wifiOnly && <div className="flex flex-wrap items-center gap-1.5 px-1"><span className="rounded-full border border-transparent bg-[rgb(234,81,83)] px-2 py-0.5 text-[11px] text-white">Apenas Wi-Fi</span></div>}
@@ -542,40 +546,43 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
   );
 }
 
-// cartão de uma plataforma (começa aberto; fechar desmonta o corpo): borda azul com algo marcado, selo n/total (vermelho com 0),
-// "Selecionar Tudo" (vira "Desmarcar Tudo" com todas as livres marcadas, sem estado intermediário) e as posições em 2 colunas
-function CartaoPlataforma({ p, marcadas, onChange }: { p: (typeof PLATAFORMAS)[number]; marcadas: string[]; onChange: (v: string[]) => void }) {
+// cartão de uma plataforma (começa aberto; fechar desmonta o corpo): azul quando `ativa`, selo n/total à direita (vermelho, mais
+// apagado com 0), "Selecionar Tudo" (vira "Desmarcar Tudo" só com todas marcadas, inclusive as desabilitadas) e as posições em 2 colunas
+function CartaoPlataforma({ p, ativa, marcadas, onChange }: { p: (typeof PLATAFORMAS)[number]; ativa: boolean; marcadas: string[]; onChange: (v: string[]) => void }) {
   const [aberto, setAberto] = useState(true);
   const soltas = livres(p.id);
-  const todas = soltas.length > 0 && soltas.every((k) => marcadas.includes(k));
+  const todas = p.pos.every(([k]) => marcadas.includes(k));
   return (
-    <div className={cn("overflow-hidden rounded-[10px] border", marcadas.length ? "border-primary/50 bg-primary/5" : "border-border")}>
-      <button type="button" aria-expanded={aberto} onClick={() => setAberto(!aberto)} className="flex w-full cursor-pointer items-center justify-between gap-2 p-3 text-left outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50">
+    <div className={cn("overflow-hidden rounded-[10px] border transition-colors", ativa ? "border-primary/50 bg-primary/5" : "border-border")}>
+      <button type="button" aria-expanded={aberto} onClick={() => setAberto(!aberto)} className="flex w-full cursor-pointer items-center justify-between gap-2 p-3 text-left outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50">
         <span className="flex min-w-0 items-center gap-2">
           <p.Icone className="size-4 shrink-0" />
-          <span className="text-sm font-medium">{p.nome}</span>
-          {p.sub && (
-            <>
-              <span className="truncate text-xs text-muted-foreground">{p.sub}</span>
-              {/* span e não botão: fica dentro do botão do cabeçalho; o mesmo texto já está ao lado */}
-              <Balao largo offset={16} text={p.sub}><span className="inline-flex size-6 shrink-0 cursor-help items-center justify-center text-muted-foreground"><CircleHelp className="size-3.5" /></span></Balao>
-            </>
-          )}
-          <span className={cn("inline-flex shrink-0 items-center rounded-full border border-transparent px-2 py-0.5 text-xs font-medium text-white", marcadas.length ? "bg-primary" : "bg-destructive/60")}>{marcadas.length}/{p.pos.length}</span>
+          <span className="flex items-center text-sm font-medium">
+            {p.nome}
+            {/* span e não botão: fica dentro do botão do cabeçalho; o texto da dica vai em sr-only para o leitor de tela */}
+            {p.sub && <Balao largo offset={16} text={p.sub}><span className="ml-1 inline-flex size-6 shrink-0 cursor-help items-center justify-center text-muted-foreground"><Ajuda className="size-3.5" /><span className="sr-only">{p.sub}</span></span></Balao>}
+          </span>
         </span>
-        <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-150", aberto && "rotate-180")} />
+        <span className="flex items-center gap-2">
+          <span className={cn("inline-flex shrink-0 items-center rounded-full border border-transparent px-2 py-0.5 text-xs font-medium text-white", marcadas.length ? "bg-[rgb(234,81,83)]" : "bg-destructive/60")}>{marcadas.length}/{p.pos.length}</span>
+          <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-150", aberto && "rotate-180")} />
+        </span>
       </button>
       {aberto && (
-        <div className="space-y-3 border-t bg-background/50 px-3 pb-3 pt-1">
-          <label className="flex cursor-pointer items-center gap-2 border-b pb-2 text-sm font-medium">
-            <Caixa checked={todas} onChange={() => onChange(todas ? [] : soltas)} />{todas ? "Desmarcar Tudo" : "Selecionar Tudo"}
+        <div className="border-t bg-background/50 px-3 pb-3 pt-1">
+          <label className="mb-2 flex cursor-pointer items-center gap-2 rounded-[4px] border-b p-2 hover:bg-accent">
+            <Caixa checked={todas} onChange={() => onChange(todas ? [] : soltas)} /><span className="text-xs font-semibold">{todas ? "Desmarcar Tudo" : "Selecionar Tudo"}</span>
           </label>
-          <div className="grid grid-cols-2 gap-x-2 gap-y-3">
-            {p.pos.map(([k, l, off]) => (
-              <label key={k} className={cn("flex h-10 items-center gap-2 rounded-[4px] p-2 text-sm", off ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-accent")}>
-                <Caixa disabled={off} checked={marcadas.includes(k)} onChange={(on) => onChange(on ? [...marcadas, k] : marcadas.filter((x) => x !== k))} />{l}
-              </label>
-            ))}
+          <div className="grid grid-cols-2 gap-3">
+            {p.pos.map(([k, l, off]) => {
+              const linha = (
+                <label key={k} className={cn("flex h-10 items-center gap-2 rounded-[4px] p-2", off ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-accent")}>
+                  <Caixa disabled={off} checked={marcadas.includes(k)} onChange={(on) => onChange(on ? [...marcadas, k] : marcadas.filter((x) => x !== k))} />
+                  <span className="block"><span className={cn("text-xs font-medium", off && "text-muted-foreground")}>{l}</span></span>
+                </label>
+              );
+              return off ? <Balao key={k} text="A Meta não aceita este posicionamento">{linha}</Balao> : linha;
+            })}
           </div>
         </div>
       )}
@@ -588,7 +595,7 @@ function Local({ lista, first, excluir, onPick, children, ...p }: { lista: Geo[]
   const op = (f: Found): Opcao => {
     const tipo = f.key.split(":")[0] as Geo["type"];
     const I = ICONE[tipo];
-    const sub = tipo === "country_group" ? <><Globe className="mr-1 inline size-3" />{NOME[tipo]}</> : excluir && I ? <><I className="inline size-3" /> {NOME[tipo]}</> : TIPO[tipo] ?? f.detail;
+    const sub = tipo === "country_group" ? <><Mundo className="mr-1 inline size-3" />{NOME[tipo]}</> : excluir && I ? <><I className="inline size-3" /> {NOME[tipo]}</> : TIPO[tipo] ?? f.detail;
     return { value: f.key, label: f.title ?? f.name, sub, on: lista.some((g) => `${g.type}:${g.key}` === f.key), f };
   };
   const populares = { label: "Países populares", items: POPULARES.map(([k, name]) => op({ key: `country:${k}`, name })) };
@@ -622,7 +629,7 @@ function SalvarPreset({ dados }: { dados: () => Record<string, unknown> }) {
   }
   return (
     <>
-      <Button type="button" variant="outline" size="icon" title="Salvar preset" aria-label="Salvar preset" onClick={() => { setNome(""); setErro(null); setAberta(true); }}><Save /></Button>
+      <Button type="button" variant="outline" size="icon" title="Salvar preset" aria-label="Salvar preset" onClick={() => { setNome(""); setErro(null); setAberta(true); }}><IconDeviceFloppy /></Button>
       <Dialog.Root open={aberta} onOpenChange={(o) => { if (!busy) setAberta(o); }}>
         <Dialog.Portal>
           <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />

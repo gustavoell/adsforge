@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Dica } from "@/components/dica";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { copyText } from "@/lib/copy";
+import { erroAmigavel } from "@/lib/fila";
 import { cn } from "@/lib/utils";
 
 // "Detalhes do processamento" do lote aberto, como na referência: conta > campanha > conjunto > anúncio
@@ -89,6 +90,7 @@ export function Arvore({ items }: { items: ItemArvore[] }) {
     const aberto = !fechados.has(n.id);
     const falhou = n.status === "failed";
     const nivel = NIVEL[n.nivel] ?? n.nivel;
+    const amig = n.erro ? erroAmigavel(n.code, n.subcode) : undefined;
     const nome = <><Icone className={`size-4 shrink-0 ${cor}`} /><span className={`truncate text-[13px] font-medium ${falhou ? "text-red-500 dark:text-red-400" : "text-foreground/80"}`}>{n.nome}</span></>;
     return (
       <div key={n.id} className="overflow-hidden">
@@ -136,9 +138,10 @@ export function Arvore({ items }: { items: ItemArvore[] }) {
               </Acoes>
             </span>
           )}
+          {/* rodapé e aria-label em inglês fixo, como na referência */}
           {n.erro && (
-            <Dica side="right" className="max-w-[min(90vw,32rem)] rounded-md leading-4" text={<><p className="font-medium text-red-600">Erro:</p><div className="space-y-1"><p className="whitespace-pre-wrap">{n.erro}</p><p className="text-[10px] italic text-muted-foreground">Clique para ver todos os detalhes.</p></div></>}>
-              <button type="button" aria-label="Abrir detalhe do erro" onClick={() => setFalha({ n, aberta: true })} className="shrink-0 cursor-pointer rounded p-0.5 transition-colors hover:bg-red-500/15"><AlertCircle className="size-3.5 text-red-500" /></button>
+            <Dica side="right" className="max-w-[min(90vw,32rem)] rounded-md leading-4" text={<><p className="font-medium text-red-600">Erro:</p><div className="space-y-1">{amig && <p className="text-xs font-semibold text-[#fbbf24]">{amig}</p>}<p className="whitespace-pre-wrap">{n.erro}</p><p className="text-[10px] italic text-muted-foreground">Click for full details.</p></div></>}>
+              <button type="button" aria-label="Open error detail" onClick={() => setFalha({ n, aberta: true })} className="shrink-0 cursor-pointer rounded p-0.5 transition-colors hover:bg-red-500/15"><AlertCircle className="size-3.5 text-red-500" /></button>
             </Dica>
           )}
         </div>
@@ -154,6 +157,7 @@ export function Arvore({ items }: { items: ItemArvore[] }) {
 
   const f = falha?.n;
   const [IconeFalha] = (f && ICONE[f.nivel]) || ICONE.ad;
+  const amigavel = f && erroAmigavel(f.code, f.subcode);
   return (
     <div className="mt-4 border-t border-dashed border-border pt-4">
       <div className="space-y-3">
@@ -175,34 +179,40 @@ export function Arvore({ items }: { items: ItemArvore[] }) {
           : <p className="py-2 text-xs text-muted-foreground">Este lote não tem itens.</p>}
       </div>
 
-      {/* janela do erro como a da referência; sem "Como resolver", texto amigável e "Histórico de tentativas" (o AdsForge não tem esses textos nem o log por tentativa) */}
+      {/* janela do erro como a da referência; sem "Como resolver" (passos não copiados), "Abrir Gerenciador de Contas" (não se sabe para quais
+          erros aparece) e "Histórico de tentativas" (o AdsForge não guarda o log por tentativa) */}
       <Dialog.Root open={!!falha?.aberta} onOpenChange={(o) => setFalha((x) => (x ? { ...x, aberta: o } : x))}>
         <Dialog.Portal>
           <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
           <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 grid max-h-[85vh] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-3 overflow-y-auto overflow-x-hidden rounded-xl border border-border bg-background p-4 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 sm:max-w-2xl sm:gap-4 sm:p-6 [&>*]:min-w-0">
+            <Dialog.Description className="sr-only">Visão detalhada de um item que falhou no envio em massa, incluindo causa e detalhe do Facebook.</Dialog.Description>
             {f && (<>
               <Dialog.Title className="flex items-start gap-2 pr-6 text-base font-semibold">
                 <IconeFalha className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1">
                   <span className="mb-1 flex items-center gap-1.5">
                     <span className="flex h-5 w-fit items-center rounded-full border border-border bg-background px-1.5 text-[10px] font-medium">{(NIVEL[f.nivel] ?? f.nivel).toLowerCase()}</span>
-                    {f.code != null && <span className="flex h-5 items-center rounded-full border border-zinc-600 bg-zinc-800 px-1.5 text-[10px] font-medium text-zinc-400">[{f.code}{f.subcode != null ? `/${f.subcode}` : ""}]</span>}
+                    {f.code != null && <span className="flex h-5 items-center rounded-full border border-zinc-600 bg-zinc-800 px-1.5 font-mono text-[10px] font-medium text-zinc-400">[{f.code}{f.subcode != null ? `/${f.subcode}` : ""}]</span>}
                   </span>
                   <span className="block break-words font-medium">{f.nome}</span>
                 </span>
               </Dialog.Title>
               <section className="space-y-2">
-                <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"><AlertCircle className="size-3.5 text-amber-400" />O que deu errado</h3>
-                <p className="whitespace-pre-wrap break-words rounded-md border border-border bg-card/50 p-3 text-sm font-medium text-foreground">{f.erro}</p>
+                <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"><AlertCircle className="size-3.5 text-[#fbbf24]" />O que deu errado</h3>
+                {/* com texto amigável: ele em destaque e a mensagem crua abaixo, menor e apagada */}
+                <div className="space-y-2 rounded-md border border-border bg-card/50 p-3">
+                  {amigavel && <p className="text-sm font-medium text-foreground">{amigavel}</p>}
+                  <p className={cn("whitespace-pre-wrap break-words", amigavel ? "text-[13px] leading-relaxed text-muted-foreground" : "text-sm font-medium text-foreground")}>{f.erro}</p>
+                </div>
               </section>
               {(f.userTitle || f.userMsg || f.raw) && (
-                <details className="rounded-md border border-blue-500/30 bg-blue-900/10 p-3">
-                  <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wider text-muted-foreground">Detalhe do Facebook</summary>
-                  <dl className="mt-2 space-y-2 text-xs">
+                <details className="rounded-md border border-blue-500/30 bg-blue-900/10">
+                  <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-300">Detalhe do Facebook</summary>
+                  <div className="space-y-1.5 px-3 pb-3 text-[12px] text-muted-foreground">
                     {([["Título", f.userTitle], ["Mensagem ao usuário", f.userMsg], ["Original", f.raw]] as const).map(([k, v]) => v && (
-                      <div key={k}><dt className="font-medium text-muted-foreground">{k}</dt><dd className="mt-0.5 whitespace-pre-wrap break-words">{v}</dd></div>
+                      <p key={k} className={cn("whitespace-pre-wrap break-words", k === "Original" && "break-all font-mono text-[11px] opacity-70")}><span className="font-semibold">{k}: </span>{v}</p>
                     ))}
-                  </dl>
+                  </div>
                 </details>
               )}
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

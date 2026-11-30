@@ -24,7 +24,7 @@ export default async function FilaPage({ searchParams }: { searchParams: Promise
   const pairs: (ItemRow & { job_id: string })[] = [];
   const allItems = async () => {
     for (let p = 0; p < 20 && ids.length; p++) {
-      const { data: page } = await sb.from("bulk_items").select("job_id,ad_account_id,level,status,error_kind,started_at").in("job_id", ids).order("id").range(p * 1000, p * 1000 + 999);
+      const { data: page } = await sb.from("bulk_items").select("job_id,ad_account_id,level,status,error_kind,started_at,page_id:payload->>pageId").in("job_id", ids).order("id").range(p * 1000, p * 1000 + 999);
       pairs.push(...((page ?? []) as (ItemRow & { job_id: string })[]));
       if ((page?.length ?? 0) < 1000) break;
     }
@@ -56,7 +56,7 @@ export default async function FilaPage({ searchParams }: { searchParams: Promise
       // filtro Tipo (CBO/ABO): com campanha existente vale o tipo dela
       deleted: !!j.deleted_at, existing: !!cfg.existingCampaign, bid: cfg.bidStrategy ?? null, budgetMode: cfg.existingCampaign?.budgetMode ?? cfg.budget?.mode ?? null,
       connectionIds: cids, connectionName: (c?.name as string) ?? null, connectionKind: (c?.kind as string) ?? null,
-      levels: sum.levels, kinds: sum.kinds, durationMs: sum.durationMs,
+      levels: sum.levels, pages: sum.pages, kinds: sum.kinds, durationMs: sum.durationMs,
       // resumo para a aba Configuração do painel
       cfg: {
         objective: cfg.objective ?? null, budget: cfg.budget?.amount ?? null, campaigns: cfg.campaignCount ?? null, adsetsPerCampaign: cfg.adSetsPerCampaign ?? null,

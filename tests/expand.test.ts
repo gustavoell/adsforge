@@ -236,8 +236,8 @@ describe("variáveis de nome novas", () => {
       targeting: { geo_locations: { countries: ["BR", "US"] } },
     });
     const c = items.filter((i) => i.level === "campaign").map((i) => i.name);
-    expect(c[0]).toBe("Loja Um|L1|234567|pxact_1|CBO|12345678|1-3-6|BR+US");
-    expect(c[1]).toBe("Loja Dois|Loja Dois|99|pxact_2|CBO|12345678|1-3-6|BR+US");
+    expect(c[0]).toBe("Loja Um|L1|234567|pxact_1|CBO|12345678|1-3-6|BR-US");
+    expect(c[1]).toBe("Loja Dois|Loja Dois|99|pxact_2|CBO|12345678|1-3-6|BR-US");
   });
   it("lote vira placeholder sem job", () => {
     expect(expand({ ...base, naming: { ...base.naming, campaign: "{lote}" } }, ctx).items[0].name).toBe("lote");

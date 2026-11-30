@@ -13,7 +13,7 @@ export const isoDia = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-$
 export const dataCurta = (v: string) => `${v.slice(8, 10)} ${MESES[Number(v.slice(5, 7)) - 1].replace(".", "")} ${v.slice(0, 4)}`;
 
 const mesDe = (v: string) => ({ y: Number(v.slice(0, 4)), m: Number(v.slice(5, 7)) - 1 });
-const btn = "inline-flex size-8 items-center justify-center rounded-[8px] text-foreground transition-colors hover:bg-accent";
+const btn = "inline-flex size-8 items-center justify-center rounded-[8px] text-foreground transition-[color,box-shadow] hover:bg-accent/50";
 const caixaSel = "relative inline-flex rounded-[8px] border border-input shadow-xs has-focus:border-ring has-focus:ring-[3px] has-focus:ring-ring/50";
 const rotuloSel = "flex h-8 items-center gap-1 rounded-[8px] pl-2 pr-1";
 
@@ -48,14 +48,15 @@ export function DataBotao({ value, onChange, vazio, min, hoje, disabled, label }
   const anos = [...new Set([...Array.from({ length: 7 }, (_, i) => ano0 - 2 + i), mes.y])].sort((a, b) => a - b);
   return (
     <Popover.Root open={open} onOpenChange={abrir}>
-      <Popover.Trigger disabled={disabled} aria-label={label} className={cn("inline-flex h-9 min-w-0 flex-1 cursor-pointer items-center justify-between gap-1.5 rounded-[8px] border border-input bg-input/30 px-2.5 text-left text-xs shadow-xs outline-none transition-colors hover:bg-input/50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-[popup-open]:border-ring", disabled && "text-muted-foreground")}>
+      <Popover.Trigger disabled={disabled} aria-label={label} className={cn("inline-flex h-9 min-w-0 flex-1 cursor-pointer items-center justify-between gap-1.5 rounded-[8px] border border-input bg-input/30 px-2.5 text-left text-xs shadow-xs outline-none transition-[color,box-shadow] hover:bg-input/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50", disabled && "text-muted-foreground")}>
         <span className="flex min-w-0 items-center gap-1.5 truncate"><Calendar className="size-3.5 shrink-0" />{value ? dataCurta(value) : vazio}</span>
         <ChevronDown className="size-3.5 shrink-0 opacity-50" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={4} className="z-[70]">
           <Popover.Popup className="w-[250px] origin-[var(--transform-origin)] rounded-[8px] border border-border bg-card p-3 text-card-foreground shadow-md outline-none transition-[opacity,scale] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
-            <div className="flex items-center justify-between gap-1">
+            {/* linha de 32px como a da referência: as caixas de mês/ano (34px) vazam 1px para cada lado */}
+            <div className="flex h-8 items-center justify-between gap-1">
               <button type="button" aria-label="Mês anterior" onClick={() => anda(-1)} className={btn}><ChevronLeft className="size-4" /></button>
               <div className="flex items-center gap-1.5 text-sm font-medium">
                 {/* select nativo invisível sobre o rótulo, numa caixa com borda (anel com o select focado), como o calendário da referência */}
@@ -75,7 +76,7 @@ export function DataBotao({ value, onChange, vazio, min, hoje, disabled, label }
                 const fora = d.getMonth() !== mes.m;
                 return (
                   <button key={v} type="button" data-v={v} disabled={!!min && v < min} aria-pressed={v === value} aria-label={dataCurta(v)} onClick={() => { onChange(v); setOpen(false); }}
-                    className={cn("mx-auto flex size-8 items-center justify-center rounded-[8px] text-sm transition-colors disabled:pointer-events-none disabled:text-muted-foreground disabled:opacity-25", v === value ? "bg-primary text-primary-foreground" : v === hoje ? "bg-accent" : "hover:bg-accent/50", fora && v !== value && "text-muted-foreground")}>
+                    className={cn("mx-auto flex size-8 items-center justify-center rounded-[8px] text-sm transition-[color,box-shadow] disabled:pointer-events-none disabled:text-muted-foreground disabled:opacity-25", v === value ? "bg-primary text-primary-foreground" : v === hoje ? "bg-accent" : "hover:bg-accent/50", fora && v !== value && "text-muted-foreground")}>
                     {d.getDate()}
                   </button>
                 );

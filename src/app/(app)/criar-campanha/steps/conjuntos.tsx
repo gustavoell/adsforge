@@ -276,7 +276,7 @@ export function Conjuntos(props: StepProps) {
                     <span className="block font-mono text-[10px] text-muted-foreground">ID {info?.fbId?.replace(/^act_/, "") ?? "—"}</span>
                     {Number.isFinite(lido) && <span className="mt-1 flex min-w-0 items-center gap-2"><span className="flex min-w-0 items-center gap-1 text-[10px] leading-tight text-[#4ade80]"><CircleCheck className="size-3.5 shrink-0" /><span className="min-w-0 break-words">Atualizado {relativo(lido, agora)}</span></span></span>}
                   </div>
-                  <ListaBusca label="Selecione um pixel" value={a.pixelId ?? ""} onChange={(v) => escolherPixel(a.adAccountId, v)} placeholder={precisaPixel ? "Selecione (obrigatório)" : "Sem pixel"} busca="Pesquisar por nome ou ID..." icon={ChartColumn} iconClass="text-purple-600" checkClass="size-3.5 text-purple-500" vazio="Nenhum pixel disponível" grupos={[{ items: itens }]} />
+                  <ListaBusca label="Selecione um pixel" value={a.pixelId ?? ""} onChange={(v) => escolherPixel(a.adAccountId, v)} placeholder={precisaPixel ? "Selecione (obrigatório)" : "Sem pixel"} busca="Pesquisar por nome ou ID..." icon={ChartColumn} iconClass="text-purple-600" checkClass="ml-2 size-3.5 text-purple-500" vazio="Nenhum pixel disponível" grupos={[{ items: itens }]} />
                   {accounts.length === 1 && a.pixelId && precisaPixel && <div className="-mx-3 -mb-2 mt-0.5 border-t border-purple-500/15 bg-background/60">{evento("px-3 py-2.5")}</div>}
                 </li>
               );

@@ -1,6 +1,6 @@
 "use client";
 import { type LucideIcon } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Dica } from "@/components/dica";
 import { cn } from "@/lib/utils";
 
@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 // só cor e anel fazem transição (borda e fundo trocam na hora); o input desabilitado não recebe o ponteiro, como o Input da referência
 const ctl = "rounded-[8px] border border-input bg-input/30 text-sm shadow-xs outline-none transition-[color,box-shadow] duration-150 placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 [&:is(input)]:disabled:pointer-events-none";
 const foco = "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50";
-export const field = `h-9 px-3 py-1 ${ctl} ${foco}`;
+// o Input da referência pinta a seleção de texto de primary com texto branco
+export const field = `h-9 px-3 py-1 ${ctl} ${foco} selection:bg-primary selection:text-primary-foreground`;
 export const area = `min-h-16 w-full resize-none px-3 py-2 leading-5 field-sizing-content ${ctl} ${foco}`;
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
@@ -53,9 +54,9 @@ export function Section({ title, hint, icon: Icon, iconClassName, info, right, c
   );
 }
 
-// botão pílula roxa (Gerar): 67×24, 10px/500, brilho ciano pulsando; o fundo do hover entra na hora
+// botão pílula roxa (Gerar): 24px de altura e a largura do conteúdo (67 com "Gerar"), ícone 8px antes do texto, 10px/500, brilho ciano pulsando; o fundo do hover entra na hora
 export function GerarButton({ children, className, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button type="button" {...p} className={cn("inline-flex h-6 min-w-[67px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-purple-500 bg-input/30 px-2.5 text-[10px] font-medium text-purple-400 outline-none transition-[color,box-shadow] duration-150 animate-[glow-pulse_2.5s_ease-in-out_infinite] hover:bg-purple-900/20 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:animate-none disabled:opacity-50 [&_svg]:size-3", className)}>{children}</button>;
+  return <button type="button" {...p} className={cn("inline-flex h-6 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-purple-500 bg-input/30 px-2.5 text-[10px] font-medium text-purple-400 outline-none transition-[color,box-shadow] duration-150 animate-[glow-pulse_2.5s_ease-in-out_infinite] hover:bg-purple-900/20 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:animate-none disabled:opacity-50 [&_svg]:mr-0.5 [&_svg]:size-3", className)}>{children}</button>;
 }
 
 // número opcional: campo vazio vira undefined
@@ -90,14 +91,16 @@ export function useRealce(n: number, escolher: (i: number) => void) {
   return { ativo, setAtivo, teclas, lista };
 }
 
-// cores das variáveis no modelo de nome (fundo 9%, contorno 21%), como as fichas da referência
-const AZUL = "bg-[#3b82f6]/9 text-[#3b82f6] ring-[#3b82f6]/21";
-const ROXO = "bg-[#a855f7]/9 text-[#a855f7] ring-[#a855f7]/21";
-const VERDE = "bg-[#10b981]/9 text-[#10b981] ring-[#10b981]/21";
-const CIANO = "bg-[#06b6d4]/9 text-[#06b6d4] ring-[#06b6d4]/21";
-const AMBAR = "bg-[#fbbf24]/9 text-[#fbbf24] ring-[#fbbf24]/21";
-// "Sugestões de variáveis" do "{{": as 8 primeiras com os textos da referência, depois as demais do AdsForge
-const SUGESTOES: [token: string, rotulo: string, texto: string, cor: string][] = [
+// cores das variáveis (fundo 9%, borda 21%), como as pílulas e as fichas da referência
+const AZUL = "border-[#3b82f6]/21 bg-[#3b82f6]/9 text-[#3b82f6]";
+const ROXO = "border-[#a855f7]/21 bg-[#a855f7]/9 text-[#a855f7]";
+const VERDE = "border-[#10b981]/21 bg-[#10b981]/9 text-[#10b981]";
+const CIANO = "border-[#06b6d4]/21 bg-[#06b6d4]/9 text-[#06b6d4]";
+const AMBAR = "border-[#fbbf24]/21 bg-[#fbbf24]/9 text-[#fbbf24]";
+const CINZA = "border-border bg-muted text-foreground";
+export type Var = [token: string, rotulo: string, texto: string, cor: string];
+// rótulo das variáveis que o Nome pode ter (a Nomenclatura insere todas); na Campanha e no Conjunto o "{{" sugere só as 8 primeiras, com os textos da referência
+const VARS: Var[] = [
   ["{conta}", "Conta (Nome)", "Nome da conta de anúncio (dinâmico)", AZUL],
   ["{apelido}", "Conta (Apelido)", "Apelido personalizado da conta (dinâmico)", AZUL],
   ["{conta_id}", "Conta (ID)", "Últimos 6 dígitos do ID (dinâmico)", AZUL],
@@ -111,72 +114,198 @@ const SUGESTOES: [token: string, rotulo: string, texto: string, cor: string][] =
   ["{objetivo}", "Objetivo", "Objetivo da campanha (dinâmico)", ROXO],
   ["{lote}", "ID da Fila", "Identificador do lote na Fila", ROXO],
   ["{pais}", "País", "Primeiro país da segmentação (dinâmico)", ROXO],
-  ["{paises}", "Países", "Países da segmentação, unidos por + (dinâmico)", ROXO],
+  ["{paises}", "Países", "Países da segmentação, unidos por - (dinâmico)", ROXO],
   ["{data}", "Data", "Data programada (DD/MM)", AMBAR],
   ["{ano}", "Ano", "Ano da data programada (AAAA)", AMBAR],
   ["{ano2}", "Ano 2dig", "Ano da data programada (AA)", AMBAR],
   ["{mes}", "Mês", "Mês da data programada (MM)", AMBAR],
   ["{dia}", "Dia", "Dia da data programada (DD)", AMBAR],
 ];
+const SUGESTOES = VARS.slice(0, 8);
+// lista do "{{" do Nome do Anúncio, na ordem e com os textos da referência; Catálogo, Conjunto de Produtos e as datas "Atual" ficam de fora
+// (o AdsForge não tem catálogo e os textos das datas atuais não foram copiados)
+export const VARS_ANUNCIO: Var[] = [
+  ["{conta}", "Conta (Nome)", "Nome da conta de anúncio (dinâmico)", AZUL],
+  ["{apelido}", "Conta (Apelido)", "Apelido personalizado da conta (dinâmico)", AZUL],
+  ["{conta_id}", "Conta (ID)", "Últimos 6 dígitos do ID (dinâmico)", AZUL],
+  ["{criativos}", "Criativos", "Nomes dos arquivos [N1][N2] (dinâmico)", VERDE],
+  ["{orcamento}", "Orçamento", "ABO, CBO, CAT|ABO ou CAT|CBO (dinâmico)", ROXO],
+  ["{estrutura}", "Estrutura", "1-conjuntos-anúncios (dinâmico)", ROXO],
+  ["{n}", "Sequencial", "Número que incrementa a cada registro (01, 02, 03...)", CIANO],
+  ["{seq_global}", "Sequencial global", "Número único em toda a sua operação, que nunca reinicia entre lotes", ROXO],
+  ["{criativo}", "Criativo", "Nome do criativo individual (sem colchetes)", VERDE],
+  ["{pixel}", "Pixel", "ID do pixel do Facebook (dinâmico)", ROXO],
+  ["{objetivo}", "Objetivo", "Objetivo da campanha (Vendas, Engajamento, etc.)", ROXO],
+  ["{pagina}", "Página", "Nome da página do anúncio (dinâmico)", ROXO],
+  ["{lote}", "ID da Fila", "Short ID da fila de processamento (8 chars)", ROXO],
+  ["{pais}", "País", "Primeiro país do targeting em ISO (dinâmico)", ROXO],
+  ["{paises}", "Países", "Todos os países do targeting concatenados com '-'", ROXO],
+  ["{ano}", "Ano", "Ano completo da data programada (2026)", AMBAR],
+  ["{ano2}", "Ano 2dig", "Ano curto da data programada (26)", AMBAR],
+  ["{mes}", "Mês", "Mês da data programada (01-12)", AMBAR],
+  ["{dia}", "Dia", "Dia da data programada (01-31)", AMBAR],
+];
 const TOKEN = /(\{\w+(?::[^{}]*)?\})/;
-const corDe = (t: string) => SUGESTOES.find((s) => s[0] === t)?.[3] ?? (/^\{(data|hoje):/.test(t) ? AMBAR : "bg-muted text-foreground ring-border");
-const marcas = (s: string) => s.split(TOKEN).map((p, i) => (i % 2 ? <mark key={i} className={cn("rounded-full ring-1 ring-inset", corDe(p))}>{p}</mark> : p));
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+// lista do "{{": até 8 variáveis com a busca no token, no rótulo ou no texto, na ordem da lista (como a referência)
+export const sugerir = (vars: Var[], q: string) => vars.filter((s) => semAcento(`${s[0]} ${s[1]} ${s[2]}`).includes(semAcento(q))).slice(0, 8);
+// Backspace logo depois de uma pílula: a variável volta a ser texto sem o "}", para editar, como na referência; null = Backspace comum
+export const semFecho = (v: string, pos: number) => (/\{\w+(?::[^{}]*)?\}$/.test(v.slice(0, pos)) ? v.slice(0, pos - 1) + v.slice(pos) : null);
+// rótulo da lista do campo (ou da tabela geral); data com o formato; personalizada pelo nome; o resto aparece cru
+function pilulaDe(t: string, vars: Var[]): [rotulo: string, cor: string] {
+  const v = [...vars, ...VARS].find((s) => s[0] === t);
+  if (v) return [v[1], v[3]];
+  const m = /^\{(data|hoje|x):(.*)\}$/.exec(t);
+  if (!m) return [t, CINZA];
+  return m[1] === "x" ? [m[2], CINZA] : [`${m[1] === "data" ? "Data" : "Data atual"} (${m[2]})`, AMBAR];
+}
 
-// modelo de nome (Campanha, Anúncio) no lugar do editor da referência: camada colorida por baixo (dá a altura e mostra o texto) e textarea
-// transparente por cima, como o modelo da Nomenclatura; "{{" abre as sugestões 4px abaixo da linha, na coluna do "{{"
-// shortcut: a variável aparece crua e colorida ({conta}), sem o rótulo nem o "×" das pílulas da referência (exigem editor rico); trocar se o AdsForge ganhar um
-export function CampoModelo({ value, onChange, readOnly, className, ...p }: { value: string; onChange: (v: string) => void; readOnly?: boolean; className?: string; id?: string; placeholder?: string; "aria-label"?: string }) {
-  const [ac, setAc] = useState<{ from: number; items: typeof SUGESTOES } | null>(null);
-  const ta = useRef<HTMLTextAreaElement>(null);
+const XIS = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="size-2.5"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+// pílula da referência (26px: 12/600, 4×12; hover clareia e dá sombra; "×" num círculo de 16px só no hover, vermelho sob o mouse);
+// montada à mão porque o editor é contenteditable (o React não mexe nos filhos dele)
+function pilula(t: string, vars: Var[]) {
+  const [rotulo, cor] = pilulaDe(t, vars);
+  const s = document.createElement("span");
+  s.contentEditable = "false";
+  s.dataset.token = t;
+  s.className = cn("group inline-flex cursor-default select-none items-center gap-1 rounded-full border px-3 py-1 align-middle text-xs font-semibold leading-none transition-all duration-150 hover:bg-[color-mix(in_oklab,currentColor_14.5%,transparent)] hover:shadow-[0_1px_3px_0_color-mix(in_oklab,currentColor_12.5%,transparent)]", cor);
+  const x = document.createElement("button");
+  x.type = "button";
+  x.tabIndex = -1;
+  x.title = "Remover variavel";
+  x.dataset.remover = "";
+  x.className = "-mr-0.5 ml-0.5 inline-flex size-4 cursor-pointer items-center justify-center rounded-full bg-[color-mix(in_oklab,currentColor_12.5%,transparent)] opacity-0 transition-all duration-150 group-hover:opacity-100 hover:bg-[#ef444440] hover:text-[#ef4444]";
+  x.innerHTML = XIS;
+  s.append(rotulo, x);
+  return s;
+}
+// texto do editor: cada pílula vale a variável inteira (espaço fixo vira espaço comum)
+const ler = (n: Node): string => (n.nodeType === Node.TEXT_NODE ? (n as Text).data.replace(/ /g, " ") : ((n as HTMLElement).dataset?.token ?? [...n.childNodes].map(ler).join("")));
+// redesenha o editor: texto solto e uma pílula por variável (sem `vars` = só leitura, texto puro)
+function desenhar(el: HTMLElement, v: string, vars?: Var[]) {
+  el.replaceChildren(...(vars ? v.split(TOKEN) : [v]).flatMap((p, i): Node[] => (vars && i % 2 ? [pilula(p, vars)] : p ? [document.createTextNode(p)] : [])));
+}
+// posição do cursor no texto do editor; null quando a seleção está fora dele
+function posicao(el: HTMLElement) {
+  const s = getSelection();
+  if (!s?.focusNode || !el.contains(s.focusNode)) return null;
+  const r = document.createRange();
+  r.setStart(el, 0);
+  r.setEnd(s.focusNode, s.focusOffset);
+  return ler(r.cloneContents()).replace(/[\r\n]+/g, "").length;
+}
+// põe o cursor na posição `pos` do texto; nunca dentro de uma pílula
+function colocar(el: HTMLElement, pos: number) {
+  const s = getSelection();
+  const nos = [...el.childNodes];
+  for (const [i, n] of nos.entries()) {
+    const len = ler(n).length;
+    if (n.nodeType === Node.TEXT_NODE && pos <= len) return s?.collapse(n, pos);
+    if (pos < len) return s?.collapse(el, i);
+    pos -= len;
+  }
+  s?.collapse(el, nos.length);
+}
+
+// Nome da Campanha, do Conjunto e do Anúncio: editor de uma linha (contenteditable) em que cada variável vira pílula com rótulo e "×", como na referência;
+// "{{" abre as sugestões no cursor (`sugestoes`: a lista do nível)
+export function NomeCampo({ value, onChange, readOnly = false, id = "nome-campanha", placeholder = "Digite o nome da campanha...", label, className, sugestoes = SUGESTOES }: { value: string; onChange: (v: string) => void; readOnly?: boolean; id?: string; placeholder?: string; label?: string; className?: string; sugestoes?: Var[] }) {
+  const [ac, setAc] = useState<{ from: number; to: number; items: Var[]; x: number; y: number } | null>(null);
+  const caixaRef = useRef<HTMLDivElement>(null);
+  const ed = useRef<HTMLDivElement>(null);
+  const visto = useRef<string | null>(null); // o que o editor mostra ("1" na frente = só leitura): o valor que volta igual não redesenha e o cursor fica onde está
+  useLayoutEffect(() => {
+    const k = `${readOnly ? 1 : 0}${value}`;
+    if (ed.current && visto.current !== k) { visto.current = k; desenhar(ed.current, value, readOnly ? undefined : sugestoes); }
+  }, [value, readOnly, sugestoes]);
+  const mudou = (v: string) => { visto.current = `0${v}`; onChange(v); };
   const pick = (i: number) => {
-    if (!ac) return;
-    const t = ac.items[i][0], caret = ac.from + t.length;
-    onChange(value.slice(0, ac.from) + t + value.slice(ta.current?.selectionStart ?? value.length));
+    const el = ed.current;
+    if (!ac || !el) return;
+    const t = ac.items[i][0], atual = ler(el);
+    const v = atual.slice(0, ac.from) + t + atual.slice(ac.to);
+    desenhar(el, v, sugestoes);
+    colocar(el, ac.from + t.length);
+    mudou(v);
     setAc(null);
-    requestAnimationFrame(() => { ta.current?.focus(); ta.current?.setSelectionRange(caret, caret); });
   };
   const { ativo, setAtivo, teclas, lista } = useRealce(ac?.items.length ?? 0, pick);
+  // depois de cada digitação: variável digitada ou colada inteira, quebra de linha e o <br> que o navegador deixa fazem redesenhar (o cursor volta ao lugar)
+  const sync = () => {
+    const el = ed.current, caixaEl = caixaRef.current;
+    if (!el || !caixaEl) return;
+    const pos = posicao(el);
+    const v = ler(el).replace(/[\r\n]+/g, "");
+    if ([...el.childNodes].some((n) => (n.nodeType === Node.TEXT_NODE ? /[\r\n]/.test((n as Text).data) || TOKEN.test((n as Text).data) : !(n as HTMLElement).dataset?.token))) {
+      desenhar(el, v, sugestoes);
+      if (pos !== null) colocar(el, pos);
+    }
+    mudou(v);
+    const m = pos === null ? null : /\{\{([^{}\s]*)$/.exec(v.slice(0, pos));
+    const items = m ? sugerir(sugestoes, m[1]) : [];
+    const sel = getSelection();
+    if (!m || !items.length || pos === null || !sel?.rangeCount) setAc(null);
+    else {
+      // a lista abre no cursor, 4px abaixo dele
+      const c = sel.getRangeAt(0).getBoundingClientRect(), b = caixaEl.getBoundingClientRect();
+      setAc({ from: pos - m[0].length, to: pos, items, x: c.left - b.left - caixaEl.clientLeft, y: c.bottom - b.top - caixaEl.clientTop + 4 });
+    }
+    setAtivo(0);
+  };
+  // copiar leva as variáveis ({conta}), não os rótulos das pílulas
+  const copiar = (e: React.ClipboardEvent, cortar: boolean) => {
+    const s = getSelection();
+    if (!s?.rangeCount || s.isCollapsed) return;
+    e.preventDefault();
+    e.clipboardData.setData("text/plain", ler(s.getRangeAt(0).cloneContents()));
+    if (cortar && !readOnly) { s.deleteFromDocument(); sync(); }
+  };
   return (
-    <div className={cn("relative min-w-0 rounded-[8px] border border-input bg-background font-[ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-[13px] leading-[1.6] ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2", readOnly && "text-muted-foreground opacity-60", className)}>
-      <div className="whitespace-pre-wrap break-words p-2">
-        <span aria-hidden>{marcas(ac ? value.slice(0, ac.from) : value)}</span>
-        {ac && (
-          // âncora de largura zero no "{{": a lista fica na coluna dele
-          <span className="relative">
-            {/* a ficha encolhe e quebra em 2 linhas quando a descrição é longa, como na referência */}
-            <ul ref={lista} role="listbox" aria-label="Sugestões de variáveis" onMouseDown={(e) => e.preventDefault()} className="absolute left-0 top-full z-10 mt-1 max-h-[194px] w-64 overflow-y-auto whitespace-normal rounded-[8px] border border-border bg-card p-1 font-sans shadow-lg">
-              {ac.items.map(([t, l, d, c], i) => (
-                <li key={t} role="option" aria-selected={i === ativo} onMouseMove={() => setAtivo(i)} onClick={() => pick(i)} className={cn("flex cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1.5", i === ativo && "bg-accent")}>
-                  <span className={cn("rounded-[4px] px-1.5 py-0.5 text-[10px] font-semibold leading-[1.1]", c)}>{l}</span>
-                  <span className="truncate text-xs text-muted-foreground">{d}</span>
-                </li>
-              ))}
-            </ul>
-          </span>
-        )}
-        <span aria-hidden>{ac && marcas(value.slice(ac.from))}{"​"}</span>
-      </div>
-      <textarea
-        ref={ta} spellCheck={false} readOnly={readOnly} value={value} {...p}
-        onChange={(e) => {
-          const v = e.target.value.replace(/[\r\n]+/g, ""), pos = e.target.selectionStart;
-          const m = /\{\{([^{}\s]*)$/.exec(v.slice(0, pos));
-          const q = semAcento(m?.[1] ?? "");
-          const items = m ? SUGESTOES.filter((s) => semAcento(`${s[0]} ${s[1]} ${s[2]}`).includes(q)) : [];
-          onChange(v);
-          setAc(m && items.length ? { from: pos - m[0].length, items } : null);
-          setAtivo(0);
-        }}
+    <div ref={caixaRef} className={cn("relative min-w-0 grow basis-48 rounded-[8px] border border-input bg-background font-[ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-[13px] leading-[1.6] ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2", readOnly && "text-muted-foreground opacity-60", className)}>
+      <div
+        ref={ed} id={id} role="textbox" aria-label={label} aria-labelledby={label ? undefined : "rotulo-nome"} aria-readonly={readOnly || undefined} aria-placeholder={placeholder} data-placeholder={placeholder}
+        contentEditable={readOnly ? false : "plaintext-only"} spellCheck={false}
+        onInput={(e) => { if (!(e.nativeEvent as InputEvent).isComposing) sync(); }}
+        onCompositionEnd={sync}
         onKeyDown={(e) => {
-          if (!ac) { if (e.key === "Enter") e.preventDefault(); } // nome em uma linha só
+          const el = e.currentTarget, pos = e.key === "Backspace" && getSelection()?.isCollapsed ? posicao(el) : null;
+          const sem = pos === null ? null : semFecho(ler(el).replace(/[\r\n]+/g, ""), pos);
+          if (sem !== null) { e.preventDefault(); desenhar(el, sem, sugestoes); colocar(el, pos! - 1); sync(); }
+          else if (!ac) { if (e.key === "Enter") e.preventDefault(); } // nome em uma linha só
           else if (e.key === "Tab") { e.preventDefault(); pick(ativo); }
           else if (e.key === "Escape") setAc(null);
           else teclas(e);
         }}
         onBlur={() => setAc(null)}
-        className="absolute inset-0 size-full resize-none overflow-hidden bg-transparent p-2 text-transparent caret-foreground outline-none selection:bg-primary/30 placeholder:font-mono placeholder:text-sm placeholder:text-muted-foreground"
+        // "×" da pílula: remove a variável sem tirar o cursor do lugar
+        onMouseDown={(e) => {
+          const x = e.target instanceof Element ? e.target.closest("[data-remover]") : null;
+          if (!x || readOnly) return;
+          e.preventDefault();
+          x.parentElement?.remove();
+          sync();
+        }}
+        onCopy={(e) => copiar(e, false)}
+        onCut={(e) => copiar(e, true)}
+        // dica no ::before com entrelinha 1: vazio, o campo continua com 38,8px; seleção na cor do navegador, como na referência
+        className="whitespace-pre-wrap break-words p-2 outline-none empty:before:pointer-events-none empty:before:font-mono empty:before:text-sm empty:before:leading-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)]"
       />
+      {ac && (
+        // a ficha encolhe e quebra em 2 linhas quando a descrição é longa, como na referência
+        <ul ref={lista} role="listbox" aria-label="Sugestões de variáveis" onMouseDown={(e) => e.preventDefault()} style={{ left: ac.x, top: ac.y }} className="absolute z-10 max-h-[194px] w-64 overflow-y-auto rounded-[8px] border border-border bg-card p-1 font-sans shadow-lg">
+          {ac.items.map(([t, l, d, c], i) => (
+            <li key={t} role="option" aria-selected={i === ativo} onMouseMove={() => setAtivo(i)} onClick={() => pick(i)} className={cn("flex cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1.5 transition-colors", i === ativo && "bg-accent")}>
+              <span className={cn("inline-flex items-center rounded-[4px] border px-1.5 py-0.5 text-[10px] font-semibold leading-none", c)}>{l}</span>
+              <span className="truncate text-xs text-muted-foreground">{d}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
+}
+
+// Nome do Anúncio: o mesmo editor com pílulas, com a lista do "{{" desse nível na referência
+export function CampoModelo({ "aria-label": label, ...p }: { value: string; onChange: (v: string) => void; readOnly?: boolean; className?: string; id?: string; placeholder?: string; "aria-label"?: string }) {
+  return <NomeCampo id="nome-anuncio" label={label} sugestoes={VARS_ANUNCIO} {...p} />;
 }

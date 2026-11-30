@@ -50,7 +50,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
   const shape = planShape(config);
   const adsetsPerAccount = shape.reduce((s, c) => s + c.adsets.length, 0);
   const ex = config.existingCampaign;
-  const countriesAll = countries?.join("+") ?? "";
+  const countriesAll = countries?.join("-") ?? "";
   const adsPerAccount = shape.reduce((s, c) => s + c.adsets.reduce((t, a) => t + a.ads.length, 0), 0);
   const estrutura = `${shape.length}-${adsetsPerAccount}-${adsPerAccount}`;
   const lote = ctx.jobId ? ctx.jobId.slice(0, 8) : "lote";

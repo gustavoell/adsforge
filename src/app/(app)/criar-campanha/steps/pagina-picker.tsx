@@ -84,11 +84,11 @@ export function InstagramPicker({ pages, value, onChange }: { pages: PageOpt[]; 
   const abrir = (o: boolean) => { setOpen(o); if (!o) setQ(""); };
   return (
     <Popover.Root open={open} onOpenChange={abrir}>
-      {/* como na referência, a borda não muda com a lista aberta */}
-      <Popover.Trigger aria-label="Perfis do Instagram" className={cn(gatilho, "shadow-xs")}>
+      {/* como na referência: a borda não muda aberta nem no foco, o fundo do hover troca na hora e o texto e a seta (a 50%) ficam brancos */}
+      <Popover.Trigger aria-label="Perfis do Instagram" className={cn(gatilho, "shadow-xs text-muted-foreground transition-[color,box-shadow] hover:text-foreground focus-visible:border-input")}>
         <Instagram className="size-3.5 shrink-0 text-pink-600" />
-        <span className={cn("min-w-0 flex-1 truncate", !value && "text-muted-foreground")}>{sel ? `@${sel[1] ?? sel[0]}` : value || "Automático (Instagram da página)"}</span>
-        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground opacity-50" />
+        <span className="min-w-0 flex-1 truncate">{sel ? `@${sel[1] ?? sel[0]}` : value || "Automático (Instagram da página)"}</span>
+        <ChevronDown className="size-3.5 shrink-0 opacity-50" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={4} className="z-50">

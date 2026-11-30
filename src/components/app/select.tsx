@@ -67,7 +67,7 @@ export function Select({ value, defaultValue, onChange, name, disabled, required
         {/* popper da referência: 4px abaixo (ou acima, se não couber), centrado, até a borda da tela; o Radix calcula a altura com 10px de folga e desloca 4px, daí 6 em cima e embaixo */}
         <S.Positioner sideOffset={4} collisionPadding={{ top: 6, bottom: 6, left: 10, right: 10 }} alignItemWithTrigger={false} className="z-[70] outline-none">
           {/* referência: fundo do cartão, raio 8, 2px mais larga que o gatilho, entra em 150 ms e fecha na hora (sem animação de saída) */}
-          <S.Popup className="max-h-[var(--available-height)] min-w-[max(calc(var(--anchor-width)+2px),8rem)] origin-[var(--transform-origin)] overflow-y-auto rounded-[8px] border border-border bg-card p-1 text-card-foreground shadow-md outline-none transition-[opacity,scale,translate] duration-150 data-[starting-style]:-translate-y-2 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[side=top]:data-[starting-style]:translate-y-2">
+          <S.Popup className="max-h-[var(--available-height)] min-w-[max(calc(var(--anchor-width)+2px),8rem)] origin-[var(--transform-origin)] overflow-y-auto rounded-[8px] border border-border bg-card p-1 text-card-foreground shadow-md outline-none transition-[opacity,scale,translate] duration-150 ease-[ease] data-[starting-style]:-translate-y-2 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[side=top]:data-[starting-style]:translate-y-2">
             <S.List>
               {opts.map((o) => (
                 <S.Item

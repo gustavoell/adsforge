@@ -50,7 +50,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
     if (!(await db.touch(item.id, item.claim_token))) throw new Lost();
   };
   // needs_check só é limpo em sucesso/adoção ou após lookup vazio; falhar nunca o limpa
-  const fail = async (error: string, needsCheck = false, meta?: MetaError | null, kind = errorKindOf(meta?.kind, meta?.code, meta?.subcode)) => {
+  const fail = async (error: string, needsCheck = false, meta?: MetaError | null, kind = errorKindOf(meta?.kind, meta?.code, meta?.subcode, meta?.raw ?? meta?.message)) => {
     await finish({ status: "failed", error, error_kind: kind, ...detalheDoErro(meta), ...(needsCheck ? { needs_check: true } : {}) });
     await db.failDescendants(item.id, PARENT_FAILED, "cascata"); // filhos que nunca rodaram: classe Cascade, como na referência
     return `failed: ${error}`;
@@ -75,20 +75,20 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
         const msg = `Reconecte a conexão ${conn.name}`;
         const out = await fail(msg, false, e);
         await db.markConnectionExpired(conn.id, msg);
-        for (const j of await db.failPendingByConnection(conn.id, msg, errorKindOf(e.kind, e.code, e.subcode))) if (j !== job.id) await recompute(j);
+        for (const j of await db.failPendingByConnection(conn.id, msg, errorKindOf(e.kind, e.code, e.subcode, e.raw ?? e.message))) if (j !== job.id) await recompute(j);
         return out;
       } else if (e instanceof MetaError && e.kind === "permission") {
         // sem permissão vale para a conta inteira: insistir nos outros itens só acumula erros na Meta
         const msg = `Sem permissão na Meta para esta conta: ${e.userMessage}`;
         const out = await fail(msg, false, e);
-        for (const j of await db.failPendingByAccount(item.ad_account_id, `${msg} (os demais itens desta conta foram parados)`, errorKindOf(e.kind, e.code, e.subcode))) if (j !== job.id) await recompute(j);
+        for (const j of await db.failPendingByAccount(item.ad_account_id, `${msg} (os demais itens desta conta foram parados)`, errorKindOf(e.kind, e.code, e.subcode, e.raw ?? e.message))) if (j !== job.id) await recompute(j);
         return out;
       } else if (e instanceof Uncertain || !(e instanceof MetaError) || e.kind === "rate_limit" || e.kind === "temporary") {
         const meta = e instanceof Uncertain ? e.cause : e instanceof MetaError ? e : null;
         const attempts = item.attempts + 1;
         // erro fora da Meta (ex.: banco) pode ter vindo depois de um POST bem-sucedido
         const check = item.needs_check || e instanceof Uncertain || !meta;
-        const kind = meta ? errorKindOf(meta.kind, meta.code, meta.subcode) : "infra"; // fora da Meta: classe AdsForge Infra
+        const kind = meta ? errorKindOf(meta.kind, meta.code, meta.subcode, meta.raw ?? meta.message) : "infra"; // fora da Meta: classe AdsForge Infra
         if (attempts >= MAX_ATTEMPTS) return await fail(meta?.userMessage ?? GENERIC, check, meta, kind);
         const backoff = 30_000 * 2 ** item.attempts;
         await finish({

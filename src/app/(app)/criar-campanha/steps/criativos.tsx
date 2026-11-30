@@ -1,9 +1,9 @@
 "use client";
 import { Dialog } from "@base-ui/react/dialog";
-import { Check, ChevronLeft, ChevronRight, Copy, Download, Film, Images, LayoutGrid, List, Search, Upload, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, Download, Film, Images, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { IconPhoto } from "@/components/icons/tabler";
+import { IconLayoutGrid, IconList, IconPhoto, IconSearch, IconUpload } from "@/components/icons/tabler";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { paginate } from "@/lib/bulk/wizard";
 import { copyText } from "@/lib/copy";
@@ -37,10 +37,11 @@ const semExt = (n: string) => n.replace(/(.)\.(mp4|mov|webm|jpe?g|png|gif|webp)$
 // "Tipo" dos detalhes é o MIME, como na referência; sem ele, o tipo em português
 const tipoArquivo = (m: MediaOpt) => m.mimeType || (m.kind === "video" ? "Vídeo" : "Imagem");
 
-function Thumb({ m, className, contain }: { m: MediaOpt; className?: string; contain?: boolean }) {
+// grade: imagem inteira, sem arrastar nem receber o clique (o botão transparente por cima é que marca), como na referência
+function Thumb({ m, className, grade }: { m: MediaOpt; className?: string; grade?: boolean }) {
   return (
     <div className={cn("flex items-center justify-center bg-muted text-muted-foreground", className)}>
-      {m.thumb ? /* eslint-disable-line @next/next/no-img-element */ <img src={m.thumb} alt={m.name} loading="lazy" className={cn("size-full", contain ? "object-contain" : "object-cover")} /> : m.kind === "video" ? <Film className="size-5" /> : <IconPhoto className="size-5" />}
+      {m.thumb ? /* eslint-disable-line @next/next/no-img-element */ <img src={m.thumb} alt={m.name} loading="lazy" draggable={grade ? false : undefined} className={cn("size-full", grade ? "pointer-events-none select-none object-contain" : "object-cover")} /> : m.kind === "video" ? <Film className="size-5" /> : <IconPhoto className="size-5" />}
     </div>
   );
 }
@@ -50,7 +51,7 @@ export type FiltrosCriativos = { view: "grid" | "list"; q: string; tipo: "" | "i
 export const FILTROS_PADRAO: FiltrosCriativos = { view: "list", q: "", tipo: "", pg: 0, size: 20 };
 
 // caixa de seleção da referência (input nativo escondido para teclado/leitor de tela); o foco vem de cada vista
-const caixa = (on: boolean, cls: string) => cn("flex shrink-0 items-center justify-center rounded-[4px] border-2 transition-colors", on && "border-primary bg-primary", cls);
+const caixa = (on: boolean, cls: string) => cn("flex shrink-0 items-center justify-center rounded-[4px] border-2 transition-all", on && "border-primary bg-primary", cls);
 
 export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { filtros: FiltrosCriativos; setFiltros: (p: Partial<FiltrosCriativos>) => void }) {
   const sel = cfg.creatives ?? [];
@@ -61,9 +62,13 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
   const [ver, setVer] = useState<number | null>(null);
   const [detalhes, setDetalhes] = useState<MediaOpt | null>(null);
   const up = useRef<HTMLDivElement>(null);
-  // a lista acompanha a busca 300 ms depois da última tecla (ou do X), como na referência; o campo mostra o texto na hora
+  // a lista acompanha a busca 300 ms depois da última tecla (ou do X), como na referência; o campo mostra o texto na hora.
+  // Lá a busca vai ao servidor e a lista esmaece ~450 ms antes de trocar: aqui o filtro é local, então o esmaecer imita essa ida
+  const [pendente, setPendente] = useState(q);
   const [qq, setQq] = useState(q);
-  useEffect(() => { const t = setTimeout(() => setQq(q), 300); return () => clearTimeout(t); }, [q]);
+  useEffect(() => { const t = setTimeout(() => setPendente(q), 300); return () => clearTimeout(t); }, [q]);
+  useEffect(() => { const t = setTimeout(() => setQq(pendente), 450); return () => clearTimeout(t); }, [pendente]);
+  const buscando = pendente !== qq;
 
   const apply = (creatives: string[]) => set({ creatives });
   const toggle = (id: string) => apply(sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]);
@@ -82,8 +87,8 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
   const tools = (
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex items-center rounded-[8px] border border-border bg-muted/30">
-        <button type="button" aria-label="Ver em grade" aria-pressed={view === "grid"} onClick={() => setView("grid")} className={cn(vista("grid"), "rounded-l-[8px]")}><LayoutGrid className="size-4" /></button>
-        <button type="button" aria-label="Ver em lista" aria-pressed={view === "list"} onClick={() => setView("list")} className={cn(vista("list"), "rounded-r-[8px]")}><List className="size-4" /></button>
+        <button type="button" aria-label="Ver em grade" aria-pressed={view === "grid"} onClick={() => setView("grid")} className={cn(vista("grid"), "rounded-l-[8px]")}><IconLayoutGrid className="size-4" /></button>
+        <button type="button" aria-label="Ver em lista" aria-pressed={view === "list"} onClick={() => setView("list")} className={cn(vista("list"), "rounded-r-[8px]")}><IconList className="size-4" /></button>
       </div>
       <div ref={up} className="contents">
         <Uploader pasta={null} uploadLabel="Fazer Upload" uploadClassName="h-8 border-0 px-2.5 bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white shadow-md shadow-fuchsia-500/30 transition-all hover:-translate-y-px hover:from-violet-600 hover:to-fuchsia-600 hover:shadow-fuchsia-500/50" />
@@ -105,7 +110,7 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
 
   const semResultado = qq.trim() ? (
     <div className={vazio}>
-      <span className={circulo}><Search className="size-8" /></span>
+      <span className={circulo}><IconSearch className="size-8" /></span>
       <h3 className="mt-4 text-lg font-semibold">Nenhum resultado encontrado</h3>
       <p className="mt-2 text-base text-muted-foreground">Nenhum criativo corresponde a &quot;{qq}&quot;</p>
       <Button type="button" variant="outline" className="mt-4 gap-2" onClick={limpar}><X className="mr-2" />Limpar busca</Button>
@@ -117,7 +122,7 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
       <div className="mt-4 flex flex-wrap justify-center gap-3">
         <Button type="button" variant="outline" className="px-4" onClick={() => setFiltros({ tipo: "", pg: 0 })}>Ver todas as mídias</Button>
         <Button type="button" variant="outline" className="gap-2" onClick={() => acionar("Google Drive")}><DriveLogo className="mr-2 size-4" />Google Drive</Button>
-        <Button type="button" className="gap-2 border-0" onClick={() => acionar("Fazer Upload")}><Upload className="mr-2" />Fazer Upload</Button>
+        <Button type="button" className="gap-2 border-0" onClick={() => acionar("Fazer Upload")}><IconUpload className="mr-2" />Fazer Upload</Button>
       </div>
     </div>
   );
@@ -129,7 +134,7 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
       <p className="mb-4 text-muted-foreground">Faça o upload de imagens ou vídeos para começar.</p>
       <div className="flex flex-wrap justify-center gap-3">
         <Button type="button" size="lg" variant="outline" onClick={() => acionar("Google Drive")}><DriveLogo className="mr-2 size-5" />Google Drive</Button>
-        <Button type="button" size="lg" onClick={() => acionar("Fazer Upload")}><Upload className="mr-2 size-5" />Fazer Upload</Button>
+        <Button type="button" size="lg" onClick={() => acionar("Fazer Upload")}><IconUpload className="mr-2 size-5" />Fazer Upload</Button>
         <Link href="/midia" className={buttonVariants({ variant: "outline", size: "lg" })}>Ir para Biblioteca</Link>
       </div>
     </div>
@@ -140,7 +145,7 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
       <div className="flex flex-wrap items-center justify-between gap-3">{titulo}{tools}</div>
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <div className="relative min-w-56 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <IconSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <input value={q} onChange={(e) => setFiltros({ q: e.target.value, pg: 0 })} placeholder="Buscar criativos por nome..." aria-label="Buscar criativos" className={cn(field, "w-full pl-10 pr-10")} />
           {q && <button type="button" aria-label="Limpar busca" onClick={limpar} className="absolute right-1 top-1/2 flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"><X className="size-4" /></button>}
         </div>
@@ -149,7 +154,7 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
         </Select>
       </div>
 
-      <div className="mt-3">
+      <div className={cn("mt-3 transition-opacity", buscando && "pointer-events-none opacity-50")}>
         {lk.media.length === 0 ? bibliotecaVazia : filtered.length === 0 ? semResultado : view === "grid" ? (
           // grade: clicar no cartão marca; no hover a imagem escurece e mostra 4 ações (tela cheia, detalhes, copiar URL, baixar)
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(150px,100%),1fr))] gap-2 sm:gap-3">
@@ -159,11 +164,17 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
               return (
                 <li key={m.id} onClick={() => toggle(m.id)} className={cn("group cursor-pointer overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all hover:ring-2 hover:ring-primary/50", on && "bg-primary/5 ring-2 ring-primary")}>
                   <div className="relative aspect-square">
-                    <Thumb m={m} contain className="size-full" />
+                    {/* como na referência: Tab para na imagem (marca/desmarca), depois na caixa e depois nas 4 ações */}
+                    <button type="button" aria-label={`${on ? "Desmarcar" : "Selecionar"} ${m.name}`} onClick={(e) => { e.stopPropagation(); toggle(m.id); }} className="absolute inset-0 z-[1] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" />
+                    <Thumb m={m} grade className="size-full" />
+                    <input type="checkbox" checked={on} onChange={() => toggle(m.id)} onClick={(e) => e.stopPropagation()} aria-label={`${on ? "Desmarcar" : "Selecionar"} ${m.name}`} className="peer sr-only" />
+                    <span aria-hidden title={on ? "Desmarcar" : "Selecionar"} className={caixa(on, cn("absolute right-2 top-2 z-[3] size-6 peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-primary", !on && "border-gray-600 bg-black/60 hover:border-primary/70"))}>{on && <Check className="size-4 text-white" />}</span>
                     {m.thumb && (
-                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-[opacity,background-color] duration-150 focus-within:bg-black/40 focus-within:opacity-100 group-hover:bg-black/40 group-hover:opacity-100">
-                        {/* as ações recebem o clique mesmo invisíveis (sem hover, como num toque): o centro do cartão abre a tela cheia, como na referência */}
-                        <div className="pointer-events-auto grid grid-cols-2 gap-1.5">
+                      // a referência acende só no hover; aqui também com foco de teclado numa ação, senão o botão focado fica invisível.
+                      // z-[2]: mesmo invisível (sem hover, no toque) fica acima do botão transparente, então ação e vão não marcam
+                      <div className="pointer-events-none absolute inset-0 z-[2] flex items-center justify-center bg-black/0 opacity-0 transition-[opacity,background-color] duration-150 group-hover:bg-black/40 group-hover:opacity-100 has-[:focus-visible]:bg-black/40 has-[:focus-visible]:opacity-100">
+                        {/* o vão entre as ações não marca o criativo, como na referência */}
+                        <div onClick={(e) => e.stopPropagation()} className="pointer-events-auto z-[3] grid grid-cols-2 gap-1.5">
                           {([[Maximize, "Ver em tela cheia", () => abrir(m)], [Editar, "Editar detalhes", () => setDetalhes(m)], [Copy, "Copiar URL", () => copiar(m)]] as const).map(([Icone, t, fn]) => (
                             <button key={t} type="button" title={t} aria-label={`${t}: ${m.name}`} onClick={(e) => { e.stopPropagation(); fn(); }} className={acao}><Icone className="size-4" /></button>
                           ))}
@@ -171,9 +182,7 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
                         </div>
                       </div>
                     )}
-                    <span className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-xs font-medium text-white"><Tipo className="mr-1 size-3" />{m.kind === "video" ? "Vídeo" : "Imagem"}</span>
-                    <input type="checkbox" checked={on} onChange={() => toggle(m.id)} onClick={(e) => e.stopPropagation()} aria-label={`${on ? "Desmarcar" : "Selecionar"} ${m.name}`} className="peer sr-only" />
-                    <span aria-hidden title={on ? "Desmarcar" : "Selecionar"} className={caixa(on, cn("absolute right-2 top-2 size-6 peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-primary", !on && "border-gray-600 bg-black/60 hover:border-primary/70"))}>{on && <Check className="size-4 text-white" />}</span>
+                    <span className="pointer-events-none absolute left-2 top-2 z-[2] inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-xs font-medium text-white"><Tipo className="mr-1 size-3" />{m.kind === "video" ? "Vídeo" : "Imagem"}</span>
                   </div>
                   <div className="p-3">
                     <p className="truncate text-sm font-medium" title={m.name}>{m.name}</p>
@@ -188,7 +197,7 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
             })}
           </ul>
         ) : (
-          // lista: um bloco só com divisórias; clicar na linha marca, clicar na miniatura abre o visualizador
+          // lista: um bloco só com divisórias; clicar na linha marca, clicar na miniatura abre o visualizador (sem parada de Tab, como na referência)
           <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-sm">
             {page.rows.map((m) => {
               const on = sel.includes(m.id);
@@ -199,7 +208,7 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
                   {/* foco = contorno nativo (auto 1px, cor ring/50 do base), como na referência */}
                   <span aria-hidden className={caixa(on, cn("size-5 peer-focus-visible:outline peer-focus-visible:[--tw-outline-style:auto]", !on && "border-muted-foreground/30 hover:border-primary/50"))}>{on && <Check className="size-3.5 text-white" />}</span>
                   {m.thumb
-                    ? <button type="button" aria-label={`Ver ${m.name} em tela cheia`} onClick={(e) => { e.stopPropagation(); abrir(m); }} className={cn("shrink-0 overflow-hidden rounded-lg", foco)}><Thumb m={m} className="size-12" /></button>
+                    ? <div onClick={(e) => { e.stopPropagation(); abrir(m); }} className="shrink-0 cursor-pointer overflow-hidden rounded-lg"><Thumb m={m} className="size-12" /></div>
                     : <Thumb m={m} className="size-12 shrink-0 overflow-hidden rounded-lg" />}
                   <div className="min-w-0 flex-1">
                     <p className="break-words text-base font-medium">{semExt(m.name)}</p>
@@ -256,7 +265,7 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
                 </div>
               </>
             )}
-            <Dialog.Close aria-label="Fechar" className="absolute right-4 top-4 rounded-xs opacity-70 transition-opacity hover:opacity-100"><X className="size-4" /></Dialog.Close>
+            <Dialog.Close aria-label="Fechar" className="absolute right-4 top-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"><X className="size-4" /></Dialog.Close>
           </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>

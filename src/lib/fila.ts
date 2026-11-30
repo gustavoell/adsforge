@@ -12,8 +12,10 @@ const GROUP: Record<string, TabId> = {
 };
 export const tabOf = (status: string): TabId | null => GROUP[status] ?? null;
 // lixeira só mostra lotes apagados; as outras abas os escondem. Cancelados aparecem só em Todos.
+// Como na referência, Concluídos traz todo lote terminado (até Falha Total) e Com Falha, os que têm item falho (Parcial e Falha Total)
 export const inTab = (status: string, tab: TabId, deleted = false) =>
-  tab === "lixeira" ? deleted : !deleted && (tab === "todos" || GROUP[status] === tab);
+  tab === "lixeira" ? deleted : !deleted && (tab === "todos" || (tab === "concluidos" ? ["done", "partial", "failed"].includes(status)
+    : tab === "falha" ? ["partial", "failed"].includes(status) : GROUP[status] === tab));
 
 export const LEVEL_LABEL = { campaign: "Campanha", adset: "Conjunto", ad: "Anúncio" } as const;
 export const ITEM_LABEL = { pending: "Pendente", running: "Executando", done: "Criado", failed: "Falhou", canceled: "Cancelado" } as const;
@@ -38,22 +40,25 @@ export const accentOf = (status: string): string =>
   status === "done" ? "border-l-emerald-500" : status === "failed" ? "border-l-red-500" : status === "partial" ? "border-l-amber-500"
   : ["running", "queued", "publishing"].includes(status) ? "border-l-blue-500" : "border-l-zinc-500";
 
-export type ItemRow = { ad_account_id: string; level: string; status: string; error_kind: string | null; started_at: string | null };
+// page_id (payload->>pageId do anúncio) alimenta o chip "N pages"; sem ele a contagem fica em 0
+export type ItemRow = { ad_account_id: string; level: string; status: string; error_kind: string | null; started_at: string | null; page_id?: string | null };
 export type Level = "campaign" | "adset" | "ad";
 // agrega os itens de um lote: contas, done/total por nível, classes de erro e duração (aprox.: started_at é renovado a cada escrita, então o último vale como fim)
 export function summarizeItems(rows: ItemRow[]) {
   const levels = { campaign: { done: 0, total: 0 }, adset: { done: 0, total: 0 }, ad: { done: 0, total: 0 } };
   const accountIds = new Set<string>();
   const kinds = new Set<string>();
+  const pages = new Set<string>();
   let first = Infinity, last = -Infinity;
   for (const r of rows) {
     accountIds.add(r.ad_account_id);
     const l = levels[r.level as Level];
     if (l) { l.total++; if (r.status === "done") l.done++; }
+    if (r.page_id) pages.add(r.page_id);
     if (r.error_kind) kinds.add(normalizeKind(r.error_kind)!); // "invalido" antigo entra no filtro Unknown
     if (r.started_at) { const t = Date.parse(r.started_at); first = Math.min(first, t); last = Math.max(last, t); }
   }
-  return { levels, accountIds: [...accountIds], kinds: [...kinds], durationMs: last >= first ? last - first : null };
+  return { levels, accountIds: [...accountIds], kinds: [...kinds], pages: pages.size, durationMs: last >= first ? last - first : null };
 }
 
 export function formatDuration(ms: number): string {
@@ -76,6 +81,10 @@ export function relativeTime(iso: string, now = Date.now()): string {
   if (m < 2520) return "há 1 dia";
   return `há ${Math.round(m / 1440)} dias`;
 }
+
+// linha amigável da referência por código/subcódigo da Meta (só as que foram vistas lá); sem ela vale a mensagem crua
+const ERRO_AMIGAVEL: Record<string, string> = { "100/1359207": "Público personalizado indisponível — foi removido pelo proprietário ou expirou." };
+export const erroAmigavel = (code?: number | null, subcode?: number | null): string | undefined => (code == null ? undefined : ERRO_AMIGAVEL[`${code}/${subcode ?? ""}`]);
 
 // larguras (%) da barra: verde = criados, vermelho = falhas; pct = trabalho terminado
 export function progressSegments(done: number, failed: number, total: number) {

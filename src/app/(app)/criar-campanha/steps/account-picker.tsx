@@ -20,7 +20,7 @@ const STATUS_LABEL: Record<string, { text: string; cls: string }> = {
 // gatilho e caixa flutuante das listas do passo (contas, campanha existente, categoria, país), como os popovers da referência;
 // o fundo do hover troca na hora e o foco só ganha o anel (a borda continua a do campo)
 export const gatilho = "flex min-h-[42px] w-full cursor-pointer items-center gap-2 rounded-[8px] border border-input bg-input/30 px-3 py-2 text-left text-sm shadow-xs outline-none transition-[color,box-shadow] hover:bg-input/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50";
-export const caixa = "origin-[var(--transform-origin)] rounded-[8px] border border-border bg-card text-card-foreground shadow-md outline-none transition-[opacity,scale,translate] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-2 data-[starting-style]:scale-95 data-[starting-style]:opacity-0";
+export const caixa = "origin-[var(--transform-origin)] rounded-[8px] border border-border bg-card text-card-foreground shadow-md outline-none transition-[opacity,scale,translate] duration-150 ease-[ease] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-2 data-[starting-style]:scale-95 data-[starting-style]:opacity-0";
 
 // caixinha de marcar de 16px (raio 6): nas linhas a borda é azul (apagada se desmarcada); `suave` = filtros e categorias
 export function Caixa({ on, suave, className }: { on: boolean; suave?: boolean; className?: string }) {
@@ -59,7 +59,7 @@ export function AccountPicker({ id, accounts, selected, onChange }: { id?: strin
 
   return (
     <Popover.Root onOpenChange={(o) => { if (!o) setLimpar(false); }}>
-      <Popover.Trigger id={id} className={gatilho}>
+      <Popover.Trigger id={id} role="combobox" aria-label="Contas de anúncio" className={gatilho}>
         {/* como na referência, cada conta (e a vírgula) é um item com 6px entre eles: "● A , ● B" */}
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
           {picked.length === 0 && <span className="text-muted-foreground">Selecione uma ou mais contas</span>}

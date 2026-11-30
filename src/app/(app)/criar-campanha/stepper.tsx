@@ -1,5 +1,4 @@
-import { Check, Folder, LayoutGrid } from "lucide-react";
-import { IconPhoto } from "@/components/icons/tabler";
+import { IconCheck, IconFolder, IconLayoutGrid, IconPhoto } from "@/components/icons/tabler";
 import { progressPct, STEP_NAMES } from "@/lib/bulk/wizard";
 import { cn } from "@/lib/utils";
 
@@ -10,7 +9,7 @@ const BrowserCheck = ({ className }: { className?: string }) => (
   </svg>
 );
 
-const ICONS = [IconPhoto, Folder, LayoutGrid, BrowserCheck];
+const ICONS = [IconPhoto, IconFolder, IconLayoutGrid, BrowserCheck];
 const LAST = STEP_NAMES.length - 1;
 
 // como na referência: só passos já visitados são clicáveis; os anteriores ao atual ficam verdes; sem efeito de hover
@@ -33,7 +32,7 @@ export function Stepper({ step, onGo, visited }: { step: number; onGo: (i: numbe
                     : current ? "border-primary bg-primary text-primary-foreground shadow-md shadow-primary/25"
                     : seen ? "border-primary/50 bg-primary/5 text-primary/70"
                     : "border-muted-foreground/20 bg-muted/50 text-muted-foreground")}>
-                    {done ? <Check className="size-5" strokeWidth={2.5} /> : <Icon className="size-5" />}
+                    {done ? <IconCheck className="size-5" strokeWidth={2.5} /> : <Icon className="size-5" />}
                   </span>
                 </span>
                 <span className={cn("text-xs font-medium leading-4 transition-colors duration-300", done ? "text-[#4ade80]" : current ? "text-primary" : seen ? "text-primary/60" : "text-muted-foreground")}>{name}</span>
@@ -42,7 +41,7 @@ export function Stepper({ step, onGo, visited }: { step: number; onGo: (i: numbe
               {i < LAST && (
                 <div aria-hidden className="flex-1 px-2 pt-[18px]">
                   <div className="relative h-0.5 overflow-hidden rounded-full bg-muted-foreground/15">
-                    <div className={cn("absolute inset-y-0 left-0 rounded-full transition-all duration-500 ease-out", done ? "w-full bg-[#4ade80]" : visited.has(i + 1) ? "w-full bg-primary/30" : "w-0")} />
+                    <div className={cn("absolute inset-y-0 left-0 rounded-full transition-all duration-500 ease-out", done ? "w-full bg-[#4ade80]" : visited.has(i + 1) ? "w-full bg-primary/30" : "w-0 bg-primary")} />
                   </div>
                 </div>
               )}

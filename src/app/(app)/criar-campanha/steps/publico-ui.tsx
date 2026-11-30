@@ -1,8 +1,9 @@
 "use client";
 import { Popover } from "@base-ui/react/popover";
 import { Tooltip } from "@base-ui/react/tooltip";
-import { Check, ChevronDown, ChevronUp, CircleHelp, Info as InfoIcon, Search, X, type LucideIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { Check, ChevronDown, ChevronUp, Info as InfoIcon, Search, X, type LucideIcon } from "lucide-react";
+import { useEffect, useEffectEvent, useRef, useState, type ComponentType, type ReactElement, type ReactNode } from "react";
+import { IconCheck } from "@/components/icons/tabler";
 import { cn } from "@/lib/utils";
 import type { Found } from "../actions";
 
@@ -11,6 +12,9 @@ export const neutra = "border-border bg-muted/50";
 export const azul = "border-blue-800/30 bg-blue-950/20";
 // botão "+ Adicionar …" de 28px (outline sm: fundo .06, borda .2, hover .1 e texto branco, mesmo o azul/vermelho); no foco a borda não muda, só o anel;
 // ícone com mr-1 como na referência, menos no botão só de ícone (px-0)
+// ícones tabler (traço 2) cujo desenho já foi copiado da referência (help-circle igual ao do InfoTip de ui.tsx); os outros seguem lucide
+export const tabler = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+export const Ajuda = ({ className }: { className?: string }) => <svg {...tabler} className={className}><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /><path d="M12 16v.01" /><path d="M12 13a2 2 0 0 0 .914 -3.782a1.98 1.98 0 0 0 -2.414 .483" /></svg>;
 export const mini = "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-[8px] border border-input bg-input/30 px-2.5 text-xs font-medium shadow-xs outline-none transition-[color,box-shadow] hover:bg-input/50 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:mr-1 [&_svg]:size-3 [&.px-0_svg]:mr-0";
 
 // balão branco acima do alvo, seta de 10px, fade + zoom 95% + slide de 8px em 150 ms; distância da referência: (i) e Atualizar lista 10, (?) 16
@@ -31,9 +35,10 @@ export function Balao({ text, largo, offset = 10, className, children }: { text:
 }
 
 // (i): info-circle 16px, texto 14/20; `ajuda` = help-circle 14px num botão redondo de 24px que não aumenta a linha (-my-1);
-// `rotulo` dá o nome "Ajuda sobre …"; `span` quando já está dentro de um botão; `className` vai para o balão (ex.: largura)
+// `rotulo` dá o nome "Ajuda sobre …"; `span` quando já está dentro de um botão; `className` vai para o balão (ex.: largura).
+// O (?) tem cursor padrão e, no foco, anel ciano com 1px de folga branca, como na referência
 export function Info({ text, ajuda, span, rotulo, className }: { text: string; ajuda?: boolean; span?: boolean; rotulo?: string; className?: string }) {
-  if (ajuda) return <Balao largo offset={16} text={text}><button type="button" aria-label={rotulo ? `Ajuda sobre ${rotulo}` : text} className="-my-1 -mr-1 ml-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"><CircleHelp className="size-3.5" /><span className="sr-only">{text}</span></button></Balao>;
+  if (ajuda) return <Balao largo offset={16} text={text}><button type="button" aria-label={rotulo ? `Ajuda sobre ${rotulo}` : text} className="-my-1 -mr-1 ml-1 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"><Ajuda className="size-3.5" /><span className="sr-only">{text}</span></button></Balao>;
   const balao = <p className="text-sm">{text}</p>;
   if (span) return <Balao className={className} text={balao}><span className="inline-flex cursor-help text-muted-foreground"><InfoIcon className="size-4" /></span></Balao>;
   return <Balao className={className} text={balao}><button type="button" aria-label={text} className="inline-flex shrink-0 cursor-pointer rounded-full text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"><InfoIcon className="size-4" /></button></Balao>;
@@ -48,25 +53,25 @@ export function Chave({ on, onChange, label, verde }: { on: boolean; onChange: (
   );
 }
 
-// caixa de seleção 16px, raio 6, sombra xs, azul só com o ✓ lucide de 14px; o input fica escondido porque o globals.css
+// caixa de seleção 16px, raio 6, sombra xs, azul só com o ✓ lucide de 14px (desmarcada com foco: borda ciano); o input fica escondido porque o globals.css
 // (fora de camada) forçaria raio 4 e um ✓ de fundo. Precisa estar dentro de um <label> (o clique no quadrado vem por ele)
 export function Caixa({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
     <span className="relative inline-flex size-4 shrink-0">
       <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
-      <span aria-hidden className={cn("flex size-4 items-center justify-center rounded-[6px] border shadow-xs transition-[color,box-shadow] peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50", checked ? "border-primary bg-primary" : "border-input bg-input/30")}>{checked && <Check className="size-3.5 text-white" />}</span>
+      <span aria-hidden className={cn("flex size-4 items-center justify-center rounded-[6px] border shadow-xs transition-[color,box-shadow] peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50", checked ? "border-primary bg-primary" : "border-input bg-input/30 peer-focus-visible:border-ring")}>{checked && <Check className="size-3.5 text-white" />}</span>
     </span>
   );
 }
 
-// a linha inteira é um botão de 44px sem borda (hover rgb(31,36,53)); a seta troca de ↑ para ↓, sem girar.
+// a linha inteira é um botão de 44px sem borda (hover rgb(31,36,53)); a seta troca de ↑ para ↓, sem girar; no foco só o contorno da base.
 // `infoClassName` vai para o balão do (i) (Sugestões: max-w-[280px]); `className` troca o espaço do conteúdo (padrão space-y-3)
 export function Recolhivel({ title, icon: Icon, iconClassName, info, infoClassName, className, children }: { title: string; icon: LucideIcon; iconClassName?: string; info?: string; infoClassName?: string; className?: string; children: ReactNode }) {
   const [open, setOpen] = useState(true);
   const Seta = open ? ChevronUp : ChevronDown;
   return (
     <div>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-[10px] px-3 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-[10px] px-3 text-left transition-colors hover:bg-accent">
         <span className="flex items-center gap-2 text-sm font-semibold"><Icon className={cn("size-4", iconClassName)} />{title}{info && <Info span text={info} className={infoClassName} />}</span>
         <Seta className="size-4 shrink-0 text-muted-foreground" />
       </button>
@@ -75,11 +80,11 @@ export function Recolhivel({ title, icon: Icon, iconClassName, info, infoClassNa
   );
 }
 
-export const Titulo = ({ icon: Icon, iconClassName, className, children }: { icon?: LucideIcon; iconClassName?: string; className?: string; children: ReactNode }) => (
+export const Titulo = ({ icon: Icon, iconClassName, className, children }: { icon?: ComponentType<{ className?: string }>; iconClassName?: string; className?: string; children: ReactNode }) => (
   <span className={cn("flex items-center gap-2 text-sm font-medium", className)}>{Icon && <Icon className={cn("size-4 text-primary", iconClassName)} />}{children}</span>
 );
 
-// fichas: a ficha inteira remove, sem corte no nome (22px; estica até a altura do botão ao lado). vermelha (locais, idiomas, públicos);
+// fichas: a ficha inteira remove, sem corte no nome (22px; estica até a altura do botão ao lado); foco com borda ciano, anel de 3px e contorno. vermelha (locais, idiomas, públicos);
 // grupo (continente/grupo de países); azul (interesses); roxo (comportamentos); exclusao (interesse excluído); exclusaoLocal (local excluído)
 export type Ficha = { k: string; l: string; icon?: ReactNode };
 const TONS = {
@@ -95,7 +100,7 @@ export function Fichas({ items, onRemove, tom = "vermelha", prefixo = "Remover",
   return (
     <div className={cn("flex flex-wrap gap-2", className)}>
       {items.map((i) => (
-        <button key={i.k} type="button" aria-label={`${prefixo} ${i.l}`} onClick={() => onRemove(i.k)} className={cn("inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-transparent px-2 text-left text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50", TONS[tom])}>
+        <button key={i.k} type="button" aria-label={`${prefixo} ${i.l}`} onClick={() => onRemove(i.k)} className={cn("inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-transparent px-2 text-left text-xs transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50", TONS[tom])}>
           {i.icon}<span>{i.l}</span><X className="size-3 shrink-0" />
         </button>
       ))}
@@ -176,7 +181,7 @@ export function Escolher({ children, className, label, width, busca, grupos = []
                     const idx = plano.indexOf(i);
                     return (
                     <button key={i.value} type="button" aria-pressed={!!i.on} disabled={i.on} onMouseMove={() => setAtivo(idx)} onClick={() => escolher(i)} className={cn("flex w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1.5 text-left outline-none focus-visible:bg-accent disabled:cursor-default disabled:opacity-50", idx === ativo && "bg-accent")}>
-                      <Check className={cn("mr-2 size-4 shrink-0 text-muted-foreground", !i.on && "invisible")} />
+                      <IconCheck className={cn("mr-2 size-4 shrink-0 text-muted-foreground", !i.on && "invisible")} />
                       <span className="min-w-0 flex-1">
                         <span className={cn("block", negrito ? "whitespace-normal font-medium" : "truncate")}>{i.label}</span>
                         {i.sub && <span className="block truncate text-xs text-muted-foreground">{i.sub}</span>}

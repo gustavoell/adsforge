@@ -51,12 +51,12 @@ export function Visualizador({ items, index, onIndex, onClose }: { items: MediaO
                 </div>
               </div>
               {/* clicar fora da imagem fecha, como na referência */}
-              <div className="absolute inset-0 flex items-center justify-center overflow-hidden" onClick={onClose}>
+              <div className="absolute inset-0 flex items-center justify-center overflow-hidden p-2 sm:p-8 md:p-16" onClick={onClose}>
                 {varios && <button type="button" aria-label="Anterior" title="Anterior" onClick={(e) => { e.stopPropagation(); ir(-1); }} className={cn(seta, "left-4")}><ChevronLeft className="size-8" /></button>}
-                <div className="transition-transform duration-200 ease-out" style={{ transform: `scale(${zoom / 100})` }}>
+                <div className="transition-transform duration-200 ease-out" style={{ transform: `scale(${zoom / 100})`, maxWidth: "100%", maxHeight: "100%" }}>
                   {m.thumb
                     // eslint-disable-next-line @next/next/no-img-element
-                    ? <img src={m.thumb} alt={m.name} onClick={(e) => e.stopPropagation()} className="max-h-[80vh] max-w-[85vw] object-contain" />
+                    ? <img src={m.thumb} alt={m.name} onClick={(e) => e.stopPropagation()} className="max-h-[80vh] max-w-full object-contain" />
                     : <Tipo className="size-16 text-white/40" />}
                 </div>
                 {varios && <button type="button" aria-label="Próximo" title="Próximo" onClick={(e) => { e.stopPropagation(); ir(1); }} className={cn(seta, "right-4")}><ChevronRight className="size-8" /></button>}

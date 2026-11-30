@@ -96,7 +96,8 @@ export function PresetMenu({ presets, aplicado, onAplicar, onLimpar, dados, onSa
                 <label className="flex flex-col gap-2 text-sm font-medium"><span className="leading-none">Descrição (opcional)</span>
                   <textarea rows={2} value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Descreva este preset..." className={cn(area, "font-normal")} />
                 </label>
-                <label className="flex cursor-pointer items-center gap-2 text-sm font-normal"><Caixa checked={padrao} onChange={setPadrao} />Definir como padrão para novas campanhas</label>
+                {/* margem negativa: a caixa sai da área do rótulo e o vão de 8px não marca, como na referência; o input segue dentro do label (nome acessível) */}
+                <label className="ml-6 flex w-fit cursor-pointer select-none items-center text-sm font-normal"><span className="-ml-6 mr-2 flex"><Caixa checked={padrao} onChange={setPadrao} /></span>Definir como padrão para novas campanhas</label>
               </div>
               {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -104,7 +105,7 @@ export function PresetMenu({ presets, aplicado, onAplicar, onLimpar, dados, onSa
                 <Button type="submit" disabled={!nome.trim() || busy}>{busy ? <Loader2 className="mr-2 animate-spin" /> : <IconDeviceFloppy className="mr-2" />}Salvar Preset</Button>
               </div>
             </form>
-            <Dialog.Close aria-label="Fechar" disabled={busy} className="absolute right-4 top-4 cursor-pointer rounded-xs opacity-70 transition-opacity hover:opacity-100 disabled:pointer-events-none"><X className="size-4" /></Dialog.Close>
+            <Dialog.Close aria-label="Fechar" disabled={busy} className="absolute right-4 top-4 cursor-pointer rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none"><X className="size-4" /></Dialog.Close>
           </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>

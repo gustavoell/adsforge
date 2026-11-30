@@ -1,5 +1,6 @@
 "use client";
 import { Dialog } from "@base-ui/react/dialog";
+import { Popover } from "@base-ui/react/popover";
 import { Select as S } from "@base-ui/react/select";
 import { ArrowDown01, Calendar, Check, ChevronDown, Code, Copy, Database, DollarSign, Fingerprint, Hash, Layers2, LayoutGrid, Network, Plus, Save, Tag, Target, Trash2, User, Wand2, X } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -16,6 +17,7 @@ import { copyText } from "@/lib/copy";
 export type Level = "campaign" | "adset" | "ad";
 export type NamingDraft = NonNullable<Draft["naming"]>;
 const LEVEL_LABEL: Record<Level, string> = { campaign: "Campanha", adset: "Conjunto", ad: "Anúncio" };
+const PLURAL: Record<Level, string> = { campaign: "campanhas", adset: "conjuntos", ad: "anúncios" };
 
 type Chip = { label: string; token: string; icon: React.ComponentType<{ className?: string }>; fmt?: boolean };
 // cores da referência: ficha do painel por grupo (formato de data mais claro, fundo /15 no hover) e o hex do selo no modelo, da prévia e da bolinha da lista
@@ -35,7 +37,7 @@ const toneOf = (t: string): Tone =>
   /^{(conta|apelido|conta_id|conjunto_n)}$/.test(t) ? "blue"
   : /^{(n|campanha_n|anuncio_n)}$/.test(t) ? "cyan"
   : /^{(orcamento|estrutura|seq_global|pixel|objetivo|pagina|lote|pais|paises)}$/.test(t) ? "purple"
-  : t === "{criativo}" ? "green"
+  : /^{criativos?}$/.test(t) ? "green"
   : /^{hoje:/.test(t) ? "hoje"
   : /^{(data|ano|ano2|mes|dia)[}:]/.test(t) ? "amber"
   : /^{x:/.test(t) ? "orange"
@@ -50,10 +52,11 @@ const GROUPS: { title: string; chips: Chip[] }[] = [
     title: "Campanha",
     chips: [chip("Orçamento", "orcamento", DollarSign), chip("Estrutura", "estrutura", Network), chip("Sequencial global", "seq_global", Database), chip("Pixel", "pixel", Target), chip("Objetivo", "objetivo", Target), chip("Página", "pagina", Facebook), chip("ID da Fila", "lote", Hash), chip("País", "pais", Database), chip("Países", "paises", Database)],
   },
-  { title: "Criativos", chips: [chip("Criativos", "criativo", Layers2)] },
+  // "Criativos" = todos os nomes ([N1][N2]); "Criativo" = o do anúncio. Catálogo e Conjunto de Produtos ficam de fora: o AdsForge não tem catálogo
+  { title: "Criativos", chips: [chip("Criativos", "criativos", Layers2), chip("Criativo", "criativo", Layers2)] },
 ];
 // níveis da referência (no painel e nas listas); as demais valem em todos
-const NIVEIS: Record<string, Level[]> = { "{orcamento}": ["campaign"], "{estrutura}": ["campaign"], "{seq_global}": ["campaign"], "{conjunto_n}": ["adset", "ad"], "{pagina}": ["ad"] };
+const NIVEIS: Record<string, Level[]> = { "{orcamento}": ["campaign"], "{estrutura}": ["campaign"], "{seq_global}": ["campaign"], "{conjunto_n}": ["adset", "ad"], "{pagina}": ["ad"], "{criativo}": ["ad"] };
 const noNivel = (level: Level) => (t: string) => !NIVEIS[t] || NIVEIS[t].includes(level);
 // o global só é conhecido na criação: o chip fica sem valor (fundo transparente), como na referência
 const SEM_AMOSTRA = new Set(["{seq_global}"]);
@@ -73,9 +76,18 @@ const partes = (t: string) => {
 };
 const ALL_CHIPS = [...GROUPS.flatMap((g) => g.chips), SEQ, INDICE_CONJUNTO, ...EXTRAS, chip("Data (DD/MM)", "data", Calendar), ...DATA_PARTES, ...fmts("data", [...DATE_FORMATS_BR, ...DATE_FORMATS_US]), ...HOJE_PARTES, ...fmts("hoje", [...DATE_FORMATS_BR, ...DATE_FORMATS_US])];
 // ordem da lista do "{{" na referência; as só do AdsForge vêm depois
-const ORDEM = ["{conta}", "{apelido}", "{conta_id}", "{criativo}", "{orcamento}", "{estrutura}", "{n}", "{seq_global}", "{conjunto_n}", "{pixel}", "{objetivo}", "{pagina}", "{lote}", "{pais}", "{paises}"];
+const ORDEM = ["{conta}", "{apelido}", "{conta_id}", "{criativos}", "{criativo}", "{orcamento}", "{estrutura}", "{n}", "{seq_global}", "{conjunto_n}", "{pixel}", "{objetivo}", "{pagina}", "{lote}", "{pais}", "{paises}"];
 const ALL_TOKENS = [...new Set([...ORDEM, ...ALL_CHIPS.map((c) => c.token)])];
 const INFO = new Map(ALL_CHIPS.map((c) => [c.token, c]));
+// nome que a referência mostra nas listas (só exibição: o modelo continua com os tokens do AdsForge)
+const CHAVE: Record<string, string> = { "{conta}": "conta_nome", "{apelido}": "conta_apelido", "{orcamento}": "budget", "{n}": "sequencial", "{seq_global}": "sequencial-global", "{lote}": "fila" };
+const chave = (t: string) => CHAVE[t] ?? t.slice(1, -1);
+// lista do </> da referência: Dados (o Sequencial por último), Data Programada e Data (Atual), sem os formatos de data
+const TODAS: [string, string[]][] = [
+  ["Dados", ["{conta}", "{apelido}", "{conta_id}", "{criativos}", "{criativo}", "{orcamento}", "{estrutura}", "{seq_global}", "{conjunto_n}", "{pixel}", "{objetivo}", "{pagina}", "{lote}", "{pais}", "{paises}", "{n}"]],
+  ["Data Programada", DATA_PARTES.map((c) => c.token)],
+  ["Data (Atual)", HOJE_PARTES.map((c) => c.token)],
+];
 const TOKEN_SPLIT = /(\{\w+(?::[^{}]*)?\})/;
 
 // editor do modelo como o TipTap da referência: texto + fichas <span contenteditable=false data-token>; enquanto se digita o DOM é a fonte
@@ -121,8 +133,8 @@ const PRONTOS: Record<string, { name: string; tpl: string }> = {
   "pronto:simples": { name: "Simples", tpl: "[{orcamento}][{estrutura}][{ano2}_{mes}_{dia}]" },
 };
 
-// Label da referência: 10/500 maiúsculo com leading-none
-const rotulo = "text-[10px] font-medium uppercase leading-none text-muted-foreground";
+// Label da referência: 10/500 maiúsculo com a entrelinha herdada (15px)
+const rotulo = "text-[10px] font-medium uppercase text-muted-foreground";
 
 // título de grupo: linha + texto 9px maiúsculo + linha
 const Titulo = ({ title, className }: { title: string; className?: string }) => (
@@ -153,12 +165,14 @@ export function previewVars(cfg: Draft, lk: Lookups, level: Level, seqStart: str
       if (s.length) estrutura = `${s.length}-${s.reduce((t, c) => t + c.adsets.length, 0)}-${s.reduce((t, c) => t + c.adsets.reduce((u, a) => u + a.ads.length, 0), 0)}`;
     } catch { /* rascunho incompleto */ }
     const countries = (cfg.targeting?.geo_locations as { countries?: string[] } | undefined)?.countries ?? [];
+    const criativo = media ? media.name.replace(/\.[^.]+$/, "") : "Criativo";
     return {
       conta: acc?.name ?? "Conta", apelido: acc?.name ?? "Conta", conta_id: (acc?.fbId ?? "").replace(/\D/g, "").slice(-6) || "123456",
       data: start && !Number.isNaN(start.getTime()) ? start : new Date(), agora: new Date(),
       n: 1, campanha_n: 1, conjunto_n: level === "campaign" ? 0 : 1, anuncio_n: level === "ad" ? 1 : 0,
       // objetivo com o código da Meta, como na referência (o nome publicado sai de lib/bulk/expand.ts)
-      criativo: media ? media.name.replace(/\.[^.]+$/, "") : "Criativo", objetivo: cfg.objective ?? "OUTCOME_SALES", pais: countries[0] ?? "BR", paises: countries.join("+") || "BR",
+      // {criativos} como em lib/bulk/expand.ts: na campanha o nome puro, no conjunto e no anúncio entre colchetes
+      criativo, criativos: level === "campaign" ? criativo : `[${criativo}]`, objetivo: cfg.objective ?? "OUTCOME_SALES", pais: countries[0] ?? "BR", paises: countries.join("-") || "BR",
       // fila e página só se conhecem na criação: exemplos da referência
       orcamento: cfg.budget?.mode ?? "CBO", estrutura, seq_global: 1, pixel: first?.pixelId ?? "", lote: "[ID da Fila]", pagina: "[Nome da Pagina]", seqStart, custom,
     };
@@ -180,8 +194,11 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
   const [newVar, setNewVar] = useState<{ name: string; value: string } | null>(null);
   const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "_").slice(0, 20); // "Será usada como" da referência
   const [copied, setCopied] = useState(false);
-  // lista de variáveis: pelo "{{" digitado (no cursor, filha do Popup) ou pelo botão </> (all = todas, presa à direita do campo)
-  const [ac, setAc] = useState<{ from: number; items: string[]; idx: number; all?: boolean; top?: number; bottom?: number; left?: number; alt?: number } | null>(null);
+  // lista de variáveis pelo "{{" digitado (no cursor, filha do Popup)
+  const [ac, setAc] = useState<{ from: number; items: string[]; idx: number; top?: number; bottom?: number; left?: number; alt?: number } | null>(null);
+  // lista do botão </> (popover): trecho do modelo que a variável escolhida substitui e o item realçado
+  const [todas, setTodas] = useState<readonly [number, number] | null>(null);
+  const [ativo, setAtivo] = useState(0);
   const popup = useRef<HTMLDivElement>(null);
   const ed = useRef<HTMLDivElement>(null);
   const cursor = useRef<number | null>(null); // onde pôr o cursor quando o modelo muda por fora da digitação
@@ -193,6 +210,9 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
   const out = renderName(tpl, vars);
   const chars = [...out.name].length;
   const lista = () => [...ALL_TOKENS.filter(noNivel(level)), ...Object.keys(custom).map((k) => `{x:${k}}`)];
+  // as personalizadas (do AdsForge, que pede o valor) entram num grupo próprio no fim
+  const todasGrupos = [...TODAS, ["Personalizadas", Object.keys(custom).map((k) => `{x:${k}}`)] as [string, string[]]].map(([g, l]) => [g, l.filter(noNivel(level))] as const).filter(([, l]) => l.length);
+  const todasItens = todasGrupos.flatMap(([, l]) => l);
 
   // modelo -> editor quando muda por fora (ficha, lista, preset, Limpar); a digitação já deixa o DOM igual ao modelo
   useLayoutEffect(() => {
@@ -226,7 +246,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
     if (!(e.nativeEvent as InputEvent).isComposing && !normal(el, v)) { desenha(el, v); caretAt(el, k); }
     setTpl(v);
     const m = /\{\{([\w:]*)$/.exec(v.slice(0, k)); // como na referência, a lista abre com "{{"
-    const items = m ? lista().filter((t) => t.slice(1).startsWith(m[1])).slice(0, 8) : [];
+    const items = m ? lista().filter((t) => t.slice(1).startsWith(m[1]) || chave(t).startsWith(m[1])).slice(0, 8) : [];
     const s = getSelection(), p = popup.current, r = m && items.length && p && s?.rangeCount ? s.getRangeAt(0).getBoundingClientRect() : null;
     if (!m || !p || !r) return setAc(null);
     // coordenadas no Popup: só a borda dele corta a lista, não a rolagem da seção
@@ -238,10 +258,20 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
     const v = atual(), b = Math.max(sel()?.[1] ?? v.length, ac.from);
     write(v.slice(0, ac.from) + token + v.slice(b), ac.from + token.length);
   }
-  function openAll() {
-    if (ac?.all) return setAc(null);
-    ed.current?.focus();
-    setAc({ from: sel()?.[0] ?? atual().length, items: lista(), idx: 0, all: true });
+  function escolheTodas(token: string) {
+    if (!todas) return;
+    const v = atual(), [a, b] = todas;
+    setTodas(null);
+    write(v.slice(0, a) + token + v.slice(b), a + token.length);
+  }
+  function teclasTodas(e: React.KeyboardEvent<HTMLDivElement>) {
+    const n = todasItens.length;
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && n) {
+      e.preventDefault();
+      const i = (ativo + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+      e.currentTarget.querySelectorAll("[role=option]")[i]?.scrollIntoView({ block: "nearest" });
+      setAtivo(i);
+    } else if (e.key === "Enter" && todasItens[ativo]) { e.preventDefault(); escolheTodas(todasItens[ativo]); }
   }
   function onKeyDown(e: React.KeyboardEvent) {
     if (ac) {
@@ -252,7 +282,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
         return setAc({ ...ac, idx });
       }
       if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); return pick(ac.items[ac.idx]); }
-      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return setAc(null); } // fecha só a lista
+      // Esc segue para a janela: com a lista do "{{" aberta ela fecha a janela, como na referência
     }
     if (e.key === "Enter") return e.preventDefault(); // nome de uma linha só, como na referência
     if (e.key !== "Backspace") return;
@@ -328,7 +358,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
     const v = SEM_AMOSTRA.has(c.token) ? "" : example ?? ex(c.token);
     const tone = TONE[toneOf(c.token)];
     return (
-      <button key={c.token} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(c.fmt ? partes(c.token) : c.token)} title={c.token}
+      <button key={c.token} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(c.fmt ? partes(c.token) : c.token)}
         className={cn("inline-flex max-w-full cursor-pointer items-center rounded-[8px] border px-2 py-1 text-left font-medium transition-all duration-150 hover:scale-[1.02] hover:ring-1 active:scale-[0.98]",
           c.fmt ? cn("gap-1.5 text-[10px]", tone.fmt) : cn("gap-1 text-xs", tone.chip, c !== SEQ && "hover:shadow-sm", !v && "bg-transparent opacity-80"))}>
         {c.fmt ? (
@@ -356,31 +386,35 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
   // prontos (só campanha) + salvos, num grupo só: "PRESETS PARA CAMPANHA"
   const opcoes = [...(level === "campaign" ? Object.entries(PRONTOS).map(([k, p]) => [k, p.name] as const) : []), ...presets.map((p) => [p.id, p.name] as const)];
   const listaVars = ac && (
-    <ul role="listbox" aria-label="Variáveis" onMouseDown={(e) => e.preventDefault()} style={ac.all ? undefined : { top: ac.top, bottom: ac.bottom, left: ac.left, maxHeight: ac.alt }} className={cn("absolute z-10 max-h-[320px] overflow-auto rounded-[10px] border border-border bg-card py-1 shadow-xl", ac.all ? "right-0 top-full mt-1 w-[280px]" : "w-[262px]")}>
+    <ul role="listbox" aria-label="Variáveis" onMouseDown={(e) => e.preventDefault()} style={{ top: ac.top, bottom: ac.bottom, left: ac.left, maxHeight: ac.alt }} className="absolute z-10 max-h-[320px] w-[262px] overflow-auto rounded-[10px] border border-border bg-card py-1 shadow-xl">
       {ac.items.map((t, i) => {
         const c = INFO.get(t);
         return (
-          <li key={t} role="option" aria-selected={i === ac.idx} title={ex(t) || undefined} onMouseDown={(e) => { e.preventDefault(); pick(t); }} onMouseMove={() => setAc((a) => a && a.idx !== i ? { ...a, idx: i } : a)}
+          <li key={t} role="option" aria-selected={i === ac.idx} onMouseDown={(e) => { e.preventDefault(); pick(t); }} onMouseMove={() => setAc((a) => a && a.idx !== i ? { ...a, idx: i } : a)}
             className={cn("flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm transition-colors", i === ac.idx ? "bg-accent text-accent-foreground" : "hover:bg-accent/50")}>
             <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: hexOf(t) }} />
             <span className="min-w-0 flex-1 truncate font-medium">{c?.label ?? t.slice(1, -1)}</span>
-            <span className="ml-auto shrink-0 text-xs text-muted-foreground">{t.slice(1, -1)}</span>
+            <span className="ml-auto shrink-0 text-xs text-muted-foreground">{chave(t)}</span>
           </li>
         );
       })}
     </ul>
   );
   return (
+    // Esc fecha a janela (com a lista do "{{" aberta também); com a do </> aberta o 1º Esc fecha só ela, como na referência (mesmo com o foco fora dela)
     <Dialog.Root open={open} onOpenChange={(o, d) => {
       if (o) return;
-      if (d.reason === "escape-key") return void setAc(null); // Esc não fecha a janela (só o X), como na referência; fecha só a lista
+      if (todas && d.reason === "escape-key") { d.cancel(); return setTodas(null); }
       onClose();
     }}>
       <Dialog.Portal>
         {/* w-screen e 50vw: o Base UI reserva a barra de rolagem (scrollbar-gutter) e inset-0/left-1/2 ficariam 15px para a esquerda */}
-        <Dialog.Backdrop className="fixed inset-y-0 left-0 z-50 w-screen bg-black/50 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <Dialog.Backdrop className="fixed inset-y-0 left-0 z-50 w-screen bg-black/50 transition-opacity duration-150 ease-[ease] data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
         {/* janela da referência: até 1280 de largura, 85% da altura da tela, 24px em volta dos painéis, sem barra nem rodapé, variáveis à esquerda (o foco inicial cai em "Copiar"); abaixo de 1024 os painéis empilham */}
-        <Dialog.Popup ref={popup} className="fixed left-[50vw] top-1/2 z-50 flex h-[90vh] w-full max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[14px] border border-border bg-background shadow-lg outline-none transition-[opacity,scale] duration-300 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 sm:h-[85vh] sm:max-w-[calc(100%-2rem)] sm:p-6 md:max-w-4xl lg:max-w-7xl">
+        <Dialog.Popup ref={popup} className="fixed left-[50vw] top-1/2 z-50 flex h-[90vh] w-full max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[14px] border border-border bg-background shadow-lg outline-none transition-[opacity,scale] duration-300 ease-[ease] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 sm:h-[85vh] sm:max-w-[calc(100%-2rem)] sm:p-6 md:max-w-4xl lg:max-w-7xl">
+          {/* nome acessível da referência; "Nomenclatura" fica só como texto visível */}
+          <Dialog.Title className="sr-only">Gerador de Nomenclatura - {LEVEL_LABEL[level]}</Dialog.Title>
+          <Dialog.Description className="sr-only">Gere nomes padronizados para seus/suas {PLURAL[level]}</Dialog.Description>
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
           <aside aria-label="Variáveis" className="max-h-[40vh] w-full shrink-0 space-y-4 overflow-y-auto border-b border-border bg-muted/30 p-5 lg:max-h-none lg:w-72 lg:border-b-0 lg:border-r xl:w-80">
             <div className="flex items-center justify-between">
@@ -454,7 +488,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
             {/* 30px: a altura que o botão "Ver Tutorial" dá ao cabeçalho da referência (o AdsForge não tem o vídeo) */}
             <div className="flex min-h-[30px] items-center gap-2 pr-8">
               <Wand2 className="size-5 text-primary" />
-              <Dialog.Title className="text-[16px] font-semibold">Nomenclatura</Dialog.Title>
+              <h2 className="text-[16px] font-semibold">Nomenclatura</h2>
               <span className="rounded-full border border-transparent bg-[rgb(234,81,83)] px-1.5 py-0.5 text-[10px] font-medium text-white">{LEVEL_LABEL[level]}</span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -462,12 +496,12 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
               <S.Root items={Object.fromEntries(opcoes)} value={presetId || null} onValueChange={(v) => { if (v != null) loadPreset(String(v)); }} onOpenChange={(o) => { if (o && !presetId) requestAnimationFrame(() => primeiro.current?.focus()); }}>
                 <S.Trigger aria-label="Preset de nomenclatura" className={cn(field, "inline-flex w-[180px] cursor-pointer items-center justify-between gap-2 py-2 text-left leading-5 hover:bg-input/50 data-[popup-open]:pointer-events-none")}>
                   <S.Value placeholder="Preset" className="min-w-0 truncate data-[placeholder]:text-muted-foreground" />
-                  <S.Icon className="shrink-0 text-muted-foreground"><ChevronDown className="size-4 opacity-60" /></S.Icon>
+                  <S.Icon className="shrink-0 text-muted-foreground"><ChevronDown className="size-4 opacity-50" /></S.Icon>
                 </S.Trigger>
                 <S.Portal>
                   {/* mesmo popper do Select da casa: 4px abaixo, 2px mais largo que o gatilho, sombra md */}
                   <S.Positioner sideOffset={4} collisionPadding={{ top: 6, bottom: 6, left: 10, right: 10 }} alignItemWithTrigger={false} className="z-[70] outline-none">
-                    <S.Popup className="max-h-[var(--available-height)] min-w-[calc(var(--anchor-width)+2px)] origin-[var(--transform-origin)] overflow-y-auto rounded-[8px] border border-border bg-card p-1 text-card-foreground shadow-md outline-none transition-[opacity,scale,translate] duration-150 data-[starting-style]:-translate-y-2 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[side=top]:data-[starting-style]:translate-y-2">
+                    <S.Popup className="max-h-[var(--available-height)] min-w-[calc(var(--anchor-width)+2px)] origin-[var(--transform-origin)] overflow-y-auto rounded-[8px] border border-border bg-card p-1 text-card-foreground shadow-md outline-none transition-[opacity,scale,translate] duration-150 ease-[ease] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-2 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[side=top]:data-[starting-style]:translate-y-2">
                       <S.List>
                         {opcoes.length ? (
                           <S.Group>
@@ -515,8 +549,35 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
                     className="min-h-20 w-full whitespace-break-spaces break-words py-2 pl-3 pr-10 font-[ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-[14px] leading-[1.5] outline-none"
                   />
                 </div>
-                {ac?.all && listaVars}
-                <button type="button" aria-label="Ver variáveis" aria-expanded={!!ac?.all} onMouseDown={(e) => e.preventDefault()} onClick={openAll} className="absolute right-2 top-2 cursor-pointer rounded-[4px] p-1.5 transition-colors hover:bg-muted"><Code className="size-4 text-muted-foreground" /></button>
+                {/* </> da referência: popover de 280px alinhado à direita do botão e 4px abaixo, 499px de altura (menos se a tela não deixar); 1º item realçado; a variável entra onde estava o cursor */}
+                <Popover.Root open={!!todas} onOpenChange={(o) => { setAtivo(0); setTodas(o ? (sel() ?? [atual().length, atual().length]) : null); }}>
+                  <Popover.Trigger aria-label="Ver variáveis" onMouseDown={(e) => e.preventDefault()} className="absolute right-2 top-2 cursor-pointer rounded-[4px] p-1.5 transition-colors hover:bg-muted"><Code className="size-4 text-muted-foreground" /></Popover.Trigger>
+                  <Popover.Portal>
+                    <Popover.Positioner side="bottom" align="end" sideOffset={4} className="z-[70]">
+                      <Popover.Popup finalFocus={ed} role="listbox" aria-label="Variáveis" aria-activedescendant={`nom-todas-${ativo}`} onKeyDown={teclasTodas}
+                        className="max-h-[min(499px,var(--available-height))] w-[280px] max-w-[var(--available-width)] origin-[var(--transform-origin)] overflow-y-auto rounded-[8px] border border-border bg-card text-card-foreground shadow-md outline-none transition-[opacity,scale] duration-150 ease-[ease] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+                        {todasGrupos.map(([g, l]) => (
+                          <div key={g} role="group" aria-label={g} className="p-1">
+                            <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{g}</p>
+                            {l.map((t) => {
+                              const i = todasItens.indexOf(t), Icone = INFO.get(t)?.icon ?? Hash, v = SEM_AMOSTRA.has(t) ? "" : ex(t);
+                              return (
+                                <div key={t} id={`nom-todas-${i}`} role="option" aria-selected={i === ativo} onMouseDown={(e) => e.preventDefault()} onClick={() => escolheTodas(t)} onMouseMove={() => i !== ativo && setAtivo(i)}
+                                  className={cn("flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm", i === ativo && "bg-accent text-accent-foreground")}>
+                                  {/* ícone 14px na cor da variável; valor no selo vermelho; a chave como a referência mostra */}
+                                  <span aria-hidden className="shrink-0" style={{ color: hexOf(t) }}><Icone className="size-3.5" /></span>
+                                  <span className="font-medium">{INFO.get(t)?.label ?? t.slice(3, -1)}</span>
+                                  {v && <span className="min-w-0 truncate rounded-full border border-transparent bg-[rgb(234,81,83)] px-1.5 py-0.5 text-[10px] font-medium text-white">{v}</span>}
+                                  <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">{`{{${chave(t)}}}`}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ))}
+                      </Popover.Popup>
+                    </Popover.Positioner>
+                  </Popover.Portal>
+                </Popover.Root>
               </div>
               <p className="text-[10px] text-muted-foreground">Digite {"{{"} para ver variáveis</p>
             </div>
@@ -544,7 +605,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
             </div>
           </section>
           </div>
-          {ac && !ac.all && listaVars}
+          {listaVars}
           <Dialog.Close aria-label="Fechar" className="absolute right-4 top-4 flex size-6 cursor-pointer items-center justify-center rounded-full bg-background/80 opacity-70 transition-opacity hover:opacity-100"><X className="size-4" /></Dialog.Close>
         </Dialog.Popup>
       </Dialog.Portal>
@@ -557,8 +618,8 @@ function Interna({ open, onClose, title, desc, children }: { open: boolean; onCl
   return (
     <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-y-0 left-0 z-[60] w-screen bg-black/50 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-        <Dialog.Popup className="fixed left-[50vw] top-1/2 z-[60] grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+        <Dialog.Backdrop className="fixed inset-y-0 left-0 z-[60] w-screen bg-black/50 transition-opacity duration-150 ease-[ease] data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <Dialog.Popup className="fixed left-[50vw] top-1/2 z-[60] grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 ease-[ease] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
           <div className="grid gap-2 pr-6">
             <Dialog.Title className="text-lg font-semibold leading-none">{title}</Dialog.Title>
             <Dialog.Description className="text-sm text-muted-foreground">{desc}</Dialog.Description>

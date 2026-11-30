@@ -27,9 +27,9 @@ describe("fila", () => {
   it("classe de erro a partir do kind da Meta", () => {
     expect(["auth", "permission", "rate_limit", "invalid", "temporary", "unknown", undefined].map((k) => errorKindOf(k)))
       .toEqual(["conexao", "permissao", "limite", "outro", "temporario", "outro", "outro"]);
-    // code/subcode refinam a classe (checkpoint, app em desenvolvimento, política)
+    // code/subcode refinam a classe como no classificador da referência (190 com 459/464 é Token Expired lá)
     expect([errorKindOf("auth", 190, 459), errorKindOf("auth", 190, 464), errorKindOf("auth", 190, 463), errorKindOf("invalid", 100, 1885183), errorKindOf("unknown", 368)])
-      .toEqual(["checkpoint", "checkpoint", "conexao", "app_dev", "politica"]);
+      .toEqual(["conexao", "conexao", "conexao", "app_dev", "politica"]);
     // toda classe gravada tem rótulo; o "invalido" dos itens antigos vira Unknown
     for (const k of ["auth", "permission", "rate_limit", "invalid", "temporary", undefined]) expect(ERROR_KIND_LABEL[errorKindOf(k)]).toBeDefined();
     expect([normalizeKind("invalido"), normalizeKind("limite"), normalizeKind(null)]).toEqual(["outro", "limite", null]);

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 export type ItemBusca = { value: string; label: string; sub?: string };
-// `fixo`: o grupo não filtra pela busca e os itens vêm em 14/500 ("Compra (padrão)" da referência); grupo com título aparece mesmo vazio
+// `fixo`: o grupo não filtra pela busca e os itens vêm em 14/500 ("Compra (padrão)" da referência); grupo vazio continua na lista (bloco de 8px, como na referência)
 export type GrupoBusca = { label?: string; items: ItemBusca[]; fixo?: boolean };
 
 // gatilho de largura total + lista flutuante com busca, alinhada à direita do gatilho (pixel e evento de conversão, como na referência).
@@ -19,7 +19,7 @@ export function ListaBusca({ value, onChange, grupos, placeholder, busca, label,
   const [ativo, setAtivo] = useState(0); // item realçado (mouse e setas); o 1º já vem realçado
   const sel = grupos.flatMap((g) => g.items).find((i) => i.value === value);
   const f = q.trim().toLowerCase();
-  const vis = grupos.map((g) => ({ ...g, items: g.fixo ? g.items : g.items.filter((i) => !f || `${i.label} ${i.sub ?? ""}`.toLowerCase().includes(f)) })).filter((g) => g.items.length || g.label);
+  const vis = grupos.map((g) => ({ ...g, items: g.fixo ? g.items : g.items.filter((i) => !f || `${i.label} ${i.sub ?? ""}`.toLowerCase().includes(f)) }));
   const flat = vis.flatMap((g) => g.items);
   const fechar = (o: boolean) => { setOpen(o); if (o) setAtivo(0); };
   const escolher = (v: string) => { onChange(v); fechar(false); };
@@ -29,8 +29,8 @@ export function ListaBusca({ value, onChange, grupos, placeholder, busca, label,
   };
   return (
     <Popover.Root open={open} onOpenChange={fechar}>
-      {/* gatilho que cresce com nome longo (quebra a linha); valor vazio (até o padrão do evento) = texto cinza, branco no hover */}
-      <Popover.Trigger role="combobox" aria-label={label} className={cn("flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-[8px] border border-input bg-input/30 px-3 py-1.5 text-left text-sm font-medium shadow-xs outline-none transition-colors hover:bg-input/50 hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[popup-open]:border-ring", !value && "text-muted-foreground")}>
+      {/* gatilho que cresce com nome longo (quebra a linha); valor vazio (até o padrão do evento) = texto cinza, branco no hover; a borda não muda aberto nem no foco e o fundo do hover troca na hora */}
+      <Popover.Trigger role="combobox" aria-label={label} className={cn("flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-[8px] border border-input bg-input/30 px-3 py-1.5 text-left text-sm font-medium shadow-xs outline-none transition-[color,box-shadow] hover:bg-input/50 hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50", !value && "text-muted-foreground")}>
         {sel && Icon && (sel.value || iconVazio) && <Icon className={cn("size-3.5 shrink-0", iconClass)} />}
         <span className="min-w-0 flex-1 break-words">{sel?.label ?? (value || placeholder)}</span>
         <ChevronDown className="size-3.5 shrink-0 opacity-50" />
@@ -45,7 +45,7 @@ export function ListaBusca({ value, onChange, grupos, placeholder, busca, label,
             </div>
             {/* cada grupo é um bloco com p-1 (8px entre grupos) */}
             <div className="max-h-[300px] overflow-y-auto [scrollbar-width:thin]">
-              {!vis.length && <p className="py-6 text-center text-sm text-foreground">{vazio}</p>}
+              {!flat.length && <p className="py-6 text-center text-sm text-foreground">{vazio}</p>}
               {vis.map((g, gi) => (
                 <div key={g.label ?? gi} role="group" aria-label={g.label} className="p-1">
                   {g.label && <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{g.label}</p>}

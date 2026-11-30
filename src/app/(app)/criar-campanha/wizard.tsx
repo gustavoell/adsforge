@@ -1,12 +1,12 @@
 "use client";
 import { Dialog } from "@base-ui/react/dialog";
-import { ArrowLeft, ArrowRight, Check, Loader2, X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { Dica } from "@/components/dica";
-import { IconDeviceFloppy } from "@/components/icons/tabler";
+import { IconArrowLeft, IconArrowRight, IconCheck, IconDeviceFloppy } from "@/components/icons/tabler";
 import { Button } from "@/components/ui/button";
 import { buildTargeting, groupsOf } from "@/lib/bulk/plan";
 import { targetsEU } from "@/lib/bulk/schema";
@@ -214,7 +214,7 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
   // como na referência, Voltar rola a área de conteúdo suavemente até o topo (Continuar não rola);
   // flushSync: a rolagem começa com o passo novo já na tela, sem o corte de altura interromper a animação
   const voltar = () => { flushSync(() => go(step - 1)); document.querySelector("main")?.parentElement?.scrollTo({ top: 0, behavior: "smooth" }); };
-  const btnVoltar = (w: string, rodape?: boolean) => <Button type="button" variant="outline" className={cn(w, pad(rodape))} disabled={step === 0 || busy} onClick={voltar}><ArrowLeft className="mr-2" />Voltar</Button>;
+  const btnVoltar = (w: string, rodape?: boolean) => <Button type="button" variant="outline" className={cn(w, pad(rodape))} disabled={step === 0 || busy} onClick={voltar}><IconArrowLeft className="mr-2" />Voltar</Button>;
   // passos 1-3: com pendência o botão fica apagado (sem clique) e a dica branca embaixo lista o que falta.
   // último passo: continua clicável; o clique avisa, marca os campos e rola até o primeiro pendente
   const avancar = async () => {
@@ -245,12 +245,12 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
       {last ? (
         <Button type="button" disabled={busy} aria-disabled={issue || undefined} onClick={() => void avancar()}
           className={cn("border-0 bg-[#4ade80] text-[#06210f] hover:bg-[#4ade80]/90 aria-disabled:opacity-50 aria-disabled:hover:bg-[#4ade80]", w, pad(rodape))}>
-          {busy ? <><Loader2 className="mr-2 animate-spin" />Criando...</> : <><Check className="mr-2" />{rotuloFinal}</>}
+          {busy ? <><Loader2 className="mr-2 animate-spin" />Criando...</> : <><IconCheck className="mr-2" />{rotuloFinal}</>}
         </Button>
       ) : (
         <Button type="button" disabled={busy || issue} focusableWhenDisabled={issue} onClick={() => void avancar()}
           className={cn("border-0 data-[disabled]:cursor-default data-[disabled]:opacity-50 data-[disabled]:hover:bg-primary", w, pad(rodape))}>
-          {label}<ArrowRight className="ml-2" />
+          {label}<IconArrowRight className="ml-2" />
         </Button>
       )}
     </Dica>
@@ -295,7 +295,7 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
 
       {msg && <p role="alert" className="mt-3 text-sm text-destructive">{msg}</p>}
 
-      <div className="mt-8 flex items-center justify-between gap-3 border-t border-border pb-[max(5.5rem,env(safe-area-inset-bottom))] pt-6">
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pb-[max(5.5rem,env(safe-area-inset-bottom))] pt-6">
         <div className="flex items-center gap-2">{btnSalvar("min-w-[158px]", true)}{btnVoltar("min-w-[96px]", true)}</div>
         {btnAvancar("Próximo", "min-w-[109px]", true)}
       </div>
@@ -324,7 +324,7 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
                 <Dialog.Close disabled={busy} render={<Button type="button" variant="outline" />}>Voltar</Dialog.Close>
                 <Button type="button" variant="outline" disabled={busy} onClick={() => void salvar()}><IconDeviceFloppy className="mr-2" />Salvar rascunho</Button>
                 <Button type="button" disabled={busy || !preview?.ok} onClick={() => void publicar()} className="bg-[#4ade80] text-[#06210f] hover:bg-[#4ade80]/90">
-                  {busy ? <><Loader2 className="mr-2 animate-spin" />{(preview?.ok ? preview.totals.campaigns : 1) > 1 ? "Criando Campanhas..." : "Criando..."}</> : <><Check className="mr-2" />{rotuloFinal}</>}
+                  {busy ? <><Loader2 className="mr-2 animate-spin" />{(preview?.ok ? preview.totals.campaigns : 1) > 1 ? "Criando Campanhas..." : "Criando..."}</> : <><IconCheck className="mr-2" />{rotuloFinal}</>}
                 </Button>
               </div>
             </div>

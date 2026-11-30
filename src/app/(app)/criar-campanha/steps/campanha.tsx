@@ -3,7 +3,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Popover } from "@base-ui/react/popover";
 import { Briefcase, Check, ChevronDown, ChevronRight, ChevronsUpDown, CreditCard, Dices, Eye, Folder, Globe, Heart, House, LayoutGrid, Layers, Lock, Megaphone, MousePointerClick, Package, Pause, Play, RefreshCw, ShoppingCart, Smartphone, TextCursorInput, Users, Wand2, X, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { MAX_NAME_BYTES, renderName } from "@/lib/naming";
 import { bidOptions, coerceBid, currencySymbol } from "@/lib/bulk/wizard";
@@ -14,7 +14,10 @@ import { AccountPicker, Busca, Caixa, caixa, gatilho, pill } from "./account-pic
 import { Dica } from "@/components/dica";
 import { NomenclaturaModal, previewVars, type Level } from "./nomenclatura";
 import { PAISES } from "./paises";
-import { Eyebrow, GerarButton, InfoTip, num, Switch, useRealce } from "./ui";
+import { Eyebrow, GerarButton, InfoTip, NomeCampo, num, Switch, useRealce } from "./ui";
+
+// o editor do Nome mora em ui.tsx (o Nome do Anúncio usa o mesmo); o passo Conjuntos ainda o importa daqui
+export { NomeCampo };
 
 // ordem da janela da referência; null = "Em breve" (Tráfego continua disponível no AdsForge)
 const OBJETIVOS = [
@@ -53,7 +56,7 @@ const TEXTO_EXISTENTE = "Em vez de criar uma campanha nova, anexa os novos conju
 function OptCard({ on, onClick, icon: Icon, title, disabled, locked, tall, tab, children }: { on: boolean; onClick: () => void; icon?: LucideIcon; title: React.ReactNode; disabled?: boolean; locked?: boolean; tall?: boolean; tab?: boolean; children?: React.ReactNode }) {
   return (
     <button type="button" role="radio" aria-checked={on} tabIndex={on || tab ? 0 : -1} disabled={disabled} onClick={onClick} className={cn("group flex w-full cursor-pointer gap-2 rounded-[10px] border p-3 text-left text-[14px] font-medium outline-none transition-colors duration-150 disabled:cursor-not-allowed", locked ? "disabled:bg-muted/30 disabled:opacity-60" : "disabled:opacity-50", tall ? "items-start" : "min-h-[46px] items-center", on ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "border-border enabled:hover:border-primary/50")}>
-      <span aria-hidden className={cn("flex size-4 shrink-0 items-center justify-center rounded-full border border-input bg-input/30 shadow-xs group-focus-visible:border-ring group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50", tall && "mt-0.5")}>{on && <span className="size-2 rounded-full bg-primary" />}</span>
+      <span aria-hidden className={cn("flex size-4 shrink-0 items-center justify-center rounded-full border border-input bg-input/30 shadow-xs group-focus-visible:border-ring group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50", tall && "mt-0.5")}>{on && <svg aria-hidden viewBox="0 0 24 24" className="size-2 fill-primary text-primary"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth={2} /></svg>}</span>
       <span className="min-w-0 flex-1">
         <span className="flex items-start gap-1.5">
           {locked ? <Lock className="mt-[3px] size-3.5 shrink-0 text-muted-foreground" /> : Icon && <Icon className="mt-[3px] size-3.5 shrink-0 text-primary" />}
@@ -236,7 +239,8 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
           <div className="h-px bg-border" />
 
           <div className="space-y-2">
-            <Eyebrow>Tipo de Campanha <InfoTip text="CBO (Orçamento de Campanha): o Facebook distribui o orçamento entre os conjuntos. ABO (Orçamento por Conjunto): você define o orçamento de cada conjunto. Catálogo: anúncios dinâmicos a partir do seu catálogo de produtos." label="Tipo de Campanha" /></Eyebrow>
+            {/* o "?" fica fora do título, como na referência: o nome do título não leva o texto da dica */}
+            <div className="flex items-center gap-1"><Eyebrow>Tipo de Campanha</Eyebrow><InfoTip text="CBO (Orçamento de Campanha): o Facebook distribui o orçamento entre os conjuntos. ABO (Orçamento por Conjunto): você define o orçamento de cada conjunto. Catálogo: anúncios dinâmicos a partir do seu catálogo de produtos." label="Tipo de Campanha" /></div>
             <div role="radiogroup" aria-label="Tipo de campanha" onKeyDown={setas} className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
               <OptCard tall on={mode === "CBO"} disabled={!!ex || semCriativo} locked={!!ex || semCriativo} onClick={() => set({ budget: { ...budget, mode: "CBO" } })} icon={Folder} title="CBO (Orçamento de Campanha)">{requer}</OptCard>
               <OptCard tall on={mode === "ABO"} disabled={!!ex || semCriativo} locked={!!ex || semCriativo} onClick={() => set({ budget: { ...budget, mode: "ABO" } })} icon={LayoutGrid} title="ABO (Orçamento por Conjunto)">{requer}</OptCard>
@@ -331,9 +335,9 @@ function ObjectivePicker({ value, onChange, disabled }: { value: Obj; onChange: 
         if (!o) setDica(false); // não fica à vista durante a saída da janela
       }}>
         <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 ease-[ease] data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
           {/* como na referência, fechar com mouse, Esc ou escolha não deixa anel no botão */}
-          <Dialog.Popup tabIndex={-1} className="fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          <Dialog.Popup tabIndex={-1} className="fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 ease-[ease] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
             <div className="flex items-center gap-1 pr-6">
               <Dialog.Title className="text-lg font-semibold leading-none">Selecione um objetivo</Dialog.Title>
               <InfoTip open={dica} onOpenChange={setDica} label="Selecione um objetivo" text="Vendas: exibe anúncios para quem tem maior probabilidade de comprar. Reconhecimento: exibe seu anúncio para o maior número de pessoas. Tráfego: leva pessoas ao seu site. Leads: capta cadastros e contatos, otimizando por eventos do seu pixel no site. Os demais objetivos chegam nas próximas atualizações." />
@@ -447,16 +451,19 @@ function CategoriaPicker({ value, onChange, disabled }: { value: Cat[]; onChange
             {opcoes.map(([v, l, Icon, d]) => {
               const on = value.includes(v);
               return (
-                <label key={v} className="flex cursor-pointer items-center gap-2.5 rounded-[8px] p-2 hover:bg-accent">
-                  <input type="checkbox" className="peer sr-only" checked={on} onChange={() => onChange(on ? value.filter((x) => x !== v) : [...value, v])} />
-                  <Caixa suave on={on} className="peer-focus-visible:ring-3 peer-focus-visible:ring-ring/40" />
+                // como na referência, só a caixinha e o nome marcam: clicar no vazio ou no ícone não muda nada
+                <div key={v} className="flex items-center gap-2.5 rounded-[8px] p-2 hover:bg-accent">
+                  <label className="flex cursor-pointer">
+                    <input id={`cat-${v}`} type="checkbox" className="peer sr-only" checked={on} onChange={() => onChange(on ? value.filter((x) => x !== v) : [...value, v])} />
+                    <Caixa suave on={on} className="peer-focus-visible:ring-3 peer-focus-visible:ring-ring/40" />
+                  </label>
                   <Icon className="size-4 shrink-0 text-muted-foreground" />
                   {/* nome e "?" juntos: o "?" fica 8px depois do nome, como na referência */}
                   <span className="flex min-w-0 items-center gap-1">
-                    <span className="text-xs font-medium leading-tight">{l}</span>
+                    <label htmlFor={`cat-${v}`} className="cursor-pointer text-xs font-medium leading-tight">{l}</label>
                     <InfoTip text={d} label={l} />
                   </span>
-                </label>
+                </div>
               );
             })}
           </Popover.Popup>
@@ -481,7 +488,7 @@ function PaisPicker({ value, onChange }: { value: string[]; onChange: (v: string
   return (
     <Popover.Root open={open} onOpenChange={(o) => { setOpen(o); setAtivo(0); if (!o) setQ(""); }}>
       {/* botão outline da referência: hover input/50 sem fade, texto e chevron (herdam a cor) ficam brancos */}
-      <Popover.Trigger aria-label="País" className={cn(selecao, "h-9 w-full cursor-pointer bg-input/30 text-sm shadow-xs transition-[color,box-shadow] hover:bg-input/50 hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50", !nomes && "text-muted-foreground")}>
+      <Popover.Trigger role="combobox" aria-label="País" className={cn(selecao, "h-9 w-full cursor-pointer bg-input/30 text-sm shadow-xs transition-[color,box-shadow] hover:bg-input/50 hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50", !nomes && "text-muted-foreground")}>
         <span className="truncate">{nomes || "Selecione seu país"}</span>
         <ChevronDown className="size-4 shrink-0 opacity-50" />
       </Popover.Trigger>
@@ -524,188 +531,7 @@ function Decimal({ value, onChange, ...p }: { value?: number; onChange: (v?: num
       type="text" inputMode="decimal" {...p} value={t}
       // como na referência: a vírgula só vira ponto quando vem um dígito depois ("15," fica assim); com letra a mudança inteira é recusada
       onChange={(e) => { if (/[^\d.,-]/.test(e.target.value)) return; const s = e.target.value.replace(/,(?=\d)/g, "."); setT(s); onChange(parse(s)); }}
-      className="block h-8 w-[120px] rounded-[8px] border border-input bg-input/30 px-3 text-sm shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="block h-8 w-[120px] rounded-[8px] border border-input bg-input/30 px-3 text-sm shadow-xs outline-none transition-[color,box-shadow] selection:bg-primary selection:text-primary-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
     />
-  );
-}
-
-// cores das variáveis no Nome (fundo 9%, borda 21%), como as pílulas da referência
-const AZUL = "border-[#3b82f6]/21 bg-[#3b82f6]/9 text-[#3b82f6]";
-const ROXO = "border-[#a855f7]/21 bg-[#a855f7]/9 text-[#a855f7]";
-const VERDE = "border-[#10b981]/21 bg-[#10b981]/9 text-[#10b981]";
-const CIANO = "border-[#06b6d4]/21 bg-[#06b6d4]/9 text-[#06b6d4]";
-const AMBAR = "border-[#fbbf24]/21 bg-[#fbbf24]/9 text-[#fbbf24]";
-const CINZA = "border-border bg-muted text-foreground";
-// rótulo das variáveis que o Nome pode ter (a Nomenclatura insere todas); o "{{" sugere só as 8 primeiras, com os textos da referência
-const VARS: [token: string, rotulo: string, texto: string, cor: string][] = [
-  ["{conta}", "Conta (Nome)", "Nome da conta de anúncio (dinâmico)", AZUL],
-  ["{apelido}", "Conta (Apelido)", "Apelido personalizado da conta (dinâmico)", AZUL],
-  ["{conta_id}", "Conta (ID)", "Últimos 6 dígitos do ID (dinâmico)", AZUL],
-  ["{criativo}", "Criativos", "Nomes dos arquivos [N1][N2] (dinâmico)", VERDE],
-  ["{orcamento}", "Orçamento", "ABO, CBO, CAT|ABO ou CAT|CBO (dinâmico)", ROXO],
-  ["{estrutura}", "Estrutura", "1-conjuntos-anúncios (dinâmico)", ROXO],
-  ["{n}", "Sequencial", "Número que incrementa a cada registro (01, 02, 03...)", CIANO],
-  ["{seq_global}", "Sequencial global", "Número único em toda a sua operação, que nunca reinicia entre lotes", ROXO],
-  ["{campanha_n}", "Campanha nº", "Número da campanha no lote (dinâmico)", CIANO],
-  ["{pixel}", "Pixel", "ID do pixel da conta (dinâmico)", ROXO],
-  ["{objetivo}", "Objetivo", "Objetivo da campanha (dinâmico)", ROXO],
-  ["{lote}", "ID da Fila", "Identificador do lote na Fila", ROXO],
-  ["{pais}", "País", "Primeiro país da segmentação (dinâmico)", ROXO],
-  ["{paises}", "Países", "Países da segmentação, unidos por + (dinâmico)", ROXO],
-  ["{data}", "Data", "Data programada (DD/MM)", AMBAR],
-  ["{ano}", "Ano", "Ano da data programada (AAAA)", AMBAR],
-  ["{ano2}", "Ano 2dig", "Ano da data programada (AA)", AMBAR],
-  ["{mes}", "Mês", "Mês da data programada (MM)", AMBAR],
-  ["{dia}", "Dia", "Dia da data programada (DD)", AMBAR],
-];
-const SUGESTOES = VARS.slice(0, 8);
-const TOKEN = /(\{\w+(?::[^{}]*)?\})/;
-// rótulo da tabela; data com o formato; personalizada pelo nome; o resto aparece cru
-function pilulaDe(t: string): [rotulo: string, cor: string] {
-  const v = VARS.find((s) => s[0] === t);
-  if (v) return [v[1], v[3]];
-  const m = /^\{(data|hoje|x):(.*)\}$/.exec(t);
-  if (!m) return [t, CINZA];
-  return m[1] === "x" ? [m[2], CINZA] : [`${m[1] === "data" ? "Data" : "Data atual"} (${m[2]})`, AMBAR];
-}
-
-const XIS = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
-// pílula da referência (26px: 12/600, 4×12, "×" de 16px só no hover); montada à mão porque o editor é contenteditable (o React não mexe nos filhos dele)
-function pilula(t: string) {
-  const [rotulo, cor] = pilulaDe(t);
-  const s = document.createElement("span");
-  s.contentEditable = "false";
-  s.dataset.token = t;
-  s.className = cn("group inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold leading-none", cor);
-  const x = document.createElement("button");
-  x.type = "button";
-  x.tabIndex = -1;
-  x.title = "Remover variavel";
-  x.dataset.remover = "";
-  x.className = "cursor-pointer opacity-0 transition-opacity duration-150 group-hover:opacity-100";
-  x.innerHTML = XIS;
-  s.append(rotulo, x);
-  return s;
-}
-// texto do editor: cada pílula vale a variável inteira (espaço fixo vira espaço comum)
-const ler = (n: Node): string => (n.nodeType === Node.TEXT_NODE ? (n as Text).data.replace(/ /g, " ") : ((n as HTMLElement).dataset?.token ?? [...n.childNodes].map(ler).join("")));
-// redesenha o editor: texto solto e uma pílula por variável (só leitura = texto puro)
-function desenhar(el: HTMLElement, v: string, pilulas: boolean) {
-  el.replaceChildren(...(pilulas ? v.split(TOKEN) : [v]).flatMap((p, i): Node[] => (i % 2 ? [pilula(p)] : p ? [document.createTextNode(p)] : [])));
-}
-// posição do cursor no texto do editor; null quando a seleção está fora dele
-function posicao(el: HTMLElement) {
-  const s = getSelection();
-  if (!s?.focusNode || !el.contains(s.focusNode)) return null;
-  const r = document.createRange();
-  r.setStart(el, 0);
-  r.setEnd(s.focusNode, s.focusOffset);
-  return ler(r.cloneContents()).replace(/[\r\n]+/g, "").length;
-}
-// põe o cursor na posição `pos` do texto; nunca dentro de uma pílula
-function colocar(el: HTMLElement, pos: number) {
-  const s = getSelection();
-  const nos = [...el.childNodes];
-  for (const [i, n] of nos.entries()) {
-    const len = ler(n).length;
-    if (n.nodeType === Node.TEXT_NODE && pos <= len) return s?.collapse(n, pos);
-    if (pos < len) return s?.collapse(el, i);
-    pos -= len;
-  }
-  s?.collapse(el, nos.length);
-}
-
-// Nome da Campanha (e do Conjunto): editor de uma linha (contenteditable) em que cada variável vira pílula com rótulo e "×", como na referência; "{{" abre as sugestões no cursor
-export function NomeCampo({ value, onChange, readOnly = false, id = "nome-campanha", placeholder = "Digite o nome da campanha...", label }: { value: string; onChange: (v: string) => void; readOnly?: boolean; id?: string; placeholder?: string; label?: string }) {
-  const [ac, setAc] = useState<{ from: number; to: number; items: typeof SUGESTOES; x: number; y: number } | null>(null);
-  const caixaRef = useRef<HTMLDivElement>(null);
-  const ed = useRef<HTMLDivElement>(null);
-  const visto = useRef<string | null>(null); // o que o editor mostra ("1" na frente = só leitura): o valor que volta igual não redesenha e o cursor fica onde está
-  useLayoutEffect(() => {
-    const k = `${readOnly ? 1 : 0}${value}`;
-    if (ed.current && visto.current !== k) { visto.current = k; desenhar(ed.current, value, !readOnly); }
-  }, [value, readOnly]);
-  const mudou = (v: string) => { visto.current = `0${v}`; onChange(v); };
-  const pick = (i: number) => {
-    const el = ed.current;
-    if (!ac || !el) return;
-    const t = ac.items[i][0], atual = ler(el);
-    const v = atual.slice(0, ac.from) + t + atual.slice(ac.to);
-    desenhar(el, v, true);
-    colocar(el, ac.from + t.length);
-    mudou(v);
-    setAc(null);
-  };
-  const { ativo, setAtivo, teclas, lista } = useRealce(ac?.items.length ?? 0, pick);
-  // depois de cada digitação: variável digitada ou colada inteira, quebra de linha e o <br> que o navegador deixa fazem redesenhar (o cursor volta ao lugar)
-  const sync = () => {
-    const el = ed.current, caixaEl = caixaRef.current;
-    if (!el || !caixaEl) return;
-    const pos = posicao(el);
-    const v = ler(el).replace(/[\r\n]+/g, "");
-    if ([...el.childNodes].some((n) => (n.nodeType === Node.TEXT_NODE ? /[\r\n]/.test((n as Text).data) || TOKEN.test((n as Text).data) : !(n as HTMLElement).dataset?.token))) {
-      desenhar(el, v, true);
-      if (pos !== null) colocar(el, pos);
-    }
-    mudou(v);
-    const m = pos === null ? null : /\{\{([^{}\s]*)$/.exec(v.slice(0, pos));
-    const q = semAcento(m?.[1] ?? "");
-    const items = m ? SUGESTOES.filter((s) => semAcento(`${s[0]} ${s[1]} ${s[2]}`).includes(q)) : [];
-    const sel = getSelection();
-    if (!m || !items.length || pos === null || !sel?.rangeCount) setAc(null);
-    else {
-      // a lista abre no cursor, 4px abaixo dele
-      const c = sel.getRangeAt(0).getBoundingClientRect(), b = caixaEl.getBoundingClientRect();
-      setAc({ from: pos - m[0].length, to: pos, items, x: c.left - b.left - caixaEl.clientLeft, y: c.bottom - b.top - caixaEl.clientTop + 4 });
-    }
-    setAtivo(0);
-  };
-  // copiar leva as variáveis ({conta}), não os rótulos das pílulas
-  const copiar = (e: React.ClipboardEvent, cortar: boolean) => {
-    const s = getSelection();
-    if (!s?.rangeCount || s.isCollapsed) return;
-    e.preventDefault();
-    e.clipboardData.setData("text/plain", ler(s.getRangeAt(0).cloneContents()));
-    if (cortar && !readOnly) { s.deleteFromDocument(); sync(); }
-  };
-  return (
-    <div ref={caixaRef} className={cn("relative min-w-0 grow basis-48 rounded-[8px] border border-input bg-background font-[ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace] text-[13px] leading-[1.6] ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2", readOnly && "text-muted-foreground opacity-60")}>
-      <div
-        ref={ed} id={id} role="textbox" aria-label={label} aria-labelledby={label ? undefined : "rotulo-nome"} aria-readonly={readOnly || undefined} aria-placeholder={placeholder} data-placeholder={placeholder}
-        contentEditable={readOnly ? false : "plaintext-only"} spellCheck={false}
-        onInput={(e) => { if (!(e.nativeEvent as InputEvent).isComposing) sync(); }}
-        onCompositionEnd={sync}
-        onKeyDown={(e) => {
-          if (!ac) { if (e.key === "Enter") e.preventDefault(); } // nome em uma linha só
-          else if (e.key === "Tab") { e.preventDefault(); pick(ativo); }
-          else if (e.key === "Escape") setAc(null);
-          else teclas(e);
-        }}
-        onBlur={() => setAc(null)}
-        // "×" da pílula: remove a variável sem tirar o cursor do lugar
-        onMouseDown={(e) => {
-          const x = e.target instanceof Element ? e.target.closest("[data-remover]") : null;
-          if (!x || readOnly) return;
-          e.preventDefault();
-          x.parentElement?.remove();
-          sync();
-        }}
-        onCopy={(e) => copiar(e, false)}
-        onCut={(e) => copiar(e, true)}
-        // dica no ::before com entrelinha 1: vazio, o campo continua com 38,8px
-        className="whitespace-pre-wrap break-words p-2 outline-none selection:bg-primary/30 empty:before:pointer-events-none empty:before:font-mono empty:before:text-sm empty:before:leading-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)]"
-      />
-      {ac && (
-        // a ficha encolhe e quebra em 2 linhas quando a descrição é longa, como na referência
-        <ul ref={lista} role="listbox" aria-label="Sugestões de variáveis" onMouseDown={(e) => e.preventDefault()} style={{ left: ac.x, top: ac.y }} className="absolute z-10 max-h-[194px] w-64 overflow-y-auto rounded-[8px] border border-border [scrollbar-width:thin] bg-card p-1 font-sans shadow-lg">
-          {ac.items.map(([t, l, d, c], i) => (
-            <li key={t} role="option" aria-selected={i === ativo} onMouseMove={() => setAtivo(i)} onClick={() => pick(i)} className={cn("flex cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1.5 transition-colors", i === ativo && "bg-accent")}>
-              <span className={cn("inline-flex items-center rounded-[4px] px-1.5 py-0.5 text-[10px] font-semibold leading-none", c)}>{l}</span>
-              <span className="truncate text-xs text-muted-foreground">{d}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
   );
 }

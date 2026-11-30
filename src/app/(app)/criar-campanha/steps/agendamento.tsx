@@ -58,8 +58,8 @@ const blocos = (on: Set<number>) => {
   return [...m.values()];
 };
 
-// rádio 16px da referência: borda e fundo de campo sempre; o escolhido só ganha o ponto azul de 8px
-export const Bolinha = ({ on }: { on: boolean }) => <span aria-hidden className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border border-input bg-input/30 shadow-xs">{on && <span className="size-2 rounded-full bg-primary" />}</span>;
+// rádio 16px da referência: borda e fundo de campo sempre; o escolhido só ganha o ponto azul de 8px; com o rádio (`group`) focado pelo teclado, borda e anel nele
+export const Bolinha = ({ on }: { on: boolean }) => <span aria-hidden className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border border-input bg-input/30 shadow-xs group-focus-visible:border-ring group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50">{on && <span className="size-2 rounded-full bg-primary" />}</span>;
 
 const Hora = ({ value, onChange, disabled, label }: { value?: string; onChange: (v: string) => void; disabled?: boolean; label: string }) => (
   <input type="time" aria-label={label} disabled={disabled} value={value ?? ""} onChange={(e) => e.target.value && onChange(e.target.value)} className={cn(field, "w-[75px] cursor-text sm:w-[85px] [&::-webkit-calendar-picker-indicator]:hidden")} />
@@ -160,7 +160,10 @@ export function Agendamento({ cfg, set, contaTz }: Pick<StepProps, "cfg" | "set"
           <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">Modo de fuso horário<InfoTip text="Cada conta usa o fuso configurado no Facebook dela, o que preserva contas em fusos diferentes. O fuso do AdsForge sobrescreve isso e força o de São Paulo (America/Sao_Paulo) em todas as contas selecionadas." label="Modo de fuso horário" /></span>
           <div role="radiogroup" aria-label="Modo de fuso horário" className="grid gap-2 sm:grid-cols-2">
             {([["account", "Fuso de cada conta de anúncio"], ["single", "Fuso do AdsForge"]] as const).map(([v, t]) => (
-              <button key={v} type="button" role="radio" aria-checked={cur.tz === v} onClick={() => upd({ tz: v })} className={cn("flex cursor-pointer items-start gap-2 rounded-[10px] border p-3 text-left transition-colors", cur.tz === v ? "border-primary bg-primary/5" : "border-border hover:border-primary/50")}>
+              // como o RadioGroup da referência: uma parada de Tab (a opção marcada) e as setas marcam e focam a outra
+              <button key={v} type="button" role="radio" aria-checked={cur.tz === v} tabIndex={cur.tz === v ? 0 : -1} onClick={() => upd({ tz: v })}
+                onKeyDown={(e) => { if (!e.key.startsWith("Arrow")) return; e.preventDefault(); upd({ tz: v === "account" ? "single" : "account" }); ((e.currentTarget.nextElementSibling ?? e.currentTarget.previousElementSibling) as HTMLElement | null)?.focus(); }}
+                className={cn("group flex cursor-pointer items-start gap-2 rounded-[10px] border p-3 text-left outline-none transition-colors", cur.tz === v ? "border-primary bg-primary/5" : "border-border hover:border-primary/50")}>
                 <Bolinha on={cur.tz === v} /><span className="text-sm font-medium">{t}</span>
               </button>
             ))}
@@ -180,8 +183,9 @@ export function Agendamento({ cfg, set, contaTz }: Pick<StepProps, "cfg" | "set"
           </div>
           <div className={cn("space-y-2 rounded-[10px] p-3 transition-all", endShown ? "bg-accent/30" : "bg-muted/30 opacity-50")}>
             <span className="block text-xs font-medium text-muted-foreground">Término</span>
+            {/* como na referência: o 1º dia permitido é o do início, ou o dia seguinte no fuso da conta com "Agora" (24 h mínimas) */}
             <div className="flex gap-2">
-              <DataBotao label="Data de término" disabled={!endShown} value={cur.end?.slice(0, 10)} vazio={endShown ? "Selecione" : "Sem limite"} min={cur.start?.slice(0, 10) ?? hoje} hoje={hoje} onChange={(d) => upd({ end: `${d}T${cur.end?.slice(11, 16) || "23:59"}` })} />
+              <DataBotao label="Data de término" disabled={!endShown} value={cur.end?.slice(0, 10)} vazio={endShown ? "Selecione" : "Sem limite"} min={cur.start?.slice(0, 10) ?? (agoraConta && somar(agoraConta, 1440).slice(0, 10))} hoje={hoje} onChange={(d) => upd({ end: `${d}T${cur.end?.slice(11, 16) || "23:59"}` })} />
               <Hora label="Hora de término" disabled={!endShown} value={cur.end?.slice(11, 16)} onChange={(t) => diaHora(cur.end, "end", t)} />
             </div>
           </div>

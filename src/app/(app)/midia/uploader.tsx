@@ -3,6 +3,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Upload, UploadCloud, X } from "lucide-react";
+import { IconUpload } from "@/components/icons/tabler";
 import { DriveLogo } from "@/components/app/drive-logo";
 import { Modal } from "@/components/app/modal";
 import { Dica } from "@/components/dica";
@@ -132,7 +133,7 @@ export function Uploader({ pasta, uploadLabel = "Upload", uploadClassName, compa
       <Dica text="Trazer do Google Drive">
         <Button type="button" variant="outline" className={compact ? "h-8 w-[133px]" : uploadClassName ? "h-8 px-2.5" : undefined} disabled={busy} onClick={abrirDrive}><DriveLogo className={cn("size-4", !compact && uploadClassName ? "mr-1.5" : "mr-2")} />Google Drive</Button>
       </Dica>
-      <Button type="button" disabled={busy} className={compact ? "h-8 w-[94px]" : uploadClassName} onClick={abrirUpload}><Upload className="mr-2" />{uploadLabel}</Button>
+      <Button type="button" disabled={busy} className={compact ? "h-8 w-[94px]" : uploadClassName} onClick={abrirUpload}><IconUpload className="mr-2" />{uploadLabel}</Button>
 
       <Dialog.Root open={janela} onOpenChange={(o) => { if (!busy) setJanela(o); }}>
         <Dialog.Portal>
