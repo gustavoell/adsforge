@@ -32,7 +32,7 @@ export function idDeBm(s: string): string | null {
 // recebe o MetaError (forma estrutural, para não puxar o cliente de rede)
 export function mensagemPixel(e: unknown): string {
   const m = e && typeof e === "object" && "kind" in e ? (e as { kind: string; userMessage?: string }) : null;
-  if (m?.kind === "auth") return "Perfil expirado; reconecte em Perfis.";
+  if (m?.kind === "auth") return "Perfil expirado; reconecte em Perfis Facebook.";
   if (m?.kind === "permission") return "Sem permissão para compartilhar. Reconecte o perfil liberando business_management (ou dê ao usuário do sistema acesso ao pixel na BM).";
   return m?.userMessage || "Falha ao falar com a Meta.";
 }

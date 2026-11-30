@@ -1,6 +1,7 @@
 "use client";
 import { Popover } from "@base-ui/react/popover";
 import { Check, ChevronDown, Search } from "lucide-react";
+import { IconChevronDown } from "@/components/icons/tabler";
 import { useRef, useState } from "react";
 import { Facebook } from "@/components/app/facebook-icon";
 import { cn } from "@/lib/utils";
@@ -88,7 +89,7 @@ export function InstagramPicker({ pages, value, onChange }: { pages: PageOpt[]; 
       <Popover.Trigger aria-label="Perfis do Instagram" className={cn(gatilho, "shadow-xs text-muted-foreground transition-[color,box-shadow] hover:text-foreground focus-visible:border-input")}>
         <Instagram className="size-3.5 shrink-0 text-pink-600" />
         <span className="min-w-0 flex-1 truncate">{sel ? `@${sel[1] ?? sel[0]}` : value || "Automático (Instagram da página)"}</span>
-        <ChevronDown className="size-3.5 shrink-0 opacity-50" />
+        <IconChevronDown className="size-3.5 shrink-0 opacity-50" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={4} className="z-50">

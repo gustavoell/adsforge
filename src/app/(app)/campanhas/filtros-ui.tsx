@@ -76,7 +76,7 @@ function Calendar({ onPick }: { onPick: (de: string, ate: string) => void }) {
     <div>
       <div className="mb-2 flex items-center justify-between text-sm">
         <Button type="button" variant="ghost" size="icon-sm" aria-label="Mês anterior" onClick={() => nav(-1)}><ChevronLeft /></Button>
-        <span className="font-medium capitalize">{mes.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</span>
+        <span className="font-medium first-letter:uppercase">{mes.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</span>
         <Button type="button" variant="ghost" size="icon-sm" aria-label="Próximo mês" onClick={() => nav(1)}><ChevronRight /></Button>
       </div>
       <div className="grid grid-cols-7 gap-y-1 text-center text-xs">

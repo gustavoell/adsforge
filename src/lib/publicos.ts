@@ -38,29 +38,52 @@ const sem = (o: unknown, fora: (k: string) => boolean): Json => Object.fromEntri
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const keyOf = (v: unknown) => String(typeof v === "object" && v ? (v as Json).key : v);
 
-export function paraForm(data: Json): TForm {
-  const g = (data.geo_locations ?? {}) as Json;
-  const local = (type: "region" | "city" | "neighborhood") => (k: unknown): Geo => {
-    const c = (k as Json)?.country;
-    return { type, key: keyOf(k), name: String((k as Json)?.name ?? keyOf(k)), ...(c ? { country: String(c) } : {}) };
-  };
-  const geo: Geo[] = [
+const local = (type: "region" | "city" | "neighborhood") => (k: unknown): Geo => {
+  const c = (k as Json)?.country;
+  return { type, key: keyOf(k), name: String((k as Json)?.name ?? keyOf(k)), ...(c ? { country: String(c) } : {}) };
+};
+// a Meta só guarda o código do país; o nome vem do próprio navegador/Node ("BR" -> "Brasil")
+const pais = (k: string) => { try { return new Intl.DisplayNames(["pt-BR"], { type: "region" }).of(k) ?? k; } catch { return k; } };
+const locaisDe = (o: unknown): Geo[] => {
+  const g = (o ?? {}) as Json;
+  return [
     ...arr(g.country_groups).map((k) => ({ type: "country_group" as const, key: String(k), name: String(k) })),
-    ...arr(g.countries).map((k) => ({ type: "country" as const, key: String(k), name: String(k) })),
+    ...arr(g.countries).map((k) => ({ type: "country" as const, key: String(k), name: pais(String(k)) })),
     ...arr(g.regions).map(local("region")),
     ...arr(g.cities).map(local("city")),
     ...arr(g.neighborhoods).map(local("neighborhood")),
   ];
+};
+const itensDe = (v: unknown) => arr(v).map((i) => ({ id: String((i as Json).id), name: String((i as Json).name ?? (i as Json).id) }));
+
+// inverso do buildTargeting: o assistente abre um público salvo (ou um lote antigo sem _ui) com o formulário igual ao que vai para a Meta
+export function paraForm(data: Json): TForm {
   const gs = arr(data.genders);
   const genero = gs.length === 1 ? gs[0] : null; // [1,2] = todos
-  const itens = (k: "interests" | "behaviors") => arr(data.flexible_spec).flatMap((s) => arr((s as Json)?.[k])).map((i) => ({ id: String((i as Json).id), name: String((i as Json).name ?? (i as Json).id) }));
+  const itens = (k: "interests" | "behaviors") => itensDe(arr(data.flexible_spec).flatMap((s) => arr((s as Json)?.[k])));
+  const ex = (data.exclusions ?? {}) as Json;
+  const plataformas = arr(data.publisher_platforms).map(String);
+  // manual = alguma *_positions de plataforma, ou a lista vazia (posicionamento manual sem nada marcado); só plataformas = rascunho antigo
+  const manual = Object.keys(PLATFORMS).some((p) => `${p}_positions` in data) || (Array.isArray(data.publisher_platforms) && !plataformas.length);
+  const faixa = arr(data.age_range).map(Number);
+  const os = arr(data.user_os).map(String);
   return {
-    geo, ageMin: Number(data.age_min) || defaultTForm.ageMin, ageMax: Number(data.age_max) || defaultTForm.ageMax,
+    geo: locaisDe(data.geo_locations), ageMin: Number(data.age_min) || defaultTForm.ageMin, ageMax: Number(data.age_max) || defaultTForm.ageMax,
     gender: genero === 1 ? "1" : genero === 2 ? "2" : "all",
     interests: itens("interests"),
     behaviors: itens("behaviors"),
     advantage: Number(((data.targeting_automation ?? {}) as Json).advantage_audience) === 1,
-    platforms: arr(data.publisher_platforms).map(String),
+    platforms: plataformas,
+    ...(data.excluded_geo_locations ? { excludedGeo: locaisDe(data.excluded_geo_locations) } : {}),
+    // shortcut: a Meta só guarda o id do idioma; a ficha mostra o número até alguém reescolher o idioma
+    ...(arr(data.locales).length ? { locales: arr(data.locales).map((id) => ({ id: Number(id), name: String(id) })) } : {}),
+    ...(arr(ex.interests).length ? { excludedInterests: itensDe(ex.interests) } : {}),
+    ...(arr(ex.behaviors).length ? { excludedBehaviors: itensDe(ex.behaviors) } : {}),
+    ...(faixa.length === 2 ? { ageRange: faixa as [number, number] } : {}),
+    ...(arr(data.device_platforms).length ? { devices: arr(data.device_platforms).map(String) as ("mobile" | "desktop")[] } : {}),
+    ...(os[0] === "Android" ? { os: "android" as const } : os[0] === "iOS" ? { os: "ios" as const } : {}),
+    ...(arr(data.wireless_carrier).includes("Wifi") ? { wifiOnly: true } : {}),
+    ...(manual ? { positions: Object.fromEntries(plataformas.map((p) => [p, arr(data[`${p}_positions`]).map(String)])) } : {}),
   };
 }
 

@@ -13,7 +13,10 @@ export function AutoRefresh({ active }: { active: boolean }) {
     was.current = active;
     if (!active) return;
     const t = setInterval(() => { if (!document.hidden || notifyEnabled()) router.refresh(); }, 3000);
-    return () => clearInterval(t);
+    // com a aba escondida não atualiza; ao voltar, atualiza na hora (senão o cartão fica parado até o próximo ciclo)
+    const voltar = () => { if (!document.hidden) router.refresh(); };
+    document.addEventListener("visibilitychange", voltar);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", voltar); };
   }, [active, router]);
   return null;
 }

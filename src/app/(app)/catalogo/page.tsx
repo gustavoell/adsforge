@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { requireMember } from "@/lib/auth/require-member";
 import { mensagemCatalogo, type Catalogo } from "@/lib/meta/catalog-rules";
 import { connectionAuth, listBusinesses, listCatalogs, MAX_BMS } from "@/lib/meta/catalogs";
 import { createClient } from "@/lib/supabase/server";
 import { CatalogoView } from "./catalogo-view";
+
+export const metadata: Metadata = { title: "Catálogo" };
 
 export default async function CatalogoPage({ searchParams }: { searchParams: Promise<{ perfil?: string }> }) {
   await connection(); // dados ao vivo da Meta, por requisição

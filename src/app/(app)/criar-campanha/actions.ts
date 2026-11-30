@@ -151,7 +151,9 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
     finish: async (id, total) => {
       // como na referência, a fila mostra o nome da (primeira) campanha no lugar de "Lote dd/mm"
       const nome = rows.campaign[0]?.name;
-      const { data } = await sb.from("bulk_jobs").update({ config, status: "queued", total, ...(nome ? { name: nome } : {}) }).eq("id", id).eq("status", "publishing").select("id");
+      // o schema tira o _ui (estado do formulário); sem ele o "Reutilizar configuração" abriria o Público no padrão
+      const _ui = (job.config as { _ui?: unknown } | null)?._ui;
+      const { data } = await sb.from("bulk_jobs").update({ config: { ...config, ...(_ui ? { _ui } : {}) }, status: "queued", total, ...(nome ? { name: nome } : {}) }).eq("id", id).eq("status", "publishing").select("id");
       return !!data?.length;
     },
     revert: async (id) => void (await sb.from("bulk_jobs").update({ status: "draft" }).eq("id", id).eq("status", "publishing")),
@@ -179,7 +181,7 @@ export async function verificarTokens(accountIds: string[]): Promise<{ ok: true 
   const agora = Date.now();
   const vencidos = (data ?? []).filter((c) => c.status === "expired" || (!!c.token_expires_at && Date.parse(c.token_expires_at) <= agora));
   if (!vencidos.length) return { ok: true };
-  return { ok: false, error: `${vencidos.length === 1 ? `Perfil “${vencidos[0].name}” vencido` : `${vencidos.length} perfis vencidos`}; reconecte em Conexões.` };
+  return { ok: false, error: `${vencidos.length === 1 ? `Perfil “${vencidos[0].name}” vencido` : `${vencidos.length} perfis vencidos`}; reconecte em Perfis Facebook.` };
 }
 
 // ---------- buscas na Meta (token nunca sai do servidor) ----------
@@ -192,7 +194,7 @@ async function tokenOf(accountId: string): Promise<{ token: string; appSecret: s
 }
 
 const erroMeta = (e: unknown) =>
-  e instanceof MetaError ? (e.kind === "auth" ? "O perfil expirou; reconecte em Perfis." : e.kind === "rate_limit" ? "A Meta limitou as buscas; aguarde um instante." : "A Meta recusou a busca.") : "Falha ao buscar na Meta.";
+  e instanceof MetaError ? (e.kind === "auth" ? "O token do perfil expirou ou é inválido; reconecte em Perfis Facebook." : e.kind === "rate_limit" ? "A Meta limitou as buscas; aguarde um instante." : "A Meta recusou a busca.") : "Falha ao buscar na Meta.";
 
 // country: só em locais (código do país); title: título completo do item na lista de locais (name fica para a ficha);
 // subtype: só em públicos (LOOKALIKE = semelhante)

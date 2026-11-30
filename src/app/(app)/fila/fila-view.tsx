@@ -4,14 +4,14 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
 import { Tabs } from "@base-ui/react/tabs";
-import { AppWindow, ArrowDownWideNarrow, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleDashed, Clock, Copy, Download, ExternalLink, FileStack, Film, Filter, Folder, Folders, Hourglass, ImageIcon, LayoutGrid, LayoutList, Loader2, Pause, Play, RefreshCw, Search, SquarePen, Store, Trash2, Undo2, User, Users, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Film, Loader2, Pause, Search, SquarePen, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { ActionButton } from "@/components/action-button";
 import { Dica } from "@/components/dica";
-import { IconPhoto } from "@/components/icons/tabler";
+import { IconAlertCircle, IconApps, IconArrowBackUp, IconBrowserCheck, IconBuildingStore, IconCheck, IconChevronDown, IconChevronRight, IconCircleDashed, IconClock, IconClockHour4, IconCopy, IconDownload, IconExternalLink, IconFileStack, IconFilter, IconFolder, IconFolders, IconHourglass, IconLayoutGrid, IconListDetails, IconPhoto, IconPlayerPlay, IconRefresh, IconSearch, IconSortDescending, IconTrash, IconUser, IconUsers } from "@/components/icons/tabler";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { canTrash, ERROR_KIND_LABEL, JOB_LABEL, leftActive } from "@/lib/bulk/queue";
 import { copyText } from "@/lib/copy";
@@ -53,11 +53,11 @@ const Chip = ({ children }: { children: React.ReactNode }) => <span className="i
 // como na referência, terminado ou não: verde completo, amarelo em parte, vermelho nenhum
 const Conta = ({ done, total }: { done: number; total: number }) => <span className={total > 0 && done === total ? "text-[#4ade80]" : done > 0 && done < total ? "text-[#fbbf24]" : done === 0 && total > 0 ? "text-destructive" : undefined}>{done}/{total}</span>;
 // por estado, como o mapa da referência: ícone, cor (ícone e selo) e borda esquerda do cartão; os que estão rodando giram
-const ESTADO: Record<string, [typeof Check, string, string]> = {
-  queued: [Hourglass, "text-[#fbbf24]", "border-l-amber-400"], running: [Loader2, "text-primary", "border-l-blue-500"],
+const ESTADO: Record<string, [React.ComponentType<{ className?: string }>, string, string]> = {
+  queued: [IconHourglass, "text-[#fbbf24]", "border-l-amber-400"], running: [Loader2, "text-primary", "border-l-blue-500"],
   publishing: [Loader2, "text-blue-500 dark:text-blue-400", "border-l-blue-400"], done: [Check, "text-[#4ade80]", "border-l-[#4ade80]"],
   partial: [CircleAlert, "text-[#fbbf24]", "border-l-yellow-500"], failed: [X, "text-red-400", "border-l-red-500"],
-  canceled: [Pause, "text-gray-500 dark:text-gray-400", "border-l-gray-400"], draft: [CircleDashed, "text-gray-400 dark:text-gray-500", "border-l-gray-300"],
+  canceled: [Pause, "text-gray-500 dark:text-gray-400", "border-l-gray-400"], draft: [IconCircleDashed, "text-gray-400 dark:text-gray-500", "border-l-gray-300"],
 };
 // origem do erro por classe, como na referência ("invalido" é a chave antiga de Unknown); "Gravidade" põe a mais grave primeiro.
 // Cascata fica sem origem e fora da gravidade: a causa é a falha do item pai, que já tem a classe dela
@@ -71,8 +71,8 @@ const gravidade = (j: FilaJob) => Math.max(0, ...j.kinds.map((k) => PESO[ORIGEM[
 
 // rótulos e cores da referência (número da fila em branco)
 const STATS = [
-  { key: "queued", label: "Anúncios na Fila", icon: Clock, box: "text-[#fbbf24]", num: "text-foreground" },
-  { key: "running", label: "Anúncios Processando", icon: Play, box: "text-[#38bdf8]", num: "text-[#38bdf8]" },
+  { key: "queued", label: "Anúncios na Fila", icon: IconClock, box: "text-[#fbbf24]", num: "text-foreground" },
+  { key: "running", label: "Anúncios Processando", icon: IconPlayerPlay, box: "text-[#38bdf8]", num: "text-[#38bdf8]" },
   { key: "done", label: "Anúncios Criados", icon: Check, box: "text-[#4ade80]", num: "text-[#4ade80]" },
   { key: "failed", label: "Anúncios com Falha", icon: X, box: "text-red-500", num: "text-red-500" },
 ] as const;
@@ -129,9 +129,9 @@ function paginas(p: number, n: number): number[] {
   return [...r, ...(p < n - 2 ? [0] : []), n];
 }
 
-export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
+export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now }: {
   jobs: FilaJob[]; openId: string | null; items: FilaItem[]; canWrite: boolean; kpis: { queued: number; running: number; done: number; failed: number };
-  connections: { id: string; name: string }[];
+  connections: { id: string; name: string }[]; now: number;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<TabId>("todos");
@@ -258,7 +258,6 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
 
   const filtrando = !!q.trim() || tipos.length + lances.length + erros.length + perfis.length > 0;
   const limpar = () => { setQ(""); setTipos([]); setLances([]); setErros([]); setPerfis([]); };
-  const now = Date.now();
   const jobPainel = jobs.find((j) => j.id === painel.id);
   const c = CONFIRMA[conf.tipo];
 
@@ -297,33 +296,33 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
       <section className="mt-10 flex flex-col gap-6 overflow-hidden rounded-[14px] border border-border/50 bg-card/30 py-6 shadow-sm backdrop-blur-sm">
         <div className="flex items-center justify-between gap-2 px-6 pb-5">
           <span className="flex flex-wrap items-center gap-2 text-base font-semibold">
-            <Hourglass className={cn("size-4", ativos > 0 ? "text-primary" : "text-muted-foreground")} />
+            <IconHourglass className={cn("size-4", ativos > 0 ? "text-primary" : "text-muted-foreground")} />
             {ativos > 0 && <span className="ml-1 inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-transparent bg-primary px-1.5 py-0 text-[10px] font-medium text-primary-foreground">{ativos} {ativos > 1 ? "ativos" : "ativo"}</span>}
             {/* textos fixos em inglês, como na referência */}
             {novos.length > 0 && (
               <button type="button" className="ml-1 cursor-pointer" title="Click to dismiss" aria-label={`${novos.length} bulk${novos.length === 1 ? "" : "s"} just completed`} onClick={() => setNovosIds(new Set())}>
-                <span className="inline-flex animate-pulse items-center gap-1 rounded-full border border-[#4ade80]/50 bg-[#4ade80]/10 px-1.5 text-[10px] font-medium text-[#4ade80]"><Check className="size-3" />{novos.length} new</span>
+                <span className="inline-flex animate-pulse items-center gap-1 rounded-full border border-[#4ade80]/50 bg-[#4ade80]/10 px-1.5 text-[10px] font-medium text-[#4ade80]"><IconCheck className="size-3" />{novos.length} new</span>
               </button>
             )}
             {shown.length > 0 && <span className="ml-2 text-xs font-normal text-muted-foreground">({shown.length} {shown.length === 1 ? "registro" : "registros"})</span>}
           </span>
           <div className="flex items-center gap-1">
             <Button variant="ghost" className="h-8 gap-1 border-0 px-2.5 text-xs font-medium" title="Exportar itens com falha como CSV" aria-label="Exportar itens com falha como CSV" disabled={rodando.has("exportar")} onClick={() => void exportar()}>
-              <Download className="size-4" /><span className="hidden sm:inline">Exportar CSV</span>
+              <IconDownload className="size-4" /><span className="hidden sm:inline">Exportar CSV</span>
             </Button>
-            <Button variant="ghost" className="size-8 border-0 p-0" aria-label="Atualizar fila" disabled={busy} onClick={() => start(() => router.refresh())}><RefreshCw className={cn("size-4", busy && "animate-spin")} /></Button>
+            <Button variant="ghost" className="size-8 border-0 p-0" aria-label="Atualizar fila" disabled={busy} onClick={() => start(() => router.refresh())}><IconRefresh className={cn("size-4", busy && "animate-spin")} /></Button>
           </div>
         </div>
 
         <div className="flex flex-wrap items-start gap-2 px-6 pb-3">
           <label className="relative w-full sm:w-[280px]">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <IconSearch className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar: cat abo bid, nome, perfil, conta..."
               className="h-7 w-full rounded-[8px] border border-input bg-transparent py-1 pl-9 pr-3 text-sm shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30" />
           </label>
           <FiltroMenu rotulo="Tipo" opcoes={TIPOS} marcados={tipos} onChange={setTipos} />
           <FiltroMenu rotulo="Lance" opcoes={LANCES} marcados={lances} onChange={setLances} />
-          <FiltroMenu rotulo="Classe de erro" aria="Filtrar por classe de erro" icone={<Filter className="size-3.5" />} quadrado opcoes={CLASSES} marcados={erros} onChange={setErros} />
+          <FiltroMenu rotulo="Classe de erro" aria="Filtrar por classe de erro" icone={<IconFilter className="size-3.5" />} quadrado opcoes={CLASSES} marcados={erros} onChange={setErros} />
           {erros.map((k) => (
             <button key={k} type="button" title="Clique para remover" onClick={() => setErros(erros.filter((x) => x !== k))} className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-primary/40 bg-primary/10 px-2 text-[11px] font-medium text-primary">
               {ERROR_KIND_LABEL[k] ?? k}<X className="size-3" />
@@ -333,7 +332,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
           {filtrando && <Button variant="ghost" size="sm" className="h-7 gap-1.5 border-0 px-2.5 text-xs text-muted-foreground hover:text-foreground" onClick={limpar}><X className="size-3.5" />Limpar filtros</Button>}
           <div className="ml-auto">
             <Menu.Root>
-              <Menu.Trigger aria-label="Ordenar fila" className={cn(gatilho, menuAberto, "gap-1")}><ArrowDownWideNarrow className="size-3.5" />{ORDENS.find((o) => o[0] === ordem)?.[2]}</Menu.Trigger>
+              <Menu.Trigger aria-label="Ordenar fila" className={cn(gatilho, menuAberto, "gap-1")}><IconSortDescending className="size-3.5" />{ORDENS.find((o) => o[0] === ordem)?.[2]}</Menu.Trigger>
               <Menu.Portal>
                 <Menu.Positioner align="end" sideOffset={4} className="z-50 outline-none">
                   <Menu.Popup className={cn(caixa, "w-40")}>
@@ -354,7 +353,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
         <div className="px-6">
           {!shown.length ? (
             <div className="py-8 text-center text-muted-foreground">
-              <CircleDashed className="mx-auto mb-2 size-8 opacity-50" />
+              <IconCircleDashed className="mx-auto mb-2 size-8 opacity-50" />
               <p className="text-sm">{tab === "lixeira" ? "A lixeira está vazia" : "Nenhum processamento em andamento"}</p>
               <p className="mt-1 text-xs">{tab === "lixeira" ? "Itens movidos para a lixeira ficam aqui para auditoria. Restaure quando precisar." : "Ao criar campanhas em lote, o progresso aparecerá aqui"}</p>
             </div>
@@ -387,19 +386,19 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
                       )}
                       {j.connectionKind && (
                         <span className={`inline-flex h-5 items-center gap-1 rounded-full border px-1.5 text-[10px] font-medium ${j.connectionKind === "app" ? "border-violet-800 bg-violet-500/10 text-violet-400" : "border-blue-800 bg-blue-500/10 text-blue-400"}`}>
-                          {j.connectionKind === "app" ? <LayoutGrid className="size-3" /> : <User className="size-3" />}{CONN_KIND_LABEL[j.connectionKind] ?? j.connectionKind}
+                          {j.connectionKind === "app" ? <IconApps className="size-3" /> : <IconUser className="size-3" />}{CONN_KIND_LABEL[j.connectionKind] ?? j.connectionKind}
                         </span>
                       )}
                       <div className="mt-3 flex flex-col gap-2 border-t border-border/30 pt-3 max-sm:order-last max-sm:w-full sm:mt-0 sm:ml-auto sm:w-auto sm:flex-row sm:items-center sm:gap-1 sm:border-t-0 sm:pt-0">
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
                           <button type="button" title="Copiar short ID" aria-label="Copiar short ID" onClick={() => void copyText(j.id.slice(0, 8), "Short ID copiado!", { duration: 1500 })} className="h-auto cursor-pointer px-2 py-1 font-mono transition-colors hover:text-foreground"># {j.id.slice(0, 8)}</button>
                           {j.status === "running" || j.status === "publishing" ? (
-                            <span className="flex items-center gap-0.5"><Clock className="size-3.5" />Processando há {desde}</span>
+                            <span className="flex items-center gap-0.5"><IconClockHour4 className="size-3.5" />Processando há {desde}</span>
                           ) : !naFila && (
                             <span className="flex flex-wrap items-center gap-1">
-                              <Clock className="size-3.5" />
+                              <IconClockHour4 className="size-3.5" />
                               {processado && <span className="font-medium">Processado em {formatDuration(j.durationMs!)}</span>}
-                              <span className={processado ? "whitespace-nowrap text-[10px] text-muted-foreground/60" : "font-medium"}>{processado ? "· " : ""}{relativeTime(j.createdAt, now)}</span>
+                              <span className={processado ? "whitespace-nowrap text-[10px] text-muted-foreground/60" : "font-medium"}>{processado ? "· " : ""}{relativeTime(j.publishedAt ?? j.createdAt, now)}</span>
                             </span>
                           )}
                         </div>
@@ -407,7 +406,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
                           {w && j.stuck && <ActionButton run={backToDraft.bind(null, j.id)} confirmText="Apagar os itens deste lote e voltar a rascunho?">Voltar a rascunho</ActionButton>}
                           {j.status !== "draft" && (
                             <Dica text="Ver detalhes da fila">
-                              <button type="button" aria-label="Ver detalhes da fila" onClick={() => abrirPainel(j.id)} className={cn(icone, "text-muted-foreground hover:text-primary")}><LayoutList className="size-4" /></button>
+                              <button type="button" aria-label="Ver detalhes da fila" onClick={() => abrirPainel(j.id)} className={cn(icone, "text-muted-foreground hover:text-primary")}><IconListDetails className="size-4" /></button>
                             </Dica>
                           )}
                           {/* mesmas classes da referência (outline + borda azul); no escuro as do outline prevalecem, como lá */}
@@ -418,7 +417,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
                           )}
                           {w && !j.deleted && j.status !== "draft" && (
                             <Dica text="Reutilizar configuração">
-                              <button type="button" aria-label="Reutilizar configuração" disabled={busy} onClick={() => pedir("reutilizar", j.id)} className={cn(icone, "text-muted-foreground hover:text-primary")}><Undo2 className="size-4" /></button>
+                              <button type="button" aria-label="Reutilizar configuração" disabled={busy} onClick={() => pedir("reutilizar", j.id)} className={cn(icone, "text-muted-foreground hover:text-primary")}><IconArrowBackUp className="size-4" /></button>
                             </Dica>
                           )}
                           {w && ["queued", "running"].includes(j.status) && (
@@ -431,13 +430,13 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
                           {w && !j.deleted && j.failed > 0 && fin && (
                             <Dica text="Repetir itens com falha">
                               <button type="button" aria-label="Repetir itens com falha" disabled={rodando.has(`repetir:${j.id}`)} onClick={() => pedir("repetir", j.id)} className={cn(icone, "hover:text-accent-foreground")}>
-                                {rodando.has(`repetir:${j.id}`) ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+                                {rodando.has(`repetir:${j.id}`) ? <Loader2 className="size-4 animate-spin" /> : <IconRefresh className="size-4" />}
                               </button>
                             </Dica>
                           )}
                           {w && !j.deleted && canTrash(j.status) && (
                             <button type="button" aria-label="Remover" disabled={rodando.has(`lixeira:${j.id}`)} onClick={() => pedir("lixeira", j.id)} className={cn(icone, "text-muted-foreground hover:text-red-600")}>
-                              {rodando.has(`lixeira:${j.id}`) ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+                              {rodando.has(`lixeira:${j.id}`) ? <Loader2 className="size-4 animate-spin" /> : <IconTrash className="size-4" />}
                             </button>
                           )}
                           {/* como na referência: o texto passa da caixa de 32px, centrado */}
@@ -448,7 +447,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
                           )}
                           {j.status !== "draft" && (
                             <button type="button" aria-label={isOpen ? "Recolher detalhes da fila" : "Expandir detalhes da fila"} aria-expanded={isOpen} onClick={() => alternar(j.id)} className={cn(icone, "hover:text-accent-foreground")}>
-                              {isOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                              {isOpen ? <IconChevronDown className="size-4" /> : <IconChevronRight className="size-4" />}
                             </button>
                           )}
                         </div>
@@ -459,7 +458,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
                     <Nome texto={j.name} linhas={4} id={`job-name-${j.id}`} className="text-sm font-semibold sm:text-base" />
                     {j.status === "draft" && !j.deleted && (
                       <div className="mt-4 flex items-center gap-3 rounded-lg border border-gray-300/50 bg-gray-50/80 px-4 py-3 dark:border-gray-700/50 dark:bg-gray-950/30">
-                        <CircleDashed className="size-5 shrink-0 text-gray-500 dark:text-gray-400" />
+                        <IconCircleDashed className="size-5 shrink-0 text-gray-500 dark:text-gray-400" />
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Rascunho</p>
                           <p className="mt-0.5 text-xs text-gray-600/80 dark:text-gray-400/70">Configuração incompleta: finalize e envie para processamento</p>
@@ -487,12 +486,12 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
                           {naFila && <span className="whitespace-nowrap text-[#fbbf24]">Na fila há {desde}</span>}
                         </div>
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                          <Chip><Store className="size-3 text-[#4ade80]" />{j.accountIds.length} {j.accountIds.length === 1 ? "conta" : "contas"}</Chip>
+                          <Chip><IconBuildingStore className="size-3 text-[#4ade80]" />{j.accountIds.length} {j.accountIds.length === 1 ? "conta" : "contas"}</Chip>
                           {/* "pages" em inglês fixo, como na referência */}
-                          {(j.pages ?? 0) > 1 && <Chip><FileStack className="size-3 text-pink-600 dark:text-pink-400" /><span className="text-foreground">{j.pages}</span> pages</Chip>}
-                          <Chip><Folder className="size-3 text-primary" /><Conta done={L.campaign.done} total={L.campaign.total} /> {L.campaign.total === 1 ? "campanha" : "campanhas"}</Chip>
-                          <Chip><LayoutGrid className="size-3 text-orange-400" /><Conta done={L.adset.done} total={L.adset.total} /> {L.adset.total === 1 ? "conjunto" : "conjuntos"}</Chip>
-                          <Chip><AppWindow className="size-3 text-purple-400" /><Conta done={L.ad.done} total={L.ad.total} /> {L.ad.total === 1 ? "anúncio" : "anúncios"}</Chip>
+                          {(j.pages ?? 0) > 1 && <Chip><IconFileStack className="size-3 text-pink-600 dark:text-pink-400" /><span className="text-foreground">{j.pages}</span> pages</Chip>}
+                          <Chip><IconFolder className="size-3 text-primary" /><Conta done={L.campaign.done} total={L.campaign.total} /> {L.campaign.total === 1 ? "campanha" : "campanhas"}</Chip>
+                          <Chip><IconLayoutGrid className="size-3 text-orange-400" /><Conta done={L.adset.done} total={L.adset.total} /> {L.adset.total === 1 ? "conjunto" : "conjuntos"}</Chip>
+                          <Chip><IconBrowserCheck className="size-3 text-purple-400" /><Conta done={L.ad.done} total={L.ad.total} /> {L.ad.total === 1 ? "anúncio" : "anúncios"}</Chip>
                         </div>
                         <div className="mt-4">
                           <div className="mb-1.5 flex items-center justify-between text-xs"><span className="text-[11px] text-muted-foreground">Progresso</span><span className="text-[13px] font-semibold tabular-nums">{seg.pct}%</span></div>
@@ -505,7 +504,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections }: {
                     )}
                     {L.campaign.done > 0 && (
                       <Link href={`/campanhas?contas=${j.accountIds.join(",")}`} className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-[8px] bg-primary px-3 py-2 text-sm font-medium text-primary-foreground outline-none transition-[color,box-shadow] hover:bg-primary/90 focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:w-auto">
-                        <ExternalLink className="size-4" />Ver campanhas criadas
+                        <IconExternalLink className="size-4" />Ver campanhas criadas
                       </Link>
                     )}
                     {isOpen && (itensDe[j.id] ? <Arvore items={itensDe[j.id]} /> : <p className="mt-4 border-t border-dashed border-border pt-4 text-xs text-muted-foreground">Carregando detalhes...</p>)}
@@ -606,7 +605,7 @@ function FiltroMenu({ rotulo, aria, icone, quadrado, opcoes, marcados, onChange 
       <Menu.Trigger aria-label={aria} className={cn(gatilho, menuAberto, quadrado ? "gap-1" : "gap-1.5")}>
         {icone}{rotulo}
         {n > 0 && <span className={cn(contador, quadrado && "ml-1")}>{n}</span>}
-        {!quadrado && <ChevronDown className="size-3.5 opacity-50" />}
+        {!quadrado && <IconChevronDown className="size-3.5 opacity-50" />}
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="start" sideOffset={4} className="z-50 outline-none">
@@ -642,7 +641,7 @@ function FiltroPerfis({ perfis, marcados, onChange }: { perfis: { id: string; na
   return (
     <Popover.Root onOpenChange={(o) => { if (!o) setBusca(""); }}>
       <Popover.Trigger role="combobox" aria-label="Filtrar filas por perfil do Facebook" className={cn(gatilho, "gap-1.5 font-normal")}>
-        <Users className="size-3.5 shrink-0 text-muted-foreground" />
+        <IconUsers className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="whitespace-nowrap text-left">{n ? `${n} ${n === 1 ? "perfil" : "perfis"}` : "Todos os perfis"}</span>
         <ChevronDown className="size-3.5 shrink-0 opacity-50" />
       </Popover.Trigger>
@@ -697,7 +696,7 @@ function Painel({ job, itens, aba, filtro, onAba, onFiltro, exportando, onExport
   for (const i of itens ?? []) if (i.level === "ad" && i.media) { const g = grupos.get(i.media.id) ?? { m: i.media, ads: [] }; g.ads.push(i); grupos.set(i.media.id, g); }
   const midias = [...grupos.values()];
   const selos = [job.connectionName, job.budgetMode, job.accountIds.length > 1 ? `${job.accountIds.length} contas` : null].filter((s): s is string => !!s);
-  const niveis = [["campaign", "Campanhas", Folders], ["adset", "Conjuntos", LayoutGrid], ["ad", "Anúncios", ImageIcon]] as const;
+  const niveis = [["campaign", "Campanhas", IconFolders], ["adset", "Conjuntos", IconLayoutGrid], ["ad", "Anúncios", IconPhoto]] as const;
   const cfg = job.cfg;
   const blocos: [string, [string, string | number | null][]][] = cfg ? [
     ["Compra", [["Tipo de compra", job.budgetMode ?? null], ["Objetivo", cfg.objective], ["Orçamento", cfg.budget]]],
@@ -717,7 +716,7 @@ function Painel({ job, itens, aba, filtro, onAba, onFiltro, exportando, onExport
           <div className="min-w-0 space-y-1">
             <h2 className="text-base font-semibold leading-snug"><Nome texto={job.name} linhas={3} className="text-base font-semibold leading-snug" /></h2>
             <button type="button" title="Copiar ID da fila" onClick={() => void copyText(job.id, "ID da fila copiado")} className="flex cursor-pointer items-center gap-1 font-mono text-xs text-muted-foreground hover:text-foreground">
-              <span className="break-all text-left">{job.id}</span><Copy className="size-3 shrink-0" />
+              <span className="break-all text-left">{job.id}</span><IconCopy className="size-3 shrink-0" />
             </button>
           </div>
           <span className={cn("inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-transparent px-2 py-0.5 text-xs font-medium", tom)}>{rotulo}</span>
@@ -756,7 +755,7 @@ function Painel({ job, itens, aba, filtro, onAba, onFiltro, exportando, onExport
           <Tabs.Panel value="resumo" className="space-y-5 outline-none">
             {job.failed > 0 && (
               <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm">
-                <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" />
+                <IconAlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <p className="font-medium text-destructive">{falhasTxt(job.failed)} nesta fila</p>
                   <p className="text-xs text-muted-foreground">Alguns itens não foram criados. Os contadores abaixo podem não destacar onde ocorreram as falhas.</p>
@@ -876,11 +875,11 @@ function Painel({ job, itens, aba, filtro, onAba, onFiltro, exportando, onExport
                               <span>{i.account}</span>
                               {i.page && <span>{i.page.name}</span>}
                               {i.media && <span className="flex items-center gap-1"><IconPhoto className="size-3" />{i.media.name}</span>}
-                              {i.startedAt && i.status === "done" && <span className="flex items-center gap-1"><Clock className="size-3" />subido às {dataHora(i.startedAt)}</span>}
+                              {i.startedAt && i.status === "done" && <span className="flex items-center gap-1"><IconClock className="size-3" />subido às {dataHora(i.startedAt)}</span>}
                             </div>
                           </div>
                           {i.fbId && (
-                            <button type="button" title="Copiar ID do Facebook" onClick={() => void copyText(i.fbId!, "ID do Facebook copiado")} className="flex shrink-0 cursor-pointer items-center gap-1 font-mono text-xs text-muted-foreground hover:text-foreground">{i.fbId}<Copy className="size-3" /></button>
+                            <button type="button" title="Copiar ID do Facebook" onClick={() => void copyText(i.fbId!, "ID do Facebook copiado")} className="flex shrink-0 cursor-pointer items-center gap-1 font-mono text-xs text-muted-foreground hover:text-foreground">{i.fbId}<IconCopy className="size-3" /></button>
                           )}
                         </div>
                       </li>
@@ -896,7 +895,7 @@ function Painel({ job, itens, aba, filtro, onAba, onFiltro, exportando, onExport
               <>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs text-muted-foreground">{falhasTxt(falhos.length)}</span>
-                  <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={baixarErros}><Download className="mr-1.5 size-3.5" />Baixar CSV dos itens com falha</Button>
+                  <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={baixarErros}><IconDownload className="mr-1.5 size-3.5" />Baixar CSV dos itens com falha</Button>
                 </div>
                 {falhos.map((i) => {
                   // como na referência: linha amigável (quando conhecida) e depois a mensagem crua; sem o "Como corrigir", cujos passos não foram copiados
@@ -915,7 +914,7 @@ function Painel({ job, itens, aba, filtro, onAba, onFiltro, exportando, onExport
                           {i.subcode != null && <span>Subcódigo {i.subcode}</span>}
                           {i.errorKind && ORIGEM[i.errorKind] && <span>Origem: {ORIGEM[i.errorKind]}</span>}
                           {cascata(i) && <span>Causado por falha do item pai</span>}
-                          {i.startedAt && <span className="flex items-center gap-0.5"><Clock className="size-3" />{dataHora(i.startedAt)}</span>}
+                          {i.startedAt && <span className="flex items-center gap-0.5"><IconClock className="size-3" />{dataHora(i.startedAt)}</span>}
                         </div>
                       </div>
                     </div>
@@ -930,9 +929,9 @@ function Painel({ job, itens, aba, filtro, onAba, onFiltro, exportando, onExport
 
       <div className="flex shrink-0 items-center justify-between gap-2 border-t bg-background px-5 py-3">
         <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 px-2.5 text-sm" disabled={exportando} onClick={onExportar}>
-          {exportando ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <Download className="mr-1.5 size-4" />}Exportar esta fila
+          {exportando ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <IconDownload className="mr-1.5 size-4" />}Exportar esta fila
         </Button>
-        {onReutilizar && <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 border-0 px-2.5 text-sm" onClick={onReutilizar}><RefreshCw className="mr-1.5 size-4" />Reusar configuração</Button>}
+        {onReutilizar && <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 border-0 px-2.5 text-sm" onClick={onReutilizar}><IconRefresh className="mr-1.5 size-4" />Reusar configuração</Button>}
       </div>
     </>
   );

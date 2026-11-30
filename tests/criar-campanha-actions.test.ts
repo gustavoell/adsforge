@@ -42,7 +42,7 @@ describe("verificarTokens", () => {
   it("só confere os perfis das contas escolhidas", async () => {
     expect(await verificarTokens([A])).toEqual({ ok: true });
     expect(banco.consultas).toEqual([{ tabela: "ad_accounts", ids: [A] }, { tabela: "connections", ids: ["c-valido"] }]);
-    expect(await verificarTokens([A, B])).toEqual({ ok: false, error: "Perfil “Perfil Antigo” vencido; reconecte em Conexões." });
+    expect(await verificarTokens([A, B])).toEqual({ ok: false, error: "Perfil “Perfil Antigo” vencido; reconecte em Perfis Facebook." });
   });
   it("sem conta não consulta nada; id que não é uuid é recusado", async () => {
     expect(await verificarTokens([])).toEqual({ ok: true });
@@ -66,7 +66,7 @@ describe("searchGeo", () => {
   it("outros erros não refazem", async () => {
     let n = 0;
     meta.graph = async () => { n++; throw new MetaError("Meta 190: x", 190, "auth", "x"); };
-    expect(await searchGeo(A, "bra")).toEqual({ ok: false, error: "O perfil expirou; reconecte em Perfis." });
+    expect(await searchGeo(A, "bra")).toEqual({ ok: false, error: "O token do perfil expirou ou é inválido; reconecte em Perfis Facebook." });
     expect(n).toBe(1);
   });
 });

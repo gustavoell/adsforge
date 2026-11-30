@@ -1,9 +1,9 @@
 "use client";
 import { Dialog } from "@base-ui/react/dialog";
-import { Check, ChevronLeft, ChevronRight, Copy, Download, Film, Images, X } from "lucide-react";
+import { Check, Film, Images, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { IconLayoutGrid, IconList, IconPhoto, IconSearch, IconUpload } from "@/components/icons/tabler";
+import { IconCheck, IconChevronLeft, IconChevronRight, IconCopy, IconDownload, IconLayoutGrid, IconList, IconPhoto, IconSearch, IconUpload, IconX } from "@/components/icons/tabler";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { paginate } from "@/lib/bulk/wizard";
 import { copyText } from "@/lib/copy";
@@ -102,7 +102,7 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
       {sel.length > 0 && (
         <>
           <span aria-label={`${sel.length} selecionados`} className="ml-1 inline-flex h-[22px] min-w-[23px] items-center justify-center rounded-full bg-[#ea5153] px-2 text-xs font-medium tabular-nums text-white">{sel.length}</span>
-          <button type="button" onClick={() => apply([])} className={cn("inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-xs font-normal text-muted-foreground transition-[color,box-shadow] hover:bg-accent/50 hover:text-foreground", foco)}><X className="size-3.5" />Remover seleção</button>
+          <button type="button" onClick={() => apply([])} className={cn("inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-xs font-normal text-muted-foreground transition-[color,box-shadow] hover:bg-accent/50 hover:text-foreground", foco)}><IconX className="size-3.5" />Remover seleção</button>
         </>
       )}
     </div>
@@ -168,17 +168,17 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
                     <button type="button" aria-label={`${on ? "Desmarcar" : "Selecionar"} ${m.name}`} onClick={(e) => { e.stopPropagation(); toggle(m.id); }} className="absolute inset-0 z-[1] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" />
                     <Thumb m={m} grade className="size-full" />
                     <input type="checkbox" checked={on} onChange={() => toggle(m.id)} onClick={(e) => e.stopPropagation()} aria-label={`${on ? "Desmarcar" : "Selecionar"} ${m.name}`} className="peer sr-only" />
-                    <span aria-hidden title={on ? "Desmarcar" : "Selecionar"} className={caixa(on, cn("absolute right-2 top-2 z-[3] size-6 peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-primary", !on && "border-gray-600 bg-black/60 hover:border-primary/70"))}>{on && <Check className="size-4 text-white" />}</span>
+                    <span aria-hidden title={on ? "Desmarcar" : "Selecionar"} className={caixa(on, cn("absolute right-2 top-2 z-[3] size-6 peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-primary", !on && "border-gray-600 bg-black/60 hover:border-primary/70"))}>{on && <IconCheck className="size-4 text-white" />}</span>
                     {m.thumb && (
                       // a referência acende só no hover; aqui também com foco de teclado numa ação, senão o botão focado fica invisível.
                       // z-[2]: mesmo invisível (sem hover, no toque) fica acima do botão transparente, então ação e vão não marcam
                       <div className="pointer-events-none absolute inset-0 z-[2] flex items-center justify-center bg-black/0 opacity-0 transition-[opacity,background-color] duration-150 group-hover:bg-black/40 group-hover:opacity-100 has-[:focus-visible]:bg-black/40 has-[:focus-visible]:opacity-100">
                         {/* o vão entre as ações não marca o criativo, como na referência */}
                         <div onClick={(e) => e.stopPropagation()} className="pointer-events-auto z-[3] grid grid-cols-2 gap-1.5">
-                          {([[Maximize, "Ver em tela cheia", () => abrir(m)], [Editar, "Editar detalhes", () => setDetalhes(m)], [Copy, "Copiar URL", () => copiar(m)]] as const).map(([Icone, t, fn]) => (
+                          {([[Maximize, "Ver em tela cheia", () => abrir(m)], [Editar, "Editar detalhes", () => setDetalhes(m)], [IconCopy, "Copiar URL", () => copiar(m)]] as const).map(([Icone, t, fn]) => (
                             <button key={t} type="button" title={t} aria-label={`${t}: ${m.name}`} onClick={(e) => { e.stopPropagation(); fn(); }} className={acao}><Icone className="size-4" /></button>
                           ))}
-                          <a href={m.thumb} download={m.name} title="Download" aria-label={`Download: ${m.name}`} onClick={(e) => e.stopPropagation()} className={acao}><Download className="size-4" /></a>
+                          <a href={m.thumb} download={m.name} title="Download" aria-label={`Download: ${m.name}`} onClick={(e) => e.stopPropagation()} className={acao}><IconDownload className="size-4" /></a>
                         </div>
                       </div>
                     )}
@@ -235,9 +235,9 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
             <Select aria-label="Itens por página" value={size} onChange={(e) => { setSize(Number(e.target.value)); setPg(0); }} className={cn(field, "h-8 w-20 text-foreground")}>{SIZES.map((n) => <option key={n} value={n}>{n || "Todos"}</option>)}</Select>
           </div>
           <div className="flex items-center gap-2">
-            <Button type="button" size="icon" variant="outline" className="size-8 text-foreground" aria-label="Anterior" disabled={page.page === 0} onClick={() => setPg(page.page - 1)}><ChevronLeft className="size-4" /></Button>
+            <Button type="button" size="icon" variant="outline" className="size-8 text-foreground" aria-label="Anterior" disabled={page.page === 0} onClick={() => setPg(page.page - 1)}><IconChevronLeft className="size-4" /></Button>
             <span className="min-w-[60px] text-center tabular-nums">{page.page + 1} de {filtered.length ? page.pages : 0}</span>
-            <Button type="button" size="icon" variant="outline" className="size-8 text-foreground" aria-label="Próxima" disabled={page.page >= page.pages - 1} onClick={() => setPg(page.page + 1)}><ChevronRight className="size-4" /></Button>
+            <Button type="button" size="icon" variant="outline" className="size-8 text-foreground" aria-label="Próxima" disabled={page.page >= page.pages - 1} onClick={() => setPg(page.page + 1)}><IconChevronRight className="size-4" /></Button>
           </div>
         </div>
       </div>

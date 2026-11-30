@@ -62,7 +62,7 @@ export function buildSetupChecklist(d: SetupData): SetupItem[] {
 
   items.push(d.pages > 0
     ? { id: "pagina", label: "Página", state: "ok", detail: `${d.pages} ${d.pages === 1 ? "página sincronizada" : "páginas sincronizadas"}` }
-    : { id: "pagina", label: "Página", state: "erro", detail: "Nenhuma página no perfil da conta", dica: "Sincronize o perfil em Perfis ou dê acesso a uma página." });
+    : { id: "pagina", label: "Página", state: "erro", detail: "Nenhuma página no perfil da conta", dica: "Sincronize o perfil em Perfis Facebook ou dê acesso a uma página." });
 
   return items;
 }

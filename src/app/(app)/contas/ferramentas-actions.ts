@@ -19,7 +19,7 @@ const fbId = z.string().regex(/^\d{5,25}$/);
 
 const erro = (e: unknown) =>
   e instanceof MetaError
-    ? e.kind === "auth" ? "O perfil expirou; reconecte em Perfis."
+    ? e.kind === "auth" ? "O token do perfil expirou ou é inválido; reconecte em Perfis Facebook."
       : e.kind === "rate_limit" ? "A Meta limitou as chamadas; aguarde alguns minutos e tente de novo."
       : e.kind === "permission" ? "O perfil desta conta não tem permissão na Meta para isso. Reconecte o perfil aceitando todas as permissões."
       : e.kind === "temporary" ? "A Meta não respondeu direito; tente de novo."

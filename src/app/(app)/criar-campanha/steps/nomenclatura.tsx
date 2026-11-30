@@ -2,7 +2,8 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Popover } from "@base-ui/react/popover";
 import { Select as S } from "@base-ui/react/select";
-import { ArrowDown01, Calendar, Check, ChevronDown, Code, Copy, Database, DollarSign, Fingerprint, Hash, Layers2, LayoutGrid, Network, Plus, Save, Tag, Target, Trash2, User, Wand2, X } from "lucide-react";
+import { Check, ChevronDown, X } from "lucide-react";
+import { IconCalendar, IconCode, IconCopy, IconCurrencyDollar, IconDatabase, IconDeviceFloppy, IconFingerprint, IconHash, IconLayoutGrid, IconPlus, IconSitemap, IconSortAscendingNumbers, IconStack2, IconTag, IconTarget, IconTrash, IconUser, IconWand } from "@/components/icons/tabler";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Facebook } from "@/components/app/facebook-icon";
 import { Button } from "@/components/ui/button";
@@ -45,28 +46,28 @@ const toneOf = (t: string): Tone =>
 // na referência o global é roxo no painel e ciano no modelo e na prévia (tudo que começa com "sequencial")
 const hexOf = (t: string) => TONE[t === "{seq_global}" ? "cyan" : toneOf(t)].hex;
 const chip = (label: string, key: string, icon: Chip["icon"]): Chip => ({ label, token: `{${key}}`, icon });
-// ícones da referência (tabler): currency-dollar, stack-2, sort-ascending-numbers, layout-grid, brand-facebook; o resto usa database
+// ícones tabler da referência, um por chip (datas: calendar; partes de data e "Dados": database)
 const GROUPS: { title: string; chips: Chip[] }[] = [
-  { title: "Conta", chips: [chip("Conta (Nome)", "conta", User), chip("Conta (Apelido)", "apelido", Tag), chip("Conta (ID)", "conta_id", Fingerprint)] },
+  { title: "Conta", chips: [chip("Conta (Nome)", "conta", IconUser), chip("Conta (Apelido)", "apelido", IconTag), chip("Conta (ID)", "conta_id", IconFingerprint)] },
   {
     title: "Campanha",
-    chips: [chip("Orçamento", "orcamento", DollarSign), chip("Estrutura", "estrutura", Network), chip("Sequencial global", "seq_global", Database), chip("Pixel", "pixel", Target), chip("Objetivo", "objetivo", Target), chip("Página", "pagina", Facebook), chip("ID da Fila", "lote", Hash), chip("País", "pais", Database), chip("Países", "paises", Database)],
+    chips: [chip("Orçamento", "orcamento", IconCurrencyDollar), chip("Estrutura", "estrutura", IconSitemap), chip("Sequencial global", "seq_global", IconDatabase), chip("Pixel", "pixel", IconTarget), chip("Objetivo", "objetivo", IconTarget), chip("Página", "pagina", Facebook), chip("ID da Fila", "lote", IconHash), chip("País", "pais", IconDatabase), chip("Países", "paises", IconDatabase)],
   },
   // "Criativos" = todos os nomes ([N1][N2]); "Criativo" = o do anúncio. Catálogo e Conjunto de Produtos ficam de fora: o AdsForge não tem catálogo
-  { title: "Criativos", chips: [chip("Criativos", "criativos", Layers2), chip("Criativo", "criativo", Layers2)] },
+  { title: "Criativos", chips: [chip("Criativos", "criativos", IconStack2), chip("Criativo", "criativo", IconStack2)] },
 ];
 // níveis da referência (no painel e nas listas); as demais valem em todos
 const NIVEIS: Record<string, Level[]> = { "{orcamento}": ["campaign"], "{estrutura}": ["campaign"], "{seq_global}": ["campaign"], "{conjunto_n}": ["adset", "ad"], "{pagina}": ["ad"], "{criativo}": ["ad"] };
 const noNivel = (level: Level) => (t: string) => !NIVEIS[t] || NIVEIS[t].includes(level);
 // o global só é conhecido na criação: o chip fica sem valor (fundo transparente), como na referência
 const SEM_AMOSTRA = new Set(["{seq_global}"]);
-const SEQ = chip("Sequencial", "n", ArrowDown01);
+const SEQ = chip("Sequencial", "n", IconSortAscendingNumbers);
 // "Campanha nº / Anúncio nº" só existem no AdsForge: ficam fora do painel (só nas listas)
-const EXTRAS = [chip("Campanha nº", "campanha_n", Hash), chip("Anúncio nº", "anuncio_n", Hash)];
-const INDICE_CONJUNTO = chip("Conjunto", "conjunto_n", LayoutGrid);
-const DATA_PARTES = [chip("Ano", "ano", Database), chip("Ano 2dig", "ano2", Database), chip("Mês", "mes", Database), chip("Dia", "dia", Database)];
-const HOJE_PARTES = [chip("Atual Ano", "hoje:AAAA", Database), chip("Atual Ano 2dig", "hoje:AA", Database), chip("Atual Mês", "hoje:MM", Database), chip("Atual Dia", "hoje:DD", Database), chip("Atual Hora", "hoje:HH", Database), chip("Atual Minuto", "hoje:mm", Database)];
-const fmts = (prefix: "data" | "hoje", list: readonly string[]): Chip[] => list.map((f) => ({ ...chip(f, `${prefix}:${f}`, Calendar), fmt: true }));
+const EXTRAS = [chip("Campanha nº", "campanha_n", IconHash), chip("Anúncio nº", "anuncio_n", IconHash)];
+const INDICE_CONJUNTO = chip("Conjunto", "conjunto_n", IconLayoutGrid);
+const DATA_PARTES = [chip("Ano", "ano", IconDatabase), chip("Ano 2dig", "ano2", IconDatabase), chip("Mês", "mes", IconDatabase), chip("Dia", "dia", IconDatabase)];
+const HOJE_PARTES = [chip("Atual Ano", "hoje:AAAA", IconDatabase), chip("Atual Ano 2dig", "hoje:AA", IconDatabase), chip("Atual Mês", "hoje:MM", IconDatabase), chip("Atual Dia", "hoje:DD", IconDatabase), chip("Atual Hora", "hoje:HH", IconDatabase), chip("Atual Minuto", "hoje:mm", IconDatabase)];
+const fmts = (prefix: "data" | "hoje", list: readonly string[]): Chip[] => list.map((f) => ({ ...chip(f, `${prefix}:${f}`, IconCalendar), fmt: true }));
 const BR_US = [["BR (DD/MM)", DATE_FORMATS_BR], ["US (MM/DD)", DATE_FORMATS_US]] as const;
 // formato de data entra como as partes, como na referência: {data:DD_MM_AA} -> {dia}_{mes}_{ano2}
 const partes = (t: string) => {
@@ -74,7 +75,7 @@ const partes = (t: string) => {
   const k: Record<string, string> = p === "hoje" ? { AAAA: "{hoje:AAAA}", AA: "{hoje:AA}", MM: "{hoje:MM}", DD: "{hoje:DD}" } : { AAAA: "{ano}", AA: "{ano2}", MM: "{mes}", DD: "{dia}" };
   return f === undefined ? t : f.replace(/AAAA|AA|MM|DD/g, (x) => k[x]);
 };
-const ALL_CHIPS = [...GROUPS.flatMap((g) => g.chips), SEQ, INDICE_CONJUNTO, ...EXTRAS, chip("Data (DD/MM)", "data", Calendar), ...DATA_PARTES, ...fmts("data", [...DATE_FORMATS_BR, ...DATE_FORMATS_US]), ...HOJE_PARTES, ...fmts("hoje", [...DATE_FORMATS_BR, ...DATE_FORMATS_US])];
+const ALL_CHIPS = [...GROUPS.flatMap((g) => g.chips), SEQ, INDICE_CONJUNTO, ...EXTRAS, chip("Data (DD/MM)", "data", IconCalendar), ...DATA_PARTES, ...fmts("data", [...DATE_FORMATS_BR, ...DATE_FORMATS_US]), ...HOJE_PARTES, ...fmts("hoje", [...DATE_FORMATS_BR, ...DATE_FORMATS_US])];
 // ordem da lista do "{{" na referência; as só do AdsForge vêm depois
 const ORDEM = ["{conta}", "{apelido}", "{conta_id}", "{criativos}", "{criativo}", "{orcamento}", "{estrutura}", "{n}", "{seq_global}", "{conjunto_n}", "{pixel}", "{objetivo}", "{pagina}", "{lote}", "{pais}", "{paises}"];
 const ALL_TOKENS = [...new Set([...ORDEM, ...ALL_CHIPS.map((c) => c.token)])];
@@ -419,13 +420,13 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
           <aside aria-label="Variáveis" className="max-h-[40vh] w-full shrink-0 space-y-4 overflow-y-auto border-b border-border bg-muted/30 p-5 lg:max-h-none lg:w-72 lg:border-b-0 lg:border-r xl:w-80">
             <div className="flex items-center justify-between">
               <h3 className={rotulo}>Variáveis</h3>
-              <Button type="button" size="sm" variant="ghost" className="h-7 gap-1.5 border-0 text-xs" onClick={copiarVariaveis}>{copied ? <Check className="size-3" /> : <Copy className="size-3" />} {copied ? "Copiado!" : "Copiar"}</Button>
+              <Button type="button" size="sm" variant="ghost" className="h-7 gap-1.5 border-0 text-xs" onClick={copiarVariaveis}>{copied ? <Check className="size-3" /> : <IconCopy className="size-3" />} {copied ? "Copiado!" : "Copiar"}</Button>
             </div>
             {/* "Dados" e os grupos de dados ficam a 10px um do outro */}
             <div className="space-y-2.5">
-              <p className="flex items-center gap-1.5 text-[10px] text-muted-foreground"><Database className="size-3" /> Dados</p>
+              <p className="flex items-center gap-1.5 text-[10px] text-muted-foreground"><IconDatabase className="size-3" /> Dados</p>
               {grupos.map((g) => <Group key={g.title} title={g.title}>{g.chips.map((c) => chipEl(c))}</Group>)}
-              {level !== "campaign" && <Group title="Índices">{chipEl(INDICE_CONJUNTO, "01")}</Group>}
+              {level !== "campaign" && <Group title="Índices">{chipEl(INDICE_CONJUNTO, renderName("{conjunto_n}", vars).name)}</Group>}
               <Group title="Sequencial">
                 {chipEl(SEQ, `(${seqStart || "01"}+)`)}
                 <label className="flex w-full items-center gap-2 pl-1">
@@ -445,7 +446,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
               <button type="button" aria-expanded={hojeOpen} onClick={() => setHojeOpen(!hojeOpen)} className="flex w-full items-center justify-between">
                 <span className="flex items-center gap-1.5 pl-1.5">
                   <span className="flex shrink-0 items-center gap-1.5 text-[9px] font-medium uppercase tracking-wider text-muted-foreground/60">
-                    <Calendar className="size-3" /> Data (Atual)
+                    <IconCalendar className="size-3" /> Data (Atual)
                     <span className="inline-flex h-3.5 shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-full border border-transparent bg-[rgb(234,81,83)] px-1 text-[9px] font-medium text-white">{HOJE_PARTES.length}</span>
                   </span>
                   <ChevronDown className={cn("ml-1.5 size-3 shrink-0 text-muted-foreground transition-transform duration-150", hojeOpen && "rotate-180")} />
@@ -463,11 +464,11 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
             <div className="flex flex-wrap gap-1.5">
               {Object.entries(custom).map(([k, v]) => (
                 <span key={k} className="flex items-center gap-1">
-                  {chipEl({ label: k, token: `{x:${k}}`, icon: Hash }, v)}
+                  {chipEl({ label: k, token: `{x:${k}}`, icon: IconHash }, v)}
                   <button type="button" aria-label={`Remover ${k}`} className="text-muted-foreground hover:text-destructive" onClick={() => setCustom(Object.fromEntries(Object.entries(custom).filter(([n]) => n !== k)))}><X className="size-3.5" /></button>
                 </span>
               ))}
-              <button type="button" onClick={() => setNewVar({ name: "", value: "" })} className="inline-flex cursor-pointer items-center gap-1 rounded-[4px] border border-dashed border-muted-foreground/30 px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-orange-500/50 hover:bg-orange-500/5 hover:text-orange-600"><Plus className="size-3" /><span>Criar Variável</span></button>
+              <button type="button" onClick={() => setNewVar({ name: "", value: "" })} className="inline-flex cursor-pointer items-center gap-1 rounded-[4px] border border-dashed border-muted-foreground/30 px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-orange-500/50 hover:bg-orange-500/5 hover:text-orange-600"><IconPlus className="size-3" /><span>Criar Variável</span></button>
               {/* "Criar Variável Personalizada" abre uma 2ª janela, como na referência (o valor continua sendo pedido: o AdsForge troca a variável por ele) */}
               <Interna open={!!newVar} onClose={() => setNewVar(null)} title="Criar Variável Personalizada" desc="Crie uma variável para usar nos seus padrões de nomenclatura">
                 <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); addVar(); }}>
@@ -487,7 +488,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
           <section className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
             {/* 30px: a altura que o botão "Ver Tutorial" dá ao cabeçalho da referência (o AdsForge não tem o vídeo) */}
             <div className="flex min-h-[30px] items-center gap-2 pr-8">
-              <Wand2 className="size-5 text-primary" />
+              <IconWand className="size-5 text-primary" />
               <h2 className="text-[16px] font-semibold">Nomenclatura</h2>
               <span className="rounded-full border border-transparent bg-[rgb(234,81,83)] px-1.5 py-0.5 text-[10px] font-medium text-white">{LEVEL_LABEL[level]}</span>
             </div>
@@ -520,8 +521,8 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
                 </S.Portal>
               </S.Root>
               {/* Salvar 80×32 (desabilitado sem modelo) e Limpar 88×32 só com modelo, como na referência */}
-              <Button type="button" variant="outline" className="h-8 gap-1.5 px-2.5" disabled={!tpl.trim()} onClick={() => { setSaveMsg(null); setSaving({ name: presets.find((p) => p.id === presetId)?.name ?? "" }); }}><Save className="size-3.5" /> Salvar</Button>
-              {tpl && <Button type="button" variant="ghost" className="h-8 gap-1.5 border-0 px-2.5 text-muted-foreground" onClick={() => { write("", 0); setPresetId(""); setSeqStart("01"); }}><Trash2 className="mr-1 size-3.5" /> Limpar</Button>}
+              <Button type="button" variant="outline" className="h-8 gap-1.5 px-2.5" disabled={!tpl.trim()} onClick={() => { setSaveMsg(null); setSaving({ name: presets.find((p) => p.id === presetId)?.name ?? "" }); }}><IconDeviceFloppy className="size-3.5" /> Salvar</Button>
+              {tpl && <Button type="button" variant="ghost" className="h-8 gap-1.5 border-0 px-2.5 text-muted-foreground" onClick={() => { write("", 0); setPresetId(""); setSeqStart("01"); }}><IconTrash className="mr-1 size-3.5" /> Limpar</Button>}
             </div>
             {/* "Salvar Preset" numa 2ª janela, como na referência ("Sobrescrever" é do AdsForge: só com um preset salvo escolhido) */}
             <Interna open={!!saving} onClose={() => !busy && setSaving(null)} title="Salvar Preset" desc="Dê um nome para este padrão">
@@ -551,7 +552,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
                 </div>
                 {/* </> da referência: popover de 280px alinhado à direita do botão e 4px abaixo, 499px de altura (menos se a tela não deixar); 1º item realçado; a variável entra onde estava o cursor */}
                 <Popover.Root open={!!todas} onOpenChange={(o) => { setAtivo(0); setTodas(o ? (sel() ?? [atual().length, atual().length]) : null); }}>
-                  <Popover.Trigger aria-label="Ver variáveis" onMouseDown={(e) => e.preventDefault()} className="absolute right-2 top-2 cursor-pointer rounded-[4px] p-1.5 transition-colors hover:bg-muted"><Code className="size-4 text-muted-foreground" /></Popover.Trigger>
+                  <Popover.Trigger aria-label="Ver variáveis" onMouseDown={(e) => e.preventDefault()} className="absolute right-2 top-2 cursor-pointer rounded-[4px] p-1.5 transition-colors hover:bg-muted"><IconCode className="size-4 text-muted-foreground" /></Popover.Trigger>
                   <Popover.Portal>
                     <Popover.Positioner side="bottom" align="end" sideOffset={4} className="z-[70]">
                       <Popover.Popup finalFocus={ed} role="listbox" aria-label="Variáveis" aria-activedescendant={`nom-todas-${ativo}`} onKeyDown={teclasTodas}
@@ -560,7 +561,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
                           <div key={g} role="group" aria-label={g} className="p-1">
                             <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{g}</p>
                             {l.map((t) => {
-                              const i = todasItens.indexOf(t), Icone = INFO.get(t)?.icon ?? Hash, v = SEM_AMOSTRA.has(t) ? "" : ex(t);
+                              const i = todasItens.indexOf(t), Icone = INFO.get(t)?.icon ?? IconHash, v = SEM_AMOSTRA.has(t) ? "" : ex(t);
                               return (
                                 <div key={t} id={`nom-todas-${i}`} role="option" aria-selected={i === ativo} onMouseDown={(e) => e.preventDefault()} onClick={() => escolheTodas(t)} onMouseMove={() => i !== ativo && setAtivo(i)}
                                   className={cn("flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm", i === ativo && "bg-accent text-accent-foreground")}>
@@ -601,7 +602,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
             </div>
 
             <div className="flex justify-end gap-3 border-t border-border pt-4">
-              <Button type="button" className="h-10 gap-2 border-0 px-3" disabled={!tpl.trim()} onClick={() => { onUse(data()); onClose(); }}><Copy className="mr-1.5" /> Usar Template</Button>
+              <Button type="button" className="h-10 gap-2 border-0 px-3" disabled={!tpl.trim()} onClick={() => { onUse(data()); onClose(); }}><IconCopy className="mr-1.5" /> Usar Template</Button>
             </div>
           </section>
           </div>

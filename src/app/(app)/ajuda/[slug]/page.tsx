@@ -1,13 +1,23 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import Loading from "../../loading";
 import { artigos, artigosDoTema, temas } from "../conteudo";
+
+export const metadata: Metadata = { title: "Central de Ajuda" };
 
 export function generateStaticParams() {
   return artigos.map((a) => ({ slug: a.slug }));
 }
 
-export default async function ArtigoPage({ params }: { params: Promise<{ slug: string }> }) {
+// partialPrefetching: o params é lido dentro do Suspense, para a navegação mostrar a casca na hora (aviso "encountered URL data")
+export default function ArtigoPage({ params }: { params: Promise<{ slug: string }> }) {
+  return <Suspense fallback={<Loading />}><Artigo params={params} /></Suspense>;
+}
+
+async function Artigo({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const artigo = artigos.find((a) => a.slug === slug);
   if (!artigo) notFound();

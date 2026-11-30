@@ -1,9 +1,9 @@
 "use client";
 import { Popover } from "@base-ui/react/popover";
 import { Tooltip } from "@base-ui/react/tooltip";
-import { Check, ChevronDown, ChevronUp, Info as InfoIcon, Search, X, type LucideIcon } from "lucide-react";
+import { Check, Search } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ComponentType, type ReactElement, type ReactNode } from "react";
-import { IconCheck } from "@/components/icons/tabler";
+import { IconCheck, IconChevronDown, IconChevronUp, IconInfoCircle, IconX } from "@/components/icons/tabler";
 import { cn } from "@/lib/utils";
 import type { Found } from "../actions";
 
@@ -12,7 +12,7 @@ export const neutra = "border-border bg-muted/50";
 export const azul = "border-blue-800/30 bg-blue-950/20";
 // botão "+ Adicionar …" de 28px (outline sm: fundo .06, borda .2, hover .1 e texto branco, mesmo o azul/vermelho); no foco a borda não muda, só o anel;
 // ícone com mr-1 como na referência, menos no botão só de ícone (px-0)
-// ícones tabler (traço 2) cujo desenho já foi copiado da referência (help-circle igual ao do InfoTip de ui.tsx); os outros seguem lucide
+// ícones tabler (traço 2) cujo desenho já foi copiado da referência (help-circle igual ao do InfoTip de ui.tsx); lupa e ✓ da caixa seguem lucide, como na referência
 export const tabler = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 export const Ajuda = ({ className }: { className?: string }) => <svg {...tabler} className={className}><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /><path d="M12 16v.01" /><path d="M12 13a2 2 0 0 0 .914 -3.782a1.98 1.98 0 0 0 -2.414 .483" /></svg>;
 export const mini = "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-[8px] border border-input bg-input/30 px-2.5 text-xs font-medium shadow-xs outline-none transition-[color,box-shadow] hover:bg-input/50 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:mr-1 [&_svg]:size-3 [&.px-0_svg]:mr-0";
@@ -40,8 +40,8 @@ export function Balao({ text, largo, offset = 10, className, children }: { text:
 export function Info({ text, ajuda, span, rotulo, className }: { text: string; ajuda?: boolean; span?: boolean; rotulo?: string; className?: string }) {
   if (ajuda) return <Balao largo offset={16} text={text}><button type="button" aria-label={rotulo ? `Ajuda sobre ${rotulo}` : text} className="-my-1 -mr-1 ml-1 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"><Ajuda className="size-3.5" /><span className="sr-only">{text}</span></button></Balao>;
   const balao = <p className="text-sm">{text}</p>;
-  if (span) return <Balao className={className} text={balao}><span className="inline-flex cursor-help text-muted-foreground"><InfoIcon className="size-4" /></span></Balao>;
-  return <Balao className={className} text={balao}><button type="button" aria-label={text} className="inline-flex shrink-0 cursor-pointer rounded-full text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"><InfoIcon className="size-4" /></button></Balao>;
+  if (span) return <Balao className={className} text={balao}><span className="inline-flex cursor-help text-muted-foreground"><IconInfoCircle className="size-4" /></span></Balao>;
+  return <Balao className={className} text={balao}><button type="button" aria-label={text} className="inline-flex shrink-0 cursor-pointer rounded-full text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"><IconInfoCircle className="size-4" /></button></Balao>;
 }
 
 // chave 32×18,4 com bolinha de 16px (desligada rgba(163,204,238,.16)); o fundo troca na hora e só a bolinha anima (150 ms); a verde do Advantage+ público é a mesma em 90%
@@ -66,9 +66,9 @@ export function Caixa({ checked, onChange, disabled }: { checked: boolean; onCha
 
 // a linha inteira é um botão de 44px sem borda (hover rgb(31,36,53)); a seta troca de ↑ para ↓, sem girar; no foco só o contorno da base.
 // `infoClassName` vai para o balão do (i) (Sugestões: max-w-[280px]); `className` troca o espaço do conteúdo (padrão space-y-3)
-export function Recolhivel({ title, icon: Icon, iconClassName, info, infoClassName, className, children }: { title: string; icon: LucideIcon; iconClassName?: string; info?: string; infoClassName?: string; className?: string; children: ReactNode }) {
+export function Recolhivel({ title, icon: Icon, iconClassName, info, infoClassName, className, children }: { title: string; icon: ComponentType<{ className?: string }>; iconClassName?: string; info?: string; infoClassName?: string; className?: string; children: ReactNode }) {
   const [open, setOpen] = useState(true);
-  const Seta = open ? ChevronUp : ChevronDown;
+  const Seta = open ? IconChevronUp : IconChevronDown;
   return (
     <div>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-[10px] px-3 text-left transition-colors hover:bg-accent">
@@ -101,7 +101,7 @@ export function Fichas({ items, onRemove, tom = "vermelha", prefixo = "Remover",
     <div className={cn("flex flex-wrap gap-2", className)}>
       {items.map((i) => (
         <button key={i.k} type="button" aria-label={`${prefixo} ${i.l}`} onClick={() => onRemove(i.k)} className={cn("inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-transparent px-2 text-left text-xs transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50", TONS[tom])}>
-          {i.icon}<span>{i.l}</span><X className="size-3 shrink-0" />
+          {i.icon}<span>{i.l}</span><IconX className="size-3 shrink-0" />
         </button>
       ))}
     </div>

@@ -1,7 +1,8 @@
 "use client";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { Dialog } from "@base-ui/react/dialog";
-import { ChevronDown, ChevronRight, Link2, Loader2, Plus, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Link2, Loader2, X } from "lucide-react";
+import { IconPlus } from "@/components/icons/tabler";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -123,7 +124,7 @@ function ListField({ label, rows: inicio, onChange, max, input, placeholder }: {
           </div>
         );
       })}
-      {rows.length < MAX_OPCOES && <Button type="button" variant="outline" className="h-8 gap-1.5 px-2.5" onClick={() => push([...rows, ""])}><Plus className="mr-1 size-3" /> Adicionar opção</Button>}
+      {rows.length < MAX_OPCOES && <Button type="button" variant="outline" className="h-8 gap-1.5 px-2.5" onClick={() => push([...rows, ""])}><IconPlus className="mr-1 size-3" /> Adicionar opção</Button>}
     </div>
   );
 }

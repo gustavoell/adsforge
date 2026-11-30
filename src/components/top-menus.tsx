@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/app/modal";
 import { Dica } from "@/components/dica";
+import { relativeTime } from "@/lib/fila";
 import { createClient } from "@/lib/supabase/browser";
 import { cn } from "@/lib/utils";
 
@@ -14,14 +15,6 @@ export type Notice = { id: string; title: string; text: string; ok: boolean; at:
 
 // menus do topo como na referência: fundo #141827 (bg-card), entrada e saída de 150 ms com fade + zoom 95%
 const anim = "origin-[var(--transform-origin)] outline-none transition-[opacity,scale,translate] duration-150 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:scale-95 data-[ending-style]:opacity-0";
-
-const quando = (iso: string) => {
-  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (min < 1) return "agora";
-  if (min < 60) return `há ${min} min`;
-  if (min < 1440) return `há ${Math.round(min / 60)} h`;
-  return `há ${Math.round(min / 1440)} d`;
-};
 
 // sino da referência: painel de 384px, 4px abaixo, itens em grade [círculo | texto | hora]; o foco vai para o 1º item.
 // Não lidas (ids guardados no navegador em "notif-lidas"): selo vermelho no sino e faixa azul no item; abrir o item marca como lido
@@ -62,7 +55,8 @@ export function NotificationsBell({ items }: { items: Notice[] }) {
                         <span className="block text-sm leading-tight font-semibold">{n.title}</span>
                         {n.text && <span className="mt-1 line-clamp-2 block text-xs text-muted-foreground">{n.text}</span>}
                       </span>
-                      <span className="pt-0.5 text-[11px] whitespace-nowrap text-muted-foreground/70">{quando(n.at)}</span>
+                      {/* como o sino da referência (formatDistanceToNow, o mesmo do cartão da Fila): "há 15 minutos", "há cerca de 3 horas" */}
+                      <span className="pt-0.5 text-[11px] whitespace-nowrap text-muted-foreground/70">{relativeTime(n.at)}</span>
                     </button>
                   </li>
                 );

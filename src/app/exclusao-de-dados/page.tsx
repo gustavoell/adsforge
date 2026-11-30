@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { Logo } from "@/components/logo";
 import { admin } from "@/lib/supabase/admin";
 
-export const metadata: Metadata = { title: "Exclusão de dados · AdsForge" };
+export const metadata: Metadata = { title: "Exclusão de dados" };
 
 type Busca = Promise<{ codigo?: string | string[] }>;
 const caixa = "space-y-1 rounded-xl border bg-card p-4";

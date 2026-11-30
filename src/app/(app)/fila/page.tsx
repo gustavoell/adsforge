@@ -8,7 +8,7 @@ import { AutoRefresh } from "./auto-refresh";
 import { itensDoLote } from "./actions";
 import { FilaView, type FilaJob } from "./fila-view";
 
-export const metadata: Metadata = { title: "AdsForge | Fila de Processamento" };
+export const metadata: Metadata = { title: "Fila de Processamento" };
 
 export default async function FilaPage({ searchParams }: { searchParams: Promise<{ job?: string }> }) {
   await connection(); // dados por requisição
@@ -69,12 +69,15 @@ export default async function FilaPage({ searchParams }: { searchParams: Promise
   const r = aberto ? await itensDoLote(aberto.id) : null;
   const items = r?.ok ? r.items : [];
   const connections = (conns ?? []).map((c) => ({ id: c.id as string, name: c.name as string }));
+  // a hora vai do servidor: HTML e hidratação mostram o mesmo "há …" (com Date.now() no cliente o minuto podia virar no meio)
+  // eslint-disable-next-line react-hooks/purity -- componente de servidor: roda uma vez por requisição
+  const now = Date.now();
 
   return (
     <>
       <AutoRefresh active={hasActiveJob(jobs)} />
       <FilaView
-        jobs={lotes} openId={aberto?.id ?? null} items={items} canWrite={me.role !== "visualizador"} connections={connections}
+        jobs={lotes} openId={aberto?.id ?? null} items={items} canWrite={me.role !== "visualizador"} connections={connections} now={now}
         kpis={{ queued: pend.count ?? 0, running: run.count ?? 0, done: done.count ?? 0, failed: fail.count ?? 0 }}
       />
     </>

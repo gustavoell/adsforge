@@ -1,7 +1,8 @@
 "use client";
 import { Dialog } from "@base-ui/react/dialog";
 import { Popover } from "@base-ui/react/popover";
-import { Briefcase, Check, ChevronDown, ChevronRight, ChevronsUpDown, CreditCard, Dices, Eye, Folder, Globe, Heart, House, LayoutGrid, Layers, Lock, Megaphone, MousePointerClick, Package, Pause, Play, RefreshCw, ShoppingCart, Smartphone, TextCursorInput, Users, Wand2, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, ChevronsUpDown, Dices, Globe, Layers, Lock, TextCursorInput, X } from "lucide-react";
+import { IconBriefcase, IconCheck, IconChevronDown, IconChevronRight, IconClick, IconCreditCard, IconDeviceMobile, IconEye, IconFolder, IconHeart, IconHome, IconLayoutGrid, IconPackage, IconPlayerPause, IconPlayerPlay, IconRefresh, IconShoppingCart, IconSpeakerphone, IconUsers, IconWand } from "@/components/icons/tabler";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -21,21 +22,21 @@ export { NomeCampo };
 
 // ordem da janela da referência; null = "Em breve" (Tráfego continua disponível no AdsForge)
 const OBJETIVOS = [
-  ["OUTCOME_AWARENESS", "Reconhecimento", Eye],
-  ["OUTCOME_TRAFFIC", "Tráfego", MousePointerClick],
-  [null, "Engajamento", Heart],
-  ["OUTCOME_LEADS", "Leads", Users],
-  [null, "Promoção de App", Smartphone],
-  ["OUTCOME_SALES", "Vendas", ShoppingCart],
+  ["OUTCOME_AWARENESS", "Reconhecimento", IconEye],
+  ["OUTCOME_TRAFFIC", "Tráfego", IconClick],
+  [null, "Engajamento", IconHeart],
+  ["OUTCOME_LEADS", "Leads", IconUsers],
+  [null, "Promoção de App", IconDeviceMobile],
+  ["OUTCOME_SALES", "Vendas", IconShoppingCart],
 ] as const;
 type Obj = NonNullable<(typeof OBJETIVOS)[number][0]>;
 type Bid = ReturnType<typeof bidOptions>[number];
 type Cat = NonNullable<Draft["specialAdCategories"]>[number];
-const CATEGORIAS: [Cat, string, LucideIcon, string][] = [
-  ["FINANCIAL_PRODUCTS_SERVICES", "Produtos e serviços financeiros", CreditCard, "Anúncios de cartões de crédito, financiamentos de longo prazo, contas correntes e poupança, serviços de investimento, seguros ou outras oportunidades financeiras relacionadas."],
-  ["EMPLOYMENT", "Emprego", Briefcase, "Anúncios de vagas de emprego, estágios, programas de certificação profissional ou outras oportunidades relacionadas."],
-  ["HOUSING", "Moradia", House, "Anúncios de imóveis, seguro residencial, financiamento imobiliário ou outras oportunidades relacionadas."],
-  ["ISSUES_ELECTIONS_POLITICS", "Questões sociais, eleições ou política", Megaphone, "Anúncios sobre questões sociais (como a economia, ou direitos civis e sociais), eleições, ou figuras ou campanhas políticas."],
+const CATEGORIAS: [Cat, string, React.ComponentType<{ className?: string }>, string][] = [
+  ["FINANCIAL_PRODUCTS_SERVICES", "Produtos e serviços financeiros", IconCreditCard, "Anúncios de cartões de crédito, financiamentos de longo prazo, contas correntes e poupança, serviços de investimento, seguros ou outras oportunidades financeiras relacionadas."],
+  ["EMPLOYMENT", "Emprego", IconBriefcase, "Anúncios de vagas de emprego, estágios, programas de certificação profissional ou outras oportunidades relacionadas."],
+  ["HOUSING", "Moradia", IconHome, "Anúncios de imóveis, seguro residencial, financiamento imobiliário ou outras oportunidades relacionadas."],
+  ["ISSUES_ELECTIONS_POLITICS", "Questões sociais, eleições ou política", IconSpeakerphone, "Anúncios sobre questões sociais (como a economia, ou direitos civis e sociais), eleições, ou figuras ou campanhas políticas."],
 ];
 // fora da lista da referência, mas rascunhos antigos podem tê-la: só aparece quando já está declarada, para dar para tirar
 const ANTIGAS: typeof CATEGORIAS = [["ONLINE_GAMBLING_AND_GAMING", "Jogos de azar online", Dices, "Anúncios de apostas, cassinos, pôquer, loterias ou outros jogos com dinheiro real."]];
@@ -53,7 +54,7 @@ const TEXTO_EXISTENTE = "Em vez de criar uma campanha nova, anexa os novos conju
 
 // cartão-rádio da referência: bolinha de 16px (com sombra e o anel de foco), ícone azul opcional e título 14/500; travado (campanha existente ou sem criativo) = cadeado no lugar do ícone, opacidade 60% e fundo apagado
 // `tab`: entra no Tab mesmo desmarcado (grupo que começa sem nada marcado)
-function OptCard({ on, onClick, icon: Icon, title, disabled, locked, tall, tab, children }: { on: boolean; onClick: () => void; icon?: LucideIcon; title: React.ReactNode; disabled?: boolean; locked?: boolean; tall?: boolean; tab?: boolean; children?: React.ReactNode }) {
+function OptCard({ on, onClick, icon: Icon, title, disabled, locked, tall, tab, children }: { on: boolean; onClick: () => void; icon?: React.ComponentType<{ className?: string }>; title: React.ReactNode; disabled?: boolean; locked?: boolean; tall?: boolean; tab?: boolean; children?: React.ReactNode }) {
   return (
     <button type="button" role="radio" aria-checked={on} tabIndex={on || tab ? 0 : -1} disabled={disabled} onClick={onClick} className={cn("group flex w-full cursor-pointer gap-2 rounded-[10px] border p-3 text-left text-[14px] font-medium outline-none transition-colors duration-150 disabled:cursor-not-allowed", locked ? "disabled:bg-muted/30 disabled:opacity-60" : "disabled:opacity-50", tall ? "items-start" : "min-h-[46px] items-center", on ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "border-border enabled:hover:border-primary/50")}>
       <span aria-hidden className={cn("flex size-4 shrink-0 items-center justify-center rounded-full border border-input bg-input/30 shadow-xs group-focus-visible:border-ring group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50", tall && "mt-0.5")}>{on && <svg aria-hidden viewBox="0 0 24 24" className="size-2 fill-primary text-primary"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth={2} /></svg>}</span>
@@ -112,7 +113,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
   const requer = semCriativo && (
     <>
       <span className={desc}>Selecione criativos na etapa anterior</span>
-      <span className={selos}><span className="inline-flex h-4 items-center gap-0.5 rounded-full border border-muted-foreground/20 bg-muted px-1.5 text-[9px] font-medium text-muted-foreground"><Package className="size-2.5" />Requer criativos</span></span>
+      <span className={selos}><span className="inline-flex h-4 items-center gap-0.5 rounded-full border border-muted-foreground/20 bg-muted px-1.5 text-[9px] font-medium text-muted-foreground"><IconPackage className="size-2.5" />Requer criativos</span></span>
     </>
   );
   const leads = objective === "OUTCOME_LEADS";
@@ -189,7 +190,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="contas-anuncio" className="text-xs font-medium">Contas de Anúncio *</label>
-                <Button type="button" size="sm" variant="outline" className="h-7 w-[102px] gap-1.5 text-xs" title="Sincronizar contas com o Facebook" disabled={syncing} onClick={() => void sincronizar()}><RefreshCw className={syncing ? "animate-spin" : ""} /> Sincronizar</Button>
+                <Button type="button" size="sm" variant="outline" className="h-7 w-[102px] gap-1.5 text-xs" title="Sincronizar contas com o Facebook" disabled={syncing} onClick={() => void sincronizar()}><IconRefresh className={syncing ? "animate-spin" : ""} /> Sincronizar</Button>
               </div>
               <AccountPicker
                 id="contas-anuncio"
@@ -232,7 +233,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
             {/* campo que cresce em várias linhas e "Gerar" fora dele, à direita */}
             <div className="flex flex-wrap items-center gap-2">
               <NomeCampo value={ex ? ex.name : naming.campaign} readOnly={!!ex} onChange={(v) => set({ naming: { ...naming, campaign: v } })} />
-              <GerarButton onClick={() => openNom("campaign")} disabled={!!ex}>{ex ? <Lock /> : <Wand2 />} Gerar</GerarButton>
+              <GerarButton onClick={() => openNom("campaign")} disabled={!!ex}>{ex ? <Lock /> : <IconWand />} Gerar</GerarButton>
             </div>
           </div>
 
@@ -242,9 +243,9 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
             {/* o "?" fica fora do título, como na referência: o nome do título não leva o texto da dica */}
             <div className="flex items-center gap-1"><Eyebrow>Tipo de Campanha</Eyebrow><InfoTip text="CBO (Orçamento de Campanha): o Facebook distribui o orçamento entre os conjuntos. ABO (Orçamento por Conjunto): você define o orçamento de cada conjunto. Catálogo: anúncios dinâmicos a partir do seu catálogo de produtos." label="Tipo de Campanha" /></div>
             <div role="radiogroup" aria-label="Tipo de campanha" onKeyDown={setas} className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              <OptCard tall on={mode === "CBO"} disabled={!!ex || semCriativo} locked={!!ex || semCriativo} onClick={() => set({ budget: { ...budget, mode: "CBO" } })} icon={Folder} title="CBO (Orçamento de Campanha)">{requer}</OptCard>
-              <OptCard tall on={mode === "ABO"} disabled={!!ex || semCriativo} locked={!!ex || semCriativo} onClick={() => set({ budget: { ...budget, mode: "ABO" } })} icon={LayoutGrid} title="ABO (Orçamento por Conjunto)">{requer}</OptCard>
-              <OptCard tall on={false} disabled locked={leads} onClick={() => {}} icon={Package} title="Catálogo">
+              <OptCard tall on={mode === "CBO"} disabled={!!ex || semCriativo} locked={!!ex || semCriativo} onClick={() => set({ budget: { ...budget, mode: "CBO" } })} icon={IconFolder} title="CBO (Orçamento de Campanha)">{requer}</OptCard>
+              <OptCard tall on={mode === "ABO"} disabled={!!ex || semCriativo} locked={!!ex || semCriativo} onClick={() => set({ budget: { ...budget, mode: "ABO" } })} icon={IconLayoutGrid} title="ABO (Orçamento por Conjunto)">{requer}</OptCard>
+              <OptCard tall on={false} disabled locked={leads} onClick={() => {}} icon={IconPackage} title="Catálogo">
                 {leads ? <span className={desc}>Catálogo não está disponível em Leads: o anúncio de catálogo é montado a partir dos produtos e não tem onde encaixar o formulário instantâneo. Use Orçamento por campanha (CBO) ou por conjunto (ABO).</span> : <span className={selos}><span className={soon}>Em breve</span></span>}
               </OptCard>
             </div>
@@ -300,7 +301,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
           <div className={cn("mt-4 flex items-center justify-between gap-3 rounded-[10px] border p-3 transition-colors duration-300", ativar ? "border-[#4ade80]/30 bg-[#4ade80]/10" : "border-[#fbbf24]/30 bg-[#fbbf24]/10")}>
             <div className="flex min-w-0 items-center gap-3">
               {/* só a caixa tem transição; círculo e texto trocam na hora */}
-              <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", ativar ? "bg-[#4ade80]/20 text-[#4ade80]" : "bg-[#fbbf24]/20 text-[#fbbf24]")}>{ativar ? <Play className="size-4" /> : <Pause className="size-4" />}</span>
+              <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", ativar ? "bg-[#4ade80]/20 text-[#4ade80]" : "bg-[#fbbf24]/20 text-[#fbbf24]")}>{ativar ? <IconPlayerPlay className="size-4" /> : <IconPlayerPause className="size-4" />}</span>
               <span className={cn("flex items-center gap-1 text-sm font-semibold", ativar ? "text-[#4ade80]" : "text-[#fbbf24]")}>
                 {ativar ? "Publicar ativas" : "Publicar pausadas"}
                 <InfoTip text={ativar ? "Suas campanhas serão publicadas ativas e começarão a gastar assim que forem aprovadas. Com agendamento, veicularão na data programada." : "Suas campanhas serão publicadas pausadas. Você precisará ativá-las manualmente depois."} label={ativar ? "Publicar ativas" : "Publicar pausadas"} />
@@ -326,7 +327,7 @@ function ObjectivePicker({ value, onChange, disabled }: { value: Obj; onChange: 
       <button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => { setOpen(true); setDica(true); }} className="flex cursor-pointer items-center gap-2 rounded-[8px] border border-border bg-card px-3 py-1.5 text-[14px] leading-5 transition-all duration-150 hover:border-primary/50 disabled:pointer-events-none disabled:opacity-60">
         <span className="flex size-5 items-center justify-center rounded-full bg-[#4ade80]/10"><Cur className="size-3 text-[#4ade80]" /></span>
         {label}
-        <ChevronRight className="size-4 text-muted-foreground" />
+        <IconChevronRight className="size-4 text-muted-foreground" />
       </button>
       <Dialog.Root open={open} onOpenChange={(o, d) => {
         // com a dica aberta o 1º Esc fecha só a dica, o 2º fecha a janela
@@ -356,7 +357,7 @@ function ObjectivePicker({ value, onChange, disabled }: { value: Obj; onChange: 
                   <Dialog.Close key={l} role="radio" aria-checked={on} onClick={() => onChange(v)} className={cn("flex cursor-pointer items-center gap-3 rounded-[10px] border p-3 text-left outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2", on ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "border-border hover:border-primary/50 hover:bg-muted/50")}>
                     <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-full", on ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground")}><Icon className="size-5" /></span>
                     <span className={cn("flex-1 text-[16px] font-medium", on && "text-primary")}>{l}</span>
-                    {on && <Check className="size-5 text-primary" />}
+                    {on && <IconCheck className="size-5 text-primary" />}
                   </Dialog.Close>
                 );
               })}
@@ -443,7 +444,7 @@ function CategoriaPicker({ value, onChange, disabled }: { value: Cat[]; onChange
     <Popover.Root>
       <Popover.Trigger aria-label="Categoria especial" disabled={disabled} className={cn(selecao, "h-auto min-h-[34px] flex-1 focus-visible:ring-1 focus-visible:ring-ring")}>
         <span className={cn("whitespace-normal", !nomes && "text-muted-foreground")}>{nomes || "Declarar categoria se aplicável"}</span>
-        <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+        <IconChevronDown className="size-4 shrink-0 text-muted-foreground" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={4} className="z-50">

@@ -60,6 +60,8 @@ export function DataTable<T>({
   const cols = columns.filter((c) => visible.includes(c.id));
   const pageKeys = pageRows.map(rowKey);
   const allOn = pageKeys.length > 0 && pageKeys.every((k) => sel.includes(k));
+  // coluna "acoes" presa à direita: em telas de 1366 a tabela rola para o lado e os botões continuam à vista (fundo opaco para o conteúdo passar por baixo)
+  const fixa = (c: Column<T>, th?: boolean) => (c.id === "acoes" ? `sticky right-0 z-[1] shadow-[-1px_0_0_var(--border)] ${th ? "bg-[color-mix(in_oklab,var(--muted)_40%,var(--background))]" : "bg-background group-hover/linha:bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]"}` : "");
   const cycle = (col: string) => setSort(sort?.col !== col ? { col, dir: "asc" } : sort.dir === "asc" ? { col, dir: "desc" } : null);
 
   const pager = (top: boolean) => (
@@ -102,7 +104,7 @@ export function DataTable<T>({
                 </th>
               )}
               {cols.map((c) => (
-                <th key={c.id} aria-sort={sort?.col === c.id ? (sort.dir === "asc" ? "ascending" : "descending") : undefined} className="h-10 whitespace-nowrap px-3 text-[14px] font-semibold text-foreground">
+                <th key={c.id} aria-sort={sort?.col === c.id ? (sort.dir === "asc" ? "ascending" : "descending") : undefined} className={`h-10 whitespace-nowrap px-3 text-[14px] font-semibold text-foreground ${fixa(c, true)}`}>
                   {c.sortable ? (
                     <button type="button" onClick={() => cycle(c.id)} className="inline-flex items-center gap-1.5 transition-colors hover:text-primary">
                       {c.header}
@@ -117,7 +119,7 @@ export function DataTable<T>({
             {pageRows.map((r) => {
               const k = rowKey(r);
               return (
-                <tr key={k} className="border-b border-border transition-colors last:border-0 hover:bg-muted/50">
+                <tr key={k} className="group/linha border-b border-border transition-colors last:border-0 hover:bg-muted/50">
                   {selectable && (
                     <td className="px-3 py-3">
                       <input
@@ -126,7 +128,7 @@ export function DataTable<T>({
                       />
                     </td>
                   )}
-                  {cols.map((c) => <td key={c.id} className="whitespace-nowrap px-3 py-3 align-middle text-[14px]">{c.cell(r)}</td>)}
+                  {cols.map((c) => <td key={c.id} className={`whitespace-nowrap px-3 py-3 align-middle text-[14px] ${fixa(c)}`}>{c.cell(r)}</td>)}
                 </tr>
               );
             })}

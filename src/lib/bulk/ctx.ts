@@ -23,6 +23,7 @@ export async function loadCtx(sb: SupabaseClient, config: Pick<BulkConfig, "acco
     if (a.currency) ctx.accountCurrencies[a.id] = a.currency;
     if (a.timezone) ctx.accountTimezones[a.id] = a.timezone;
   }
-  for (const m of media ?? []) ctx.creativeNames[m.id] = m.name;
+  // {criativo} sem a extensão, igual à prévia da Nomenclatura (previewVars em steps/nomenclatura.tsx)
+  for (const m of media ?? []) ctx.creativeNames[m.id] = m.name.replace(/\.[^.]+$/, "");
   return ctx;
 }

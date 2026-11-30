@@ -1,8 +1,8 @@
 "use client";
 import { Dialog } from "@base-ui/react/dialog";
-import { ChevronLeft, ChevronRight, Film, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Film } from "lucide-react";
 import { useState } from "react";
-import { IconPhoto } from "@/components/icons/tabler";
+import { IconChevronLeft, IconChevronRight, IconPhoto, IconX, IconZoomIn, IconZoomOut } from "@/components/icons/tabler";
 import { cn } from "@/lib/utils";
 import type { MediaOpt } from "../types";
 
@@ -44,22 +44,22 @@ export function Visualizador({ items, index, onIndex, onClose }: { items: MediaO
                   {varios && <span className="shrink-0 text-sm text-white/60">{i + 1} / {items.length}</span>}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  <button type="button" aria-label="Diminuir zoom" title="Diminuir zoom" disabled={zoom <= MIN} onClick={() => z(-PASSO)} className={ctl}><ZoomOut className="size-5" /></button>
+                  <button type="button" aria-label="Diminuir zoom" title="Diminuir zoom" disabled={zoom <= MIN} onClick={() => z(-PASSO)} className={ctl}><IconZoomOut className="size-5" /></button>
                   <span className="min-w-12 text-center text-sm tabular-nums text-white/80">{zoom}%</span>
-                  <button type="button" aria-label="Aumentar zoom" title="Aumentar zoom" disabled={zoom >= MAX} onClick={() => z(PASSO)} className={ctl}><ZoomIn className="size-5" /></button>
-                  <Dialog.Close aria-label="Fechar" title="Fechar" className={cn(ctl, "ml-1")}><X className="size-6" /></Dialog.Close>
+                  <button type="button" aria-label="Aumentar zoom" title="Aumentar zoom" disabled={zoom >= MAX} onClick={() => z(PASSO)} className={ctl}><IconZoomIn className="size-5" /></button>
+                  <Dialog.Close aria-label="Fechar" title="Fechar" className={cn(ctl, "ml-1")}><IconX className="size-6" /></Dialog.Close>
                 </div>
               </div>
               {/* clicar fora da imagem fecha, como na referência */}
               <div className="absolute inset-0 flex items-center justify-center overflow-hidden p-2 sm:p-8 md:p-16" onClick={onClose}>
-                {varios && <button type="button" aria-label="Anterior" title="Anterior" onClick={(e) => { e.stopPropagation(); ir(-1); }} className={cn(seta, "left-4")}><ChevronLeft className="size-8" /></button>}
+                {varios && <button type="button" aria-label="Anterior" title="Anterior" onClick={(e) => { e.stopPropagation(); ir(-1); }} className={cn(seta, "left-4")}><IconChevronLeft className="size-8" /></button>}
                 <div className="transition-transform duration-200 ease-out" style={{ transform: `scale(${zoom / 100})`, maxWidth: "100%", maxHeight: "100%" }}>
                   {m.thumb
                     // eslint-disable-next-line @next/next/no-img-element
                     ? <img src={m.thumb} alt={m.name} onClick={(e) => e.stopPropagation()} className="max-h-[80vh] max-w-full object-contain" />
                     : <Tipo className="size-16 text-white/40" />}
                 </div>
-                {varios && <button type="button" aria-label="Próximo" title="Próximo" onClick={(e) => { e.stopPropagation(); ir(1); }} className={cn(seta, "right-4")}><ChevronRight className="size-8" /></button>}
+                {varios && <button type="button" aria-label="Próximo" title="Próximo" onClick={(e) => { e.stopPropagation(); ir(1); }} className={cn(seta, "right-4")}><IconChevronRight className="size-8" /></button>}
                 <p className="pointer-events-none absolute right-4 bottom-24 flex gap-4 text-xs text-white/40"><span>← → Navegar</span><span>+ - Zoom</span><span>ESC Fechar</span></p>
               </div>
               <div className="absolute inset-x-0 bottom-0 z-10 flex justify-center bg-gradient-to-t from-black/60 to-transparent p-4">

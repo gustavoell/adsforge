@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Logo } from "@/components/logo";
 
-export const metadata: Metadata = { title: "Política de privacidade · AdsForge" };
+export const metadata: Metadata = { title: "Política de privacidade" };
 
 function Secao({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (

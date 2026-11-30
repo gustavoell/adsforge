@@ -1,5 +1,6 @@
 "use client";
-import { AppWindow, ArrowDown, ArrowUp, ChartColumn, Check, ChevronDown, CircleAlert, CircleCheck, CircleDollarSign, Eye, Film, Folder, ImageIcon, Info, LayoutGrid, Lock, MousePointerClick, Play, Plus, RefreshCw, Target, Trash2, TriangleAlert, Wand2, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleAlert, Film, ImageIcon, Lock, Plus, Trash2 } from "lucide-react";
+import { IconAlertTriangle, IconBrowserCheck, IconChartBar, IconCheck, IconChevronDown, IconCircleCheck, IconClick, IconCoin, IconEye, IconFolder, IconInfoCircle, IconLayoutGrid, IconPlayerPlay, IconRefresh, IconTarget, IconTargetArrow, IconWand } from "@/components/icons/tabler";
 import { useRef, useState } from "react";
 import { propagatePixel, groupsOf } from "@/lib/bulk/plan";
 import { MAX_ADS_PER_JOB } from "@/lib/bulk/schema";
@@ -17,7 +18,7 @@ import { field, GerarButton, InfoTip, Section, Switch } from "./ui";
 import { Box, Lbl, Selo } from "./c3";
 import { Select } from "@/components/app/select";
 
-const DIST: [string, LucideIcon, string][] = [["CAMPAIGN", Folder, "Campanha"], ["ADSET", LayoutGrid, "Conjunto"], ["AD", AppWindow, "Anúncio"]];
+const DIST: [string, React.ComponentType<{ className?: string }>, string][] = [["CAMPAIGN", IconFolder, "Campanha"], ["ADSET", IconLayoutGrid, "Conjunto"], ["AD", IconBrowserCheck, "Anúncio"]];
 // custom_event_type da Meta, com os nomes da referência
 const EVENTOS_LEADS: [string, string][] = [["LEAD", "Lead"], ["CONTACT", "Contato"], ["COMPLETE_REGISTRATION", "Cadastro completo"], ["SCHEDULE", "Agendamento"], ["SUBMIT_APPLICATION", "Envio de inscrição"], ["SUBSCRIBE", "Assinar"], ["START_TRIAL", "Iniciar teste gratuito"], ["SEARCH", "Buscar"], ["CONTENT_VIEW", "Visualizar conteúdo"], ["FIND_LOCATION", "Busca de localização"]];
 const EVENTOS: [string, string][] = [["PURCHASE", "Compra"], ["COMPLETE_REGISTRATION", "Cadastro completo"], ["ADD_TO_CART", "Adicionar ao carrinho"], ["INITIATED_CHECKOUT", "Iniciar finalização de compra"], ["ADD_PAYMENT_INFO", "Adicionar informação de pagamento"], ["ADD_TO_WISHLIST", "Adicionar à lista de desejos"], ["SUBSCRIBE", "Assinar"], ["START_TRIAL", "Iniciar teste gratuito"], ["SEARCH", "Buscar"], ["CONTENT_VIEW", "Visualizar conteúdo"], ["DONATE", "Doar"]];
@@ -129,8 +130,8 @@ export function Conjuntos(props: StepProps) {
   const eventos = cfg.objective === "OUTCOME_LEADS" ? EVENTOS_LEADS : EVENTOS;
   const evento = (className?: string) => precisaPixel && (
     <div className={cn("flex flex-col gap-2", className)}>
-      <span className="flex min-w-0 items-center gap-2 text-xs font-medium"><Target className="size-4 shrink-0 text-teal-600" /><span className="flex min-w-0 items-center">Evento de conversão<InfoTip text="Associado ao Pixel selecionado" label="Evento de conversão" /></span></span>
-      <ListaBusca label="Selecionar conversão" value={valor ? "" : cfg.conversionEvent ?? ""} onChange={(v) => set({ conversionEvent: v || undefined })} placeholder={`${padrao} (padrão)`} busca="Pesquisar por nome..." icon={Target} iconClass="text-teal-600" iconVazio width={320}
+      <span className="flex min-w-0 items-center gap-2 text-xs font-medium"><IconTargetArrow className="size-4 shrink-0 text-teal-600" /><span className="flex min-w-0 items-center">Evento de conversão<InfoTip text="Associado ao Pixel selecionado" label="Evento de conversão" /></span></span>
+      <ListaBusca label="Selecionar conversão" value={valor ? "" : cfg.conversionEvent ?? ""} onChange={(v) => set({ conversionEvent: v || undefined })} placeholder={`${padrao} (padrão)`} busca="Pesquisar por nome..." icon={IconTargetArrow} iconClass="text-teal-600" iconVazio width={320}
         grupos={[{ fixo: true, items: [{ value: "", label: `${padrao} (padrão)` }] }, ...(valor ? [] : [{ label: "Eventos padrão", items: eventos.map(([value, label]) => ({ value, label })) }, { fixo: true, label: "Conversões personalizadas", items: [] }])]} />
     </div>
   );
@@ -164,11 +165,11 @@ export function Conjuntos(props: StepProps) {
               })}
             </div>
             {grupos && <span className="sr-only">Com este recurso ligado, a distribuição de criativos fica travada em Por Anúncio.</span>}
-            <p className="flex items-center gap-2 rounded-[8px] border border-[#4ade80]/20 bg-[#4ade80]/10 p-2 text-xs text-[#4ade80]"><Info className="size-3.5 shrink-0" />{faixa[grupos ? "AD" : nivel]}</p>
+            <p className="flex items-center gap-2 rounded-[8px] border border-[#4ade80]/20 bg-[#4ade80]/10 p-2 text-xs text-[#4ade80]"><IconInfoCircle className="size-3.5 shrink-0" />{faixa[grupos ? "AD" : nivel]}</p>
           </div>
         )}
         <div className="flex items-center justify-between gap-3 rounded-[10px] border border-border p-3">
-          <span className="flex items-center gap-1.5 text-xs font-medium"><LayoutGrid className="size-4 text-primary" />Mídias diferentes por conjunto<InfoTip text={MIDIAS_INFO} label="Mídias diferentes por conjunto" /></span>
+          <span className="flex items-center gap-1.5 text-xs font-medium"><IconLayoutGrid className="size-4 text-primary" />Mídias diferentes por conjunto<InfoTip text={MIDIAS_INFO} label="Mídias diferentes por conjunto" /></span>
           <Switch on={grupos} onChange={ligarMidias} label="Mídias diferentes por conjunto" />
         </div>
         <div className={cn("grid gap-3", grupos && auto ? "sm:grid-cols-4" : "sm:grid-cols-3")}>
@@ -232,25 +233,25 @@ export function Conjuntos(props: StepProps) {
       <Section title="Nome do Conjunto" info="Se vazio: [nome_criativo]_CJ01, CJ02...">
         <div className="flex flex-wrap items-center gap-2">
           <NomeCampo id="nome-conjunto" label="Editor de template" placeholder="Digite aqui" value={naming.adset} onChange={(v) => set({ naming: { ...naming, adset: v } })} />
-          <GerarButton onClick={() => setNom((x) => ({ id: x.id + 1, open: true }))}><Wand2 /> Gerar</GerarButton>
+          <GerarButton onClick={() => setNom((x) => ({ id: x.id + 1, open: true }))}><IconWand /> Gerar</GerarButton>
         </div>
         <NomenclaturaModal key={nom.id} open={nom.open} level="adset" cfg={cfg} lk={lk} onClose={() => setNom((n) => ({ ...n, open: false }))} onUse={(n) => set({ naming: n })} />
       </Section>
 
-      <Section title="Pixel de Conversão" icon={ChartColumn} iconClassName="size-4 text-foreground"
-        right={<Button type="button" size="sm" variant="outline" className="gap-1.5 text-xs" disabled={pixBusy || !accounts.length} onClick={() => void sincronizar()}><RefreshCw className={pixBusy ? "animate-spin" : ""} /> Sincronizar</Button>}>
+      <Section title="Pixel de Conversão" icon={IconChartBar} iconClassName="size-4 text-foreground"
+        right={<Button type="button" size="sm" variant="outline" className="gap-1.5 text-xs" disabled={pixBusy || !accounts.length} onClick={() => void sincronizar()}><IconRefresh className={pixBusy ? "animate-spin" : ""} /> Sincronizar</Button>}>
         {pixMsg && <p role="status" className="text-xs text-muted-foreground">{pixMsg}</p>}
         {vendas && (
           <div className="space-y-3">
-            <span className="flex items-center gap-2 text-sm font-medium"><Target className="size-4 text-primary" />Meta de Performance<InfoTip text="Maximizar Conversões: Otimiza para o maior número de conversões Maximizar Valor das Conversões: Otimiza para o maior valor total de conversão, não apenas o número" label="Meta de Performance" /></span>
+            <span className="flex items-center gap-2 text-sm font-medium"><IconTarget className="size-4 text-primary" />Meta de Performance<InfoTip text="Maximizar Conversões: Otimiza para o maior número de conversões Maximizar Valor das Conversões: Otimiza para o maior valor total de conversão, não apenas o número" label="Meta de Performance" /></span>
             <div role="radiogroup" aria-label="Meta de Performance" className="space-y-2">
-              <Meta on={!valor} disabled={roas} hint={roas ? "Indisponível com ROAS mínimo." : undefined} onClick={() => set({ performanceGoal: "CONVERSIONS" })} icon={Target} title="Maximizar Conversões" badge="Recomendado" />
-              {vendas && <Meta on={valor} disabled={teto} hint={teto ? "Indisponível com custo-alvo ou lance máximo; mude a estratégia no passo Campanha." : undefined} onClick={() => set({ performanceGoal: "VALUE" })} icon={CircleDollarSign} title="Maximizar Valor das Conversões" sub={valor ? "Requer um pixel com evento de compra que envie valor" : undefined} />}
+              <Meta on={!valor} disabled={roas} hint={roas ? "Indisponível com ROAS mínimo." : undefined} onClick={() => set({ performanceGoal: "CONVERSIONS" })} icon={IconTarget} title="Maximizar Conversões" badge="Recomendado" />
+              {vendas && <Meta on={valor} disabled={teto} hint={teto ? "Indisponível com custo-alvo ou lance máximo; mude a estratégia no passo Campanha." : undefined} onClick={() => set({ performanceGoal: "VALUE" })} icon={IconCoin} title="Maximizar Valor das Conversões" sub={valor ? "Requer um pixel com evento de compra que envie valor" : undefined} />}
             </div>
             {/* sem checagem de elegibilidade aqui: com pixel escolhido fica o aviso "inconclusivo" da referência */}
             {valor && (
               <div className="flex items-start gap-2 rounded-[8px] bg-muted/50 p-2 text-xs">
-                {configurados ? <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" /> : <Info className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />}
+                {configurados ? <IconAlertTriangle className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" /> : <IconInfoCircle className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />}
                 <p className="text-muted-foreground">{configurados ? "Não foi possível confirmar a elegibilidade do pixel. Verifique se ele tem evento de compra enviando valor." : "Selecione um pixel com evento de compra que envie valor para otimizar por valor."}</p>
               </div>
             )}
@@ -274,9 +275,9 @@ export function Conjuntos(props: StepProps) {
                   <div className="min-w-0">
                     <span className="block break-words text-sm font-medium" title={nome}>{nome}</span>
                     <span className="block font-mono text-[10px] text-muted-foreground">ID {info?.fbId?.replace(/^act_/, "") ?? "—"}</span>
-                    {Number.isFinite(lido) && <span className="mt-1 flex min-w-0 items-center gap-2"><span className="flex min-w-0 items-center gap-1 text-[10px] leading-tight text-[#4ade80]"><CircleCheck className="size-3.5 shrink-0" /><span className="min-w-0 break-words">Atualizado {relativo(lido, agora)}</span></span></span>}
+                    {Number.isFinite(lido) && <span className="mt-1 flex min-w-0 items-center gap-2"><span className="flex min-w-0 items-center gap-1 text-[10px] leading-tight text-[#4ade80]"><IconCircleCheck className="size-3.5 shrink-0" /><span className="min-w-0 break-words">Atualizado {relativo(lido, agora)}</span></span></span>}
                   </div>
-                  <ListaBusca label="Selecione um pixel" value={a.pixelId ?? ""} onChange={(v) => escolherPixel(a.adAccountId, v)} placeholder={precisaPixel ? "Selecione (obrigatório)" : "Sem pixel"} busca="Pesquisar por nome ou ID..." icon={ChartColumn} iconClass="text-purple-600" checkClass="ml-2 size-3.5 text-purple-500" vazio="Nenhum pixel disponível" grupos={[{ items: itens }]} />
+                  <ListaBusca label="Selecione um pixel" value={a.pixelId ?? ""} onChange={(v) => escolherPixel(a.adAccountId, v)} placeholder={precisaPixel ? "Selecione (obrigatório)" : "Sem pixel"} busca="Pesquisar por nome ou ID..." icon={IconChartBar} iconClass="text-purple-600" checkClass="ml-2 size-3.5 text-purple-500" vazio="Nenhum pixel disponível" grupos={[{ items: itens }]} />
                   {accounts.length === 1 && a.pixelId && precisaPixel && <div className="-mx-3 -mb-2 mt-0.5 border-t border-purple-500/15 bg-background/60">{evento("px-3 py-2.5")}</div>}
                 </li>
               );
@@ -287,12 +288,12 @@ export function Conjuntos(props: StepProps) {
       </Section>
 
       {precisaPixel && (
-        <Section title={<span className="flex items-center">Configurações de Atribuição<InfoTip text="A janela de atribuição define o período em que conversões são atribuídas aos anúncios." label="Configurações de Atribuição" /></span>} icon={ChartColumn} iconClassName="size-4 text-foreground"
+        <Section title={<span className="flex items-center">Configurações de Atribuição<InfoTip text="A janela de atribuição define o período em que conversões são atribuídas aos anúncios." label="Configurações de Atribuição" /></span>} icon={IconChartBar} iconClassName="size-4 text-foreground"
           right={<Selo>Maximizar Conversões</Selo>}>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Janela icon={MousePointerClick} label="Click-through" value={att.click} opts={[[1, "1 dia"], [7, "7 dias"]]} on={(v) => setAtt({ click: v })} />
-            <Janela icon={Eye} label="View-through" value={att.view} opts={[[1, "1 dia"], [0, "Nenhum"]]} on={(v) => setAtt({ view: v })} />
-            <Janela icon={Play} label="Engaged-view" disabled={!temVideo} value={att.engagedView} opts={[[0, "Nenhum"], [1, "1 dia"]]} on={(v) => setAtt({ engagedView: v })} />
+            <Janela icon={IconClick} label="Click-through" value={att.click} opts={[[1, "1 dia"], [7, "7 dias"]]} on={(v) => setAtt({ click: v })} />
+            <Janela icon={IconEye} label="View-through" value={att.view} opts={[[1, "1 dia"], [0, "Nenhum"]]} on={(v) => setAtt({ view: v })} />
+            <Janela icon={IconPlayerPlay} label="Engaged-view" disabled={!temVideo} value={att.engagedView} opts={[[0, "Nenhum"], [1, "1 dia"]]} on={(v) => setAtt({ engagedView: v })} />
           </div>
         </Section>
       )}
@@ -349,7 +350,7 @@ function LimitesGasto({ valores, diario, usd, onChange }: { valores: Limites; di
   return (
     <>
       <button type="button" aria-expanded={aberto} onClick={() => setAberto(!aberto)} className="mt-4 flex min-h-6 w-full min-w-0 items-center gap-2 text-left text-sm text-muted-foreground hover:text-foreground">
-        <ChevronDown className={cn("size-4 shrink-0 transition-transform duration-150", aberto && "rotate-180")} />
+        <IconChevronDown className={cn("size-4 shrink-0 transition-transform duration-150", aberto && "rotate-180")} />
         <span className="min-w-0 break-words">Limites de gastos do conjunto</span>
       </button>
       {aberto && (
@@ -378,10 +379,10 @@ function LimitesGasto({ valores, diario, usd, onChange }: { valores: Limites; di
 }
 
 // cartão da Meta de Performance: marcador azul cheio com ✓, ícone, selo verde e texto de requisito
-function Meta({ on, onClick, disabled, hint, icon: Icon, title, badge, sub }: { on: boolean; onClick: () => void; disabled?: boolean; hint?: string; icon: LucideIcon; title: string; badge?: string; sub?: string }) {
+function Meta({ on, onClick, disabled, hint, icon: Icon, title, badge, sub }: { on: boolean; onClick: () => void; disabled?: boolean; hint?: string; icon: React.ComponentType<{ className?: string }>; title: string; badge?: string; sub?: string }) {
   return (
     <button type="button" role="radio" aria-checked={on} disabled={disabled} title={hint} onClick={onClick} className={cn("flex w-full items-start gap-3 rounded-[10px] border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50", on ? "border-primary bg-primary/5" : "border-border hover:border-primary/50")}>
-      <span aria-hidden className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border", on ? "border-primary bg-primary text-white" : "border-muted-foreground/40")}>{on && <Check className="size-2.5" />}</span>
+      <span aria-hidden className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border", on ? "border-primary bg-primary text-white" : "border-muted-foreground/40")}>{on && <IconCheck className="size-2.5" />}</span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2 text-sm font-medium"><Icon className="size-4 shrink-0 text-primary" />{title}{badge && <span className="inline-flex items-center rounded-full border border-transparent bg-[#4ade80]/10 px-2 text-[9px] leading-[1.5] font-medium text-[#4ade80]">{badge}</span>}</span>
         {sub && <span className="mt-1 block text-[10px] text-muted-foreground">{sub}</span>}
@@ -390,7 +391,7 @@ function Meta({ on, onClick, disabled, hint, icon: Icon, title, badge, sub }: { 
   );
 }
 
-function Janela({ icon: Icon, label, value, opts, on, disabled }: { icon: LucideIcon; label: string; value: number; opts: [number, string][]; on: (v: number) => void; disabled?: boolean }) {
+function Janela({ icon: Icon, label, value, opts, on, disabled }: { icon: React.ComponentType<{ className?: string }>; label: string; value: number; opts: [number, string][]; on: (v: number) => void; disabled?: boolean }) {
   return (
     // flex + gap (não space-y): o input escondido do Select depois do gatilho ganharia margem
     <Box className="flex flex-col gap-2 border-border bg-card">

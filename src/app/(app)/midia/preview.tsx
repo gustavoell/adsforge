@@ -4,8 +4,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import type { Media } from "@/lib/db-types";
-
-const fmtSize = (n: number | null) => (n == null ? "—" : n >= 1e9 ? `${(n / 1e9).toFixed(2).replace(".", ",")} GB` : `${(n / 1e6).toFixed(2).replace(".", ",")} MB`);
+import { tamanho } from "@/lib/media-rules";
 
 export function Preview({ m, url, onClose }: { m: Media; url: string; onClose: () => void }) {
   useEffect(() => {
@@ -30,7 +29,7 @@ export function Preview({ m, url, onClose }: { m: Media; url: string; onClose: (
         <dl className="flex flex-wrap gap-x-8 gap-y-1 border-t border-white/8 px-5 py-3 text-sm">
           <div><dt className="inline text-muted-foreground">Tipo: </dt><dd className="inline">{m.kind === "video" ? "Vídeo" : "Imagem"}</dd></div>
           <div><dt className="inline text-muted-foreground">Dimensões: </dt><dd className="inline">{m.width && m.height ? `${m.width} × ${m.height}` : "—"}</dd></div>
-          <div><dt className="inline text-muted-foreground">Tamanho: </dt><dd className="inline">{fmtSize(m.size_bytes)}</dd></div>
+          <div><dt className="inline text-muted-foreground">Tamanho: </dt><dd className="inline">{tamanho(m.size_bytes)}</dd></div>
         </dl>
       </div>
     </div>,

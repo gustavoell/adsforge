@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Bell, User, Users } from "lucide-react";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -11,6 +12,8 @@ import { Conta } from "./conta";
 import { fieldClass, SettingsCard } from "./settings-card";
 import { Notificacoes } from "./notificacoes";
 import { Select } from "@/components/app/select";
+
+export const metadata: Metadata = { title: "Configurações" };
 
 const papeis = [["dono", "Dono"], ["gestor", "Gestor"], ["visualizador", "Visualizador"]] as const;
 type Aba = "conta" | "equipe" | "notificacoes";

@@ -1,7 +1,8 @@
 "use client";
 import { Dialog } from "@base-ui/react/dialog";
 import { Popover } from "@base-ui/react/popover";
-import { AlertCircle, AppWindow, ChevronDown, ChevronRight, Copy, Expand, ExternalLink, Folder, LayoutGrid, Shrink, Store, X } from "lucide-react";
+import { AlertCircle, Copy, ExternalLink, X } from "lucide-react";
+import { IconAlertCircle, IconArrowsMaximize, IconArrowsMinimize, IconBrowserCheck, IconBuildingStore, IconChevronDown, IconChevronRight, IconCopy, IconFolder, IconLayoutGrid } from "@/components/icons/tabler";
 import { useState } from "react";
 import { Dica } from "@/components/dica";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -17,8 +18,8 @@ type Detalhe = { code?: number | null; subcode?: number | null; userTitle?: stri
 export type ItemArvore = { id: string; level: string; name: string; status: string; error: string | null; parentId: string | null; accountId: string; account: string; fbId?: string | null; act?: string | null; page?: Pagina | null } & Detalhe;
 type No = { id: string; nome: string; nivel: string; status: string; erro: string | null; filhos: No[]; fbId?: string | null; act?: string | null; page?: Pagina | null } & Detalhe;
 
-const ICONE: Record<string, [typeof Store, string]> = {
-  conta: [Store, "text-[#4ade80]"], campaign: [Folder, "text-primary"], adset: [LayoutGrid, "text-orange-400"], ad: [AppWindow, "text-purple-400"],
+const ICONE: Record<string, [typeof IconBuildingStore, string]> = {
+  conta: [IconBuildingStore, "text-[#4ade80]"], campaign: [IconFolder, "text-primary"], adset: [IconLayoutGrid, "text-orange-400"], ad: [IconBrowserCheck, "text-purple-400"],
 };
 const NIVEL: Record<string, string> = { conta: "Conta de anúncio", campaign: "Campanha", adset: "Conjunto", ad: "Anúncio" };
 const STATUS: Record<string, string> = { done: "Concluído", failed: "Falhou", running: "Processando", pending: "Pendente", canceled: "Cancelado" };
@@ -99,7 +100,7 @@ export function Arvore({ items }: { items: ItemArvore[] }) {
         <div aria-label={`${nivel} ${n.nome}, status: ${STATUS[n.status] ?? n.status}`} className={`flex min-w-0 items-center gap-2.5 rounded-md border py-2 pr-3 text-xs transition-all ${tom(n.status)}`} style={{ paddingLeft: prof * 12 }}>
           {prof > 0 && <span aria-hidden className={`h-px w-3 shrink-0 ${falhou ? "bg-red-500/50" : "bg-muted-foreground/40"}`} />}
           {n.filhos.length > 0
-            ? <button type="button" aria-label={aberto ? "Colapsar" : "Expandir"} aria-expanded={aberto} onClick={() => alternar(n.id)} className="-m-2 flex size-4 shrink-0 cursor-pointer items-center justify-center rounded p-2 text-muted-foreground transition-colors hover:bg-muted/40">{aberto ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}</button>
+            ? <button type="button" aria-label={aberto ? "Colapsar" : "Expandir"} aria-expanded={aberto} onClick={() => alternar(n.id)} className="-m-2 flex size-4 shrink-0 cursor-pointer items-center justify-center rounded p-2 text-muted-foreground transition-colors hover:bg-muted/40">{aberto ? <IconChevronDown className="size-3" /> : <IconChevronRight className="size-3" />}</button>
             : <span aria-hidden className="size-4 shrink-0" />}
           {prof > 0 && n.fbId ? (
             <Acoes label={`${nivel} ${n.nome}: clique para copiar ID, link ou abrir no Facebook`} className="group -mx-1 -my-0.5 flex min-w-0 items-center gap-1.5 rounded px-1 py-0.5" trigger={nome} popupClassName="w-auto min-w-[260px] max-w-[440px]">
@@ -141,7 +142,7 @@ export function Arvore({ items }: { items: ItemArvore[] }) {
           {/* rodapé e aria-label em inglês fixo, como na referência */}
           {n.erro && (
             <Dica side="right" className="max-w-[min(90vw,32rem)] rounded-md leading-4" text={<><p className="font-medium text-red-600">Erro:</p><div className="space-y-1">{amig && <p className="text-xs font-semibold text-[#fbbf24]">{amig}</p>}<p className="whitespace-pre-wrap">{n.erro}</p><p className="text-[10px] italic text-muted-foreground">Click for full details.</p></div></>}>
-              <button type="button" aria-label="Open error detail" onClick={() => setFalha({ n, aberta: true })} className="shrink-0 cursor-pointer rounded p-0.5 transition-colors hover:bg-red-500/15"><AlertCircle className="size-3.5 text-red-500" /></button>
+              <button type="button" aria-label="Open error detail" onClick={() => setFalha({ n, aberta: true })} className="shrink-0 cursor-pointer rounded p-0.5 transition-colors hover:bg-red-500/15"><IconAlertCircle className="size-3.5 text-red-500" /></button>
             </Dica>
           )}
         </div>
@@ -165,12 +166,12 @@ export function Arvore({ items }: { items: ItemArvore[] }) {
           <span className="font-medium text-muted-foreground">Detalhes do processamento</span>
           <Dica text={rotuloTudo}>
             <button type="button" aria-label={rotuloTudo} onClick={alternarTudo} className="inline-flex h-6 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-md px-2.5 text-[10px] font-medium outline-none transition-[color,box-shadow] hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:hover:bg-accent/50">
-              {tudoAberto ? <><Shrink className="size-3" />Colapsar</> : <><Expand className="size-3" />Expandir</>}
+              {tudoAberto ? <><IconArrowsMinimize className="size-3" />Colapsar</> : <><IconArrowsMaximize className="size-3" />Expandir</>}
             </button>
           </Dica>
         </div>
         <div className="grid grid-cols-4 gap-1 border-b border-border pb-1 text-center text-[10px] font-medium text-muted-foreground">
-          {([["conta", Store, "text-[#4ade80]"], ["campanhas", Folder, "text-primary"], ["conjuntos", LayoutGrid, "text-orange-500"], ["anúncios", AppWindow, "text-purple-500"]] as const).map(([l, I, c]) => (
+          {([["conta", IconBuildingStore, "text-[#4ade80]"], ["campanhas", IconFolder, "text-primary"], ["conjuntos", IconLayoutGrid, "text-orange-500"], ["anúncios", IconBrowserCheck, "text-purple-500"]] as const).map(([l, I, c]) => (
             <div key={l} className="flex items-center justify-center gap-1"><I className={`size-3 ${c}`} /><span>{l}</span></div>
           ))}
         </div>
@@ -216,7 +217,7 @@ export function Arvore({ items }: { items: ItemArvore[] }) {
                 </details>
               )}
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                <Button variant="outline" size="sm" className="h-8 gap-1.5 text-sm" onClick={() => void copyText(`${NIVEL[f.nivel] ?? f.nivel}: ${f.nome}\n${f.erro ?? ""}`, "Erro copiado!")}><Copy />Copiar</Button>
+                <Button variant="outline" size="sm" className="h-8 gap-1.5 text-sm" onClick={() => void copyText(`${NIVEL[f.nivel] ?? f.nivel}: ${f.nome}\n${f.erro ?? ""}`, "Erro copiado!")}><IconCopy />Copiar</Button>
                 <Dialog.Close className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-8 gap-1.5 text-sm")}><X />Fechar</Dialog.Close>
               </div>
             </>)}

@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { requireMember } from "@/lib/auth/require-member";
 import { createClient } from "@/lib/supabase/server";
 import { ConexoesView, type ConexaoRow } from "./conexoes-view";
+
+export const metadata: Metadata = { title: "Perfis Facebook" };
 
 export default async function ConexoesPage({ searchParams }: { searchParams: Promise<{ erro?: string }> }) {
   await connection(); // dados por requisição

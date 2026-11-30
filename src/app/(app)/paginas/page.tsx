@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { requireMember } from "@/lib/auth/require-member";
 import type { Page } from "@/lib/db-types";
 import { createClient } from "@/lib/supabase/server";
 import { PaginasView, type PaginaRow } from "./paginas-view";
+
+export const metadata: Metadata = { title: "Páginas" };
 
 export default async function PaginasPage() {
   await connection(); // dados por requisição

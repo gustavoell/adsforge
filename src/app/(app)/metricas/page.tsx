@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { canView } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
@@ -7,6 +8,8 @@ import { graphPaged, MetaError } from "@/lib/meta/client";
 import { PERIODS, periodPreset, type Period } from "@/lib/meta/manage";
 import { createClient } from "@/lib/supabase/server";
 import { MetricasView } from "./metricas-view";
+
+export const metadata: Metadata = { title: "Métricas" };
 
 const MAX_ACCOUNTS = 15; // shortcut: uma chamada de insights por conta; acima disso, escolha menos contas
 
@@ -26,14 +29,14 @@ export default async function MetricasPage({ searchParams }: { searchParams: Pro
   await Promise.all(alvo.map(async (c) => {
     const t = await accountToken(c.id, me, false);
     if (typeof t === "string") return void errors.push(`${c.name}: ${t}`);
-    if (!t.currency) return void errors.push(`${c.name}: moeda da conta desconhecida; sincronize as contas em Perfis.`);
+    if (!t.currency) return void errors.push(`${c.name}: moeda da conta desconhecida; sincronize as contas em Perfis Facebook.`);
     try {
       const rows = await graphPaged<InsRow>(t.token, `act_${t.fb.replace(/^act_/, "")}/insights`, {
         fields: "spend,impressions,clicks,actions", time_increment: 1, date_preset: periodPreset(periodo), limit: 100,
       }, { appSecret: t.appSecret });
       dados.push({ currency: t.currency, rows });
     } catch (e) {
-      errors.push(`${c.name}: ${e instanceof MetaError ? (e.kind === "auth" ? "perfil expirado; reconecte em Perfis." : e.userMessage) : "falha ao buscar na Meta."}`);
+      errors.push(`${c.name}: ${e instanceof MetaError ? (e.kind === "auth" ? "perfil expirado; reconecte em Perfis Facebook." : e.userMessage) : "falha ao buscar na Meta."}`);
     }
   }));
 

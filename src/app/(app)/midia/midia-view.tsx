@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/app/empty-state";
 import { selectClass } from "@/components/app/filter-bar";
 import { Button } from "@/components/ui/button";
 import type { Media, MediaFolder } from "@/lib/db-types";
-import { LIMITS, MB, URL_VIDEO_LIMIT } from "@/lib/media-rules";
+import { LIMITS, MB, tamanho, URL_VIDEO_LIMIT } from "@/lib/media-rules";
 import { PAGE_SIZES } from "@/lib/table";
 import { rangeSelect } from "@/lib/selection";
 import { criarPasta, excluirMidia, excluirPasta, moverMidia, moverPasta, renomearMidia, renomearPasta } from "./actions";
@@ -25,10 +25,10 @@ export type MidiaProps = {
 };
 
 const input = "h-8 rounded-lg border border-white/8 bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
-const fmtSize = (n: number | null) => (n == null ? "—" : n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : `${(n / 1e6).toFixed(2)} MB`);
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 const fmtDur = (s: number | null) => (s == null ? "" : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`);
 const tipoLabel = (m: Media) => (m.kind === "video" ? "Vídeo" : "Imagem");
-const detalhes = (m: Media) => [tipoLabel(m), m.width && m.height ? `${m.width} × ${m.height}` : null, fmtDur(m.duration_sec) || null, fmtSize(m.size_bytes), m.status === "error" ? "Erro" : m.status !== "ready" ? "Enviando…" : null].filter(Boolean).join(" · ");
+const detalhes = (m: Media) => [tipoLabel(m), m.width && m.height ? `${m.width} × ${m.height}` : null, fmtDur(m.duration_sec) || null, tamanho(m.size_bytes), m.status === "error" ? "Erro" : m.status !== "ready" ? "Enviando…" : null].filter(Boolean).join(" · ");
 const pgBtn = "inline-flex h-8 w-[100px] items-center justify-center rounded-lg border border-border bg-secondary text-sm hover:bg-muted";
 const navItem = (ativo: boolean) => `flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors ${ativo ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`;
 
@@ -201,7 +201,7 @@ export function MidiaView(p: MidiaProps) {
           </form>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-y border-border py-1.5 text-xs text-muted-foreground">
-            <span>{p.totais.arquivos} arquivos · {p.totais.imagens} imagens · {p.totais.videos} vídeos</span>
+            <span>{plural(p.totais.arquivos, "arquivo", "arquivos")} · {plural(p.totais.imagens, "imagem", "imagens")} · {plural(p.totais.videos, "vídeo", "vídeos")}</span>
             {p.podeEditar && <span>Clique na caixa para selecionar · Shift+clique para vários</span>}
           </div>
 
@@ -247,7 +247,7 @@ export function MidiaView(p: MidiaProps) {
                     </div>
                     <div className="space-y-0.5 p-2 text-xs">
                       <p className="truncate font-medium" title={m.name}>{m.name}</p>
-                      <p className="text-muted-foreground">{tipoLabel(m)} · {fmtSize(m.size_bytes)}</p>
+                      <p className="text-muted-foreground">{tipoLabel(m)} · {tamanho(m.size_bytes)}</p>
                     </div>
                   </li>
                 ))}

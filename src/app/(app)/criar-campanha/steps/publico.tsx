@@ -1,15 +1,16 @@
 "use client";
 import { Dialog } from "@base-ui/react/dialog";
 import { Tooltip } from "@base-ui/react/tooltip";
-import { Activity, Ban, Building2, CheckCheck, ChevronDown, Info as InfoCircle, Languages, Lightbulb, Loader2, MapPin, Monitor, Plus, RefreshCw, Settings, Smartphone, Sparkles, Target, TriangleAlert, UserMinus, UserPlus, Users, UsersRound, Wifi, X, type LucideIcon } from "lucide-react";
+import { Activity, Loader2, TriangleAlert, UsersRound, X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Facebook } from "@/components/app/facebook-icon";
 import { Select } from "@/components/app/select";
-import { IconDeviceFloppy } from "@/components/icons/tabler";
+import { IconBan, IconBuilding, IconBulb, IconChecks, IconChevronDown, IconDeviceDesktop, IconDeviceFloppy, IconDeviceMobile, IconInfoCircle, IconLanguage, IconMapPin, IconMessageCircle, IconPlus, IconRefresh, IconSettings, IconSparkles, IconTargetArrow, IconUserMinus, IconUserPlus, IconUsers, IconWifi } from "@/components/icons/tabler";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { buildTargeting, type Geo, type TForm } from "@/lib/bulk/plan";
 import { targetsEU } from "@/lib/bulk/schema";
+import { paraForm } from "@/lib/publicos";
 import { cn } from "@/lib/utils";
 import { listAudiences, searchBehaviors, searchGeo, searchInterests, searchLocales, sugerirDsa, type Found } from "../actions";
 import type { Draft, StepProps } from "../types";
@@ -22,14 +23,13 @@ import { field, Section } from "./ui";
 type Plataforma = "facebook" | "instagram" | "audience_network" | "messenger";
 type Posicoes = Partial<Record<Plataforma, string[]>>;
 const Instagram = ({ className }: { className?: string }) => <svg {...tabler} className={className}><path d="M4 8a4 4 0 0 1 4 -4h8a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-8a4 4 0 0 1 -4 -4z" /><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /><path d="M16.5 7.5v.01" /></svg>;
-const Messenger = ({ className }: { className?: string }) => <svg {...tabler} className={className}><path d="M3 20l1.3 -3.9a9 8 0 1 1 3.4 2.9l-4.7 1" /><path d="M8 13l3 -2l2 2l3 -2" /></svg>;
 // world do tabler da referência (mesmo desenho do "mundo" de anuncios.tsx)
 const Mundo = ({ className }: { className?: string }) => <svg {...tabler} className={className}><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /><path d="M3.6 9h16.8" /><path d="M3.6 15h16.8" /><path d="M11.5 3a17 17 0 0 0 0 18" /><path d="M12.5 3a17 17 0 0 1 0 18" /></svg>;
 const PLATAFORMAS: { id: Plataforma; nome: string; Icone: React.ComponentType<{ className?: string }>; sub?: string; pos: [string, string, boolean?][] }[] = [
   { id: "facebook", nome: "Facebook", Icone: Facebook, pos: [["feed", "Feed"], ["profile_feed", "Feed do Perfil"], ["marketplace", "Marketplace"], ["right_hand_column", "Coluna Direita"], ["video_feeds", "Feeds de Vídeo", true], ["story", "Stories"], ["facebook_reels", "Facebook Reels"], ["instream_video", "In-stream para Reels"], ["facebook_reels_overlay", "Anúncios no Facebook Reels"], ["search", "Resultados de Pesquisa"], ["notification", "Notificações"]] },
   { id: "instagram", nome: "Instagram", Icone: Instagram, pos: [["stream", "Instagram Feed"], ["profile_feed", "Feed do Perfil"], ["story", "Instagram Stories"], ["reels", "Instagram Reels"], ["profile_reels", "Reels do Perfil"], ["ig_search", "Pesquisa"]] },
   { id: "audience_network", nome: "Audience Network", Icone: Mundo, sub: "Anúncios em apps e sites parceiros", pos: [["classic", "Nativo, Banner e Intersticial", true], ["rewarded_video", "Vídeo com Recompensa", true], ["instream_video", "Vídeos In-stream", true]] },
-  { id: "messenger", nome: "Messenger", Icone: Messenger, pos: [["messenger_home", "Caixa de Entrada", true], ["sponsored_messages", "Mensagens Patrocinadas", true], ["story", "Stories", true]] }, // a Meta tirou messenger_home e story do Messenger (OCC 2025 e v26.0)
+  { id: "messenger", nome: "Messenger", Icone: IconMessageCircle, pos: [["messenger_home", "Caixa de Entrada", true], ["sponsored_messages", "Mensagens Patrocinadas", true], ["story", "Stories", true]] }, // a Meta tirou messenger_home e story do Messenger (OCC 2025 e v26.0)
 ];
 const livres = (p: Plataforma) => PLATAFORMAS.find((x) => x.id === p)!.pos.filter((x) => !x[2]).map((x) => x[0]);
 // Configurações Rápidas: cada uma troca a seleção inteira (o "Feed" em Stories e Reels é como na referência)
@@ -40,7 +40,7 @@ const RAPIDAS: [string, Posicoes][] = [
   ["Apenas Instagram", { instagram: livres("instagram") }],
   ["Apenas Facebook", { facebook: livres("facebook").filter((k) => k !== "notification") }],
 ];
-const DEVICES = [["mobile", "Dispositivos Móveis", Smartphone], ["desktop", "Desktop", Monitor]] as const;
+const DEVICES = [["mobile", "Dispositivos Móveis", IconDeviceMobile], ["desktop", "Desktop", IconDeviceDesktop]] as const;
 const GENEROS = [["all", "Todos"], ["1", "Masculino"], ["2", "Feminino"]] as const;
 type AudField = "customAudienceIds" | "excludedAudienceIds";
 const IDADES = Array.from({ length: 48 }, (_, i) => i + 18); // 18 a 65, como na referência
@@ -48,7 +48,7 @@ const IDADES = Array.from({ length: 48 }, (_, i) => i + 18); // 18 a 65, como na
 const POPULARES = [["BR", "Brazil"], ["US", "United States"], ["PT", "Portugal"], ["AR", "Argentina"], ["MX", "Mexico"]] as const;
 const TIPO: Record<string, string> = { country: "🌍 País", region: "📍 Estado/Região", city: "🏙️ Cidade" };
 const NOME: Record<Geo["type"], string> = { country: "País", region: "Estado/Região", city: "Cidade", country_group: "Continente/Grupo", neighborhood: "Bairro" };
-const ICONE: Record<Geo["type"], React.ComponentType<{ className?: string }>> = { country: Mundo, region: MapPin, city: Building2, country_group: Mundo, neighborhood: MapPin };
+const ICONE: Record<Geo["type"], React.ComponentType<{ className?: string }>> = { country: Mundo, region: IconMapPin, city: IconBuilding, country_group: Mundo, neighborhood: IconMapPin };
 // continentes e grupos de países da Meta (geo_locations.country_groups), na ordem da referência; ficam no topo da lista sem texto
 const GRUPOS = [["worldwide", "No mundo todo"], ["africa", "África"], ["asia", "Ásia"], ["europe", "Europa"], ["north_america", "América do Norte"], ["south_america", "América do Sul"], ["oceania", "Oceania"], ["caribbean", "Caribe"], ["central_america", "América Central"], ["mercosur", "Mercosul"], ["nafta", "NAFTA"], ["eea", "Espaço Econômico Europeu (EEE)"], ["gcc", "Conselho de Cooperação do Golfo (CCG)"], ["emerging_markets", "Mercados Emergentes"]] as const;
 const mundo = (g: Geo) => g.type === "country_group" && g.key === "worldwide";
@@ -184,7 +184,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
   };
 
   // grupos, depois países, estados e cidades, como na referência; o globo do grupo fica branco (ficha azul)
-  const geoItems = (l: Geo[], excluido?: boolean) => [...l].sort((a, b) => ORDEM_GEO[a.type] - ORDEM_GEO[b.type]).map((g) => { const I = excluido ? Ban : ICONE[g.type]; return { k: g.type + g.key, l: g.name, icon: <I className={cn("mr-1 size-3 shrink-0", !excluido && g.type !== "country_group" && "text-muted-foreground")} /> }; });
+  const geoItems = (l: Geo[], excluido?: boolean) => [...l].sort((a, b) => ORDEM_GEO[a.type] - ORDEM_GEO[b.type]).map((g) => { const I = excluido ? IconBan : ICONE[g.type]; return { k: g.type + g.key, l: g.name, icon: <I className={cn("mr-1 size-3 shrink-0", !excluido && g.type !== "country_group" && "text-muted-foreground")} /> }; });
   const exGeo = t.excludedGeo ?? [];
   const exInt = t.excludedInterests ?? [];
   const comps = t.behaviors ?? [];
@@ -232,7 +232,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
       onPick: (o: Opcao) => { if (o.f && !lista.some((i) => i.id === o.f!.key)) edit({ [campo]: [...lista, { id: o.f.key, name: o.f.name }] }); },
     };
   };
-  const icInteresse = <Lightbulb className="size-3 shrink-0" />, icComp = <Activity className="size-3 shrink-0" />;
+  const icInteresse = <IconBulb className="size-3 shrink-0" />, icComp = <Activity className="size-3 shrink-0" />;
 
   const locais = (
     <Box className={cn("space-y-2", neutra)}>
@@ -240,16 +240,16 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
       <div className="flex flex-wrap gap-2">
         <Fichas className="contents" tom="grupo" items={geoItems(t.geo.filter((g) => g.type === "country_group"))} onRemove={(k) => edit({ geo: t.geo.filter((g) => g.type + g.key !== k) })} />
         <Fichas className="contents" items={geoItems(t.geo.filter((g) => g.type !== "country_group"))} onRemove={(k) => edit({ geo: t.geo.filter((g) => g.type + g.key !== k) })} />
-        <Local lista={t.geo} first={first} onPick={addGeo("geo")} className={cn(mini, "border-dashed text-primary")}><Plus />Adicionar localização</Local>
+        <Local lista={t.geo} first={first} onPick={addGeo("geo")} className={cn(mini, "border-dashed text-primary")}><IconPlus />Adicionar localização</Local>
       </div>
       {t.geo.length > 0 && (t.geo.every(mundo)
         ? <p className="flex items-center gap-1 text-xs text-primary"><Mundo className="size-3" />Alcançando o mundo todo</p>
-        : <p className="text-xs text-muted-foreground"><Mundo className="inline size-3" /> País • <MapPin className="inline size-3" /> Estado • <Building2 className="inline size-3" /> Cidade</p>)}
+        : <p className="text-xs text-muted-foreground"><Mundo className="inline size-3" /> País • <IconMapPin className="inline size-3" /> Estado • <IconBuilding className="inline size-3" /> Cidade</p>)}
     </Box>
   );
   const faixa = (
     <Box className={cn("space-y-2", neutra)}>
-      <Titulo icon={Users}>Faixa Etária</Titulo>
+      <Titulo icon={IconUsers}>Faixa Etária</Titulo>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span className="flex items-center gap-2"><span className="w-12 text-xs font-medium text-muted-foreground">Mínima</span><Idade label="Idade mínima" value={t.ageMin} max={t.advantage ? 25 : 65} on={(v) => edit({ ageMin: v, ...(t.ageMax < v ? { ageMax: v } : {}), ...(t.advantage && t.ageRange && t.ageRange[0] < v ? { ageRange: [v, Math.max(v, t.ageRange[1])] as [number, number] } : {}) })} /></span>
         {/* sem Advantage+ a máxima é limite de verdade: fica aqui em Controles, não em Sugestões */}
@@ -271,7 +271,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
   );
   const genero = (tom: string) => (
     <Box className={cn("space-y-2", tom)}>
-      <Titulo icon={Users}>Gênero</Titulo>
+      <Titulo icon={IconUsers}>Gênero</Titulo>
       {botoesGenero((v) => edit({ gender: v }))}
     </Box>
   );
@@ -279,13 +279,13 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
     const op = (f: Found): Opcao => ({ value: f.key, label: f.name, on: locales.some((l) => String(l.id) === f.key), f });
     return (
       <Box className={cn("space-y-2", neutra)}>
-        <Titulo icon={Languages}>Idiomas{dica && <Info span text="Selecione idiomas específicos para atingir usuários que usam o Facebook nesses idiomas. Deixe vazio para todos os idiomas." />}</Titulo>
+        <Titulo icon={IconLanguage}>Idiomas{dica && <Info span text="Selecione idiomas específicos para atingir usuários que usam o Facebook nesses idiomas. Deixe vazio para todos os idiomas." />}</Titulo>
         <div className="flex flex-wrap gap-2">
           <Fichas className="contents" items={locales.map((l) => ({ k: String(l.id), l: l.name }))} onRemove={(k) => edit({ locales: locales.filter((l) => String(l.id) !== k) })} />
           <Escolher label="Adicionar idioma" className={cn(mini, "border-dashed text-primary")} width={280} busca="Buscar idioma..." vazio="Nenhum idioma encontrado."
             {...(todosIdiomas?.length ? { grupos: [{ items: todosIdiomas.map(op) }] } : { run: (q: string) => searchLocales(first, q), mapa: op })}
             onPick={(o) => !locales.some((l) => String(l.id) === o.value) && edit({ locales: [...locales, { id: Number(o.value), name: o.label }] })}>
-            <Plus />Adicionar
+            <IconPlus />Adicionar
           </Escolher>
         </div>
       </Box>
@@ -313,15 +313,15 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
   // o botão vira a caixa "Excluir Localizações" com a busca já aberta; Escape sem escolher volta ao botão
   const excluirLocal = (dica: boolean) => exGeoOpen || exGeo.length > 0 ? (
     <div className="space-y-2 rounded-[10px] bg-destructive/5 p-3">
-      <Titulo icon={Ban} iconClassName="text-destructive">Excluir Localizações{dica && <Info ajuda rotulo="Excluir Localizações" text="Exclua países, estados ou cidades onde você NÃO quer exibir seus anúncios." />}</Titulo>
+      <Titulo icon={IconBan} iconClassName="text-destructive">Excluir Localizações{dica && <Info ajuda rotulo="Excluir Localizações" text="Exclua países, estados ou cidades onde você NÃO quer exibir seus anúncios." />}</Titulo>
       <div className="flex flex-wrap gap-2">
         {/* removendo a última exclusão a caixa some e volta o botão */}
         <Fichas className="contents" tom="exclusaoLocal" prefixo="Remover exclusão de" items={geoItems(exGeo, true)} onRemove={(k) => { const resto = exGeo.filter((g) => g.type + g.key !== k); edit({ excludedGeo: resto }); if (!resto.length) setExGeoOpen(false); }} />
-        <Local excluir lista={exGeo} first={first} defaultOpen={!exGeo.length} onPick={addGeo("excludedGeo")} onClose={(escolheu) => { if (!escolheu && !exGeo.length) setExGeoOpen(false); }} className={cn(mini, "h-6 text-destructive")}><Plus />Excluir localização</Local>
+        <Local excluir lista={exGeo} first={first} defaultOpen={!exGeo.length} onPick={addGeo("excludedGeo")} onClose={(escolheu) => { if (!escolheu && !exGeo.length) setExGeoOpen(false); }} className={cn(mini, "h-6 text-destructive")}><IconPlus />Excluir localização</Local>
       </div>
     </div>
   ) : (
-    <div><button type="button" onClick={() => setExGeoOpen(true)} className={cn(mini, "text-destructive")}><Ban />Excluir localização</button></div>
+    <div><button type="button" onClick={() => setExGeoOpen(true)} className={cn(mini, "text-destructive")}><IconBan />Excluir localização</button></div>
   );
   const interesses = (tom: string) => (
     <Box className={cn("space-y-2", tom)}>
@@ -331,30 +331,30 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
           <Fichas className="contents" tom="roxo" items={comps.map((i) => ({ k: i.id, l: i.name, icon: icComp }))} onRemove={(k) => edit({ behaviors: comps.filter((i) => i.id !== k) })} />
         </div>
       )}
-      <Escolher {...segmentacao()} className={grande}><Plus className="mr-2 size-4" />Adicionar interesse ou comportamento</Escolher>
+      <Escolher {...segmentacao()} className={grande}><IconPlus className="mr-2 size-4" />Adicionar interesse ou comportamento</Escolher>
     </Box>
   );
   // o link vira a caixa tracejada "Excluir Segmentação", que não fecha
   const excluirInteresses = exIntOpen || exInt.length > 0 || exComp.length > 0 ? (
     <div className="space-y-2 rounded-[10px] border border-dashed border-red-800/30 bg-red-900/10 p-3">
-      <Titulo icon={Ban} iconClassName="text-destructive" className="text-xs text-destructive">Excluir Segmentação</Titulo>
+      <Titulo icon={IconBan} iconClassName="text-destructive" className="text-xs text-destructive">Excluir Segmentação</Titulo>
       {(exInt.length > 0 || exComp.length > 0) && (
         <div className="flex flex-wrap gap-2">
           <Fichas className="contents" tom="exclusao" prefixo="Remover exclusão de" items={exInt.map((i) => ({ k: i.id, l: i.name, icon: icInteresse }))} onRemove={(k) => edit({ excludedInterests: exInt.filter((i) => i.id !== k) })} />
           <Fichas className="contents" tom="exclusao" prefixo="Remover exclusão de" items={exComp.map((i) => ({ k: i.id, l: i.name, icon: icComp }))} onRemove={(k) => edit({ excludedBehaviors: exComp.filter((i) => i.id !== k) })} />
         </div>
       )}
-      <Escolher {...segmentacao(true)} className={cn(grande, "text-destructive")}><Plus className="mr-2 size-4" />Adicionar exclusão</Escolher>
+      <Escolher {...segmentacao(true)} className={cn(grande, "text-destructive")}><IconPlus className="mr-2 size-4" />Adicionar exclusão</Escolher>
     </div>
   ) : (
-    <button type="button" onClick={() => setExIntOpen(true)} className="flex items-center gap-1 px-3 text-xs text-muted-foreground transition-colors hover:text-destructive"><Ban className="size-3" />Excluir interesses ou comportamentos</button>
+    <button type="button" onClick={() => setExIntOpen(true)} className="flex items-center gap-1 px-3 text-xs text-muted-foreground transition-colors hover:text-destructive"><IconBan className="size-3" />Excluir interesses ou comportamentos</button>
   );
   const incluirInfo = "Com o Advantage+ ligado, a Meta usa estes públicos como sugestão e também alcança pessoas fora deles quando for provável melhorar a performance.";
 
   // modo "Limitar ainda mais": a caixa azul com "Sua sugestão" vira neutra quando a chave desliga (idade/gênero passam a ser limite)
   const faixaLimite = (
     <Box className={cn("space-y-3", sugIdade ? azul : neutra)}>
-      <Titulo icon={Users}>Faixa Etária{sugIdade && selo}</Titulo>
+      <Titulo icon={IconUsers}>Faixa Etária{sugIdade && selo}</Titulo>
       <div className="flex items-center gap-2">
         {sugIdade
           ? <Idade label="Idade sugerida mínima" value={sugMin} min={t.ageMin} on={(v) => edit({ ageRange: [v, Math.max(sugMax, v)] })} />
@@ -367,7 +367,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
   );
   const generoLimite = (
     <Box className={cn("space-y-3", generoSug ? azul : neutra)}>
-      <Titulo icon={Users}>Gênero{generoSug && selo}</Titulo>
+      <Titulo icon={IconUsers}>Gênero{generoSug && selo}</Titulo>
       {botoesGenero((v) => (!generoSug && v !== "all" ? travarGenero(v) : edit({ gender: v })))}
       <Sugestao on={generoSug} texto="Também alcançamos pessoas fora do gênero selecionado quando for provável melhorar a performance." onChange={(v) => (v || t.gender === "all" ? setGeneroSug(v) : travarGenero(t.gender))} />
     </Box>
@@ -377,17 +377,17 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
     <>
       {/* como na referência, o cartão do público tem p-4 e 12px entre o cabeçalho e o conteúdo.
           shortcut: o mb-3 mira o 1º div do Section; se o Section mudar, trocar por uma prop do cabeçalho */}
-      <Section title="Público-Alvo" icon={Target} iconClassName="size-5" className="pb-4 pt-4 [&>div:first-child]:mb-3"
+      <Section title="Público-Alvo" icon={IconTargetArrow} iconClassName="size-5" className="pb-4 pt-4 [&>div:first-child]:mb-3"
         right={
           <DicaAdvantage>
             <label className="flex cursor-pointer items-center gap-2">
               <Chave verde on={t.advantage} onChange={(v) => edit(v ? { advantage: true, ageRange: [t.ageMin, t.ageMax], ageMin: Math.min(t.ageMin, 25), ageMax: 65 } : semAdvantage)} label="Advantage+ público" />
-              <span className={cn("flex items-center gap-1 text-sm font-medium transition-colors", t.advantage ? "text-[#4ade80]" : "text-muted-foreground")}><Sparkles className="size-4" />Advantage+</span>
+              <span className={cn("flex items-center gap-1 text-sm font-medium transition-colors", t.advantage ? "text-[#4ade80]" : "text-muted-foreground")}><IconSparkles className="size-4" />Advantage+</span>
             </label>
           </DicaAdvantage>
         }>
         <div className="flex items-center gap-2">
-          <Select aria-label="Usar um público salvo" className={`${field} min-w-0 flex-1 text-muted-foreground`} value="" onChange={(e) => { const p = lk.presets.find((x) => x.id === e.target.value); if (p) { set({ targeting: p.data }); setUI({ customTargeting: p.name }); } }}>
+          <Select aria-label="Usar um público salvo" className={`${field} min-w-0 flex-1 text-muted-foreground`} value="" onChange={(e) => { const p = lk.presets.find((x) => x.id === e.target.value); if (p) { set({ targeting: p.data }); setUI({ tform: paraForm(p.data), customTargeting: p.name }); } }}>
             <option value="" className="text-muted-foreground">Usar um público salvo</option>
             {lk.presets.filter((p) => p.kind === "targeting").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </Select>
@@ -404,18 +404,18 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
               {excluirLocal(false)}
               {faixaLimite}
               {generoLimite}
-              <Publicos {...audProps} tom={neutra} icon={UserPlus} title="Incluir Públicos Personalizados" info={incluirInfo} field="customAudienceIds" />
-              <Publicos {...audProps} tom={neutra} icon={UserMinus} title="Excluir Públicos Personalizados" field="excludedAudienceIds" />
+              <Publicos {...audProps} tom={neutra} icon={IconUserPlus} title="Incluir Públicos Personalizados" info={incluirInfo} field="customAudienceIds" />
+              <Publicos {...audProps} tom={neutra} icon={IconUserMinus} title="Excluir Públicos Personalizados" field="excludedAudienceIds" />
               {interesses(neutra)}
               {excluirInteresses}
               {idiomas(false)}
             </div>
-            <button type="button" onClick={() => setLimitar(false)} className={cn(grande, "justify-center text-primary")}><Sparkles className="mr-2 size-3.5" />Mudar para configuração recomendada</button>
+            <button type="button" onClick={() => setLimitar(false)} className={cn(grande, "justify-center text-primary")}><IconSparkles className="mr-2 size-3.5" />Mudar para configuração recomendada</button>
           </>
         ) : (
           <>
             {/* com Advantage+ desligado, gênero, idiomas e públicos incluídos viram limites (Controles), como na referência */}
-            <Recolhivel icon={Settings} iconClassName="text-white/70" title="Controles" info={t.advantage ? "Configurações obrigatórias. Mesmo com Advantage+ ativo, não alcançaremos pessoas fora dessas configurações." : "Configurações obrigatórias. O público será limitado exatamente a essas configurações."}>
+            <Recolhivel icon={IconSettings} iconClassName="text-white/70" title="Controles" info={t.advantage ? "Configurações obrigatórias. Mesmo com Advantage+ ativo, não alcançaremos pessoas fora dessas configurações." : "Configurações obrigatórias. O público será limitado exatamente a essas configurações."}>
               {locais}
               {anunciante}
               {excluirLocal(true)}
@@ -425,21 +425,21 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
                 <>
                   <div className="grid gap-3 sm:grid-cols-2">{faixa}{genero(neutra)}</div>
                   {idiomas(true)}
-                  <Publicos {...audProps} tom={neutra} icon={UserPlus} title="Incluir Públicos Personalizados" info="Inclua públicos personalizados específicos para que seus anúncios sejam exibidos para as pessoas nesses públicos." field="customAudienceIds" />
+                  <Publicos {...audProps} tom={neutra} icon={IconUserPlus} title="Incluir Públicos Personalizados" info="Inclua públicos personalizados específicos para que seus anúncios sejam exibidos para as pessoas nesses públicos." field="customAudienceIds" />
                 </>
               )}
-              <Publicos {...audProps} tom={neutra} icon={UserMinus} title="Excluir Públicos Personalizados" info="Exclua públicos personalizados específicos (ex: compradores, leads) para não mostrar anúncios para eles." field="excludedAudienceIds" />
+              <Publicos {...audProps} tom={neutra} icon={IconUserMinus} title="Excluir Públicos Personalizados" info="Exclua públicos personalizados específicos (ex: compradores, leads) para não mostrar anúncios para eles." field="excludedAudienceIds" />
             </Recolhivel>
 
             <div className="py-1"><div className="h-px bg-border" /></div>
 
-            <Recolhivel icon={Lightbulb} iconClassName="text-blue-500" title="Sugestões de Público" infoClassName="max-w-[280px]" className={t.advantage ? undefined : "space-y-2"} info="Adicione interesses para orientar a IA do Meta. Com Advantage+ ativo, o sistema priorizará esses interesses antes de expandir para outros públicos.">
+            <Recolhivel icon={IconBulb} iconClassName="text-blue-500" title="Sugestões de Público" infoClassName="max-w-[280px]" className={t.advantage ? undefined : "space-y-2"} info="Adicione interesses para orientar a IA do Meta. Com Advantage+ ativo, o sistema priorizará esses interesses antes de expandir para outros públicos.">
               {t.advantage && (
                 <>
-                  <Publicos {...audProps} tom={azul} icon={UserPlus} title="Incluir Públicos Personalizados" info={incluirInfo} field="customAudienceIds" />
+                  <Publicos {...audProps} tom={azul} icon={IconUserPlus} title="Incluir Públicos Personalizados" info={incluirInfo} field="customAudienceIds" />
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Box className={cn("space-y-2", azul)}>
-                      <Titulo icon={Users}>Faixa Etária Sugerida</Titulo>
+                      <Titulo icon={IconUsers}>Faixa Etária Sugerida</Titulo>
                       <span className="flex items-center gap-2">
                         <Idade label="Idade sugerida mínima" value={sugMin} min={t.ageMin} on={(v) => edit({ ageRange: [v, Math.max(sugMax, v)] })} />
                         <span className="text-sm text-muted-foreground">-</span>
@@ -456,7 +456,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
 
             {t.advantage && (
               <button type="button" onClick={() => setLimitar(true)} className="flex w-full cursor-pointer items-center gap-2 rounded-[10px] border border-dashed border-primary/30 p-3 text-sm text-primary transition-colors hover:border-primary/50 hover:bg-primary/5">
-                <Settings className="size-4" /><span className="font-medium">Limitar ainda mais o alcance dos seus anúncios</span>
+                <IconSettings className="size-4" /><span className="font-medium">Limitar ainda mais o alcance dos seus anúncios</span>
               </button>
             )}
           </>
@@ -467,17 +467,17 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
         <button type="button" aria-expanded={advOpen} onClick={() => setAdvOpen(!advOpen)} className="flex h-[52px] w-full cursor-pointer items-start justify-between gap-3 px-4 pt-2.5 text-left text-[16px] font-semibold leading-6">
           <span className="flex items-center">
             Configurações Avançadas do Conjunto
-            {t.os && t.os !== "all" && <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs font-medium"><Smartphone className="size-3" />{t.os === "ios" ? "iOS" : "Android"}</span>}
+            {t.os && t.os !== "all" && <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs font-medium"><IconDeviceMobile className="size-3" />{t.os === "ios" ? "iOS" : "Android"}</span>}
           </span>
-          <ChevronDown className={cn("mt-1 size-4 shrink-0 transition-transform duration-150", advOpen && "rotate-180")} />
+          <IconChevronDown className={cn("mt-1 size-4 shrink-0 transition-transform duration-150", advOpen && "rotate-180")} />
         </button>
         {advOpen && (
           <div className="space-y-4 px-4 pb-4">
             <div>
-              <h3 className="mb-2 flex items-center gap-2 text-sm font-medium"><Sparkles className="size-4 text-primary" />Posicionamentos</h3>
+              <h3 className="mb-2 flex items-center gap-2 text-sm font-medium"><IconSparkles className="size-4 text-primary" />Posicionamentos</h3>
               <div className="rounded-[10px] border border-border bg-linear-to-r from-primary/5 to-primary/10 p-4">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="flex items-center gap-3 text-sm font-medium"><span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Sparkles className="size-5" /></span><span className="flex items-center">Advantage+ Posicionamentos<Info ajuda rotulo="Advantage+ Posicionamentos" text="Meta otimiza automaticamente onde seus anúncios aparecem" /></span></span>
+                  <span className="flex items-center gap-3 text-sm font-medium"><span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><IconSparkles className="size-5" /></span><span className="flex items-center">Advantage+ Posicionamentos<Info ajuda rotulo="Advantage+ Posicionamentos" text="Meta otimiza automaticamente onde seus anúncios aparecem" /></span></span>
                   {/* desligar começa sem nada marcado, como na referência */}
                   <Chave on={auto} label="Posicionamentos Advantage+" onChange={(v) => edit({ platforms: [], positions: v ? undefined : {} })} />
                 </div>
@@ -487,7 +487,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
               <div className="space-y-2">
                 <span className="block text-xs font-medium text-muted-foreground">Configurações Rápidas</span>
                 <div className="flex flex-wrap gap-2">
-                  {RAPIDAS.map(([l, v], i) => <Button key={l} type="button" variant="outline" className="h-8 text-xs has-[>svg]:px-2.5" onClick={() => setPosicoes(v)}>{i === 0 && <CheckCheck className="mr-1 size-3.5" />}{l}</Button>)}
+                  {RAPIDAS.map(([l, v], i) => <Button key={l} type="button" variant="outline" className="h-8 text-xs has-[>svg]:px-2.5" onClick={() => setPosicoes(v)}>{i === 0 && <IconChecks className="mr-1 size-3.5" />}{l}</Button>)}
                 </div>
               </div>
             )}
@@ -520,7 +520,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
                 </div>
               </div>
               <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-accent pt-2">
-                <span className="flex items-center gap-2 text-sm font-medium"><Wifi className="size-4 text-muted-foreground" />Apenas Wi-Fi</span>
+                <span className="flex items-center gap-2 text-sm font-medium"><IconWifi className="size-4 text-muted-foreground" />Apenas Wi-Fi</span>
                 <Chave on={!!t.wifiOnly} label="Apenas Wi-Fi" onChange={(v) => edit({ wifiOnly: v || undefined })} />
               </label>
             </div>
@@ -534,7 +534,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
             )}
             {!auto && !PLATAFORMAS.some((p) => marcadas(p.id).length) && (
               <div role="alert" className="flex items-start gap-2 rounded-[10px] border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
-                <InfoCircle className="mt-0.5 size-4 shrink-0" />
+                <IconInfoCircle className="mt-0.5 size-4 shrink-0" />
                 <div><p className="font-semibold">Posicionamentos inválidos:</p><p className="mt-0.5">Selecione pelo menos um posicionamento válido</p></div>
               </div>
             )}
@@ -565,7 +565,7 @@ function CartaoPlataforma({ p, ativa, marcadas, onChange }: { p: (typeof PLATAFO
         </span>
         <span className="flex items-center gap-2">
           <span className={cn("inline-flex shrink-0 items-center rounded-full border border-transparent px-2 py-0.5 text-xs font-medium text-white", marcadas.length ? "bg-[rgb(234,81,83)]" : "bg-destructive/60")}>{marcadas.length}/{p.pos.length}</span>
-          <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-150", aberto && "rotate-180")} />
+          <IconChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-150", aberto && "rotate-180")} />
         </span>
       </button>
       {aberto && (
@@ -658,10 +658,10 @@ function SalvarPreset({ dados }: { dados: () => Record<string, unknown> }) {
 // "+ Adicionar público" (360px) + atualizar; os públicos vêm de cada conta (com mais de uma, o nome da conta vira o grupo).
 // Como na referência: as fichas ficam numa linha acima dos botões, a lista continua aberta ao escolher e o escolhido fica apagado;
 // personalizados e semelhantes em grupos separados, com o tamanho embaixo do nome
-function Publicos({ icon, title, info, tom, field: f, accounts, lk, aud, load, patch }: { icon: LucideIcon; title: string; info?: string; tom: string; field: AudField; accounts: NonNullable<Draft["accounts"]>; lk: StepProps["lk"]; aud: Record<string, Found[] | string>; load: (id: string) => Promise<void>; patch: (id: string, p: Partial<NonNullable<Draft["accounts"]>[number]>) => void }) {
+function Publicos({ icon, title, info, tom, field: f, accounts, lk, aud, load, patch }: { icon: React.ComponentType<{ className?: string }>; title: string; info?: string; tom: string; field: AudField; accounts: NonNullable<Draft["accounts"]>; lk: StepProps["lk"]; aud: Record<string, Found[] | string>; load: (id: string) => Promise<void>; patch: (id: string, p: Partial<NonNullable<Draft["accounts"]>[number]>) => void }) {
   const semConta = !accounts.length;
   const nome = (acc: string, id: string) => { const au = aud[acc]; return (Array.isArray(au) ? au.find((x) => x.key === id)?.name : undefined) ?? id; };
-  const fichas = accounts.flatMap((a) => (a[f] ?? []).map((id) => ({ k: `${a.adAccountId}|${id}`, l: nome(a.adAccountId, id), icon: <Users className="size-3.5 shrink-0 text-violet-500" /> })));
+  const fichas = accounts.flatMap((a) => (a[f] ?? []).map((id) => ({ k: `${a.adAccountId}|${id}`, l: nome(a.adAccountId, id), icon: <IconUsers className="size-3.5 shrink-0 text-violet-500" /> })));
   const carregar = (todas: boolean) => { for (const a of accounts) if (todas || !(a.adAccountId in aud)) void load(a.adAccountId); };
   const alternar = (k: string) => {
     const [acc, id] = k.split("|");
@@ -674,7 +674,7 @@ function Publicos({ icon, title, info, tom, field: f, accounts, lk, aud, load, p
     const conta = accounts.length > 1 ? lk.accounts.find((x) => x.id === a.adAccountId)?.name ?? a.adAccountId : null;
     return ([false, true] as const).map((sem) => ({
       label: conta ? (sem ? `${conta} · Públicos Semelhantes` : conta) : sem ? "Públicos Semelhantes" : "Públicos Personalizados",
-      items: (Array.isArray(au) ? au : []).filter((x) => semelhante(x) === sem).map((x) => ({ value: `${a.adAccountId}|${x.key}`, label: x.name, sub: x.detail, on: ids.includes(x.key), icon: sem ? <UsersRound className="size-3.5 shrink-0 text-blue-500" /> : <Users className="size-3.5 shrink-0 text-violet-500" /> })),
+      items: (Array.isArray(au) ? au : []).filter((x) => semelhante(x) === sem).map((x) => ({ value: `${a.adAccountId}|${x.key}`, label: x.name, sub: x.detail, on: ids.includes(x.key), icon: sem ? <UsersRound className="size-3.5 shrink-0 text-blue-500" /> : <IconUsers className="size-3.5 shrink-0 text-violet-500" /> })),
     }));
   });
   const erros = [...new Set(accounts.map((a) => aud[a.adAccountId]).filter((x): x is string => typeof x === "string"))];
@@ -685,10 +685,10 @@ function Publicos({ icon, title, info, tom, field: f, accounts, lk, aud, load, p
       <Fichas className="gap-1.5" items={fichas} onRemove={alternar} />
       <div className="flex items-center gap-1">
         <Escolher manter className={mini} width={360} busca="Buscar públicos..." grupos={grupos} aviso={aviso} vazio="Nenhum público encontrado." disabled={semConta} title={semConta ? "Selecione uma conta no passo Campanha." : undefined} onOpen={() => carregar(false)} onPick={(o) => alternar(o.value)}>
-          <Plus />Adicionar público
+          <IconPlus />Adicionar público
         </Escolher>
         <Balao text="Atualizar lista de públicos do Meta">
-          <button type="button" aria-label="Atualizar lista de públicos do Meta" disabled={semConta} onClick={() => carregar(true)} className={cn(mini, "w-7 justify-center px-0 [&_svg]:size-3.5")}><RefreshCw /></button>
+          <button type="button" aria-label="Atualizar lista de públicos do Meta" disabled={semConta} onClick={() => carregar(true)} className={cn(mini, "w-7 justify-center px-0 [&_svg]:size-3.5")}><IconRefresh /></button>
         </Balao>
       </div>
     </Box>

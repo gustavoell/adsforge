@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { requireMember } from "@/lib/auth/require-member";
 import { connectionAuth } from "@/lib/meta/catalogs";
@@ -5,6 +6,8 @@ import { graphIds } from "@/lib/meta/pixels";
 import { createClient } from "@/lib/supabase/server";
 import { situacaoPixel, type ContaAlvo, type Situacao } from "./pixel-rules";
 import { PixelsView, type PixelRow } from "./pixels-view";
+
+export const metadata: Metadata = { title: "Pixels" };
 
 export default async function PixelsPage() {
   await connection(); // dados por requisição
@@ -28,14 +31,15 @@ export default async function PixelsPage() {
   }
   const situacao: Record<string, Situacao> = {};
   const bmDe: Record<string, { id: string; name: string }> = {};
+  const falhas: string[] = []; // perfis sem leitura (token vencido, Meta fora do ar): o topo avisa, em vez de dizer só "Lido às"
   await Promise.all([...grupos].map(async ([cid, g]) => {
     const a = await connectionAuth(cid);
-    if (!a) return;
+    if (!a) { falhas.push(cid); return; }
     await Promise.all([
       graphIds<{ last_fired_time?: string }>(a, [...g.pixels], "last_fired_time")
-        .then((r) => { for (const [id, v] of Object.entries(r)) situacao[id] = situacaoPixel(v.last_fired_time); }, () => {}),
+        .then((r) => { for (const [id, v] of Object.entries(r)) situacao[id] = situacaoPixel(v.last_fired_time); }, () => { falhas.push(cid); }),
       graphIds<{ business?: { id: string; name: string } }>(a, g.contas, "business{id,name}")
-        .then((r) => { for (const [id, v] of Object.entries(r)) if (v.business) bmDe[id] = v.business; }, () => {}),
+        .then((r) => { for (const [id, v] of Object.entries(r)) if (v.business) bmDe[id] = v.business; }, () => { falhas.push(cid); }),
     ]);
   }));
 
@@ -50,5 +54,5 @@ export default async function PixelsPage() {
     fb: (c.fb_account_id as string).replace(/^act_/, ""), name: (c.nickname || c.name) as string,
     bmId: bmDe[c.fb_account_id]?.id ?? null, bmName: bmDe[c.fb_account_id]?.name ?? null, ativa: c.status === "ativa",
   }));
-  return <PixelsView rows={rows} contas={alvos} situacao={situacao} dono={me.role === "dono"} perfis={perfis} lidoEm={new Date().toISOString()} />;
+  return <PixelsView rows={rows} contas={alvos} situacao={situacao} dono={me.role === "dono"} perfis={perfis} lidoEm={new Date().toISOString()} falhou={falhas.length > 0} />;
 }

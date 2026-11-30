@@ -1,6 +1,7 @@
 "use client";
 import { Popover } from "@base-ui/react/popover";
-import { Check, ChevronDown, Search, type LucideIcon } from "lucide-react";
+import { Check, Search } from "lucide-react";
+import { IconChevronDown } from "@/components/icons/tabler";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -12,7 +13,7 @@ export type GrupoBusca = { label?: string; items: ItemBusca[]; fixo?: boolean };
 // `iconVazio`: o gatilho mostra o ícone também com o valor vazio (o padrão do evento); na lista o item vazio nunca tem ícone
 export function ListaBusca({ value, onChange, grupos, placeholder, busca, label, icon: Icon, iconClass, iconVazio, width = 300, vazio = "Nenhum resultado.", checkClass }: {
   value: string; onChange: (v: string) => void; grupos: GrupoBusca[]; placeholder: string; busca: string; label: string;
-  icon?: LucideIcon; iconClass?: string; iconVazio?: boolean; width?: number; vazio?: string; checkClass?: string;
+  icon?: React.ComponentType<{ className?: string }>; iconClass?: string; iconVazio?: boolean; width?: number; vazio?: string; checkClass?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState(""); // como na referência, a busca continua ao fechar e reabrir
@@ -33,7 +34,7 @@ export function ListaBusca({ value, onChange, grupos, placeholder, busca, label,
       <Popover.Trigger role="combobox" aria-label={label} className={cn("flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-[8px] border border-input bg-input/30 px-3 py-1.5 text-left text-sm font-medium shadow-xs outline-none transition-[color,box-shadow] hover:bg-input/50 hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50", !value && "text-muted-foreground")}>
         {sel && Icon && (sel.value || iconVazio) && <Icon className={cn("size-3.5 shrink-0", iconClass)} />}
         <span className="min-w-0 flex-1 break-words">{sel?.label ?? (value || placeholder)}</span>
-        <ChevronDown className="size-3.5 shrink-0 opacity-50" />
+        <IconChevronDown className="size-3.5 shrink-0 opacity-50" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={4} className="z-[70]">

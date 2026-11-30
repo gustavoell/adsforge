@@ -1,12 +1,16 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { canAct } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
 import { accountBlock, defaultTForm } from "@/lib/bulk/plan";
 import { noPayment } from "@/lib/contas";
+import { paraForm } from "@/lib/publicos";
 import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { Draft, Lookups, UI } from "./types";
 import { Wizard } from "./wizard";
+
+export const metadata: Metadata = { title: "Nova Campanha" };
 
 export default async function CriarCampanhaPage({ searchParams }: { searchParams: Promise<{ rascunho?: string }> }) {
   await connection(); // dados por requisição
@@ -45,5 +49,7 @@ export default async function CriarCampanhaPage({ searchParams }: { searchParams
 
   const d = draft.data && draft.data.status === "draft" ? draft.data : null;
   const { _ui, ...config } = ((d?.config ?? {}) as Draft & { _ui?: Partial<UI> });
-  return <Wizard lk={lk} jobId={d?.id} initial={config} initialUI={{ groupOf: {}, tform: defaultTForm, ..._ui }} />;
+  // lote publicado antes de o _ui ser guardado: o formulário do Público sai da própria segmentação, não do padrão
+  const tform = config.targeting ? paraForm(config.targeting) : defaultTForm;
+  return <Wizard lk={lk} jobId={d?.id} initial={config} initialUI={{ groupOf: {}, tform, ..._ui }} />;
 }

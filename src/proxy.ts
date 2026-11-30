@@ -24,6 +24,18 @@ export async function proxy(request: NextRequest) {
     url.search = "";
     return NextResponse.redirect(url);
   }
+  // quem já entrou e abre /login (ou o membro que abre /sem-acesso) vai para o app; só GET, porque a server action do login
+  // (reivindicarDono) posta em /login já com a sessão. Sem laço: o requireMember só manda para /sem-acesso quem não é membro
+  const path = request.nextUrl.pathname;
+  const membro = async () => !!(await sb.from("members").select("user_id").eq("user_id", user!.id).maybeSingle()).data;
+  if (user && request.method === "GET" && (path === "/login" || (path === "/sem-acesso" && (await membro())))) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/dashboard";
+    url.search = "";
+    const r = NextResponse.redirect(url);
+    response.cookies.getAll().forEach((c) => r.cookies.set(c)); // sessão renovada acima
+    return r;
+  }
   return response;
 }
 

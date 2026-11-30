@@ -56,3 +56,23 @@ describe("preset de texto: URL como no passo Anúncios", () => {
     for (const ruim of ["abc", "ftp://a.com", "http://a b"]) expect(presetSchemas.text.safeParse({ ...txt, url: ruim }).success).toBe(false);
   });
 });
+
+describe("Usar um público salvo / Reutilizar configuração no assistente", () => {
+  it("o formulário volta igual ao que gerou a segmentação (ida e volta do buildTargeting)", () => {
+    const form = {
+      ...defaultTForm, ageMin: 25, ageMax: 55, gender: "1" as const,
+      excludedGeo: [{ type: "city" as const, key: "9", name: "Recife", country: "BR" }], locales: [{ id: 24, name: "24" }],
+      excludedInterests: [{ id: "5", name: "Golfe" }], devices: ["mobile" as const], os: "ios" as const, wifiOnly: true,
+      platforms: ["facebook", "instagram"], positions: { facebook: ["feed"], instagram: ["stream", "story"] },
+    };
+    const t = buildTargeting(form);
+    expect(buildTargeting(paraForm(t))).toEqual(t);
+    expect(paraForm(t)).toMatchObject({ ageMin: 25, ageMax: 55, positions: { facebook: ["feed"], instagram: ["stream", "story"] }, geo: [{ key: "BR", name: "Brasil" }] });
+  });
+  it("Advantage+ com faixa sugerida e manual sem nada marcado continuam iguais; automático não vira manual", () => {
+    for (const f of [{ ...defaultTForm, advantage: true, ageRange: [30, 50] as [number, number] }, { ...defaultTForm, positions: {} }, defaultTForm]) {
+      expect(buildTargeting(paraForm(buildTargeting(f)))).toEqual(buildTargeting(f));
+    }
+    expect(paraForm(buildTargeting(defaultTForm))).not.toHaveProperty("positions");
+  });
+});

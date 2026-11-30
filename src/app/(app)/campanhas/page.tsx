@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { canAct, canView } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
@@ -10,6 +11,8 @@ import { formatMinor } from "@/lib/naming";
 import { createClient } from "@/lib/supabase/server";
 import { parseRange } from "./range";
 import { CampanhasView, type Row } from "./table";
+
+export const metadata: Metadata = { title: "Campanhas" };
 
 const LEVELS = {
   campaign: { path: "campaigns", id: "campaign_id", fields: "name,status,effective_status,daily_budget,lifetime_budget,objective,bid_strategy" },
@@ -52,7 +55,7 @@ export default async function CampanhasPage({ searchParams }: { searchParams: Pr
     const t = await accountToken(c.id, me, false);
     if (typeof t === "string") return void errors.push(`${c.name}: ${t}`);
     const cur = t.currency;
-    if (!cur) return void errors.push(`${c.name}: moeda da conta desconhecida; sincronize as contas em Perfis.`);
+    if (!cur) return void errors.push(`${c.name}: moeda da conta desconhecida; sincronize as contas em Perfis Facebook.`);
     const act = `act_${t.fb.replace(/^act_/, "")}`;
     const filtering = (l: Level) => [{ field: "effective_status", operator: "IN", value: effectiveFilter(l) }];
     // contagem barata dos níveis (limit 0 + summary); falha aqui só zera o contador
@@ -85,7 +88,7 @@ export default async function CampanhasPage({ searchParams }: { searchParams: Pr
         });
       }
     } catch (e) {
-      errors.push(`${c.name}: ${e instanceof MetaError ? (e.kind === "auth" ? "perfil expirado; reconecte em Perfis." : e.userMessage) : "falha ao buscar na Meta."}`);
+      errors.push(`${c.name}: ${e instanceof MetaError ? (e.kind === "auth" ? "perfil expirado; reconecte em Perfis Facebook." : e.userMessage) : "falha ao buscar na Meta."}`);
     }
   }));
   rows.sort((a, b) => b.spend - a.spend);

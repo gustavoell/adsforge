@@ -1,5 +1,7 @@
 export const MB = 1024 * 1024;
 export const LIMITS = { image: 30 * MB, video: 4096 * MB };
+// tamanho em MB de 1024 com ponto, como a lista de criativos do assistente (formato da referência): o mesmo arquivo mostra o mesmo número em toda tela
+export const tamanho = (n: number | null) => (n == null ? "—" : n >= 1024 * MB ? `${(n / MB / 1024).toFixed(2)} GB` : `${(n / MB).toFixed(2)} MB`);
 // importação por URL passa por disco no servidor: teto menor (shortcut: sem streaming direto ao Storage)
 export const URL_VIDEO_LIMIT = 500 * MB;
 

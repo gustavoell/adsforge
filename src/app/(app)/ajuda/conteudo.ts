@@ -20,7 +20,7 @@ export const artigos: Artigo[] = [
     "- Contas: Perfis e os ativos (contas de anúncio, páginas, catálogos e pixels).",
     "- Gestão de anúncios: Campanhas, Fila de processamento, Biblioteca de mídia, Públicos e Presets.",
     "- Aprendizado: Tutoriais e esta Central de ajuda.",
-    "- Relatórios: Métricas e Histórico. Configurações aparece só para o dono da equipe.",
+    "Métricas abre pelo botão Métricas em Campanhas; o Histórico, pelo Ver todas da Atividade recente no Dashboard e pelo sino do topo; Conta, Equipe (só para o dono) e Notificações ficam no menu do seu nome, no canto do topo.",
     "O botão azul Criar campanha, no topo do menu, abre o assistente de criação.",
   ] },
   { slug: "primeira-campanha", titulo: "Criar sua primeira campanha em 5 passos", tema: "primeiros-passos", body: [

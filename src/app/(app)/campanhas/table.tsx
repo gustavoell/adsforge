@@ -226,7 +226,7 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
           {truncado && <p className="text-sm text-muted-foreground">Mostrando as primeiras 15 contas; escolha contas para ver as outras.</p>}
           {errors.map((e) => <p key={e} className="rounded-lg bg-destructive/10 p-2 text-sm text-destructive">{e}</p>)}
           {reprovados > 0 && <p className="rounded-lg bg-destructive/10 p-2 text-sm text-destructive">{reprovados} {reprovados === 1 ? "item reprovado" : "itens reprovados"}; o motivo aparece embaixo do nome.</p>}
-          <DataTable id={`campanhas-${level}`} columns={colunas} rows={shown} rowKey={(r) => r.id} empty={<><span className="block text-sm text-foreground">Nenhuma campanha encontrada</span><span className="block text-xs">Tente ajustar os filtros ou criar um novo item</span></>} />
+          <DataTable id={`campanhas-${level}`} columns={colunas} rows={shown} rowKey={(r) => r.id} empty={<><span className="block text-sm text-foreground">{level === "campaign" ? "Nenhuma campanha encontrada" : level === "adset" ? "Nenhum conjunto encontrado" : "Nenhum anúncio encontrado"}</span><span className="block text-xs">Tente ajustar os filtros ou criar um novo item</span></>} />
         </div>
       </div>
     </section>

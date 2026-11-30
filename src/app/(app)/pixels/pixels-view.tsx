@@ -20,7 +20,7 @@ const SELO: Record<Situacao, string> = { recebendo: "bg-emerald-500/15 text-emer
 const COLS = "grid-cols-[minmax(0,1fr)_170px_220px_150px]";
 
 // um pixel pode estar em várias contas: a lista agrupa por pixel e mostra "onde está"
-export function PixelsView({ rows, contas, situacao, dono, perfis, lidoEm }: { rows: PixelRow[]; contas: ContaAlvo[]; situacao: Record<string, Situacao>; dono: boolean; perfis: string[]; lidoEm: string }) {
+export function PixelsView({ rows, contas, situacao, dono, perfis, lidoEm, falhou }: { rows: PixelRow[]; contas: ContaAlvo[]; situacao: Record<string, Situacao>; dono: boolean; perfis: string[]; lidoEm: string; falhou?: boolean }) {
   const router = useRouter();
   const [aba, setAba] = useState<"pixels" | "contas">("pixels");
   const [q, setQ] = useState("");
@@ -95,7 +95,7 @@ export function PixelsView({ rows, contas, situacao, dono, perfis, lidoEm }: { r
         </span>
       </div>
       <div className="flex items-center justify-between gap-2 text-[13px]">
-        <span suppressHydrationWarning>{contas.length} {contas.length === 1 ? "conta lida" : "contas lidas"} · Lido às {new Date(lidoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
+        <span suppressHydrationWarning>{contas.length} {contas.length === 1 ? "conta lida" : "contas lidas"} · Lido às {new Date(lidoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}{falhou && <span className="text-[#fbbf24]"> · A Meta não respondeu para algum perfil; confira o token em Perfis Facebook</span>}</span>
         <Button variant="outline" className={filtroBtn} onClick={() => router.refresh()}><RefreshCw /> Ler de novo</Button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -150,7 +150,7 @@ export function PixelsView({ rows, contas, situacao, dono, perfis, lidoEm }: { r
                       <span className="block truncate text-[12px] text-muted-foreground">{p.bms.length ? p.bms.join(", ") : "Sem BM"}</span>
                     </span>
                   </button>
-                  <span>{situacao[p.id] && <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[12px]", SELO[situacao[p.id]])}><span className="size-1.5 rounded-full bg-current" />{SITUACAO_LABEL[situacao[p.id]]}</span>}</span>
+                  <span>{situacao[p.id] ? <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[12px]", SELO[situacao[p.id]])}><span className="size-1.5 rounded-full bg-current" />{SITUACAO_LABEL[situacao[p.id]]}</span> : <span className="text-[12px] text-muted-foreground" title="A Meta não respondeu; confira o token do perfil em Perfis Facebook">Não lido</span>}</span>
                   <span className="text-[13px] text-muted-foreground">{p.contas.length} {p.contas.length === 1 ? "conta" : "contas"} · {p.bms.length} BM</span>
                   <span className="flex justify-end">{dono && <MenuCompartilhar onPick={(t) => abrir(t, p.id)} />}</span>
                 </div>

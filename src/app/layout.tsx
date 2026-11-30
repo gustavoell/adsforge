@@ -6,7 +6,8 @@ import "./globals.css";
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "AdsForge",
+  // "AdsForge | Fila de Processamento": cada página dá só o nome da tela
+  title: { default: "AdsForge", template: "AdsForge | %s" },
   description: "Criação em massa de campanhas Meta Ads",
 };
 

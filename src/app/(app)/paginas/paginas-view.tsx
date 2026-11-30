@@ -42,7 +42,8 @@ export function PaginasView({ rows, dono }: { rows: PaginaRow[]; dono: boolean }
     {
       id: "pagina", header: "Página", sortable: true, sortValue: (r) => r.name,
       cell: (r) => (
-        <div className="flex w-[296px] items-center gap-3 py-1.5">
+        // 296px da referência; em 1366 com o menu aberto encolhe (as outras colunas somam ~1100px) para a Origem caber sem rolar
+        <div className="flex w-[clamp(220px,calc(100vw-1100px),296px)] items-center gap-3 py-1.5">
           {r.picture
             // eslint-disable-next-line @next/next/no-img-element
             ? <img src={r.picture} alt="" loading="lazy" className="size-9 shrink-0 rounded-full object-cover" />

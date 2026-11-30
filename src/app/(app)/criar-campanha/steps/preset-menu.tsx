@@ -1,10 +1,10 @@
 "use client";
 import { Dialog } from "@base-ui/react/dialog";
 import { Menu } from "@base-ui/react/menu";
-import { Check, ChevronDown, Loader2, X } from "lucide-react";
+import { Check, Loader2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { IconBookmark, IconDeviceFloppy } from "@/components/icons/tabler";
+import { IconBookmark, IconChevronDown, IconDeviceFloppy } from "@/components/icons/tabler";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { PresetOpt } from "../types";
@@ -53,7 +53,7 @@ export function PresetMenu({ presets, aplicado, onAplicar, onLimpar, dados, onSa
         {/* aberto sem hover, como na referência (clicar de novo fecha pelo clique fora) */}
         <Menu.Trigger className={cn(buttonVariants({ variant: "outline" }), "h-8 w-[180px] justify-between gap-2 px-2.5 data-[popup-open]:pointer-events-none")}>
           <span className="flex min-w-0 items-center gap-2"><IconBookmark className="size-4 text-muted-foreground" /><span className="truncate">{atual?.name ?? "Selecionar preset"}</span></span>
-          <ChevronDown className="size-4 text-muted-foreground" />
+          <IconChevronDown className="size-4 text-muted-foreground" />
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Positioner align="start" sideOffset={4} className="z-50 outline-none">

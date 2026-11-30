@@ -23,7 +23,8 @@ export function MultiSelect({ label, options, value, onChange, emptyLabel }: {
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id]);
   return (
     <div ref={ref} className="relative">
-      <Button type="button" variant="outline" aria-expanded={open} aria-controls={panel} aria-label={label} onClick={() => setOpen(!open)}>
+      {/* largura mínima do "Escolher contas": ao marcar, o botão (alinhado à direita) não encolhe e o painel aberto não pula */}
+      <Button type="button" variant="outline" className="min-w-40 justify-between" aria-expanded={open} aria-controls={panel} aria-label={label} onClick={() => setOpen(!open)}>
         {value.length ? `${label} (${value.length})` : emptyLabel ?? label} <ChevronDown />
       </Button>
       {open && (

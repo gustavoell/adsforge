@@ -56,6 +56,8 @@ export function Modal({
   if (!mounted || !host) return null;
   const last = !steps || step >= steps.length - 1;
   const stepped = !!steps && step > 0;
+  // janela só de leitura (a ação final só fecha): "Cancelar" ao lado de "Fechar" faria a mesma coisa
+  const soLeitura = !steps && onFinish === onClose;
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape" && !busy) { e.stopPropagation(); onClose(); return; }
@@ -82,7 +84,7 @@ export function Modal({
             <div className="min-h-0 overflow-y-auto">{children}</div>
             {erro}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button variant="outline" onClick={onClose} disabled={busy}>{cancelLabel}</Button>
+              {!soLeitura && <Button variant="outline" onClick={onClose} disabled={busy}>{cancelLabel}</Button>}
               <Button onClick={onFinish} disabled={busy || finishDisabled}>{busy ? "Aguarde..." : finishLabel}</Button>
             </div>
             <button type="button" aria-label="Fechar" onClick={onClose} disabled={busy} className="absolute right-4 top-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 disabled:pointer-events-none"><X className="size-4" /></button>
@@ -111,7 +113,7 @@ export function Modal({
           <div key={step} className="animate-in fade-in-0 slide-in-from-right-2 flex-1 overflow-y-auto px-6 py-5 duration-200">{children}</div>
           {erro}
           <div className="flex items-center justify-between gap-2 border-t border-white/8 px-6 py-4">
-            <Button variant="ghost" onClick={stepped ? onBack : onClose} disabled={busy}>{stepped ? "Voltar" : "Cancelar"}</Button>
+            {stepped || !soLeitura ? <Button variant="ghost" onClick={stepped ? onBack : onClose} disabled={busy}>{stepped ? "Voltar" : "Cancelar"}</Button> : <span />}
             {last
               ? <Button onClick={onFinish} disabled={busy || finishDisabled}>{busy ? "Aguarde..." : finishLabel}</Button>
               : <Button onClick={onNext} disabled={nextDisabled}>Próximo</Button>}

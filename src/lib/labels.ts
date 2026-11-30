@@ -10,7 +10,38 @@ export const ACTIONS: Record<string, string> = {
   "conexao.adicionar": "Perfil adicionado", "conexao.remover": "Perfil removido", "conexao.sincronizar": "Perfil sincronizado",
   "conta.editar": "Conta editada", "conta.limpeza": "Limpeza de campanhas", "conta.nome": "Nome alterado", "equipe.convidar": "Membro convidado", "equipe.liberar_contas": "Contas liberadas", "equipe.mudar_papel": "Papel alterado", "equipe.remover": "Membro removido",
   "conexao.renomear": "Perfil renomeado", "meta.exclusao_dados": "Pedido de exclusão de dados", "conta.importar_apelidos": "Apelidos importados", "conta.pixels": "Pixels lidos", "conta.sincronizar_criador": "Contas sincronizadas", "lote.reutilizar": "Lote reutilizado", "midia.excluir.storage": "Arquivo removido do armazenamento", "midia.pasta.criar": "Pasta criada", "midia.pasta.excluir": "Pasta excluída", "midia.pasta.mover": "Pasta movida", "midia.pasta.renomear": "Pasta renomeada", "midia.enviar": "Mídia enviada", "midia.excluir": "Mídia excluída", "midia.importar": "Mídia importada", "midia.mover": "Mídia movida", "midia.renomear": "Mídia renomeada", "pixel.compartilhar": "Pixel compartilhado",
-  "preset.excluir": "Preset excluído", "publico.criar": "Público criado", "publico.editar": "Público editado", "publico.excluir": "Público excluído",
+  "preset.criar": "Preset criado", "preset.editar": "Preset editado", "preset.excluir": "Preset excluído",
+  "lote.lixeira": "Lote movido para a lixeira", "lote.restaurar": "Lote restaurado", "publico.criar": "Público criado", "publico.editar": "Público editado", "publico.excluir": "Público excluído",
 };
 export const tipoLabel = (t: string | null) => (t ? TIPOS[t] ?? "Outro" : "—");
-export const actionLabel = (a: string) => ACTIONS[a] ?? (a.startsWith("midia.") ? "Ação de mídia" : "Outra ação");
+// coluna Detalhe do Histórico: o JSON gravado pelo logActivity vira "Itens: 3 · Contas: 1"; chave sem rótulo aparece como está
+const CHAVES: Record<string, string> = {
+  total: "Itens", done: "Sucesso", failed: "Falhas", contas: "Contas", ativar: "Ativar", status: "Status", error: "Erro", erro: "Erro", erros: "Erros", falha: "Falha",
+  detail: "Detalhe", name: "Nome", nome: "Nome", kind: "Tipo", tipo: "Tipo", email: "E-mail", papel: "Papel", origem: "Origem", destino: "Destino", host: "Site",
+  perfis: "Perfis", conexoes: "Perfis", conexao: "Perfil", feitas: "Feitas", puladas: "Puladas", parou: "Parou", ok: "Ok", atualizadas: "Atualizadas", nao_encontradas: "Não encontradas",
+  acao: "Ação", codigo: "Código", bm: "BM", paths: "Arquivos", ids: "Itens", itens: "Itens", accountId: "Conta",
+};
+const VALORES: Record<string, Record<string, string>> = {
+  status: { done: "Concluído", failed: "Com falha", canceled: "Cancelado", partial: "Parcial" },
+  kind: { text: "Texto", targeting: "Público", campaign: "Campanha", naming: "Nomenclatura" },
+};
+const UUID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i; // id longo: os 8 primeiros bastam para achar (o id inteiro fica no title do Alvo)
+export function detalheTexto(d: unknown): string {
+  if (d == null || d === "") return "";
+  if (typeof d !== "object") return String(d);
+  return Object.entries(d).flatMap(([k, v]) => {
+    if (v == null || v === "") return [];
+    const val = typeof v === "boolean" ? (v ? "Sim" : "Não") : Array.isArray(v) ? String(v.length) : typeof v === "object" ? detalheTexto(v) : VALORES[k]?.[String(v)] ?? (UUID.test(String(v)) ? String(v).slice(0, 8) : String(v));
+    return val ? [`${CHAVES[k] ?? k}: ${val}`] : [];
+  }).join(" · ");
+}
+
+// o rótulo diz que deu certo ("Perfil sincronizado"); com result "erro" a frase muda para não dizer o contrário do que houve
+const FALHAS: Record<string, string> = {
+  "conexao.sincronizar": "Falha ao sincronizar o perfil", "conta.sincronizar_criador": "Falha ao sincronizar as contas", "conta.pixels": "Falha ao ler os pixels",
+  "lote.publicar": "Falha ao publicar o lote", "bulk.concluir": "Lote concluído com falhas", "midia.enviar": "Falha ao enviar a mídia", "midia.importar": "Falha ao importar a mídia",
+};
+export const actionLabel = (a: string, result?: string | null) => {
+  const ok = ACTIONS[a] ?? (a.startsWith("midia.") ? "Ação de mídia" : "Outra ação");
+  return result === "erro" ? FALHAS[a] ?? `Falha: ${ok}` : ok;
+};

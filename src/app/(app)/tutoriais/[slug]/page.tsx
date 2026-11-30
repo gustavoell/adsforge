@@ -1,8 +1,13 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { ArrowLeft, PlayCircle } from "lucide-react";
 import { artigos, artigosDoTema, temas } from "../../ajuda/conteudo";
+import Loading from "../../loading";
 import { CopiarLink } from "../copiar-link";
+
+export const metadata: Metadata = { title: "Tutoriais" };
 
 export function generateStaticParams() {
   return artigos.map((a) => ({ slug: a.slug }));
@@ -10,7 +15,12 @@ export function generateStaticParams() {
 
 const btn = "inline-flex h-9 flex-1 items-center justify-center rounded-lg border border-border bg-secondary text-sm font-medium hover:bg-muted";
 
-export default async function AssistirPage({ params }: { params: Promise<{ slug: string }> }) {
+// partialPrefetching: o params é lido dentro do Suspense, para a navegação mostrar a casca na hora (aviso "encountered URL data")
+export default function AssistirPage({ params }: { params: Promise<{ slug: string }> }) {
+  return <Suspense fallback={<Loading />}><Assistir params={params} /></Suspense>;
+}
+
+async function Assistir({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const artigo = artigos.find((a) => a.slug === slug);
   if (!artigo) notFound();

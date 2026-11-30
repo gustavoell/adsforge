@@ -23,7 +23,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
   ]);
   const notices = (log ?? []).map((r) => ({
     id: r.id as string, ok: r.result === "ok", at: r.created_at as string,
-    title: `${actionLabel(r.action)} · ${tipoLabel(r.target_type)}${r.result === "erro" ? " (erro)" : ""}`,
+    title: `${actionLabel(r.action, r.result)} · ${tipoLabel(r.target_type)}`,
     text: (r.actor_name as string | null) ?? "",
   }));
   // moldura escura com a área de conteúdo "flutuando" arredondada, como no painel de referência:

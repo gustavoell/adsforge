@@ -1,11 +1,12 @@
 "use client";
 import { Popover } from "@base-ui/react/popover";
-import { Check, ChevronsUpDown, CreditCard, Search } from "lucide-react";
+import { Check, ChevronsUpDown, Search } from "lucide-react";
 import { Fragment, useMemo, useRef, useState } from "react";
 import { utcOffsetLabel } from "@/lib/tz";
 import { cn } from "@/lib/utils";
 import type { AccountOpt } from "../types";
 import { Dica } from "@/components/dica";
+import { IconCreditCardOff } from "@/components/icons/tabler";
 
 const MAX = 100;
 // selo da referência: pílula de 16px, 10/500
@@ -118,7 +119,7 @@ export function AccountPicker({ id, accounts, selected, onChange }: { id?: strin
                         {a.noPayment && (
                           <span className={cn(pill, "rounded-[5px] border-border bg-muted text-muted-foreground")}>
                             {/* cartão riscado */}
-                            <CreditCard className="size-3"><path d="m2 2 20 20" /></CreditCard> Pagamento não verificado
+                            <IconCreditCardOff className="size-3" /> Pagamento não verificado
                           </span>
                         )}
                         {st && (a.status === "ativa"

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
 import { requireMember } from "@/lib/auth/require-member";
@@ -5,6 +6,8 @@ import type { Preset } from "@/lib/db-types";
 import { createClient } from "@/lib/supabase/server";
 import { excluirPreset, salvarPreset } from "./actions";
 import { PresetForm } from "./preset-form";
+
+export const metadata: Metadata = { title: "Presets" };
 
 const abas = [
   ["naming", "Nomes"],

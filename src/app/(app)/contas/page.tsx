@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { requireMember } from "@/lib/auth/require-member";
 import type { AdAccount, BusinessRow } from "@/lib/db-types";
 import { createClient } from "@/lib/supabase/server";
 import { ContasView, type ContaRow, type LimpezaRow } from "./contas-view";
+
+export const metadata: Metadata = { title: "Contas de Anúncio" };
 
 // Gasto hoje/ontem ficou de fora: exigiria uma chamada de insights por conta a cada abertura da tela.
 export default async function ContasPage() {

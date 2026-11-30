@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { CheckCircle2, ChevronRight, ListChecks, ShieldCheck, TrendingUp, Wallet, XCircle } from "lucide-react";
 import Link from "next/link";
@@ -11,6 +12,8 @@ import { approvalRate } from "@/lib/meta/manage";
 import { createClient } from "@/lib/supabase/server";
 import { CreatedChart } from "./chart";
 import { Kpi } from "./kpi";
+
+export const metadata: Metadata = { title: "Dashboard" };
 
 const SAMPLE = 100; // anúncios mais recentes consultados na Meta para a taxa de aprovação
 const card = "rounded-[14px] border border-border bg-card p-5";
@@ -100,7 +103,7 @@ export default async function DashboardPage() {
                       <span>{ha(r.created_at)}</span>
                       <ChevronRight className="ml-auto size-4" />
                     </div>
-                    <p className="mt-1 text-[13px] font-bold">{actionLabel(r.action)} <span className="font-normal text-muted-foreground">{tipoLabel(r.target_type)}</span></p>
+                    <p className="mt-1 text-[13px] font-bold">{actionLabel(r.action, r.result)} <span className="font-normal text-muted-foreground">{tipoLabel(r.target_type)}</span></p>
                     {r.actor_name && <p className="text-xs text-muted-foreground">{r.actor_name}</p>}
                   </li>
                 ))}
@@ -118,5 +121,6 @@ export default async function DashboardPage() {
 function ha(iso: string) {
   // eslint-disable-next-line react-hooks/purity -- componente de servidor: roda uma vez por requisição
   const m = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
-  return m < 60 ? `há ${m}min` : m < 1440 ? `há ${Math.floor(m / 60)}h` : `há ${Math.floor(m / 1440)}d`;
+  // compacto como a Atividade Recente da referência ("há 22h", "há 2d"); "agora" no lugar de "há 0min"
+  return m < 1 ? "agora" : m < 60 ? `há ${m}min` : m < 1440 ? `há ${Math.floor(m / 60)}h` : `há ${Math.floor(m / 1440)}d`;
 }

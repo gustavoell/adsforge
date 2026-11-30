@@ -62,7 +62,17 @@ const normalize = (c: Draft): Draft => ({
   ...(c.texts ? { texts: { ...c.texts, primaryTexts: c.texts.primaryTexts.map((s) => s.trim()), headlines: c.texts.headlines.map((s) => s.trim()), descriptions: c.texts.descriptions.map((s) => s.trim()) } } : {}),
 });
 
-export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Lookups; jobId?: string; initial: Draft; initialUI: UI }) {
+type WizardProps = { lk: Lookups; jobId?: string; initial: Draft; initialUI: UI };
+
+// cacheComponents guarda a tela anterior escondida (Activity): sem a chave, "Reutilizar configuração" e "Continuar editando"
+// reabriam o assistente velho (outro rascunho no estado, revisão aberta). O bfcacheId muda a cada push vindo de outra tela e
+// fica igual quando o salvar só troca o ?rascunho= e no voltar/avançar do navegador
+export function Wizard(p: WizardProps) {
+  const { bfcacheId } = useRouter();
+  return <Assistente key={bfcacheId} {...p} />;
+}
+
+function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [visited, setVisited] = useState<ReadonlySet<number>>(() => new Set([0]));
@@ -136,7 +146,7 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
   useEffect(() => {
     const aviso = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", aviso);
-    return () => { window.removeEventListener("beforeunload", aviso); setStep(0); };
+    return () => { window.removeEventListener("beforeunload", aviso); setStep(0); setRevisao(false); }; // voltar pelo navegador não reabre a revisão
   }, []);
 
   // no último passo o resumo se calcula sozinho; qualquer edição zera `preview` e recalcula

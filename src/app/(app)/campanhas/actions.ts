@@ -13,7 +13,7 @@ const fbIdSchema = z.string().regex(/^\d{5,25}$/, "Objeto inválido.");
 
 const erro = (e: unknown) =>
   e instanceof MetaError
-    ? e.kind === "auth" ? "O perfil expirou; reconecte em Perfis."
+    ? e.kind === "auth" ? "O token do perfil expirou ou é inválido; reconecte em Perfis Facebook."
       : e.kind === "rate_limit" ? "A Meta limitou as chamadas; aguarde um instante."
       : e.kind === "temporary" ? "A Meta não respondeu direito; confira no Gerenciador antes de repetir."
       : e.userMessage

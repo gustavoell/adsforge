@@ -1,6 +1,7 @@
 "use client";
 import { Popover } from "@base-ui/react/popover";
-import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { IconCalendar } from "@/components/icons/tabler";
 import { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -49,7 +50,7 @@ export function DataBotao({ value, onChange, vazio, min, hoje, disabled, label }
   return (
     <Popover.Root open={open} onOpenChange={abrir}>
       <Popover.Trigger disabled={disabled} aria-label={label} className={cn("inline-flex h-9 min-w-0 flex-1 cursor-pointer items-center justify-between gap-1.5 rounded-[8px] border border-input bg-input/30 px-2.5 text-left text-xs shadow-xs outline-none transition-[color,box-shadow] hover:bg-input/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50", disabled && "text-muted-foreground")}>
-        <span className="flex min-w-0 items-center gap-1.5 truncate"><Calendar className="size-3.5 shrink-0" />{value ? dataCurta(value) : vazio}</span>
+        <span className="flex min-w-0 items-center gap-1.5 truncate"><IconCalendar className="size-3.5 shrink-0" />{value ? dataCurta(value) : vazio}</span>
         <ChevronDown className="size-3.5 shrink-0 opacity-50" />
       </Popover.Trigger>
       <Popover.Portal>

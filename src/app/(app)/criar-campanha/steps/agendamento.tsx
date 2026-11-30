@@ -1,6 +1,7 @@
 "use client";
 import { AlertDialog } from "@base-ui/react/alert-dialog";
-import { ArrowRight, CalendarClock, CalendarDays, CircleCheck, Clock, DollarSign, Globe, Hourglass, Info, TriangleAlert, Zap } from "lucide-react";
+import { ArrowRight, Globe } from "lucide-react";
+import { IconAlertTriangle, IconBolt, IconCalendarClock, IconCalendarDue, IconCircleCheck, IconClock, IconCurrencyDollar, IconHourglass, IconInfoCircle } from "@/components/icons/tabler";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { agoraEm, MIN_DURACAO, minutos } from "@/lib/bulk/wizard";
@@ -109,7 +110,7 @@ function Grade({ value, onChange }: { value: Horas; onChange: (h: Horas) => void
           ))}
         </div>
       </div>
-      {!on.size && <div className="flex items-center gap-2 px-1 text-xs text-[#fbbf24]"><Info className="size-3.5 shrink-0" /><span>Selecione ao menos um horário.</span></div>}
+      {!on.size && <div className="flex items-center gap-2 px-1 text-xs text-[#fbbf24]"><IconInfoCircle className="size-3.5 shrink-0" /><span>Selecione ao menos um horário.</span></div>}
     </>
   );
 }
@@ -143,11 +144,11 @@ export function Agendamento({ cfg, set, contaTz }: Pick<StepProps, "cfg" | "set"
   const diaHora = (v: string | undefined, campo: "start" | "end", t: string) => { const d = v?.slice(0, 10) ?? hoje; if (d) upd(campo === "start" ? { start: `${d}T${t}` } : { end: `${d}T${t}` }); };
 
   return (
-    <Section title="Agendamento" icon={CalendarClock} iconClassName="size-4 text-foreground">
+    <Section title="Agendamento" icon={IconCalendarClock} iconClassName="size-4 text-foreground">
       {/* a referência separa os blocos do agendamento por 16px (a Section usa 12) */}
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-3">
-          <span className="flex items-center gap-2 text-sm font-medium"><Clock className="size-4 text-primary" />Programação</span>
+          <span className="flex items-center gap-2 text-sm font-medium"><IconClock className="size-4 text-primary" />Programação</span>
           {/* rótulo solto como na referência: só a chave liga/desliga */}
           <div className="flex items-center gap-2">
             <span className="text-xs font-medium text-muted-foreground">Data de término</span>
@@ -174,7 +175,7 @@ export function Agendamento({ cfg, set, contaTz }: Pick<StepProps, "cfg" | "set"
           <div className="space-y-2 rounded-[10px] bg-accent/30 p-3">
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">Início<InfoTip text={"Com \"Agora\", a campanha entra em veiculação assim que o Facebook aprovar. Sem ele, escolha data e horário de início."} label="Início" /></span>
-              <button type="button" aria-pressed={!cur.start} onClick={() => upd({ start: cur.start || !amanha ? undefined : `${amanha}T00:01` })} className={cn("inline-flex h-7 cursor-pointer items-center gap-1 rounded-[8px] px-2.5 text-xs font-medium outline-none transition-[color,box-shadow] focus-visible:ring-[3px] focus-visible:ring-ring/50", cur.start ? "border border-input bg-input/30 shadow-xs hover:bg-input/50" : "bg-primary text-primary-foreground hover:bg-primary/90")}><Zap className="size-3.5" />Agora</button>
+              <button type="button" aria-pressed={!cur.start} onClick={() => upd({ start: cur.start || !amanha ? undefined : `${amanha}T00:01` })} className={cn("inline-flex h-7 cursor-pointer items-center gap-1 rounded-[8px] px-2.5 text-xs font-medium outline-none transition-[color,box-shadow] focus-visible:ring-[3px] focus-visible:ring-ring/50", cur.start ? "border border-input bg-input/30 shadow-xs hover:bg-input/50" : "bg-primary text-primary-foreground hover:bg-primary/90")}><IconBolt className="size-3.5" />Agora</button>
             </div>
             <div className="flex gap-2">
               <DataBotao label="Início" value={cur.start?.slice(0, 10)} vazio="Agora" min={hoje} hoje={hoje} onChange={(d) => upd({ start: `${d}T${cur.start?.slice(11, 16) || "00:01"}` })} />
@@ -193,7 +194,7 @@ export function Agendamento({ cfg, set, contaTz }: Pick<StepProps, "cfg" | "set"
 
         {dur > 0 && !curta && (
           <div className="flex items-center gap-2 rounded-[10px] border border-primary/20 bg-primary/5 px-3 py-2">
-            <Hourglass className="size-4 shrink-0 text-primary" />
+            <IconHourglass className="size-4 shrink-0 text-primary" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-primary">Duração: {duracao(dur)}</p>
               {passou && <p className="text-[10px] text-muted-foreground">* O início já passou, e a campanha começará imediatamente.</p>}
@@ -203,7 +204,7 @@ export function Agendamento({ cfg, set, contaTz }: Pick<StepProps, "cfg" | "set"
         {curta && (
           <div role="alert" className="flex flex-col gap-2 rounded-lg border border-[#fbbf24]/30 bg-[#fbbf24]/10 p-3 text-[#fbbf24]">
             <div className="flex items-start gap-2">
-              <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+              <IconAlertTriangle className="mt-0.5 size-4 shrink-0" />
               <div>
                 <p className="text-sm font-medium">Duração mínima de 24 horas</p>
                 <p className="text-xs">{dur <= 0 ? "O término está antes do início. Ajuste a data ou o horário de término." : `A janela configurada mede ${hm(dur)}; faltam ${hm(MIN_DURACAO - dur)} para o mínimo.`}</p>
@@ -219,7 +220,7 @@ export function Agendamento({ cfg, set, contaTz }: Pick<StepProps, "cfg" | "set"
         )}
         {passou && (
           <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-destructive">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+            <IconAlertTriangle className="mt-0.5 size-4 shrink-0" />
             <div>
               <p className="text-sm font-medium">Esse horário já passou</p>
               <p className="text-xs opacity-80">O horário de início já passou em todas as contas selecionadas. Escolha um horário futuro ou a data de amanhã.</p>
@@ -228,7 +229,7 @@ export function Agendamento({ cfg, set, contaTz }: Pick<StepProps, "cfg" | "set"
         )}
 
         <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
-          <Info className="size-3.5 shrink-0" />
+          <IconInfoCircle className="size-3.5 shrink-0" />
           <span>
             {cur.start ? linha(cur.start) : <><span className="font-medium text-foreground">Agora</span> {now ? `${linha(agoraEm(now))}:${segundos(now)}` : "…"}</>}
             {cur.end ? <><ArrowRight className="mx-1.5 inline size-3 text-primary" />{linha(cur.end)}</> : <span className="ml-1 text-[#fbbf24]">(contínuo)</span>}
@@ -238,14 +239,14 @@ export function Agendamento({ cfg, set, contaTz }: Pick<StepProps, "cfg" | "set"
 
         <div className="space-y-4 border-t border-border pt-4">
           <div className="flex items-center justify-between gap-3">
-            <span className="flex items-center gap-2 text-sm font-medium"><Clock className="size-4 text-primary" />Horários de veiculação</span>
+            <span className="flex items-center gap-2 text-sm font-medium"><IconClock className="size-4 text-primary" />Horários de veiculação</span>
             <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">Veicular só em horários específicos
               <span className="inline-flex scale-90"><Switch on={!!h} disabled={!podeHoras && !h} label="Veicular só em horários específicos" onChange={(v) => { ultima.current = undefined; if (!v) upd({ hours: undefined }); else if (falta.length) setDlg(true); else upd({ hours: HORAS_PADRAO }); }} /></span>
             </label>
           </div>
           {!!falta.length && (
             <button type="button" disabled={!podeHoras} onClick={() => setDlg(true)} className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#fbbf24]/30 bg-[#fbbf24]/10 px-2 py-1 text-left text-[#fbbf24] transition-colors hover:bg-[#fbbf24]/20 disabled:cursor-not-allowed">
-              <TriangleAlert className="size-3.5 shrink-0" /><span className="min-w-0 text-[11px] leading-snug">Requer {falta.join(" e ")}</span>
+              <IconAlertTriangle className="size-3.5 shrink-0" /><span className="min-w-0 text-[11px] leading-snug">Requer {falta.join(" e ")}</span>
             </button>
           )}
           {h && !falta.length && (
@@ -276,13 +277,13 @@ export function Agendamento({ cfg, set, contaTz }: Pick<StepProps, "cfg" | "set"
               <AlertDialog.Description render={<div />} className="space-y-3 text-sm text-muted-foreground">
                 <span className="block">Veicular só em horários específicos exige que a campanha tenha estas configurações. Deseja ativá-las agora?</span>
                 <ul className="space-y-1.5">
-                  {falta.map((f) => <li key={f} className="flex items-center gap-2 text-sm text-foreground">{f === "Data de término" ? <CalendarDays className="size-4 shrink-0 text-primary" /> : <DollarSign className="size-4 shrink-0 text-primary" />}{f}</li>)}
+                  {falta.map((f) => <li key={f} className="flex items-center gap-2 text-sm text-foreground">{f === "Data de término" ? <IconCalendarDue className="size-4 shrink-0 text-primary" /> : <IconCurrencyDollar className="size-4 shrink-0 text-primary" />}{f}</li>)}
                 </ul>
               </AlertDialog.Description>
             </div>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <AlertDialog.Close render={<Button variant="outline" className="px-4" />}>Cancelar</AlertDialog.Close>
-              <Button onClick={ativar}><CircleCheck className="mr-1.5" />Ativar e continuar</Button>
+              <Button onClick={ativar}><IconCircleCheck className="mr-1.5" />Ativar e continuar</Button>
             </div>
           </AlertDialog.Popup>
         </AlertDialog.Portal>

@@ -1,5 +1,4 @@
 "use client";
-import { type LucideIcon } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Dica } from "@/components/dica";
 import { cn } from "@/lib/utils";
@@ -39,7 +38,7 @@ export function InfoTip({ text, label, open, onOpenChange }: { text: React.React
 }
 
 // cartão de seção: título 16/600 (entrelinha 24) com ícone, (?) opcional e ação à direita (título centrado nela); 18px até o conteúdo, 12px entre blocos
-export function Section({ title, hint, icon: Icon, iconClassName, info, right, className, children }: { title: React.ReactNode; hint?: string; icon?: LucideIcon; iconClassName?: string; info?: React.ReactNode; right?: React.ReactNode; className?: string; children: React.ReactNode }) {
+export function Section({ title, hint, icon: Icon, iconClassName, info, right, className, children }: { title: React.ReactNode; hint?: string; icon?: React.ComponentType<{ className?: string }>; iconClassName?: string; info?: React.ReactNode; right?: React.ReactNode; className?: string; children: React.ReactNode }) {
   return (
     <section className={cn("rounded-[14px] border border-border bg-card px-4 pb-3.5 pt-2.5 shadow-sm", className)}>
       <div className="mb-[18px] flex min-h-6 items-center justify-between gap-3">
@@ -110,6 +109,9 @@ const VARS: Var[] = [
   ["{n}", "Sequencial", "Número que incrementa a cada registro (01, 02, 03...)", CIANO],
   ["{seq_global}", "Sequencial global", "Número único em toda a sua operação, que nunca reinicia entre lotes", ROXO],
   ["{campanha_n}", "Campanha nº", "Número da campanha no lote (dinâmico)", CIANO],
+  // a Nomenclatura do conjunto insere estas duas; sem elas a pílula do Nome do Conjunto sairia crua
+  ["{conjunto_n}", "Conjunto", "Número do conjunto na campanha (dinâmico)", AZUL],
+  ["{criativos}", "Criativos", "Nomes dos arquivos [N1][N2] (dinâmico)", VERDE],
   ["{pixel}", "Pixel", "ID do pixel da conta (dinâmico)", ROXO],
   ["{objetivo}", "Objetivo", "Objetivo da campanha (dinâmico)", ROXO],
   ["{lote}", "ID da Fila", "Identificador do lote na Fila", ROXO],

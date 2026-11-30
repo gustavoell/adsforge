@@ -156,7 +156,7 @@ export function Uploader({ pasta, uploadLabel = "Upload", uploadClassName, compa
               <p className="text-lg font-medium">{sobre ? "Solte os arquivos aqui" : "Arraste e solte seus arquivos"}</p>
               <p className="text-sm text-muted-foreground">ou clique para selecionar</p>
               <p className="text-sm text-muted-foreground">Imagens (JPG, PNG, WebP) / Vídeos (MP4, MOV)</p>
-              <p className="text-xs text-muted-foreground">Imagens até {LIMITS.image / MB}MB, vídeos até {LIMITS.video / MB}MB</p>
+              <p className="text-xs text-muted-foreground">Imagens até {LIMITS.image / MB} MB, vídeos até {LIMITS.video / MB / 1024} GB</p>
             </div>
             {linhas.length > 0 && (
               <ul className="space-y-1 text-sm" aria-live="polite">

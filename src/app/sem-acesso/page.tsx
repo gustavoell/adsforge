@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { Logo } from "@/components/logo";
 import { SignOutButton } from "@/components/sign-out-button";
+
+export const metadata: Metadata = { title: "Sem acesso" };
 
 export default function SemAcessoPage() {
   return (

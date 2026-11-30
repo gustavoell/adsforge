@@ -22,7 +22,7 @@ describe("formato Meta", () => {
     expect(t).toMatchObject({ geo_locations: { countries: ["BR"] }, age_min: 18, age_max: 65, genders: [2], publisher_platforms: ["instagram"], targeting_automation: { advantage_audience: 1 } });
     const back = paraForm(t);
     expect(back).toMatchObject({ gender: "2", interests: [{ id: "6003", name: "Moda" }], advantage: true, platforms: ["instagram"], ageMin: 18, ageMax: 65 });
-    expect(back.geo).toEqual([{ type: "country", key: "BR", name: "BR" }]);
+    expect(back.geo).toEqual([{ type: "country", key: "BR", name: "Brasil" }]);
   });
   it("editar preserva chaves que o formulário não controla e troca as controladas", () => {
     const t = mesclar({ excluded_geo_locations: { countries: ["US"] }, age_min: 30, genders: [1] }, defaultTForm);
@@ -31,7 +31,7 @@ describe("formato Meta", () => {
     expect(t.genders).toBeUndefined();
   });
   it("resumo para a tabela", () => {
-    expect(resumo(mesclar(null, form))).toMatchObject({ locais: "BR", idade: "18–65", genero: "Mulheres", interesses: 1, advantage: true, posicionamentos: "Instagram" });
+    expect(resumo(mesclar(null, form))).toMatchObject({ locais: "Brasil", idade: "18–65", genero: "Mulheres", interesses: 1, advantage: true, posicionamentos: "Instagram" });
     expect(resumo({})).toMatchObject({ locais: "—", genero: "Todos", posicionamentos: "Automáticos" });
   });
 });

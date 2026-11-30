@@ -199,7 +199,7 @@ export function CompartilharPixel({ alvo, onClose, pixels, contas, bms }: {
 
 export function FiltroBm({ bms, value, onChange }: { bms: [string, string][]; value: string; onChange: (v: string) => void }) {
   return (
-    <Select aria-label="BM" className={selectClass} value={value} onChange={(e) => onChange(e.target.value)}>
+    <Select aria-label="BM" className={cn(selectClass, "h-8")} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">Todas as BMs</option>
       {bms.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       <option value={SEM_BM}>Sem BM</option>

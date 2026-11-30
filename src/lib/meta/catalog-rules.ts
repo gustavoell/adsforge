@@ -20,7 +20,7 @@ export function filtrarCatalogos(rows: Catalogo[], q: string, bm: string): Catal
 // recebe o MetaError (forma estrutural, para não puxar o cliente de rede)
 export function mensagemCatalogo(e: unknown): string {
   const m = e && typeof e === "object" && "kind" in e ? (e as { kind: string; userMessage?: string }) : null;
-  if (m?.kind === "auth") return "Perfil expirado; reconecte em Perfis.";
+  if (m?.kind === "auth") return "Perfil expirado; reconecte em Perfis Facebook.";
   if (m?.kind === "permission") return "Sem permissão de catálogo. Reconecte o perfil liberando a permissão catalog_management (ou dê acesso de catálogos ao usuário do sistema na BM).";
   return m?.userMessage || "Falha ao falar com a Meta.";
 }

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { requireMember } from "@/lib/auth/require-member";
 import type { Media, MediaFolder } from "@/lib/db-types";
@@ -5,6 +6,8 @@ import { PAGE_SIZES } from "@/lib/table";
 import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { MidiaView } from "./midia-view";
+
+export const metadata: Metadata = { title: "Biblioteca de Mídia" };
 
 const COLS = "id,folder_id,name,kind,storage_path,size_bytes,width,height,mime_type,duration_sec,status,error";
 
