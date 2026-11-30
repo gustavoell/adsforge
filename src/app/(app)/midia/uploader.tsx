@@ -130,7 +130,7 @@ export function Uploader({ pasta, uploadLabel = "Upload", uploadClassName, compa
       <input ref={input} type="file" multiple hidden accept=".jpg,.jpeg,.png,.webp,.mp4,.mov" onChange={(e) => { void enviar([...(e.target.files ?? [])]); e.target.value = ""; }} />
       {/* os textos "Google Drive" e uploadLabel ficam no botão: o estado vazio do passo 1 aciona estes botões pelo texto */}
       <Dica text="Trazer do Google Drive">
-        <Button type="button" variant="outline" className={compact ? "h-8 w-[133px]" : uploadClassName ? "h-8 px-2.5" : undefined} disabled={busy} onClick={abrirDrive}><DriveLogo className="mr-2 size-4" />Google Drive</Button>
+        <Button type="button" variant="outline" className={compact ? "h-8 w-[133px]" : uploadClassName ? "h-8 px-2.5" : undefined} disabled={busy} onClick={abrirDrive}><DriveLogo className={cn("size-4", !compact && uploadClassName ? "mr-1.5" : "mr-2")} />Google Drive</Button>
       </Dica>
       <Button type="button" disabled={busy} className={compact ? "h-8 w-[94px]" : uploadClassName} onClick={abrirUpload}><Upload className="mr-2" />{uploadLabel}</Button>
 

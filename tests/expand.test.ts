@@ -138,6 +138,20 @@ describe("expand: payloads", () => {
     expect(paris).toMatchObject({ dsa_beneficiary: "Loja X" });
     expect((paris.targeting as { geo_locations: { cities: unknown[] } }).geo_locations.cities).toEqual([{ key: "2", name: "Paris" }]);
     expect(fora).not.toHaveProperty("dsa_payor");
+    // bairro também perde o país interno
+    const bairro = of(run({ dsa, targeting: { geo_locations: { neighborhoods: [{ key: "7", name: "Marais", country: "FR" }] } } }), "adset")[0].payload;
+    expect(bairro).toMatchObject({ dsa_beneficiary: "Loja X", targeting: { geo_locations: { neighborhoods: [{ key: "7", name: "Marais" }] } } });
+  });
+  it("posicionamento manual sem nada marcado é recusado", () => {
+    const r = bulkConfigSchema.safeParse({ ...base, targeting: { ...base.targeting, publisher_platforms: [] } });
+    expect(r.success ? [] : r.error.issues.map((i) => i.message)).toContain("Posicionamentos inválidos: Selecione pelo menos um posicionamento válido");
+    expect(bulkConfigSchema.safeParse({ ...base, targeting: { ...base.targeting, publisher_platforms: ["facebook"], facebook_positions: ["feed"] } }).success).toBe(true);
+  });
+  it("{criativos}: campanha com o 1º criativo, conjunto com os dele entre colchetes, anúncio com o seu", () => {
+    const r = run({ adsPerCreative: 2, creatives: ["a", "b"], naming: { campaign: "C {criativos}", adset: "S {criativos}", ad: "A {criativos}" } });
+    expect(of(r, "campaign")[0].name).toBe("C va");
+    expect(of(r, "adset")[0].name).toBe("S [va][vb]");
+    expect(of(r, "ad").map((i) => i.name)).toEqual(["A [va]", "A [va]", "A [vb]", "A [vb]"]);
   });
   it("nome truncado vira warning", () => {
     const r = run({ naming: { ...base.naming, campaign: "x".repeat(500) } });

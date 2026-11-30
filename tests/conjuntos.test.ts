@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { expand } from "@/lib/bulk/expand";
 import { buildTargeting, defaultTForm, propagatePixel } from "@/lib/bulk/plan";
-import { bulkConfigSchema, type BulkConfig } from "@/lib/bulk/schema";
+import { bulkConfigSchema, targetsEU, type BulkConfig } from "@/lib/bulk/schema";
 import { stepIssue } from "@/lib/bulk/wizard";
 import { wallToIso } from "@/lib/tz";
 
@@ -72,9 +72,32 @@ describe("expand: conjunto (passo 3)", () => {
     expect(adsets({ schedule: { start: "2026-12-01T12:00:00.000Z" } })[0].payload.start_time).toBe("2026-12-01T12:00:00.000Z");
   });
   it("horários de veiculação", () => {
-    const p = adsets({ budget: { mode: "CBO", amount: 50, type: "lifetime" }, schedule: { end: "2026-12-10T18:00", tz: "account", hours: { days: [1, 2, 3], startHour: 8, endHour: 22 } } })[0].payload;
+    const hours = { tz: "ADVERTISER" as const, blocks: [{ days: [1, 2, 3], startHour: 8, endHour: 22 }] };
+    const p = adsets({ budget: { mode: "CBO", amount: 50, type: "lifetime" }, schedule: { end: "2026-12-10T18:00", tz: "account", hours } })[0].payload;
     expect(p.pacing_type).toEqual(["day_parting"]);
     expect(p.adset_schedule).toEqual([{ start_minute: 480, end_minute: 1320, days: [1, 2, 3], timezone_type: "ADVERTISER" }]);
+  });
+  it("grade de horários: um bloco por faixa no fuso escolhido; grade vazia vai sem day_parting", () => {
+    const lifetime = { budget: { mode: "CBO" as const, amount: 50, type: "lifetime" as const } };
+    const blocks = [{ days: [0, 6], startHour: 0, endHour: 6 }, { days: [1], startHour: 9, endHour: 12 }];
+    const p = adsets({ ...lifetime, schedule: { end: "2026-12-10T18:00", tz: "account", hours: { tz: "USER", blocks } } })[0].payload;
+    expect(p.adset_schedule).toEqual([{ start_minute: 0, end_minute: 360, days: [0, 6], timezone_type: "USER" }, { start_minute: 540, end_minute: 720, days: [1], timezone_type: "USER" }]);
+    const vazio = adsets({ ...lifetime, schedule: { end: "2026-12-10T18:00", tz: "account", hours: { tz: "USER", blocks: [] } } })[0].payload;
+    expect(vazio).not.toHaveProperty("pacing_type");
+    expect(vazio).not.toHaveProperty("adset_schedule");
+  });
+  it("limites de gasto do conjunto só em CBO, diário ou total conforme o orçamento", () => {
+    const lim = { adsetSpendMin: 10, adsetSpendMax: 20.5 };
+    expect(adsets({ budget: { mode: "CBO", amount: 50, type: "daily", ...lim } })[0].payload).toMatchObject({ daily_min_spend_target: 1000, daily_spend_cap: 2050 });
+    const total = adsets({ budget: { mode: "CBO", amount: 50, type: "lifetime", ...lim }, schedule: { end: "2026-12-10T18:00", tz: "account" } })[0].payload;
+    expect(total).toMatchObject({ lifetime_min_spend_target: 1000, lifetime_spend_cap: 2050 });
+    expect(total).not.toHaveProperty("daily_spend_cap");
+    const abo = adsets({ budget: { mode: "ABO", amount: 50, type: "daily", ...lim } })[0].payload;
+    expect(abo).not.toHaveProperty("daily_min_spend_target");
+    expect(abo).not.toHaveProperty("daily_spend_cap");
+  });
+  it("nome do conjunto vazio vira [criativo]_CJ01, CJ02...", () => {
+    expect(adsets({ adSetsPerCampaign: 2, naming: { ...base.naming, adset: " " } }).map((i) => i.name)).toEqual(["va_CJ01", "va_CJ02"]);
   });
   it("públicos personalizados excluídos por conta", () => {
     const t = adsets({ accounts: [acc("act_1", { excludedAudienceIds: ["7"], customAudienceIds: ["9"] })] })[0].payload.targeting as Record<string, unknown>;
@@ -89,14 +112,46 @@ describe("schema do passo 3", () => {
     expect(bulkConfigSchema.safeParse({ ...base, objective: "OUTCOME_LEADS", performanceGoal: "VALUE" }).success).toBe(false);
   });
   it("horários exigem orçamento total + término", () => {
-    const hours = { days: [1], startHour: 8, endHour: 20 };
+    const hours = { tz: "ADVERTISER" as const, blocks: [{ days: [1], startHour: 8, endHour: 20 }] };
     expect(bulkConfigSchema.safeParse({ ...base, schedule: { end: "2026-12-10T18:00", tz: "account", hours } }).success).toBe(false);
     expect(bulkConfigSchema.safeParse({ ...base, budget: { mode: "CBO", amount: 5, type: "lifetime" }, schedule: { end: "2026-12-10T18:00", tz: "account", hours } }).success).toBe(true);
     // a tela não deixa ligar horários sem vitalício + término (trocar para Diário desliga); o schema continua recusando
     expect(stepIssue(2, { ...base, schedule: { hours } })).toBeNull();
   });
+  it("rascunho antigo com horários de um bloco só continua válido", () => {
+    const p = bulkConfigSchema.safeParse({ ...base, budget: { mode: "CBO", amount: 5, type: "lifetime" }, schedule: { end: "2026-12-10T18:00", tz: "account", hours: { days: [1], startHour: 8, endHour: 20 } } });
+    expect(p.success && p.data.schedule?.hours).toEqual({ tz: "ADVERTISER", blocks: [{ days: [1], startHour: 8, endHour: 20 }] });
+  });
   it("janela de atribuição inválida é rejeitada", () => {
     expect(bulkConfigSchema.safeParse({ ...base, attribution: { click: 3, view: 1, engagedView: 0 } }).success).toBe(false);
+  });
+  it("limites de gasto: o mínimo precisa ser menor que o máximo", () => {
+    expect(bulkConfigSchema.safeParse({ ...base, budget: { ...base.budget, adsetSpendMin: 20, adsetSpendMax: 10 } }).success).toBe(false);
+    expect(bulkConfigSchema.safeParse({ ...base, budget: { ...base.budget, adsetSpendMin: 5, adsetSpendMax: 10 } }).success).toBe(true);
+  });
+});
+
+describe("expand: anúncio e variáveis novas", () => {
+  const ads = (o: Partial<BulkConfig>, c: Parameters<typeof expand>[1] = ctx) => expand({ ...base, ...o }, c).items.filter((i) => i.level === "ad");
+  it("variáveis do AdsForge nos parâmetros de URL vão codificadas; as do Facebook e as desconhecidas ficam intactas", () => {
+    const urlTags = "c={{conta_nome}}&cj={{adset}}&s={{sequencial:01}}&o={{objetivo}}&d={{ano}}-{{mes}}-{{dia}}T{{hora}}:{{minuto}}&p={{pagina}}&f={{campaign.id}}&x={{nada}}";
+    const [a, b] = ads({ urlTags, adsPerCreative: 2 }, { ...ctx, accountNames: { act_1: "Loja & Cia" }, pageNames: { p1: "Página 1" } });
+    expect(a.payload.urlTags).toBe("c=Loja%20%26%20Cia&cj=01&s=01&o=OUTCOME_SALES&d=2026-11-22T09:00&p=P%C3%A1gina%201&f={{campaign.id}}&x={{nada}}");
+    expect(b.payload.urlTags).toContain("s=02");
+  });
+  it("Advantage+ Creative e Multi-Advertiser sempre no payload (vazio = tudo desligado)", () => {
+    expect(ads({})[0].payload).toMatchObject({ creativeFeatures: {}, multiAdvertiser: false });
+    expect(ads({ creativeFeatures: { relevantComments: true }, multiAdvertiser: true })[0].payload).toMatchObject({ creativeFeatures: { relevantComments: true }, multiAdvertiser: true });
+  });
+  it("{hoje:HH}, {hoje:mm} e {pagina} nos nomes; objetivo com o código da Meta", () => {
+    const r = expand({ ...base, naming: { ...base.naming, campaign: "{hoje:AAAA}-{hoje:HH}h{hoje:mm}|{pagina}|{objetivo}" } }, { ...ctx, pageNames: { p1: "Página 1" } });
+    expect(r.items[0].name).toBe("2026-09h00|Página 1|OUTCOME_SALES");
+  });
+  it("URL sem esquema ganha https://; sem domínio ou com outro esquema continua recusada", () => {
+    const url = (u: string) => bulkConfigSchema.safeParse({ ...base, texts: { ...base.texts, url: u } });
+    const p = url("www.site.com/x?y=1");
+    expect(p.success && p.data.texts.url).toBe("https://www.site.com/x?y=1");
+    for (const ruim of ["abc", "ftp://a.com", "http://a b"]) expect(url(ruim).success).toBe(false);
   });
 });
 
@@ -110,6 +165,15 @@ describe("buildTargeting: controles e avançadas", () => {
     expect(t.excluded_geo_locations).toEqual({ countries: ["PT"], regions: [{ key: "3847", name: "SP" }] });
     expect(t.locales).toEqual([6, 24]);
     expect(t.exclusions).toEqual({ interests: [{ id: "1", name: "Moda" }] });
+  });
+  it("comportamentos junto dos interesses; grupos de países em country_groups (Europa e mundo todo pedem DSA)", () => {
+    const t = T({ interests: [{ id: "1", name: "Moda" }], behaviors: [{ id: "7", name: "Frequent Travelers" }], excludedBehaviors: [{ id: "8", name: "X" }], geo: [{ type: "country_group", key: "europe", name: "Europa" }, { type: "country", key: "BR", name: "Brasil" }] });
+    expect(t.flexible_spec).toEqual([{ interests: [{ id: "1", name: "Moda" }], behaviors: [{ id: "7", name: "Frequent Travelers" }] }]);
+    expect(t.exclusions).toEqual({ behaviors: [{ id: "8", name: "X" }] });
+    expect(t.geo_locations).toEqual({ countries: ["BR"], country_groups: ["europe"] });
+    expect(targetsEU(t)).toBe(true);
+    expect(targetsEU(T({ geo: [{ type: "country_group", key: "worldwide", name: "No mundo todo" }] }))).toBe(true);
+    expect(targetsEU(T({ geo: [{ type: "country_group", key: "south_america", name: "América do Sul" }] }))).toBe(false);
   });
   it("faixa sugerida só com Advantage+", () => {
     expect(T({ ageRange: [25, 40] })).not.toHaveProperty("age_range");

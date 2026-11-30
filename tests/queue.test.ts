@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RETRY_RESET, canTrash, errorKindOf, hasActiveJob, isStuckPublishing, jobActionAllowed } from "@/lib/bulk/queue";
+import { RETRY_RESET, canTrash, ERROR_KIND_LABEL, errorKindOf, hasActiveJob, isStuckPublishing, jobActionAllowed, normalizeKind } from "@/lib/bulk/queue";
 import { approvalRate, budgetUpdate, copyBlock, effectiveFilter, levelMatches, periodPreset, resultsOf, reviewReasons } from "@/lib/meta/manage";
 
 describe("fila", () => {
@@ -25,8 +25,14 @@ describe("fila", () => {
     expect(jobActionAllowed("2026-01-01T00:00:00Z", true)).toBe(true);
   });
   it("classe de erro a partir do kind da Meta", () => {
-    expect(["auth", "permission", "rate_limit", "invalid", "temporary", "unknown", undefined].map(errorKindOf))
-      .toEqual(["conexao", "permissao", "limite", "invalido", "temporario", "outro", "outro"]);
+    expect(["auth", "permission", "rate_limit", "invalid", "temporary", "unknown", undefined].map((k) => errorKindOf(k)))
+      .toEqual(["conexao", "permissao", "limite", "outro", "temporario", "outro", "outro"]);
+    // code/subcode refinam a classe (checkpoint, app em desenvolvimento, política)
+    expect([errorKindOf("auth", 190, 459), errorKindOf("auth", 190, 464), errorKindOf("auth", 190, 463), errorKindOf("invalid", 100, 1885183), errorKindOf("unknown", 368)])
+      .toEqual(["checkpoint", "checkpoint", "conexao", "app_dev", "politica"]);
+    // toda classe gravada tem rótulo; o "invalido" dos itens antigos vira Unknown
+    for (const k of ["auth", "permission", "rate_limit", "invalid", "temporary", undefined]) expect(ERROR_KIND_LABEL[errorKindOf(k)]).toBeDefined();
+    expect([normalizeKind("invalido"), normalizeKind("limite"), normalizeKind(null)]).toEqual(["outro", "limite", null]);
   });
   it("polling só com lote ativo", () => {
     expect(hasActiveJob([{ status: "done" }, { status: "failed" }])).toBe(false);

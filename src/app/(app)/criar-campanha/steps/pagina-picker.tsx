@@ -12,15 +12,17 @@ const tabler = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", str
 export { Facebook };
 const Instagram = ({ className }: { className?: string }) => <svg {...tabler} className={className}><path d="M4 8a4 4 0 0 1 4 -4h8a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-8a4 4 0 0 1 -4 -4z" /><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /><path d="M16.5 7.5v.01" /></svg>;
 
-// gatilho de largura total: 36px, fundo branco/6, borda do campo, 14/500, seta de 14px a 50%
-const gatilho = "flex h-9 w-full cursor-pointer items-center gap-2 rounded-[8px] border border-input bg-input/30 px-3 py-2 text-left text-[14px] font-medium outline-none transition-colors hover:bg-input/50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[popup-open]:border-ring";
+// gatilho de largura total: 36px, fundo branco/6, borda do campo, 14/500, seta de 14px a 50% (a borda ciano com a lista aberta é só da Página)
+const gatilho = "flex h-9 w-full cursor-pointer items-center gap-2 rounded-[8px] border border-input bg-input/30 px-3 py-2 text-left text-[14px] font-medium outline-none transition-colors hover:bg-input/50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
-// busca de 32px com lupa por dentro (padding 4 12 4 32) e borda ciano no foco
-function Busca({ ref, value, onChange, placeholder }: { ref?: React.Ref<HTMLInputElement>; value: string; onChange: (v: string) => void; placeholder: string }) {
+// busca de 32px: na Página com lupa por dentro (padding 4 12 4 32) e só a borda ciano no foco; no Instagram (`semLupa`) é o campo
+// padrão da referência: px-3, sombra e anel de 3px no foco
+function Busca({ ref, value, onChange, placeholder, semLupa }: { ref?: React.Ref<HTMLInputElement>; value: string; onChange: (v: string) => void; placeholder: string; semLupa?: boolean }) {
   return (
     <div className="relative">
-      <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 opacity-50" />
-      <input ref={ref} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder.replace(/\.\.\.$/, "")} className="h-8 w-full rounded-[8px] border border-input bg-input/30 py-1 pl-8 pr-3 text-[14px] outline-none transition-colors placeholder:text-muted-foreground focus:border-[rgb(0,166,226)]" />
+      {!semLupa && <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 opacity-50" />}
+      <input ref={ref} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder.replace(/\.\.\.$/, "")}
+        className={cn("h-8 w-full rounded-[8px] border border-input bg-input/30 py-1 text-[14px] outline-none placeholder:text-muted-foreground", semLupa ? "px-3 shadow-xs transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50" : "pl-8 pr-3 transition-colors focus:border-[rgb(0,166,226)]")} />
     </div>
   );
 }
@@ -36,7 +38,7 @@ export function PaginaPicker({ pages, value, onPick, necessario = 1, invalid }: 
   const abrir = (o: boolean) => { setOpen(o); if (!o) setQ(""); };
   return (
     <Popover.Root open={open} onOpenChange={abrir}>
-      <Popover.Trigger aria-label="Página" aria-invalid={invalid || undefined} className={cn(gatilho, invalid && "border-[rgb(234,81,83)]")}>
+      <Popover.Trigger aria-label="Página" aria-invalid={invalid || undefined} className={cn(gatilho, "data-[popup-open]:border-ring", invalid && "border-[rgb(234,81,83)]")}>
         {sel && <Facebook className="size-4 shrink-0 text-[oklch(0.546_0.245_262.881)]" />}
         <span className={cn("min-w-0 flex-1 truncate", !sel && "text-muted-foreground")}>{sel?.name ?? (value || "Selecione…")}</span>
         <ChevronDown className="size-4 shrink-0 opacity-50" />
@@ -82,15 +84,16 @@ export function InstagramPicker({ pages, value, onChange }: { pages: PageOpt[]; 
   const abrir = (o: boolean) => { setOpen(o); if (!o) setQ(""); };
   return (
     <Popover.Root open={open} onOpenChange={abrir}>
-      <Popover.Trigger aria-label="Perfis do Instagram" className={gatilho}>
-        <Instagram className="size-4 shrink-0 text-pink-500" />
+      {/* como na referência, a borda não muda com a lista aberta */}
+      <Popover.Trigger aria-label="Perfis do Instagram" className={cn(gatilho, "shadow-xs")}>
+        <Instagram className="size-3.5 shrink-0 text-pink-600" />
         <span className={cn("min-w-0 flex-1 truncate", !value && "text-muted-foreground")}>{sel ? `@${sel[1] ?? sel[0]}` : value || "Automático (Instagram da página)"}</span>
-        <ChevronDown className="size-3.5 shrink-0 opacity-50" />
+        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground opacity-50" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
           <Popover.Popup initialFocus={busca} className={cn(caixa, "w-[320px] max-w-[var(--available-width)]")}>
-            <div className="border-b border-border p-2"><Busca ref={busca} value={q} onChange={setQ} placeholder="Buscar por @username ou ID..." /></div>
+            <div className="border-b border-border p-2"><Busca semLupa ref={busca} value={q} onChange={setQ} placeholder="Buscar por @username ou ID..." /></div>
             {!vis.length ? <p className="p-3 text-xs text-muted-foreground">Nenhum perfil do Instagram vinculado a esta conta de anúncio na BM</p> : (
               <ul role="listbox" aria-label="Perfis do Instagram" className="max-h-60 space-y-1 overflow-y-auto p-1">
                 {vis.map(([id, user]) => {

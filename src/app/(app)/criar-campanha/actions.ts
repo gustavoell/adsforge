@@ -151,6 +151,18 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
   return { ok: true };
 }
 
+// ---------- "Verificando tokens..." ao sair do passo 1 ----------
+// só lê o banco: perfil marcado como vencido pela sincronização ou com token já expirado
+export async function verificarTokens(): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireMember();
+  const { data, error } = await (await createClient()).from("connections").select("name,status,token_expires_at");
+  if (error) return { ok: false, error: "Não foi possível verificar os tokens." };
+  const agora = Date.now();
+  const vencidos = (data ?? []).filter((c) => c.status === "expired" || (!!c.token_expires_at && Date.parse(c.token_expires_at) <= agora));
+  if (!vencidos.length) return { ok: true };
+  return { ok: false, error: `${vencidos.length === 1 ? `Perfil “${vencidos[0].name}” vencido` : `${vencidos.length} perfis vencidos`}; reconecte em Conexões.` };
+}
+
 // ---------- buscas na Meta (token nunca sai do servidor) ----------
 async function tokenOf(accountId: string): Promise<{ token: string; appSecret: string | undefined; fb: string } | string> {
   const me = await getWriter();
@@ -163,9 +175,12 @@ async function tokenOf(accountId: string): Promise<{ token: string; appSecret: s
 const erroMeta = (e: unknown) =>
   e instanceof MetaError ? (e.kind === "auth" ? "O perfil expirou; reconecte em Perfis." : e.kind === "rate_limit" ? "A Meta limitou as buscas; aguarde um instante." : "A Meta recusou a busca.") : "Falha ao buscar na Meta.";
 
-export type Found = { key: string; name: string; detail?: string; country?: string }; // country: só em locais (código do país)
+// country: só em locais (código do país); title: título completo do item na lista de locais (name fica para a ficha);
+// subtype: só em públicos (LOOKALIKE = semelhante)
+export type Found = { key: string; name: string; title?: string; detail?: string; country?: string; subtype?: string };
 type SearchResult = { ok: true; results: Found[] } | { ok: false; error: string };
 
+// como na referência: 30 resultados com bairros (sem ficha: o tipo não existe no Geo); cidade "Nome, Estado - País", estado "Nome, País"
 export async function searchGeo(accountId: string, q: string): Promise<SearchResult> {
   const t = await tokenOf(accountId);
   if (typeof t === "string") return { ok: false, error: t };
@@ -173,11 +188,22 @@ export async function searchGeo(accountId: string, q: string): Promise<SearchRes
   if (query.length < 2) return { ok: true, results: [] };
   try {
     const r = await graph<{ data: { key: string; name: string; type: string; country_code?: string; country_name?: string; region?: string }[] }>(t.token, "search", {
-      params: { type: "adgeolocation", q: query, location_types: ["country", "region", "city"], limit: 12 }, appSecret: t.appSecret,
+      params: { type: "adgeolocation", q: query, location_types: ["country", "region", "city", "neighborhood"], limit: 30 }, appSecret: t.appSecret,
     });
-    return { ok: true, results: (r.data ?? []).map((g) => ({ key: `${g.type}:${g.key}`, name: g.name, detail: [g.type === "country" ? "País" : g.type === "region" ? "Região" : "Cidade", g.region, g.country_name].filter(Boolean).join(" · "), ...(g.country_code ? { country: g.country_code } : {}) })) };
+    return {
+      ok: true, results: (r.data ?? []).map((g) => {
+        const name = g.type === "city" && g.region ? `${g.name}, ${g.region}` : g.name;
+        // bairro só com o nome, como na referência
+        const title = !g.country_name || g.type === "country" || g.type === "neighborhood" ? name : g.type === "region" ? `${name}, ${g.country_name}` : `${name} - ${g.country_name}`;
+        const detail = g.type === "country" ? "País" : g.type === "region" ? "Região" : g.type === "city" ? "Cidade" : `📌 ${g.type}`;
+        return { key: `${g.type}:${g.key}`, name, title, detail, ...(g.country_code ? { country: g.country_code } : {}) };
+      }),
+    };
   } catch (e) { return { ok: false, error: erroMeta(e) }; }
 }
+
+// tamanho do público como na referência: "1083.8M - 1274.5M pessoas", "850K - 1.0M pessoas"
+const pessoas = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(0)}K` : String(n));
 
 export async function searchInterests(accountId: string, q: string): Promise<SearchResult> {
   const t = await tokenOf(accountId);
@@ -185,37 +211,48 @@ export async function searchInterests(accountId: string, q: string): Promise<Sea
   const query = q.trim().slice(0, 80);
   if (query.length < 2) return { ok: true, results: [] };
   try {
-    const r = await graph<{ data: { id: string; name: string; topic?: string }[] }>(t.token, "search", { params: { type: "adinterest", q: query, limit: 12 }, appSecret: t.appSecret });
-    return { ok: true, results: (r.data ?? []).map((i) => ({ key: i.id, name: i.name, detail: i.topic })) };
+    const r = await graph<{ data: { id: string; name: string; topic?: string; audience_size_lower_bound?: number; audience_size_upper_bound?: number }[] }>(t.token, "search", { params: { type: "adinterest", q: query, limit: 50 }, appSecret: t.appSecret });
+    return {
+      ok: true, results: (r.data ?? []).map((i) => {
+        const [lo, hi] = [i.audience_size_lower_bound, i.audience_size_upper_bound];
+        return { key: i.id, name: i.name, detail: typeof lo === "number" && typeof hi === "number" && hi > 0 ? `${pessoas(lo)} - ${pessoas(hi)} pessoas` : i.topic };
+      }),
+    };
   } catch (e) { return { ok: false, error: erroMeta(e) }; }
 }
 
+// vazio = todos os idiomas em pt-BR, em ordem alfabética (a tela pede uma vez e filtra no navegador; "q=" com limite alto é o
+// jeito documentado de listar todos); 1 letra não busca; 2+ letras busca na Meta (só quando a lista completa não veio)
 export async function searchLocales(accountId: string, q: string): Promise<SearchResult> {
   const t = await tokenOf(accountId);
   if (typeof t === "string") return { ok: false, error: t };
   const query = q.trim().slice(0, 80);
-  if (query.length < 2) return { ok: true, results: [] };
+  if (query.length === 1) return { ok: true, results: [] };
   try {
-    const r = await graph<{ data: { key: number; name: string }[] }>(t.token, "search", { params: { type: "adlocale", q: query, limit: 12 }, appSecret: t.appSecret });
-    return { ok: true, results: (r.data ?? []).map((l) => ({ key: String(l.key), name: l.name })) };
+    const r = await graph<{ data: { key: number; name: string }[] }>(t.token, "search", { params: query ? { type: "adlocale", q: query, limit: 12 } : { type: "adlocale", q: "", limit: 1000, locale: "pt_BR" }, appSecret: t.appSecret });
+    const results = (r.data ?? []).map((l) => ({ key: String(l.key), name: l.name }));
+    return { ok: true, results: query ? results : results.sort((a, b) => a.name.localeCompare(b.name, "pt-BR")) };
   } catch (e) { return { ok: false, error: erroMeta(e) }; }
 }
 
-// alcance estimado da segmentação (leitura; exige poder operar a conta)
-export async function calcularAlcance(accountId: string, targeting: Record<string, unknown>): Promise<{ ok: true; lower: number; upper: number } | { ok: false; error: string }> {
-  const spec = z.record(z.string(), z.unknown()).refine((d) => JSON.stringify(d).length < 20_000).safeParse(targeting);
-  if (!spec.success) return { ok: false, error: "Segmentação inválida." };
+// comportamentos da Meta: a lista é fixa (algumas centenas), então filtra pelo nome ou pela descrição aqui, com 2+ letras,
+// como a referência ("trav" acha "Commuters" pela descrição)
+export async function searchBehaviors(accountId: string, q: string): Promise<SearchResult> {
   const t = await tokenOf(accountId);
   if (typeof t === "string") return { ok: false, error: t };
+  const query = q.trim().slice(0, 80).toLowerCase();
+  if (query.length < 2) return { ok: true, results: [] };
   try {
-    const r = await graph<{ data?: { users_lower_bound?: number; users_upper_bound?: number; users?: number } }>(t.token, `act_${t.fb.replace(/^act_/, "")}/reachestimate`, { params: { targeting_spec: spec.data }, appSecret: t.appSecret });
-    const lower = Number(r.data?.users_lower_bound ?? r.data?.users);
-    const upper = Number(r.data?.users_upper_bound ?? r.data?.users);
-    if (!Number.isFinite(lower) || !Number.isFinite(upper)) return { ok: false, error: "A Meta não devolveu uma estimativa para este público." };
-    return { ok: true, lower, upper };
-  } catch (e) {
-    return { ok: false, error: e instanceof MetaError && e.kind === "invalid" ? "A Meta não conseguiu estimar este público; revise a segmentação." : erroMeta(e) };
-  }
+    const r = await graph<{ data: { id: string; name: string; description?: string; audience_size_lower_bound?: number; audience_size_upper_bound?: number }[] }>(t.token, "search", {
+      params: { type: "adTargetingCategory", class: "behaviors", fields: "id,name,description,audience_size_lower_bound,audience_size_upper_bound", limit: 1000 }, appSecret: t.appSecret,
+    });
+    return {
+      ok: true, results: (r.data ?? []).filter((b) => b.name.toLowerCase().includes(query) || b.description?.toLowerCase().includes(query)).map((b) => {
+        const [lo, hi] = [b.audience_size_lower_bound, b.audience_size_upper_bound];
+        return { key: String(b.id), name: b.name, ...(typeof lo === "number" && typeof hi === "number" && hi > 0 ? { detail: `${pessoas(lo)} - ${pessoas(hi)} pessoas` } : {}) };
+      }),
+    };
+  } catch (e) { return { ok: false, error: erroMeta(e) }; }
 }
 
 // sugestão da Meta para beneficiário/pagador (DSA); só leitura, então basta poder ver a conta
@@ -232,12 +269,13 @@ export async function sugerirDsa(accountId: string): Promise<{ ok: true; value: 
   } catch (e) { return { ok: false, error: erroMeta(e) }; }
 }
 
+// subtype separa os semelhantes; o tamanho vai embaixo do nome ("~121K pessoas"), como na referência (a Meta manda -1 quando não sabe)
 export async function listAudiences(accountId: string): Promise<SearchResult> {
   const t = await tokenOf(accountId);
   if (typeof t === "string") return { ok: false, error: t };
   try {
-    const r = await graph<{ data: { id: string; name: string }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/customaudiences`, { params: { fields: "id,name", limit: 100 }, appSecret: t.appSecret });
-    return { ok: true, results: (r.data ?? []).map((a) => ({ key: a.id, name: a.name })) };
+    const r = await graph<{ data: { id: string; name: string; subtype?: string; approximate_count_lower_bound?: number }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/customaudiences`, { params: { fields: "id,name,subtype,approximate_count_lower_bound", limit: 100 }, appSecret: t.appSecret });
+    return { ok: true, results: (r.data ?? []).map((a) => ({ key: a.id, name: a.name, subtype: a.subtype, ...((a.approximate_count_lower_bound ?? 0) > 0 ? { detail: `~${pessoas(a.approximate_count_lower_bound!)} pessoas` } : {}) })) };
   } catch (e) { return { ok: false, error: erroMeta(e) }; }
 }
 

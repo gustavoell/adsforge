@@ -50,13 +50,15 @@ describe("graph", () => {
   });
 
   it("190 -> auth, sem token na mensagem, userMessage de error_user_msg", async () => {
-    const { fetchImpl, sleep } = setup([err(190, { error_user_msg: "Token expirou", error_subcode: 463 })]);
+    const { fetchImpl, sleep } = setup([err(190, { error_user_msg: "Token expirou", error_user_title: "Sessão expirada", error_subcode: 463 })]);
     const e = await graph<never>(TOKEN, "me", { fetchImpl, sleep }).catch((x) => x as MetaError);
     expect(e).toBeInstanceOf(MetaError);
     expect(e.kind).toBe("auth");
     expect(e.code).toBe(190);
     expect(e.subcode).toBe(463);
     expect(e.userMessage).toBe("Token expirou");
+    expect(e.userTitle).toBe("Sessão expirada");
+    expect(e.raw).toBe("msg Meta");
     expect(e.message).not.toContain(TOKEN);
     expect(sleep).not.toHaveBeenCalled();
   });

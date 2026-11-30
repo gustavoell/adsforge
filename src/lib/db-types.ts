@@ -114,6 +114,12 @@ export type BulkItem = {
   claim_token: string | null; // dono da execução atual (worker)
   error_kind: string | null; // classe do erro (migração 0011)
   needs_check: boolean; // conferir na Meta pelo nome antes de criar (escrita incerta)
+  // detalhe do erro da Meta (migração 0012); opcionais: banco sem a migração não tem as colunas
+  error_code?: number | null;
+  error_subcode?: number | null;
+  error_user_title?: string | null;
+  error_user_msg?: string | null;
+  error_raw?: string | null;
 };
 
 export type ActivityLog = {

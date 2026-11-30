@@ -7,7 +7,7 @@ import { presetSchemas } from "@/lib/presets";
 import { createClient } from "@/lib/supabase/server";
 
 type Resultado = { ok: true; id: string } | { ok: false; error: string };
-const nome = z.string().trim().min(1).max(80);
+const nome = z.string().trim().min(1).max(200); // 200 = campo do "Salvar texto"; os outros diálogos limitam no próprio campo
 const pequeno = (d: unknown) => JSON.stringify(d).length < 50_000;
 
 // grava o preset sem sair da tela (as actions de /presets redirecionam); dono/gestor, o RLS reconfere

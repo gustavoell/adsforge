@@ -133,7 +133,7 @@ describe("processItem", () => {
     const t = setup({ "POST act_1/campaigns": new MetaError("x", 100, "invalid", "Orçamento baixo demais") });
     const [c] = tree(t.s);
     await t.run();
-    expect(get(t.s, c.id)).toMatchObject({ status: "failed", error: "Orçamento baixo demais", error_kind: "invalido" });
+    expect(get(t.s, c.id)).toMatchObject({ status: "failed", error: "Orçamento baixo demais", error_kind: "outro" });
   });
 
   it("item com fb_id não chama a Meta de novo", async () => {
@@ -238,6 +238,18 @@ describe("processItem", () => {
     await t.run();
     expect(t.calls.map((x) => `${x.method} ${x.path}`)).toEqual(["POST act_1/campaigns", "GET act_1/campaigns", "GET act_1/campaigns", "POST act_1/campaigns"]);
     expect(get(t.s, c.id)).toMatchObject({ status: "done", fb_id: "novo" });
+  });
+
+  it("erro fora da Meta fica na classe AdsForge Infra, na nova tentativa e depois da 5ª", async () => {
+    const t = setup({ "POST act_1/campaigns": new Error("banco fora do ar") });
+    const c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", name: "camp", payload: { status: "PAUSED" } });
+    t.s.items.push(c);
+    await t.run();
+    expect(get(t.s, c.id)).toMatchObject({ status: "pending", attempts: 1, error_kind: "infra" });
+    get(t.s, c.id).attempts = 4;
+    t.advance(10 * 60_000);
+    await t.run();
+    expect(get(t.s, c.id)).toMatchObject({ status: "failed", error: "Falha inesperada no worker.", error_kind: "infra" });
   });
 
   it("escrita incerta que esgota as tentativas mantém needs_check: retry do usuário confere antes do POST", async () => {

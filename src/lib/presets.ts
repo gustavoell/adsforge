@@ -5,7 +5,7 @@ export type TextPreset = { primaryTexts: string[]; headlines: string[]; descript
 export type TargetingPreset = Record<string, unknown>; // bloco `targeting` da Meta
 
 export const namingPresetSchema = z.object({
-  campaign: z.string().min(1), adset: z.string().min(1), ad: z.string(), // ad vazio = nome do criativo
+  campaign: z.string().min(1), adset: z.string(), ad: z.string(), // adset vazio = "[criativo]_CJ01"; ad vazio = nome do criativo (expand.ts)
   seqStart: z.string().regex(/^\d{1,9}$/, "Início inválido").optional(),
   custom: z.record(z.string().regex(/^[a-z0-9_]{1,20}$/), z.string().max(100)).optional(),
 });

@@ -1,16 +1,18 @@
 "use client";
 import { Dialog } from "@base-ui/react/dialog";
-import { ArrowLeft, ArrowRight, Check, Loader2, Save, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Loader2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { Dica } from "@/components/dica";
+import { IconDeviceFloppy } from "@/components/icons/tabler";
 import { Button } from "@/components/ui/button";
 import { buildTargeting, groupsOf } from "@/lib/bulk/plan";
 import { targetsEU } from "@/lib/bulk/schema";
-import { agoraEm, coerceBid, createLabel, stepIssues } from "@/lib/bulk/wizard";
+import { agoraEm, coerceBid, createLabel, stepIssues, structureSummary } from "@/lib/bulk/wizard";
 import { cn } from "@/lib/utils";
-import { previewJob, publishJob, saveDraft, type Preview } from "./actions";
+import { previewJob, publishJob, saveDraft, verificarTokens, type Preview } from "./actions";
 import { Stepper } from "./stepper";
 import { Anuncios } from "./steps/anuncios";
 import { Campanha } from "./steps/campanha";
@@ -37,8 +39,8 @@ const DEFAULTS: Draft = {
   attribution: { click: 1, view: 1, engagedView: 0 },
   creativeLevel: "AD",
   campaignCount: 1, campaignsPerCreative: 1, adSetsPerCampaign: 1, adsPerCreative: 1,
-  // anúncio vazio = nome do criativo (expand.ts)
-  naming: { campaign: "{objetivo} | {conta} | {n}", adset: "Conjunto {conjunto_n}", ad: "" },
+  // nomes começam vazios, como na referência (o passo 2 pede o da campanha); conjunto vazio = "[criativo]_CJ01" e anúncio vazio = nome do criativo (expand.ts)
+  naming: { campaign: "", adset: "", ad: "" },
   texts: { primaryTexts: [], headlines: [], descriptions: [], url: "", cta: "LEARN_MORE" },
   urlTags: "utm_source=FB&utm_campaign={{campaign.id}}&utm_medium={{adset.id}}&utm_content={{ad.id}}&utm_term={{placement}}",
   creatives: [], accounts: [],
@@ -66,7 +68,7 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
   const [visited, setVisited] = useState<ReadonlySet<number>>(() => new Set([0]));
   const [presetId, setPresetId] = useState<string | null>(null);
   const [cfg, setCfg] = useState<Draft>(() => normalize({ ...DEFAULTS, targeting: buildTargeting(initialUI.tform), ...initial }));
-  const [ui, setUi] = useState<UI>(initialUI);
+  const [ui, setUi] = useState<UI>(() => ({ ...initialUI, semEquivalente: undefined })); // o aviso sai do rascunho na próxima gravação
   const [filtros, setF] = useState<FiltrosCriativos>(FILTROS_PADRAO);
   const [jobId, setJobId] = useState(jobInicial);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -82,14 +84,34 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
   const setUI = (p: Partial<UI>) => { setUi((u) => ({ ...u, ...p })); setPreview(null); };
   const setFiltros = (p: Partial<FiltrosCriativos>) => setF((f) => ({ ...f, ...p }));
   // grupos derivados da seleção/ordem; só entram quando o nível é GROUPS
-  const buildConfig = (): Draft => normalize({ ...cfg, activateOnPublish: cfg.activateOnPublish ?? false, groups: cfg.creativeLevel === "GROUPS" ? groupsOf(cfg.creatives ?? [], ui.groupOf) : undefined });
+  const buildConfig = (): Draft => {
+    const c = normalize({ ...cfg, activateOnPublish: cfg.activateOnPublish ?? false, groups: cfg.creativeLevel === "GROUPS" ? groupsOf(cfg.creatives ?? [], ui.groupOf) : undefined });
+    // campanha existente usa o nome dela (expand.ts), mas o schema ainda exige um modelo: o campo fica vazio nesse caso
+    return c.existingCampaign && c.naming && !c.naming.campaign.trim() ? { ...c, naming: { ...c.naming, campaign: c.existingCampaign.name } } : c;
+  };
   const ativar = cfg.activateOnPublish ?? false;
+
+  // preset de campanha: só copia os campos de campanha; lance volta a ser válido para o objetivo
+  const aplicarPreset = (id: string) => {
+    const p = lk.presets.find((x) => x.id === id);
+    const d = p?.data ?? {};
+    const patch: Record<string, unknown> = {};
+    for (const k of PRESET_KEYS) if (k in d) patch[k] = d[k];
+    if (patch.objective || patch.bidStrategy) patch.bidStrategy = coerceBid((patch.objective ?? cfg.objective ?? "OUTCOME_SALES") as NonNullable<Draft["objective"]>, (patch.bidStrategy ?? cfg.bidStrategy ?? "LOWEST_COST_WITHOUT_CAP") as NonNullable<Draft["bidStrategy"]>);
+    set(patch as Draft);
+    setPresetId(id);
+    if (p) toast.success(`Preset "${p.name}" aplicado!`, { id: "preset-aplicado" }); // id: o efeito duplo do modo estrito (dev) não repete o aviso
+  };
 
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(t); }, []);
 
   // sem rascunho no servidor, o formulário volta do navegador (seleção, vista e dados dos passos)
   useEffect(() => {
+    // rascunho de "Reutilizar configuração" com outro perfil: avisa o que não tinha equivalente lá
+    const sem = initialUI.semEquivalente;
+    if (sem?.length) toast.warning("Itens sem equivalente no novo perfil", { id: "sem-equivalente", description: `${sem.join(", ")}. Selecione de novo no assistente.` });
     if (!jobInicial) {
+      let restaurado = false;
       try {
         const s = JSON.parse(localStorage.getItem(LOCAL) ?? "null") as { cfg?: Draft; ui?: UI; view?: FiltrosCriativos["view"] } | null;
         if (s?.cfg) {
@@ -97,8 +119,12 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
           setCfg(normalize({ ...DEFAULTS, targeting: buildTargeting((s.ui ?? initialUI).tform), ...s.cfg }));
           if (s.ui) setUi(s.ui);
           if (s.view) setF((f) => ({ ...f, view: s.view! }));
+          restaurado = true;
         }
       } catch { /* dado guardado inválido: começa do zero */ }
+      // campanha nova: o preset padrão (o mais recente marcado como padrão) já vem aplicado, como na referência
+      const padrao = restaurado ? undefined : lk.presets.filter((p) => p.kind === "campaign" && p.data.isDefault === true).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+      if (padrao) aplicarPreset(padrao.id);
     }
     setPronto(true);
     // só ao abrir a tela
@@ -159,17 +185,6 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
     router.push(`/fila?job=${id}`);
   }
 
-  // preset de campanha: só copia os campos de campanha; lance volta a ser válido para o objetivo
-  const aplicarPreset = (id: string) => {
-    const p = lk.presets.find((x) => x.id === id);
-    const d = p?.data ?? {};
-    const patch: Record<string, unknown> = {};
-    for (const k of PRESET_KEYS) if (k in d) patch[k] = d[k];
-    if (patch.objective || patch.bidStrategy) patch.bidStrategy = coerceBid((patch.objective ?? cfg.objective ?? "OUTCOME_SALES") as NonNullable<Draft["objective"]>, (patch.bidStrategy ?? cfg.bidStrategy ?? "LOWEST_COST_WITHOUT_CAP") as NonNullable<Draft["bidStrategy"]>);
-    set(patch as Draft);
-    setPresetId(id);
-    if (p) toast.success(`Preset "${p.name}" aplicado!`);
-  };
   const dadosPreset = () => {
     const c = buildConfig() as Record<string, unknown>;
     return Object.fromEntries(PRESET_KEYS.filter((k) => c[k] !== undefined).map((k) => [k, c[k]]));
@@ -181,9 +196,9 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
   const agoras = (cfg.accounts ?? []).map((a) => agoraEm(now, cfg.schedule?.tz === "single" ? SP : lk.accounts.find((x) => x.id === a.adAccountId)?.timezone));
   // como na referência, o passo 1 nunca trava: sem criativo quem fica apagado é o "Continuar" dos passos seguintes
   const pendencias = step === 0 ? [] : !nCriativos ? [SEM_CRIATIVO] : stepIssues(step, cfg, !!ui.existingOn && !cfg.existingCampaign, agoras);
-  const carregandoPlano = last && !pendencias.length && (previewBusy || !preview);
+  // o plano recalculando não trava o "Criar Campanha" (a referência não muda o botão): a revisão espera por ele
   const issues = pendencias.length ? pendencias : last && preview && !preview.ok ? preview.errors : [];
-  const issue = issues.length > 0 || carregandoPlano;
+  const issue = issues.length > 0;
   const props = { cfg, set, ui, setUI, lk };
 
   const go = (i: number) => { setStep(i); setVisited((v) => new Set(v).add(i)); };
@@ -197,13 +212,25 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
   // única fonte dos handlers: a barra do topo e a do rodapé usam os mesmos botões (larguras da referência em `w`)
   // ícone com mr-2/ml-2 além do gap: 14px até o texto no topo (px-2.5) e 16px no rodapé (gap-2 px-3)
   const pad = (rodape?: boolean) => (rodape ? "gap-2 px-3" : "px-2.5");
-  const btnSalvar = (w: string, rodape?: boolean) => <Button type="button" variant="outline" className={cn("text-[14px]", w, pad(rodape))} disabled={busy} onClick={() => void salvar()}>{busy ? <Loader2 className="mr-2 animate-spin" /> : <Save className="mr-2" />}Salvar rascunho</Button>;
-  const btnVoltar = (w: string, rodape?: boolean) => <Button type="button" variant="outline" className={cn("text-[14px]", w, pad(rodape))} disabled={step === 0 || busy} onClick={() => go(step - 1)}><ArrowLeft className="mr-2" />Voltar</Button>;
+  const btnSalvar = (w: string, rodape?: boolean) => <Button type="button" variant="outline" className={cn(w, pad(rodape))} disabled={busy} onClick={() => void salvar()}>{busy ? <Loader2 className="mr-2 animate-spin" /> : <IconDeviceFloppy className="mr-2" />}Salvar rascunho</Button>;
+  // como na referência, Voltar rola a área de conteúdo suavemente até o topo (Continuar não rola);
+  // flushSync: a rolagem começa com o passo novo já na tela, sem o corte de altura interromper a animação
+  const voltar = () => { flushSync(() => go(step - 1)); document.querySelector("main")?.parentElement?.scrollTo({ top: 0, behavior: "smooth" }); };
+  const btnVoltar = (w: string, rodape?: boolean) => <Button type="button" variant="outline" className={cn(w, pad(rodape))} disabled={step === 0 || busy} onClick={voltar}><ArrowLeft className="mr-2" />Voltar</Button>;
   // passos 1-3: com pendência o botão fica apagado (sem clique) e a dica branca embaixo lista o que falta.
   // último passo: continua clicável; o clique avisa, marca os campos e rola até o primeiro pendente
-  const avancar = () => {
-    if (!last) { if (!issue) go(step + 1); return; }
-    if (carregandoPlano) return;
+  const avancar = async () => {
+    if (!last) {
+      if (issue) return;
+      // como na referência, sair do passo 1 pelo botão confere os tokens (o stepper vai direto); perfil vencido só avisa
+      if (step === 0) {
+        const id = toast.loading("Verificando tokens...");
+        const r = await verificarTokens().catch(() => null);
+        toast.dismiss(id);
+        if (r && !r.ok) toast.error(r.error);
+      }
+      return go(step + 1);
+    }
     if (issues.length) {
       setTentou(true);
       toast.warning("Complete a configuração desta etapa antes de criar as campanhas");
@@ -212,17 +239,19 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
     }
     setRevisao(true);
   };
-  const rotuloFinal = createLabel(preview?.ok ? preview.totals.campaigns : undefined);
+  // enquanto o plano recalcula, a contagem vem da estrutura local (o rótulo não pisca entre "Criar N Campanhas" e "Criar Campanha")
+  const rotuloFinal = createLabel(preview?.ok ? preview.totals.campaigns : structureSummary(cfg, cfg.creativeLevel === "GROUPS" ? groupsOf(cfg.creatives ?? [], ui.groupOf) : undefined)?.campaigns);
+  // sem a borda transparente do Button: 113/109 (avançar) e 151/157 (criar), como na referência
   const btnAvancar = (label: string, w: string, rodape?: boolean) => (
     <Dica side="bottom" sideOffset={10} className="max-w-[300px]" text={issues.length > 0 && <ul className="space-y-1 text-xs">{issues.map((t) => <li key={t}>{t}</li>)}</ul>}>
       {last ? (
-        <Button type="button" disabled={busy} aria-disabled={issue || undefined} onClick={avancar}
-          className={cn("bg-[#4ade80] text-[14px] text-[#06210f] hover:bg-[#4ade80]/90 aria-disabled:opacity-50 aria-disabled:hover:bg-[#4ade80]", w, pad(rodape))}>
-          {carregandoPlano ? <><Loader2 className="mr-2 animate-spin" />Carregando plano...</> : busy ? <><Loader2 className="mr-2 animate-spin" />Criando...</> : <><Check className="mr-2" />{rotuloFinal}</>}
+        <Button type="button" disabled={busy} aria-disabled={issue || undefined} onClick={() => void avancar()}
+          className={cn("border-0 bg-[#4ade80] text-[#06210f] hover:bg-[#4ade80]/90 aria-disabled:opacity-50 aria-disabled:hover:bg-[#4ade80]", w, pad(rodape))}>
+          {busy ? <><Loader2 className="mr-2 animate-spin" />Criando...</> : <><Check className="mr-2" />{rotuloFinal}</>}
         </Button>
       ) : (
-        <Button type="button" disabled={busy || issue} focusableWhenDisabled={issue} onClick={avancar}
-          className={cn("text-[14px] data-[disabled]:cursor-default data-[disabled]:opacity-50 data-[disabled]:hover:bg-primary", w, pad(rodape))}>
+        <Button type="button" disabled={busy || issue} focusableWhenDisabled={issue} onClick={() => void avancar()}
+          className={cn("border-0 data-[disabled]:cursor-default data-[disabled]:opacity-50 data-[disabled]:hover:bg-primary", w, pad(rodape))}>
           {label}<ArrowRight className="ml-2" />
         </Button>
       )}
@@ -230,14 +259,18 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
   );
 
   return (
-    <div className="flex min-h-[calc(100svh-6.5rem)] flex-col">
+    // referência: o assistente vai até o fim da tela sem barra de rolagem; abaixo sobram 8px no passo 1 e 16px nos demais (o main tem 24)
+    <div className={cn("flex min-h-[calc(100svh-5rem)] flex-col", step === 0 ? "lg:-mb-4" : "lg:-mb-2")}>
       {/* referência: botões 8px abaixo da barra do topo no passo 1 e 16px nos demais (o main tem 24px); "Passo" em linha própria */}
       <div className={cn("mb-4 flex flex-col gap-1", step === 0 ? "-mt-2 lg:-mt-4" : "lg:-mt-2")}>
+        {/* preset 12px antes do grupo Salvar/Voltar/Continuar, que tem 8px entre si */}
         <div className="flex flex-wrap items-center justify-end gap-3">
           <PresetMenu presets={lk.presets.filter((p) => p.kind === "campaign")} aplicado={presetId} onAplicar={aplicarPreset} onLimpar={() => setPresetId(null)} dados={dadosPreset} onSalvo={setPresetId} />
-          {btnSalvar("min-w-[152px]")}
-          {btnVoltar("min-w-[90px]")}
-          {btnAvancar("Continuar", "min-w-[113px]")}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {btnSalvar("min-w-[152px]")}
+            {btnVoltar("min-w-[90px]")}
+            {btnAvancar("Continuar", "min-w-[113px]")}
+          </div>
         </div>
         <p className="text-sm text-muted-foreground">Passo {step + 1} de 4</p>
       </div>
@@ -264,7 +297,7 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
 
       {msg && <p role="alert" className="mt-3 text-sm text-destructive">{msg}</p>}
 
-      <div className="mt-8 flex items-center justify-between gap-2 border-t border-border pb-14 pt-6">
+      <div className="mt-8 flex items-center justify-between gap-3 border-t border-border pb-[max(5.5rem,env(safe-area-inset-bottom))] pt-6">
         <div className="flex items-center gap-2">{btnSalvar("min-w-[158px]", true)}{btnVoltar("min-w-[96px]", true)}</div>
         {btnAvancar("Próximo", "min-w-[109px]", true)}
       </div>
@@ -274,7 +307,7 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
         <Dialog.Portal>
           <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
           <Dialog.Popup
-            onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void publicar(); } }}
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (preview?.ok) void publicar(); } }}
             className="fixed left-1/2 top-1/2 z-50 flex h-[90vh] w-[min(1024px,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[14px] border border-border bg-background p-0 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0"
           >
             <div className="px-6 pb-3 pt-5 pr-12">
@@ -291,7 +324,7 @@ export function Wizard({ lk, jobId: jobInicial, initial, initialUI }: { lk: Look
               </label>
               <div className="flex flex-wrap items-center gap-2">
                 <Dialog.Close disabled={busy} render={<Button type="button" variant="outline" />}>Voltar</Dialog.Close>
-                <Button type="button" variant="outline" disabled={busy} onClick={() => void salvar()}><Save className="mr-2" />Salvar rascunho</Button>
+                <Button type="button" variant="outline" disabled={busy} onClick={() => void salvar()}><IconDeviceFloppy className="mr-2" />Salvar rascunho</Button>
                 <Button type="button" disabled={busy || !preview?.ok} onClick={() => void publicar()} className="bg-[#4ade80] text-[#06210f] hover:bg-[#4ade80]/90">
                   {busy ? <><Loader2 className="mr-2 animate-spin" />{(preview?.ok ? preview.totals.campaigns : 1) > 1 ? "Criando Campanhas..." : "Criando..."}</> : <><Check className="mr-2" />{rotuloFinal}</>}
                 </Button>

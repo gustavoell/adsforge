@@ -14,14 +14,14 @@ function legacyCopy(text: string): boolean {
   return ok;
 }
 
-// copia e avisa no canto da tela, como no painel de referência
-export async function copyText(text: string, msg = "Copiado para a área de transferência"): Promise<boolean> {
+// copia e avisa no canto da tela, como no painel de referência; `opts` vai para o aviso (ex.: duração)
+export async function copyText(text: string, msg = "Copiado para a área de transferência", opts?: Parameters<typeof toast.success>[1]): Promise<boolean> {
   let ok = false;
   try {
     if (navigator.clipboard) { await navigator.clipboard.writeText(text); ok = true; }
   } catch { /* bloqueada: tenta o método antigo */ }
   if (!ok) ok = legacyCopy(text);
-  if (ok) toast.success(msg);
+  if (ok) toast.success(msg, opts);
   else toast.error("Não foi possível copiar");
   return ok;
 }

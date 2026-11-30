@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BulkConfig } from "@/lib/bulk/schema";
 import { bulkConfigSchema } from "@/lib/bulk/schema";
-import { bidOptions, coerceBid, createLabel, currencySymbol, fmtBytes, mediaLine, paginate, progressPct, savedAgo, stepIssue, stepIssues, structureSummary } from "@/lib/bulk/wizard";
+import { bidOptions, coerceBid, createLabel, currencySymbol, fmtBytes, mediaLine, paginate, progressPct, relativo, savedAgo, stepIssue, stepIssues, structureSummary } from "@/lib/bulk/wizard";
 
 describe("wizard helpers", () => {
   it("progresso por passo", () => expect([0, 1, 2, 3].map(progressPct)).toEqual([25, 50, 75, 100]));
@@ -22,6 +22,7 @@ describe("wizard helpers", () => {
     expect(stepIssue(2, { ...base, objective: "OUTCOME_TRAFFIC", budget: { mode: "CBO", type: "daily", amount: 0 } })).toMatch(/Orçamento/);
     expect(stepIssue(2, { ...base, objective: "OUTCOME_TRAFFIC", budget: { mode: "CBO", type: "daily", amount: 0 }, existingCampaign: { id: "1", name: "x", budgetMode: "CBO" } })).toBeNull();
     expect(stepIssue(2, { ...base, objective: "OUTCOME_SALES" })).toMatch(/pixel/);
+    expect(stepIssue(2, { ...base, objective: "OUTCOME_TRAFFIC", targeting: { geo_locations: { countries: ["BR"] }, publisher_platforms: [] } })).toMatch(/Posicionamentos inválidos/);
     expect(stepIssue(2, { ...base, objective: "OUTCOME_TRAFFIC", budget: { mode: "CBO", amount: 1, type: "lifetime" } })).toMatch(/término/);
     expect(stepIssue(3, { ...base, texts: { primaryTexts: [], headlines: [], descriptions: [], url: "x", cta: "A" } })).toMatch(/URL/);
     expect(stepIssue(3, { ...base, texts: { primaryTexts: [], headlines: [], descriptions: [], url: "https://a.com", cta: "A" } })).toBeNull();
@@ -29,6 +30,9 @@ describe("wizard helpers", () => {
     expect(stepIssue(3, txt(""))).toBe("URL de Destino obrigatória");
     expect(stepIssue(3, txt("https://ttps://a.com"))).toMatch(/inválida/);
     expect(stepIssue(3, txt("https://site"))).toMatch(/inválida/);
+    // sem esquema vale, como na referência (o schema completa com https://)
+    for (const ok of ["www.site.com", "site.com/x?y=1"]) expect(stepIssue(3, txt(ok))).toBeNull();
+    for (const ruim of ["abc", "http://a b", "ftp://a.com"]) expect(stepIssue(3, txt(ruim))).toMatch(/inválida/);
     expect(stepIssues(3, { ...txt(""), accounts: [{ adAccountId: "a", pageId: "" }] })).toEqual(["URL de Destino obrigatória", "Selecione uma página do Facebook"]);
     // agendamento: mínimo de 24 h e início no passado
     const ag = (start: string | undefined, end: string) => ({ ...base, objective: "OUTCOME_TRAFFIC" as const, schedule: { tz: "account" as const, start, end } });
@@ -55,6 +59,7 @@ describe("wizard helpers", () => {
     expect(createLabel(6)).toBe("Criar 6 Campanhas");
   });
   it("salvo há e paginação", () => {
+    expect([relativo(0, 7 * 3_600_000), relativo(0, 0)]).toEqual(["há 7 horas", "agora"]);
     expect(savedAgo(null, 5)).toBeNull();
     expect(savedAgo(0, 3000)).toBe("salvo agora");
     expect(savedAgo(0, 125_000)).toBe("salvo há 2 min");

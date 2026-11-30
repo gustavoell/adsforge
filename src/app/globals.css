@@ -125,6 +125,13 @@
 .dark * { scrollbar-color: rgb(163 204 238 / 20%) transparent; }
 .dark :hover { scrollbar-color: var(--primary) transparent; }
 
+/* trava de rolagem das janelas como na referência: sem a calha estável o fundo escuro e os painéis cobrem a largura toda.
+   Sem calha o teste do Base UI falha e ele usa a trava que fixa o body em calc(100vw - barra) (o conteúdo não pula para o lado);
+   a 2ª regra esconde a barra que essa trava mantém e a 3ª mantém a altura do body, para a janela não perder a rolagem (pulo de 16px) */
+html[style*="scrollbar-gutter"] { scrollbar-gutter: auto !important; }
+html[data-base-ui-scroll-locked] { overflow: hidden !important; }
+html[style*="scrollbar-gutter"] body { height: auto !important; }
+
 /* brilho do botão Gerar e pulso do botão flutuante */
 @keyframes glow-pulse {
   0%, 100% { box-shadow: 0 0 4px rgba(0, 166, 226, 0.3); }

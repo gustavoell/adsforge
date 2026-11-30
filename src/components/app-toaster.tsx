@@ -1,4 +1,5 @@
 "use client";
+import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Toaster } from "sonner";
 
@@ -17,6 +18,8 @@ export function AppToaster() {
   return (
     <Toaster
       theme={escuro ? "dark" : "light"} position="bottom-right" richColors closeButton offset={{ right: 24, bottom: 24 }}
+      // carregando com o arco girando do lucide, como na referência (não as 12 barrinhas do sonner)
+      icons={{ loading: <Loader2 className="size-4 animate-spin" /> }}
       style={{ "--normal-bg": "var(--card)", "--normal-border": "var(--border)", "--normal-text": "var(--foreground)", "--border-radius": "10px" } as React.CSSProperties}
       toastOptions={{ classNames: { closeButton: "!left-auto !right-2 !top-1/2 !-translate-y-1/2 !translate-x-0" } }}
     />

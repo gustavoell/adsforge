@@ -5,11 +5,16 @@ import type { BulkConfig } from "./schema";
 
 // contexto do expand lido com a sessão do usuário (RLS decide o que ele enxerga)
 export async function loadCtx(sb: SupabaseClient, config: Pick<BulkConfig, "accounts" | "creatives">): Promise<ExpandCtx> {
-  const [{ data: accts }, { data: media }] = await Promise.all([
+  const pageIds = [...new Set(config.accounts.map((a) => a.pageId).filter(Boolean))];
+  const [{ data: accts }, { data: media }, { data: pages }] = await Promise.all([
     sb.from("ad_accounts").select("id,name,nickname,currency,timezone,fb_account_id").in("id", config.accounts.map((a) => a.adAccountId)),
     sb.from("media").select("id,name").in("id", config.creatives),
+    pageIds.length ? sb.from("pages").select("fb_page_id,name").in("fb_page_id", pageIds) : { data: [] },
   ]);
-  const ctx: ExpandCtx = { accountNames: {}, accountCurrencies: {}, accountTimezones: {}, creativeNames: {}, now: new Date(), accountRealNames: {}, accountNicknames: {}, accountFbIds: {} };
+  const ctx: ExpandCtx = {
+    accountNames: {}, accountCurrencies: {}, accountTimezones: {}, creativeNames: {}, now: new Date(), accountRealNames: {}, accountNicknames: {}, accountFbIds: {},
+    pageNames: Object.fromEntries((pages ?? []).map((p) => [p.fb_page_id, p.name])), // {pagina}
+  };
   for (const a of accts ?? []) {
     ctx.accountNames[a.id] = a.nickname || a.name;
     ctx.accountRealNames![a.id] = a.name;

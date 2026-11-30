@@ -20,9 +20,9 @@ describe("fila", () => {
     expect(inTab("done", "todos", true)).toBe(false);
     expect(inTab("done", "concluidos", true)).toBe(false);
   });
-  it("CSV traz a classe do erro em pt-BR", () => {
+  it("CSV traz a classe do erro com o nome da referência", () => {
     const r = exportRows([{ job: "L", level: "ad", name: "A", account: "C", status: "failed", error: "x", errorKind: "limite" }]);
-    expect(r[1][6]).toBe("Limite da Meta");
+    expect(r[1][6]).toBe("Rate Limited");
   });
   it("duração e tempo relativo em pt-BR", () => {
     expect([0, 19_000, 125_000, 3_600_000, 3_780_000].map(formatDuration)).toEqual(["0s", "19s", "2min 5s", "1h", "1h 3min"]);
@@ -46,6 +46,7 @@ describe("fila", () => {
     expect(s.kinds).toEqual(["limite"]);
     expect(s.durationMs).toBe(20_000);
     expect(summarizeItems([]).durationMs).toBeNull();
+    expect(summarizeItems([{ ad_account_id: "a", level: "ad", status: "failed", error_kind: "invalido", started_at: null }]).kinds).toEqual(["outro"]);
     expect(accentOf("partial")).toBe("border-l-amber-500");
   });
 });

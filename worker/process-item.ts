@@ -27,6 +27,7 @@ class Uncertain extends Error {
 
 type AdPayload = {
   status?: string; creativeId: string; pageId: string; instagramId?: string; url: string; urlTags?: string;
+  creativeFeatures?: Record<string, boolean>; multiAdvertiser?: boolean; // ausentes em itens anteriores a estes campos
   texts: { primaryTexts: string[]; headlines: string[]; descriptions: string[]; cta: string; displayLink?: string };
   creative_fb_id?: string; video_waits?: number;
 };
@@ -49,9 +50,9 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
     if (!(await db.touch(item.id, item.claim_token))) throw new Lost();
   };
   // needs_check só é limpo em sucesso/adoção ou após lookup vazio; falhar nunca o limpa
-  const fail = async (error: string, needsCheck = false, metaKind?: string | null) => {
-    await finish({ status: "failed", error, error_kind: errorKindOf(metaKind), ...(needsCheck ? { needs_check: true } : {}) });
-    await db.failDescendants(item.id, PARENT_FAILED);
+  const fail = async (error: string, needsCheck = false, meta?: MetaError | null, kind = errorKindOf(meta?.kind, meta?.code, meta?.subcode)) => {
+    await finish({ status: "failed", error, error_kind: kind, ...(needsCheck ? { needs_check: true } : {}) });
+    await db.failDescendants(item.id, PARENT_FAILED, "cascata"); // filhos que nunca rodaram: classe Cascade, como na referência
     return `failed: ${error}`;
   };
 
@@ -72,33 +73,34 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
       if (e instanceof Fail) return await fail(e.message);
       else if (e instanceof MetaError && e.kind === "auth" && conn) {
         const msg = `Reconecte a conexão ${conn.name}`;
-        const out = await fail(msg, false, e.kind);
+        const out = await fail(msg, false, e);
         await db.markConnectionExpired(conn.id, msg);
-        for (const j of await db.failPendingByConnection(conn.id, msg, errorKindOf(e.kind))) if (j !== job.id) await recompute(j);
+        for (const j of await db.failPendingByConnection(conn.id, msg, errorKindOf(e.kind, e.code, e.subcode))) if (j !== job.id) await recompute(j);
         return out;
       } else if (e instanceof MetaError && e.kind === "permission") {
         // sem permissão vale para a conta inteira: insistir nos outros itens só acumula erros na Meta
         const msg = `Sem permissão na Meta para esta conta: ${e.userMessage}`;
-        const out = await fail(msg, false, e.kind);
-        for (const j of await db.failPendingByAccount(item.ad_account_id, `${msg} (os demais itens desta conta foram parados)`, errorKindOf(e.kind))) if (j !== job.id) await recompute(j);
+        const out = await fail(msg, false, e);
+        for (const j of await db.failPendingByAccount(item.ad_account_id, `${msg} (os demais itens desta conta foram parados)`, errorKindOf(e.kind, e.code, e.subcode))) if (j !== job.id) await recompute(j);
         return out;
       } else if (e instanceof Uncertain || !(e instanceof MetaError) || e.kind === "rate_limit" || e.kind === "temporary") {
         const meta = e instanceof Uncertain ? e.cause : e instanceof MetaError ? e : null;
         const attempts = item.attempts + 1;
         // erro fora da Meta (ex.: banco) pode ter vindo depois de um POST bem-sucedido
         const check = item.needs_check || e instanceof Uncertain || !meta;
-        if (attempts >= MAX_ATTEMPTS) return await fail(meta?.userMessage ?? GENERIC, check, meta?.kind);
+        const kind = meta ? errorKindOf(meta.kind, meta.code, meta.subcode) : "infra"; // fora da Meta: classe AdsForge Infra
+        if (attempts >= MAX_ATTEMPTS) return await fail(meta?.userMessage ?? GENERIC, check, meta, kind);
         const backoff = 30_000 * 2 ** item.attempts;
         await finish({
           status: "pending", attempts,
           next_attempt_at: new Date(now().getTime() + (check ? Math.max(CHECK_DELAY_MS, backoff) : backoff)).toISOString(),
           needs_check: check,
           error: meta?.userMessage ?? GENERIC,
-          error_kind: errorKindOf(meta?.kind),
+          error_kind: kind,
         });
         return `retry ${attempts}: ${meta ? `${meta.kind} ${meta.code}` : String((e as Error)?.message ?? e)}`;
       }
-      return await fail((e as MetaError).userMessage, false, (e as MetaError).kind);
+      return await fail((e as MetaError).userMessage, false, e as MetaError);
     }
   }
 
@@ -228,16 +230,31 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
   }
 }
 
+// chave do wizard (passo Anúncios) -> recurso do creative_features_spec da Meta (campos do AdCreativeFeaturesSpec da v27.0)
+const RECURSOS_META: Record<string, string> = {
+  stickerCta: "creative_stickers", textImprovements: "text_optimizations", imageTouchUps: "image_touchups",
+  dynamicDescription: "description_automation", siteExtensions: "site_extensions", relevantComments: "inline_comment",
+};
+
 export function creativeSpec(p: AdPayload, m: { hash: string } | { video_id: string; picture?: string }) {
   const t = p.texts;
   const story = { page_id: p.pageId, ...(p.instagramId ? { instagram_user_id: p.instagramId } : {}) };
   const cta = { type: t.cta, value: { link: p.url } };
   const multi = t.primaryTexts.length > 1 || t.headlines.length > 1 || t.descriptions.length > 1;
   const tags = p.urlTags ? { url_tags: p.urlTags } : {};
+  // Advantage+ Creative e Multi-Advertiser: o que não foi ligado vai OPT_OUT (sem o campo a Meta liga comentários relevantes,
+  // descrição dinâmica e multi-anunciante); item criado antes destes campos segue sem eles, como era.
+  // shortcut: productTags, videoEffects e enhanceCta (enhance_cta não está na v27.0) ficam no padrão da Meta até a chave
+  // de cada um ser conferida (chave inválida derruba a criação do criativo)
+  const recursos = {
+    ...(p.creativeFeatures ? { degrees_of_freedom_spec: { creative_features_spec: Object.fromEntries(Object.entries(RECURSOS_META).map(([k, chave]) => [chave, { enroll_status: p.creativeFeatures?.[k] ? "OPT_IN" : "OPT_OUT" }])) } } : {}),
+    ...(p.multiAdvertiser !== undefined ? { contextual_multi_ads: { enroll_status: p.multiAdvertiser ? "OPT_IN" : "OPT_OUT" } } : {}),
+  };
   if (!multi) {
     const [message, headline, description] = [t.primaryTexts[0], t.headlines[0], t.descriptions[0]];
     return {
       ...tags,
+      ...recursos,
       object_story_spec: "hash" in m
         ? { ...story, link_data: { image_hash: m.hash, link: p.url, message, name: headline, description, call_to_action: cta } }
         : { ...story, video_data: { video_id: m.video_id, image_url: m.picture, message, title: headline, link_description: description, call_to_action: cta } },
@@ -246,6 +263,7 @@ export function creativeSpec(p: AdPayload, m: { hash: string } | { video_id: str
   const texts = (l: string[]) => (l.length ? l.map((text) => ({ text })) : undefined);
   return {
     ...tags,
+    ...recursos,
     object_story_spec: story,
     asset_feed_spec: {
       bodies: texts(t.primaryTexts),

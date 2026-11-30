@@ -1,4 +1,4 @@
-import { planShape, type BulkConfig } from "./schema";
+import { planShape, POSICAO_VAZIA, type BulkConfig } from "./schema";
 
 type Draft = Partial<BulkConfig>;
 type Objective = BulkConfig["objective"];
@@ -23,10 +23,10 @@ export function bidOptions(objective: Objective): Bid[] {
 export const coerceBid = (objective: Objective, bid: Bid): Bid => (bidOptions(objective).includes(bid) ? bid : "LOWEST_COST_WITHOUT_CAP");
 
 const okCount = (n?: number) => Number.isInteger(n) && (n as number) >= 1;
-// http(s) com domínio de verdade; recusa espaço e esquema duplicado ("https://ttps://...")
+// domínio de verdade, com ou sem http(s):// (como na referência, "www.site.com" vale); recusa espaço e esquema duplicado ("https://ttps://...")
 const isUrl = (u?: string) => {
-  if (!u || /\s/.test(u) || !/^https?:\/\//i.test(u) || /^https?:\/\/[a-z]*:\/\//i.test(u)) return false;
-  try { return new URL(u).hostname.includes("."); } catch { return false; }
+  if (!u || /\s/.test(u) || /^https?:\/\/[a-z]*:\/\//i.test(u)) return false;
+  try { return new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`).hostname.includes("."); } catch { return false; }
 };
 export const URL_VAZIA = "URL de Destino obrigatória";
 export const URL_ERRO = 'URL do site inválida. Verifique erros de digitação, como esquema duplicado (ex.: "https://ttps://...")';
@@ -76,6 +76,8 @@ export function stepIssues(step: number, c: Draft, existingPending = false, agor
   if (step === 2) {
     const geo = (c.targeting as { geo_locations?: Record<string, unknown> } | undefined)?.geo_locations;
     if (c.targeting && !Object.values(geo ?? {}).some((v) => Array.isArray(v) && v.length)) out.push("Selecione ao menos uma localização geográfica");
+    const pp = (c.targeting as { publisher_platforms?: unknown } | undefined)?.publisher_platforms;
+    if (Array.isArray(pp) && !pp.length) out.push(POSICAO_VAZIA); // posicionamento manual sem nada marcado
     if (!((c.budget?.amount ?? 0) > 0) && c.existingCampaign?.budgetMode !== "CBO") out.push("Orçamento obrigatório");
     const sch = c.schedule;
     if (c.existingCampaign?.lifetime && !sch?.end) out.push("A campanha existente tem orçamento vitalício: informe a data de término.");
@@ -86,7 +88,7 @@ export function stepIssues(step: number, c: Draft, existingPending = false, agor
       if (sch?.end && inicio && minutos(inicio, sch.end) < MIN_DURACAO) out.push("Agendamento inválido (mínimo 24 horas)");
       if (sch?.start && agoras.length && agoras.every((a) => a > sch.start!)) out.push("O horário de início já passou em todas as contas; escolha um horário futuro ou o dia seguinte");
     }
-    if (sch?.hours && sch.hours.endHour <= sch.hours.startHour) out.push("O fim do horário de veiculação deve ser depois do início.");
+    if (sch?.hours?.blocks?.some((b) => b.endHour <= b.startHour)) out.push("O fim do horário de veiculação deve ser depois do início.");
     if ((c.objective === "OUTCOME_SALES" || c.objective === "OUTCOME_LEADS") && c.accounts?.some((a) => !a.pixelId)) out.push("Selecione o pixel de todas as contas.");
     const s = structureSummary(c, c.groups);
     if (s && s.campaigns && Math.ceil(s.ads / s.campaigns) > MAX_ADS_CAMPANHA) out.push(`${Math.ceil(s.ads / s.campaigns).toLocaleString("pt-BR")} anúncios por campanha • Excede limite de ${MAX_ADS_CAMPANHA}`);
@@ -132,6 +134,14 @@ export function liveSummary(c: Draft, groups?: string[][]) {
 }
 
 export const createLabel = (campaigns?: number) => (campaigns && campaigns > 1 ? `Criar ${campaigns} Campanhas` : "Criar Campanha");
+
+// "há 7 horas", "agora": a mesma escolha de unidade do relativeTime (next-intl) da referência
+const UNIDADES: [Intl.RelativeTimeFormatUnit, number][] = [["year", 31536000], ["month", 2628000], ["week", 604800], ["day", 86400], ["hour", 3600], ["minute", 60], ["second", 1]];
+export function relativo(ms: number, agora: number): string {
+  const s = (ms - agora) / 1000;
+  const [u, d] = UNIDADES.find(([, x]) => Math.abs(s) >= x) ?? ["second", 1];
+  return new Intl.RelativeTimeFormat("pt-BR", { numeric: u === "second" ? "auto" : "always" }).format(Math.round(s / d), u);
+}
 
 // "salvo agora" / "salvo há 3 min"
 export function savedAgo(savedAt: number | null, now: number): string | null {

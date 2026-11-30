@@ -1,4 +1,4 @@
-import { ERROR_KIND_LABEL } from "@/lib/bulk/queue";
+import { ERROR_KIND_LABEL, normalizeKind } from "@/lib/bulk/queue";
 // regras puras da Fila (tests/fila.test.ts)
 export const TABS = [
   { id: "todos", label: "Todos" }, { id: "rascunhos", label: "Rascunhos" }, { id: "fila", label: "Na Fila" },
@@ -27,8 +27,9 @@ export const exportRows = (items: ExportItem[]) => [
   ]),
 ];
 
+// rótulos do menu Lance da referência
 export const BID_LABEL: Record<string, string> = {
-  LOWEST_COST_WITHOUT_CAP: "Mais resultados", COST_CAP: "Limite de custo", LOWEST_COST_WITH_BID_CAP: "Limite de lance", LOWEST_COST_WITH_MIN_ROAS: "ROAS mínimo",
+  LOWEST_COST_WITH_BID_CAP: "Limite de lance (bid cap)", COST_CAP: "Meta de custo por resultado", LOWEST_COST_WITH_MIN_ROAS: "ROAS mínimo", LOWEST_COST_WITHOUT_CAP: "Volume mais alto",
 };
 export const CONN_KIND_LABEL: Record<string, string> = { profile: "Perfil", system_user: "Usuário do sistema", app: "App" };
 
@@ -49,7 +50,7 @@ export function summarizeItems(rows: ItemRow[]) {
     accountIds.add(r.ad_account_id);
     const l = levels[r.level as Level];
     if (l) { l.total++; if (r.status === "done") l.done++; }
-    if (r.error_kind) kinds.add(r.error_kind);
+    if (r.error_kind) kinds.add(normalizeKind(r.error_kind)!); // "invalido" antigo entra no filtro Unknown
     if (r.started_at) { const t = Date.parse(r.started_at); first = Math.min(first, t); last = Math.max(last, t); }
   }
   return { levels, accountIds: [...accountIds], kinds: [...kinds], durationMs: last >= first ? last - first : null };

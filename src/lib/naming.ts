@@ -8,6 +8,7 @@ export type NameVars = {
   conjunto_n: number;
   anuncio_n: number;
   criativo: string;
+  criativos?: string; // nomes dos criativos entre colchetes ([N1][N2]); na campanha, o nome do 1º
   objetivo: string;
   pais: string;
   timeZone?: string; // fuso da conta; padrão America/Sao_Paulo
@@ -20,14 +21,15 @@ export type NameVars = {
   pixel?: string;
   lote?: string;
   paises?: string;
+  pagina?: string; // nome da página da conta
   agora?: Date; // data atual para {hoje:...}; padrão = data
   seqStart?: string; // início de {n}; a largura vem do texto ("01" -> 2 dígitos)
   custom?: Record<string, string>; // {x:nome}
 };
 
 export const NAME_VARS = [
-  "conta", "apelido", "conta_id", "data", "n", "campanha_n", "conjunto_n", "anuncio_n", "criativo", "objetivo", "pais", "paises",
-  "orcamento", "estrutura", "seq_global", "pixel", "lote", "ano", "ano2", "mes", "dia",
+  "conta", "apelido", "conta_id", "data", "n", "campanha_n", "conjunto_n", "anuncio_n", "criativo", "criativos", "objetivo", "pais", "paises",
+  "orcamento", "estrutura", "seq_global", "pixel", "lote", "pagina", "ano", "ano2", "mes", "dia",
 ] as const;
 export const DATE_FORMATS_BR = ["DD_MM_AA", "DD-MM-AA", "DD.MM.AA", "DD/MM/AA", "DDMMAA", "DD_MM_AAAA", "DD.MM", "DD/MM", "DD_MM", "DD-MM"] as const;
 export const DATE_FORMATS_US = ["MM_DD_AA", "MM-DD-AA", "MM.DD.AA", "MM/DD/AA", "MMDDAA", "MM_DD_AAAA", "MM_DD", "MM-DD", "MM.DD", "MM/DD"] as const;
@@ -38,10 +40,13 @@ export const CUSTOM_NAME_RE = /^[a-z0-9_]{1,20}$/;
 // {nome}, {nome:arg}; arg sem chaves
 const TOKEN = /\{(\w+)(?::([^{}]*))?\}/g;
 
-function dateParts(d: Date, timeZone: string) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d).map((x) => [x.type, x.value]));
-  return { AAAA: p.year, AA: p.year.slice(-2), MM: p.month, DD: p.day };
+// h23: meia-noite sai "00" (com hour12:false alguns motores dão "24")
+export function dateParts(d: Date, timeZone: string) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value]));
+  return { AAAA: p.year, AA: p.year.slice(-2), MM: p.month, DD: p.day, HH: p.hour, mm: p.minute };
 }
+// {hoje:AAAA} … {hoje:mm}: uma parte só da data/hora atual (grupo DATA (ATUAL) da referência)
+const HOJE_PARTES: readonly string[] = ["AAAA", "AA", "MM", "DD", "HH", "mm"];
 const fmtDate = (d: Date, tz: string, f: string) => { const p = dateParts(d, tz); return f.replace(/AAAA|AA|DD|MM/g, (k) => p[k as keyof typeof p]); };
 
 function resolve(k: string, arg: string | undefined, v: NameVars): string | null {
@@ -49,6 +54,7 @@ function resolve(k: string, arg: string | undefined, v: NameVars): string | null
   if (k === "data" || k === "hoje") {
     const d = k === "hoje" ? (v.agora ?? v.data) : v.data;
     if (arg === undefined) return k === "data" ? fmtDate(d, tz, "DD/MM") : null;
+    if (k === "hoje" && HOJE_PARTES.includes(arg)) return dateParts(d, tz)[arg as keyof ReturnType<typeof dateParts>];
     return DATE_FORMATS.includes(arg) ? fmtDate(d, tz, arg) : null;
   }
   if (k === "x") return arg !== undefined && v.custom && Object.hasOwn(v.custom, arg) ? v.custom[arg] : null;

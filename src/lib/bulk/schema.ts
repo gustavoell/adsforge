@@ -6,17 +6,22 @@ export const MAX_ADS_PER_JOB = 5000;
 export const SPECIAL_CATEGORIES = ["FINANCIAL_PRODUCTS_SERVICES", "EMPLOYMENT", "HOUSING", "ISSUES_ELECTIONS_POLITICS", "ONLINE_GAMBLING_AND_GAMING"] as const;
 
 const count = z.number({ error: "Informe um número" }).int("Use um número inteiro").min(1, "Mínimo 1").max(MAX_ADS_PER_JOB, `Máximo ${MAX_ADS_PER_JOB}`);
-const httpUrl = z.string().regex(/^https?:\/\/\S+$/, "Informe uma URL começando com http:// ou https://");
+// sem esquema e com cara de domínio ("www.site.com", que o passo 4 aceita) ganha https://; "abc" e "ftp://x" continuam recusados
+const semEsquema = (v: string) => !/^[a-z][a-z\d+.-]*:\/\//i.test(v) && /^[^\s/:?#]+\.[^\s/:?#]/.test(v);
+const httpUrl = z.preprocess((v) => (typeof v === "string" && semEsquema(v) ? `https://${v}` : v), z.string().regex(/^https?:\/\/\S+$/, "Informe uma URL começando com http:// ou https://"));
 
 // DSA (Digital Services Act): países da UE e territórios associados
 const EU = new Set(["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "AX", "GF", "GP", "MQ", "RE", "YT", "MF"]);
+const EU_GRUPOS = new Set(["worldwide", "europe", "eea"]);
 export const DSA_MSG = "Informe beneficiário e pagador (a Meta exige para anúncios na União Europeia)";
+export const POSICAO_VAZIA = "Posicionamentos inválidos: Selecione pelo menos um posicionamento válido";
 const dsaText = z.string().trim().min(1, DSA_MSG).max(512, "Beneficiário e pagador: no máximo 512 caracteres");
 
 // a segmentação alcança a UE? países em geo_locations.countries ou o `country` de regiões, cidades etc. (exclusões não contam)
 export function targetsEU(targeting: unknown): boolean {
   const geo = (targeting as { geo_locations?: Record<string, unknown> } | null | undefined)?.geo_locations ?? {};
-  return Object.entries(geo).some(([k, v]) => Array.isArray(v) && v.some((x) => EU.has(String(k === "countries" ? x : x?.country).toUpperCase())));
+  // grupos: "No mundo todo", "Europa" e EEE também alcançam a UE (como na referência)
+  return Object.entries(geo).some(([k, v]) => Array.isArray(v) && v.some((x) => (k === "country_groups" ? EU_GRUPOS.has(String(x)) : EU.has(String(k === "countries" ? x : x?.country).toUpperCase()))));
 }
 
 export const bulkConfigSchema = z
@@ -45,6 +50,7 @@ export const bulkConfigSchema = z
       mode: z.enum(["CBO", "ABO"]),
       amount: z.number().positive("O orçamento deve ser maior que zero"),
       type: z.enum(["daily", "lifetime"]),
+      adsetSpendMin: z.number().positive().optional(), adsetSpendMax: z.number().positive().optional(), // limites de gasto por conjunto (só CBO)
     }),
     bidStrategy: z.enum(["LOWEST_COST_WITHOUT_CAP", "COST_CAP", "LOWEST_COST_WITH_BID_CAP", "LOWEST_COST_WITH_MIN_ROAS"]),
     bidAmount: z.number().positive().optional(),
@@ -58,12 +64,22 @@ export const bulkConfigSchema = z
     adsPerCreative: count,
     texts: textPresetSchema.extend({ url: httpUrl }),
     urlTags: z.string().max(1000, "Máximo de 1000 caracteres").regex(/^[^\r\n]*$/, "Sem quebras de linha").optional(), // parâmetros de URL do criativo
+    // Advantage+ Creative (partialRecord: z.record com enum exigiria todas as chaves); ausente = tudo desligado
+    creativeFeatures: z.partialRecord(z.enum(["stickerCta", "textImprovements", "productTags", "imageTouchUps", "videoEffects", "dynamicDescription", "siteExtensions", "relevantComments", "enhanceCta"]), z.boolean()).optional(),
+    multiAdvertiser: z.boolean().optional(), // ausente = desligado
     targeting: targetingPresetSchema,
     naming: namingPresetSchema,
     // tz ausente = start/end são instantes ISO (rascunhos antigos); "account"/"single" = hora de parede "YYYY-MM-DDTHH:mm" no fuso de cada conta / America/Sao_Paulo
     schedule: z.object({
       start: z.string().optional(), end: z.string().optional(), tz: z.enum(["account", "single"]).optional(),
-      hours: z.object({ days: z.array(z.number().int().min(0).max(6)).min(1, "Escolha ao menos um dia"), startHour: z.number().int().min(0).max(23), endHour: z.number().int().min(1).max(24) }).optional(),
+      // grade 7×24 da referência em blocos (dias + faixa de horas, como o adset_schedule); tz = fuso dos horários; sem bloco = chave ligada sem horário (vai sem day_parting)
+      hours: z.preprocess(
+        (h) => (h && typeof h === "object" && "days" in h ? { tz: "ADVERTISER", blocks: [h] } : h), // rascunho antigo: um bloco só, no fuso da conta
+        z.object({
+          tz: z.enum(["USER", "ADVERTISER"]),
+          blocks: z.array(z.object({ days: z.array(z.number().int().min(0).max(6)).min(1, "Escolha ao menos um dia"), startHour: z.number().int().min(0).max(23), endHour: z.number().int().min(1).max(24) })).max(168),
+        }),
+      ).optional(),
     }).optional(),
     activateOnPublish: z.boolean(),
     specialAdCategories: z.array(z.enum(SPECIAL_CATEGORIES)).max(6).optional(), // ausente = []
@@ -82,6 +98,7 @@ export const bulkConfigSchema = z
     if (c.objective === "OUTCOME_LEADS" && c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS") fail("Cadastros não aceita ROAS mínimo", ["bidStrategy"]);
     if (c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" && !c.roasGoal) fail("Informe a meta de ROAS", ["roasGoal"]);
     if (c.budget.type === "lifetime" && !c.schedule?.end) fail("Orçamento vitalício exige data de término", ["schedule", "end"]);
+    if (c.budget.adsetSpendMin && c.budget.adsetSpendMax && c.budget.adsetSpendMin >= c.budget.adsetSpendMax) fail("O mínimo precisa ser menor que o máximo.", ["budget", "adsetSpendMin"]);
     if (c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" && c.performanceGoal !== "VALUE") fail("ROAS mínimo exige a meta \"Maximizar valor das conversões\"", ["performanceGoal"]);
     if (c.performanceGoal === "VALUE" && c.bidStrategy !== "LOWEST_COST_WITHOUT_CAP" && c.bidStrategy !== "LOWEST_COST_WITH_MIN_ROAS") fail("Maximizar valor só aceita \"Mais resultados\" ou ROAS mínimo", ["bidStrategy"]);
     if ((c.targeting.targeting_automation as { advantage_audience?: number } | undefined)?.advantage_audience === 1) {
@@ -89,6 +106,7 @@ export const bulkConfigSchema = z
       const r = c.targeting.age_range as number[] | undefined;
       if (r && !(r.length === 2 && r[0] <= r[1])) fail("Faixa etária sugerida inválida: o mínimo deve ser menor ou igual ao máximo", ["targeting", "age_range"]);
     }
+    if (Array.isArray(c.targeting.publisher_platforms) && !c.targeting.publisher_platforms.length) fail(POSICAO_VAZIA, ["targeting", "publisher_platforms"]);
     const sch = c.schedule;
     if (sch?.tz) {
       const wall = (v: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}:00Z`));
@@ -97,9 +115,9 @@ export const bulkConfigSchema = z
       else if (sch.start && sch.end && wall(sch.start) && sch.end <= sch.start) fail("O término deve ser depois do início", ["schedule", "end"]);
     }
     if (c.performanceGoal === "VALUE" && c.objective !== "OUTCOME_SALES") fail("Maximizar valor só vale para Vendas", ["performanceGoal"]);
-    if (c.schedule?.hours) {
+    if (c.schedule?.hours?.blocks.length) {
       if (c.budget.type !== "lifetime" || !c.schedule.end) fail("Horários de veiculação exigem orçamento total e data de término", ["schedule", "hours"]);
-      if (c.schedule.hours.endHour <= c.schedule.hours.startHour) fail("O fim do horário deve ser depois do início", ["schedule", "hours"]);
+      if (c.schedule.hours.blocks.some((b) => b.endHour <= b.startHour)) fail("O fim do horário deve ser depois do início", ["schedule", "hours"]);
     }
     if (new Set(c.accounts.map((a) => a.adAccountId)).size !== c.accounts.length) fail("Há contas repetidas", ["accounts"]);
     if (c.existingCampaign && c.accounts.length !== 1) fail("Campanha existente só funciona com uma conta de anúncio", ["existingCampaign"]);

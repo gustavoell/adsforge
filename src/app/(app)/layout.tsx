@@ -27,12 +27,14 @@ async function Shell({ children }: { children: React.ReactNode }) {
     text: (r.actor_name as string | null) ?? "",
   }));
   // moldura escura com a área de conteúdo "flutuando" arredondada, como no painel de referência:
-  // altura fixa e rolagem dentro dela, para o topo e os cantos de cima ficarem sempre à vista
+  // página curta estica até a tela (menos a margem de 8px), sem barra na janela; página longa fica em no máximo
+  // 100svh com rolagem dentro dela e, com a margem, passa 16px da janela, que ganha a própria barra, como na referência.
+  // relative: os absolutos de dentro (ex.: sr-only das ajudas) ficam presos à área de rolagem e não esticam o documento
   return (
     <SidebarProvider>
       <div className="flex min-h-screen bg-sidebar">
         <Sidebar isDono={role === "dono"} />
-        <div className="flex h-svh min-w-0 flex-1 flex-col overflow-y-auto bg-background shadow-sm md:my-2 md:mr-2 md:h-[calc(100svh-1rem)] md:rounded-[14px]">
+        <div className="relative flex max-h-svh min-w-0 flex-1 flex-col overflow-y-auto bg-background shadow-sm md:my-2 md:mr-2 md:rounded-[14px]">
           <header className="sticky top-0 z-50 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background/60 px-3 backdrop-blur md:rounded-t-[14px] md:px-6">
             <SidebarToggle />
             <HeaderTitle />

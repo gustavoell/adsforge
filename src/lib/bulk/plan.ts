@@ -42,15 +42,18 @@ export function formatBudget(amount: number, currency: string): string {
 }
 
 // ---------- segmentação a partir do formulário ----------
-export type Geo = { type: "country" | "region" | "city"; key: string; name: string; country?: string }; // country: país da região/cidade (vem da busca; usado no DSA)
+// country: país da região/cidade/bairro (vem da busca; usado no DSA); country_group: continente/grupo da Meta ("worldwide", "europe"…)
+export type Geo = { type: "country" | "region" | "city" | "country_group" | "neighborhood"; key: string; name: string; country?: string };
 export type TForm = {
   geo: Geo[]; ageMin: number; ageMax: number; gender: "all" | "1" | "2";
   interests: { id: string; name: string }[]; advantage: boolean; platforms: string[]; // platforms vazio = posicionamentos automáticos
   // opcionais: rascunhos e públicos antigos não os têm
   excludedGeo?: Geo[]; locales?: { id: number; name: string }[]; excludedInterests?: { id: string; name: string }[];
+  behaviors?: { id: string; name: string }[]; excludedBehaviors?: { id: string; name: string }[]; // comportamentos (aba ao lado de Interesses)
   ageRange?: [number, number]; // faixa sugerida: só vale com Advantage+
   devices?: ("mobile" | "desktop")[]; // ausente/vazio = todos
   os?: "all" | "android" | "ios"; wifiOnly?: boolean; // sistema e Wi-Fi só existem em celular
+  positions?: Partial<Record<"facebook" | "instagram" | "audience_network" | "messenger", string[]>>; // posicionamentos manuais por plataforma: presente = manual (mesmo vazio)
 };
 export const defaultTForm: TForm = { geo: [{ type: "country", key: "BR", name: "Brasil" }], ageMin: 18, ageMax: 65, gender: "all", interests: [], advantage: false, platforms: [] };
 
@@ -61,8 +64,16 @@ const geoSpec = (list: Geo[]) => {
     ...(of("country").length ? { countries: of("country").map((g) => g.key) } : {}),
     ...(of("region").length ? { regions: of("region").map(item) } : {}),
     ...(of("city").length ? { cities: of("city").map(item) } : {}),
+    ...(of("neighborhood").length ? { neighborhoods: of("neighborhood").map(item) } : {}),
+    ...(of("country_group").length ? { country_groups: of("country_group").map((g) => g.key) } : {}),
   };
 };
+
+type Item = { id: string; name: string };
+const lista = (interests?: Item[], behaviors?: Item[]) => ({
+  ...(interests?.length ? { interests: interests.map(({ id, name }) => ({ id, name })) } : {}),
+  ...(behaviors?.length ? { behaviors: behaviors.map(({ id, name }) => ({ id, name })) } : {}),
+});
 
 export function buildTargeting(t: TForm): Record<string, unknown> {
   const mobileOnly = (!!t.os && t.os !== "all") || !!t.wifiOnly; // sistema móvel e Wi-Fi exigem celular
@@ -75,10 +86,14 @@ export function buildTargeting(t: TForm): Record<string, unknown> {
     ...(t.advantage && t.ageRange ? { age_range: t.ageRange } : {}),
     ...(t.gender !== "all" ? { genders: [Number(t.gender)] } : {}),
     ...(t.locales?.length ? { locales: t.locales.map((l) => l.id) } : {}),
-    ...(t.interests.length ? { flexible_spec: [{ interests: t.interests.map(({ id, name }) => ({ id, name })) }] } : {}),
-    ...(t.excludedInterests?.length ? { exclusions: { interests: t.excludedInterests.map(({ id, name }) => ({ id, name })) } } : {}),
+    // interesses e comportamentos no mesmo bloco do flexible_spec (dentro do bloco a Meta junta com OU)
+    ...(t.interests.length || t.behaviors?.length ? { flexible_spec: [lista(t.interests, t.behaviors)] } : {}),
+    ...(t.excludedInterests?.length || t.excludedBehaviors?.length ? { exclusions: lista(t.excludedInterests, t.excludedBehaviors) } : {}),
     targeting_automation: { advantage_audience: t.advantage ? 1 : 0 },
-    ...(t.platforms.length ? { publisher_platforms: t.platforms } : {}),
+    // manual: plataformas e as posições de cada uma (*_positions; sem nada marcado vai [] e a validação barra); sem `positions`, só as plataformas
+    ...(t.positions
+      ? { publisher_platforms: t.platforms, ...Object.fromEntries(t.platforms.map((p) => [`${p}_positions`, t.positions?.[p as keyof NonNullable<TForm["positions"]>] ?? []])) }
+      : t.platforms.length ? { publisher_platforms: t.platforms } : {}),
     ...(devices ? { device_platforms: devices } : {}),
     ...(t.os === "android" ? { user_os: ["Android"] } : t.os === "ios" ? { user_os: ["iOS"] } : {}),
     ...(t.wifiOnly ? { wireless_carrier: ["Wifi"] } : {}),

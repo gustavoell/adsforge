@@ -20,6 +20,8 @@ export class MetaError extends Error {
     public kind: MetaErrorKind,
     public userMessage: string,
     public subcode?: number,
+    public userTitle?: string, // error_user_title da Meta
+    public raw?: string, // mensagem original da Meta (error.message)
   ) {
     super(message);
     this.name = "MetaError";
@@ -126,6 +128,8 @@ async function request<T>(url: string, init: RequestInit | undefined, opts: Grap
         kindOf(code, res.status),
         (typeof e.error_user_msg === "string" && e.error_user_msg) || msg || GENERIC,
         e.error_subcode === undefined ? undefined : Number(e.error_subcode),
+        (typeof e.error_user_title === "string" && e.error_user_title) || undefined,
+        msg || undefined,
       );
     } catch (e) {
       if (e instanceof MetaError) {

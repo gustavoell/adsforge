@@ -53,4 +53,15 @@ describe("buildTargeting", () => {
     expect(t.flexible_spec).toEqual([{ interests: [{ id: "1", name: "Moda" }] }]);
     expect(t.publisher_platforms).toBeUndefined();
   });
+  it("posicionamentos manuais mandam as posições de cada plataforma; manual vazio manda []", () => {
+    const m = buildTargeting({ ...defaultTForm, platforms: ["facebook"], positions: { facebook: ["feed"] } });
+    expect(m).toMatchObject({ publisher_platforms: ["facebook"], facebook_positions: ["feed"] });
+    expect(m).not.toHaveProperty("instagram_positions");
+    expect(buildTargeting({ ...defaultTForm, platforms: [], positions: {} }).publisher_platforms).toEqual([]);
+    expect(buildTargeting({ ...defaultTForm, platforms: ["instagram"] })).not.toHaveProperty("instagram_positions"); // rascunho antigo
+  });
+  it("bairro vai em geo_locations.neighborhoods", () => {
+    const t = buildTargeting({ ...defaultTForm, geo: [{ type: "neighborhood", key: "123", name: "Copacabana", country: "BR" }] });
+    expect(t.geo_locations).toEqual({ neighborhoods: [{ key: "123", name: "Copacabana", country: "BR" }] });
+  });
 });

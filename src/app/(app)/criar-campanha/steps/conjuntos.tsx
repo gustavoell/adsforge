@@ -1,18 +1,19 @@
 "use client";
-import { AppWindow, ArrowDown, ArrowUp, ChartColumn, Check, CircleDollarSign, Crosshair, Eye, Film, Folder, ImageIcon, CircleAlert, Info, LayoutGrid, Lock, MousePointerClick, PlayCircle, Plus, RefreshCw, Target, Trash2, Wand2, type LucideIcon } from "lucide-react";
+import { AppWindow, ArrowDown, ArrowUp, ChartColumn, Check, ChevronDown, CircleAlert, CircleCheck, CircleDollarSign, Eye, Film, Folder, ImageIcon, Info, LayoutGrid, Lock, MousePointerClick, Play, Plus, RefreshCw, Target, Trash2, TriangleAlert, Wand2, type LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { propagatePixel, groupsOf } from "@/lib/bulk/plan";
 import { MAX_ADS_PER_JOB } from "@/lib/bulk/schema";
-import { currencySymbol, structureSummary } from "@/lib/bulk/wizard";
+import { currencySymbol, relativo, structureSummary } from "@/lib/bulk/wizard";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { recarregarPixels } from "../actions";
-import type { Draft, PixelOpt, StepProps } from "../types";
+import type { AccountOpt, Draft, PixelOpt, StepProps } from "../types";
 import { Agendamento, Bolinha, comTermino } from "./agendamento";
+import { NomeCampo } from "./campanha";
 import { ListaBusca } from "./lista-busca";
 import { NomenclaturaModal } from "./nomenclatura";
 import { PublicoSections } from "./publico";
-import { field, Field, GerarButton, InfoTip, Section, Switch } from "./ui";
+import { field, GerarButton, InfoTip, Section, Switch } from "./ui";
 import { Box, Lbl, Selo } from "./c3";
 import { Select } from "@/components/app/select";
 
@@ -23,14 +24,17 @@ const EVENTOS: [string, string][] = [["PURCHASE", "Compra"], ["COMPLETE_REGISTRA
 const ATTR_PADRAO = { click: 7, view: 1, engagedView: 0 } as const; // atribuição ausente = padrão da Meta
 const MAX_QTD = 250;
 const MIDIAS_INFO = (
-  <ul className="ml-3.5 list-disc space-y-1 text-left">
+  <ul className="ml-3.5 list-disc space-y-1.5 text-left">
     <li><strong>O que faz:</strong> divide as mídias selecionadas em blocos e dá um bloco diferente para cada conjunto, em vez de repetir todas as mídias em todos.</li>
     <li><strong>Quantos conjuntos:</strong> o número é calculado a partir das mídias selecionadas e de quantas você quer por conjunto.</li>
     <li><strong>Enquanto estiver ligado:</strong> a distribuição de criativos fica travada em <strong>Por Anúncio</strong>, porque é ela que permite dar uma mídia diferente a cada anúncio.</li>
   </ul>
 );
 const MAX_ADS_CAMPANHA = 250;
+const MAX_PREVIA = 500; // shortcut: a prévia lista até 500 conjuntos para não travar a tela; subir se alguém precisar ver mais
 const pl = (v: number, um: string, varios: string) => `${v} ${v === 1 ? um : varios}`;
+// limites de gasto por conjunto (só CBO), guardados em cfg.budget
+type Limites = { adsetSpendMin?: number; adsetSpendMax?: number };
 // divisão automática: blocos de k mídias na ordem da seleção, gravados em ui.groupOf (o formato de sempre)
 const autoOf = (sel: string[], k: number) => Object.fromEntries(sel.map((id, i) => [id, Math.floor(i / k) + 1]));
 // k da divisão automática que gera exatamente estes grupos; null = grupos montados à mão
@@ -68,11 +72,18 @@ export function Conjuntos(props: StepProps) {
   const [pix, setPix] = useState<Record<string, PixelOpt[]>>({});
   const [pixMsg, setPixMsg] = useState<string | null>(null);
   const [pixBusy, setPixBusy] = useState(false);
+  // última leitura dos pixels por conta ("Atualizado há ..."): o Sincronizar daqui ou a sincronização da conta
+  const [lidoEm, setLidoEm] = useState<Record<string, number>>({});
+  const [agora, setAgora] = useState(() => Date.now());
+  const lidoDe = (id: string, info?: AccountOpt) => lidoEm[id] ?? Date.parse(info?.lastSyncAt ?? "");
   const pixelsOf = (id: string) => pix[id] ?? lk.pixels.filter((p) => p.adAccountId === id);
   const sincronizar = async () => {
     setPixBusy(true);
     const rs = await Promise.all(accounts.map(async (a) => [a.adAccountId, await recarregarPixels(a.adAccountId)] as const));
     setPixBusy(false);
+    const t = Date.now();
+    setAgora(t);
+    setLidoEm((m) => ({ ...m, ...Object.fromEntries(rs.flatMap(([id, r]) => (r.ok ? [[id, t]] : []))) }));
     setPix((p) => ({ ...p, ...Object.fromEntries(rs.flatMap(([id, r]) => (r.ok ? [[id, r.pixels.map((x) => ({ adAccountId: id, ...x }))]] : []))) }));
     const erro = rs.find(([, r]) => !r.ok)?.[1];
     setPixMsg(erro && !erro.ok ? erro.error : "Pixels atualizados.");
@@ -112,16 +123,19 @@ export function Conjuntos(props: StepProps) {
   const adsPrevia = blocos.reduce((s, gi) => s + gs[gi].length * apc, 0);
   const nomeMidia = (id: string) => lk.media.find((m) => m.id === id)?.name ?? id;
 
-  // evento de conversão (global no config): no cartão da conta quando há uma só, senão abaixo das contas
+  // evento de conversão (global no config): no cartão da conta quando há uma só, senão abaixo das contas; continua com "Maximizar Valor", como na referência
   const padrao = cfg.objective === "OUTCOME_LEADS" ? "Lead" : "Compra";
   const eventos = cfg.objective === "OUTCOME_LEADS" ? EVENTOS_LEADS : EVENTOS;
-  const evento = precisaPixel && !valor && (
-    <div className="space-y-1.5">
-      <span className="flex items-center gap-1.5 text-xs font-medium"><Crosshair className="size-4 text-teal-400" />Evento de conversão<InfoTip text="Associado ao Pixel selecionado" /></span>
-      <ListaBusca label="Evento de conversão" value={cfg.conversionEvent ?? ""} onChange={(v) => set({ conversionEvent: v || undefined })} placeholder={`${padrao} (padrão)`} busca="Pesquisar por nome..." icon={Crosshair} iconClass="text-teal-400" iconVazio width={320}
+  const evento = (className?: string) => precisaPixel && (
+    <div className={cn("flex flex-col gap-2", className)}>
+      <span className="flex min-w-0 items-center gap-2 text-xs font-medium"><Target className="size-4 shrink-0 text-teal-600" /><span className="flex min-w-0 items-center">Evento de conversão<InfoTip text="Associado ao Pixel selecionado" label="Evento de conversão" /></span></span>
+      <ListaBusca label="Selecionar conversão" value={cfg.conversionEvent ?? ""} onChange={(v) => set({ conversionEvent: v || undefined })} placeholder={`${padrao} (padrão)`} busca="Pesquisar por nome..." icon={Target} iconClass="text-teal-600" iconVazio width={320}
         grupos={[{ fixo: true, items: [{ value: "", label: `${padrao} (padrão)` }] }, { label: "Eventos padrão", items: eventos.map(([value, label]) => ({ value, label })) }, { fixo: true, label: "Conversões personalizadas", items: [] }]} />
     </div>
   );
+  const diario = ex ? !ex.lifetime : budget.type === "daily";
+  const usd = currencies.every((c) => c === "USD"); // sem conta conta como dólar, como na referência
+  const rotOrc = `${mode === "CBO" ? "Orçamento da Campanha" : "Orçamento/Conjunto"} (${currencies.map((c) => currencySymbol(c)).join("/") || currencySymbol()}) *`;
 
   return (
     <div className="space-y-3">
@@ -131,7 +145,7 @@ export function Conjuntos(props: StepProps) {
         {n >= 2 && (
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-xs font-medium">Distribuição dos Criativos<InfoTip text="Por Campanha isola cada criativo em uma campanha própria. Por Conjunto isola cada criativo em um conjunto próprio. Por Anúncio deixa todos os criativos dentro do mesmo conjunto." /></span>
+              <span className="flex items-center gap-1.5 text-xs font-medium">Distribuição dos Criativos<InfoTip text="Por Campanha isola cada criativo em uma campanha própria. Por Conjunto isola cada criativo em um conjunto próprio. Por Anúncio deixa todos os criativos dentro do mesmo conjunto." label="Distribuição dos Criativos" /></span>
               <span className="rounded-full bg-[#ea5153] px-2 text-[10px] font-medium text-white">{n} Criativos</span>
             </div>
             <div role="radiogroup" aria-label="Distribuição dos Criativos" className="grid gap-2 sm:grid-cols-3">
@@ -149,11 +163,11 @@ export function Conjuntos(props: StepProps) {
               })}
             </div>
             {grupos && <span className="sr-only">Com este recurso ligado, a distribuição de criativos fica travada em Por Anúncio.</span>}
-            <p className="flex items-center gap-2 rounded-[8px] border border-green-400/20 bg-green-400/10 p-2 text-xs text-green-400"><Info className="size-3.5 shrink-0" />{faixa[grupos ? "AD" : nivel]}</p>
+            <p className="flex items-center gap-2 rounded-[8px] border border-[#4ade80]/20 bg-[#4ade80]/10 p-2 text-xs text-[#4ade80]"><Info className="size-3.5 shrink-0" />{faixa[grupos ? "AD" : nivel]}</p>
           </div>
         )}
         <div className="flex items-center justify-between gap-3 rounded-[10px] border border-border p-3">
-          <span className="flex items-center gap-1.5 text-xs font-medium"><LayoutGrid className="size-4 text-primary" />Mídias diferentes por conjunto<InfoTip text={MIDIAS_INFO} label="Sobre mídias diferentes por conjunto" /></span>
+          <span className="flex items-center gap-1.5 text-xs font-medium"><LayoutGrid className="size-4 text-primary" />Mídias diferentes por conjunto<InfoTip text={MIDIAS_INFO} label="Mídias diferentes por conjunto" /></span>
           <Switch on={grupos} onChange={ligarMidias} label="Mídias diferentes por conjunto" />
         </div>
         <div className={cn("grid gap-3", grupos && auto ? "sm:grid-cols-4" : "sm:grid-cols-3")}>
@@ -168,27 +182,29 @@ export function Conjuntos(props: StepProps) {
         {grupos && !n && <p className="text-xs text-muted-foreground">Selecione criativos no passo 1 para distribuir entre os conjuntos.</p>}
         {grupos && !!n && (
           <>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <span className="block text-xs font-medium">Como dividir as mídias</span>
               <div role="radiogroup" aria-label="Como dividir as mídias" className="grid gap-2 sm:grid-cols-2">
                 {([["auto", "Divisão automática", "Blocos do mesmo tamanho, na ordem da seleção."], ["manual", "Montar os grupos", "Você escolhe quais mídias vão em cada conjunto, e cada grupo pode ter um tamanho diferente."]] as const).map(([v, t, d]) => (
                   <button key={v} type="button" role="radio" aria-checked={modo === v} onClick={() => { setModo(v); if (v === "auto") mudaK(k ?? 1); }} className="flex cursor-pointer items-start gap-2 rounded-[8px] border border-border p-2 text-left">
                     <Bolinha on={modo === v} />
-                    <span><span className="block text-xs font-medium">{t}</span><span className="block text-[10px] text-muted-foreground">{d}</span></span>
+                    <span><span className="block text-xs font-medium">{t}</span><span className="mt-0.5 block text-[10px] text-muted-foreground">{d}</span></span>
                   </button>
                 ))}
               </div>
             </div>
             {!auto && <Grupos sel={sel} groupOf={ui.groupOf} setUI={setUI} set={set} media={lk.media} apc={apc} />}
             <div className="space-y-3 rounded-[10px] border border-border bg-card/50 p-3">
-              <p className="text-sm font-medium">Prévia da distribuição por conjunto</p>
-              <p className="text-xs text-muted-foreground">{auto ? `${pl(n, "mídia", "mídias")} em blocos de até ${k ?? 0}` : pl(G, "grupo", "grupos")}, formando {pl(blocos.length, "conjunto", "conjuntos")} com {pl(adsPrevia, "anúncio", "anúncios")} no total.</p>
-              <p className="font-mono text-xs">{hintConj}</p>
-              <ul className="space-y-1 rounded-[8px] border border-border p-2 text-xs">
-                {blocos.slice(0, 50).map((gi, i) => (
-                  <li key={i}>Conjunto {i + 1}{!auto && ` (grupo ${nums[gi]})`}: {pl(gs[gi].length * apc, "anúncio", "anúncios")}{auto ? `, ${gs[gi].length === 1 ? "mídia" : "mídias"} ${gs[gi].map((id) => sel.indexOf(id) + 1).join(", ")}` : ` com ${gs[gi].map(nomeMidia).join(", ")}`}</li>
+              <div className="space-y-1">
+                <p className="text-sm font-medium">Prévia da distribuição por conjunto</p>
+                <p className="text-xs text-muted-foreground">{auto ? `${pl(n, "mídia", "mídias")} em blocos de até ${k ?? 0}` : pl(G, "grupo", "grupos")}, formando {pl(blocos.length, "conjunto", "conjuntos")} com {pl(adsPrevia, "anúncio", "anúncios")} no total.</p>
+                <p className="font-mono text-xs text-muted-foreground">{hintConj}</p>
+              </div>
+              <ul className="max-h-56 space-y-1 overflow-y-auto rounded-[8px] border border-border p-2">
+                {blocos.slice(0, MAX_PREVIA).map((gi, i) => (
+                  <li key={i} className="break-words px-1.5 py-1 text-xs">Conjunto {i + 1}{!auto && ` (grupo ${nums[gi]})`}: {pl(gs[gi].length * apc, "anúncio", "anúncios")}{auto ? `, ${gs[gi].length === 1 ? "mídia" : "mídias"} ${gs[gi].map((id) => sel.indexOf(id) + 1).join(", ")}` : ` com ${gs[gi].map(nomeMidia).join(", ")}`}</li>
                 ))}
-                {blocos.length > 50 && <li className="text-muted-foreground">+ {blocos.length - 50} conjuntos</li>}
+                {blocos.length > MAX_PREVIA && <li className="px-1.5 py-1 text-xs text-muted-foreground">+ {blocos.length - MAX_PREVIA} conjuntos</li>}
               </ul>
             </div>
           </>
@@ -197,20 +213,24 @@ export function Conjuntos(props: StepProps) {
 
       {/* com campanha existente o tipo é o dela e, se for CBO, o valor também (campos travados) */}
       <Section title="Orçamento">
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label={`${mode === "CBO" ? "Orçamento da Campanha" : "Orçamento/Conjunto"} (${currencies.map((c) => currencySymbol(c)).join("/") || currencySymbol()}) *`}>
-            <Valor className={cn(field, mode === "CBO" ? "w-40" : "w-[293px]")} disabled={ex?.budgetMode === "CBO"} value={ex?.budgetMode === "CBO" ? undefined : budget.amount} onChange={(v) => set({ budget: { ...budget, amount: v as number } })} />
-          </Field>
-          <Select aria-label="Tipo de orçamento" disabled={!!ex} className={`${field} w-[100px]`} value={ex ? (ex.lifetime ? "lifetime" : "daily") : budget.type} onChange={(e) => { const type = e.target.value as "daily" | "lifetime"; set({ budget: { ...budget, type }, ...(type === "lifetime" && !cfg.schedule?.end ? { schedule: comTermino(cfg.schedule) } : type === "daily" && cfg.schedule?.hours ? { schedule: { ...cfg.schedule, hours: undefined } } : {}) }); }}>
-            <option value="daily">Diário</option><option value="lifetime">Vitalício</option>
-          </Select>
+        {/* rótulo em linha própria e, 6px abaixo, valor + Diário/Vitalício lado a lado, como na referência */}
+        <div className="space-y-1.5">
+          {/* como na referência, o rótulo não é <label>: clicar nele não foca o campo (o nome vai no aria-label) */}
+          <span className="block select-none text-xs font-medium">{rotOrc}</span>
+          <div className="flex gap-2">
+            <Valor label={rotOrc} className={cn(field, mode === "CBO" ? "w-40" : "w-[293px]", "py-1")} disabled={ex?.budgetMode === "CBO"} value={ex?.budgetMode === "CBO" ? undefined : budget.amount} onChange={(v) => set({ budget: { ...budget, amount: v as number } })} />
+            <Select aria-label="Tipo de orçamento" disabled={!!ex} className={cn(field, mode === "CBO" ? "w-[110px]" : "w-[100px]", "py-2")} value={ex ? (ex.lifetime ? "lifetime" : "daily") : budget.type} onChange={(e) => { const type = e.target.value as "daily" | "lifetime"; set({ budget: { ...budget, type }, ...(type === "lifetime" && !cfg.schedule?.end ? { schedule: comTermino(cfg.schedule) } : type === "daily" && cfg.schedule?.hours ? { schedule: { ...cfg.schedule, hours: undefined } } : {}) }); }}>
+              <option value="daily">Diário</option><option value="lifetime">Vitalício</option>
+            </Select>
+          </div>
+          {mode === "CBO" && <LimitesGasto valores={budget} diario={diario} usd={usd} onChange={(p) => set({ budget: { ...budget, ...p } })} />}
         </div>
         {currencies.length > 1 && <p className="text-xs text-amber-500">Há contas em moedas diferentes ({currencies.join(", ")}): o mesmo número vale em cada moeda (ex.: 50 = R$ 50 e US$ 50), sem conversão.</p>}
       </Section>
 
-      <Section title="Nome do Conjunto" info="Modelo do nome de cada conjunto; aceita variáveis como {conjunto_n}. Gerar abre o montador de nomes.">
+      <Section title="Nome do Conjunto" info="Se vazio: [nome_criativo]_CJ01, CJ02...">
         <div className="flex flex-wrap items-center gap-2">
-          <input aria-label="Nome do conjunto" placeholder="Digite aqui" className={cn(field, "h-[39px] min-w-0 grow basis-48 bg-background px-2 font-mono text-[13px]")} value={naming.adset} onChange={(e) => set({ naming: { ...naming, adset: e.target.value } })} />
+          <NomeCampo id="nome-conjunto" label="Editor de template" placeholder="Digite aqui" value={naming.adset} onChange={(v) => set({ naming: { ...naming, adset: v } })} />
           <GerarButton onClick={() => setNom((x) => ({ id: x.id + 1, open: true }))}><Wand2 /> Gerar</GerarButton>
         </div>
         <NomenclaturaModal key={nom.id} open={nom.open} level="adset" cfg={cfg} lk={lk} onClose={() => setNom((n) => ({ ...n, open: false }))} onUse={(n) => set({ naming: n })} />
@@ -220,44 +240,58 @@ export function Conjuntos(props: StepProps) {
         right={<Button type="button" size="sm" variant="outline" className="gap-1.5 text-xs" disabled={pixBusy || !accounts.length} onClick={() => void sincronizar()}><RefreshCw className={pixBusy ? "animate-spin" : ""} /> Sincronizar</Button>}>
         {pixMsg && <p role="status" className="text-xs text-muted-foreground">{pixMsg}</p>}
         {vendas && (
-          <div className="space-y-2">
-            <span className="flex items-center gap-1.5 text-sm font-medium"><Target className="size-4 text-primary" />Meta de Performance<InfoTip text="Maximizar Conversões: Otimiza para o maior número de conversões Maximizar Valor das Conversões: Otimiza para o maior valor total de conversão, não apenas o número" /></span>
+          <div className="space-y-3">
+            <span className="flex items-center gap-2 text-sm font-medium"><Target className="size-4 text-primary" />Meta de Performance<InfoTip text="Maximizar Conversões: Otimiza para o maior número de conversões Maximizar Valor das Conversões: Otimiza para o maior valor total de conversão, não apenas o número" label="Meta de Performance" /></span>
             <div role="radiogroup" aria-label="Meta de Performance" className="space-y-2">
               <Meta on={!valor} disabled={roas} hint={roas ? "Indisponível com ROAS mínimo." : undefined} onClick={() => set({ performanceGoal: "CONVERSIONS" })} icon={Target} title="Maximizar Conversões" badge="Recomendado" />
               {vendas && <Meta on={valor} disabled={teto} hint={teto ? "Indisponível com custo-alvo ou lance máximo; mude a estratégia no passo Campanha." : undefined} onClick={() => set({ performanceGoal: "VALUE" })} icon={CircleDollarSign} title="Maximizar Valor das Conversões" sub={valor ? "Requer um pixel com evento de compra que envie valor" : undefined} />}
             </div>
-            {valor && <p className="flex items-start gap-2 rounded-[8px] bg-muted/50 p-2 text-xs"><Info className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />Selecione um pixel com evento de compra que envie valor para otimizar por valor.</p>}
+            {/* sem checagem de elegibilidade aqui: com pixel escolhido fica o aviso "inconclusivo" da referência */}
+            {valor && (
+              <div className="flex items-start gap-2 rounded-[8px] bg-muted/50 p-2 text-xs">
+                {configurados ? <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" /> : <Info className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />}
+                <p className="text-muted-foreground">{configurados ? "Não foi possível confirmar a elegibilidade do pixel. Verifique se ele tem evento de compra enviando valor." : "Selecione um pixel com evento de compra que envie valor para otimizar por valor."}</p>
+              </div>
+            )}
           </div>
         )}
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-xs font-medium">Pixel por Conta<InfoTip text="💡 Ao selecionar um pixel, ele será auto-selecionado nas outras contas" /></span>
-          <span className="text-[10px] tabular-nums text-muted-foreground">{configurados}/{accounts.length} configurados</span>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="flex min-w-0 items-center gap-1 text-xs font-medium">Pixel por Conta<InfoTip text="💡 Ao selecionar um pixel, ele será auto-selecionado nas outras contas" label="Pixel por Conta" /></span>
+            <span className="text-[10px] tabular-nums text-muted-foreground">{configurados}/{accounts.length} configurados</span>
+          </div>
+          {accounts.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma conta selecionada.</p>}
+          {/* mb-2: na referência um sr-only vem depois da lista, que ganha a margem do space-y-2 (some no gap de 12 quando o evento vem abaixo) */}
+          <ul className={cn("mb-2 space-y-2", accounts.length > 2 && "max-h-[240px] overflow-y-auto")}>
+            {accounts.map((a) => {
+              const info = lk.accounts.find((x) => x.id === a.adAccountId);
+              const nome = info?.name ?? a.adAccountId;
+              const lido = lidoDe(a.adAccountId, info);
+              const itens = [...(precisaPixel ? [] : [{ value: "", label: "Sem pixel" }]), ...pixelsOf(a.adAccountId).map((p) => ({ value: p.fbPixelId, label: p.name, sub: p.fbPixelId }))];
+              return (
+                <li key={a.adAccountId} role="group" aria-label={`${nome}: Pixel do Facebook`} className={cn("flex flex-col gap-2 overflow-hidden rounded-[8px] border px-3 py-2 transition-colors", a.pixelId ? "border-purple-500/30 bg-purple-500/5" : "border-border bg-muted/20")}>
+                  <div className="min-w-0">
+                    <span className="block break-words text-sm font-medium" title={nome}>{nome}</span>
+                    <span className="block font-mono text-[10px] text-muted-foreground">ID {info?.fbId?.replace(/^act_/, "") ?? "—"}</span>
+                    {Number.isFinite(lido) && <span className="mt-1 flex min-w-0 items-center gap-2"><span className="flex min-w-0 items-center gap-1 text-[10px] leading-tight text-[#4ade80]"><CircleCheck className="size-3.5 shrink-0" /><span className="min-w-0 break-words">Atualizado {relativo(lido, agora)}</span></span></span>}
+                  </div>
+                  <ListaBusca label="Selecione um pixel" value={a.pixelId ?? ""} onChange={(v) => escolherPixel(a.adAccountId, v)} placeholder={precisaPixel ? "Selecione (obrigatório)" : "Sem pixel"} busca="Pesquisar por nome ou ID..." icon={ChartColumn} iconClass="text-purple-600" checkClass="size-3.5 text-purple-500" vazio="Nenhum pixel disponível" grupos={[{ items: itens }]} />
+                  {accounts.length === 1 && a.pixelId && precisaPixel && <div className="-mx-3 -mb-2 mt-0.5 border-t border-purple-500/15 bg-background/60">{evento("px-3 py-2.5")}</div>}
+                </li>
+              );
+            })}
+          </ul>
         </div>
-        {accounts.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma conta selecionada.</p>}
-        <ul className="space-y-2">
-          {accounts.map((a) => {
-            const info = lk.accounts.find((x) => x.id === a.adAccountId);
-            const nome = info?.name ?? a.adAccountId;
-            const itens = [...(precisaPixel ? [] : [{ value: "", label: "Sem pixel" }]), ...pixelsOf(a.adAccountId).map((p) => ({ value: p.fbPixelId, label: p.name, sub: p.fbPixelId }))];
-            return (
-              <li key={a.adAccountId} className="flex flex-col gap-2 rounded-[8px] border border-border bg-muted/20 px-3 py-2">
-                <div className="min-w-0"><span className="block truncate text-sm font-medium">{nome}</span><span className="block font-mono text-[10px] text-muted-foreground">ID {info?.fbId?.replace(/^act_/, "") ?? "—"}</span></div>
-                <ListaBusca label={`Pixel de ${nome}`} value={a.pixelId ?? ""} onChange={(v) => escolherPixel(a.adAccountId, v)} placeholder={precisaPixel ? "Selecione (obrigatório)" : "Sem pixel"} busca="Pesquisar por nome ou ID..." icon={ChartColumn} iconClass="text-purple-600" checkClass="size-3.5 text-purple-500" vazio="Nenhum pixel disponível" grupos={[{ items: itens }]} />
-                {accounts.length === 1 && a.pixelId && evento}
-              </li>
-            );
-          })}
-        </ul>
-        {accounts.length > 1 && configurados > 0 && evento}
+        {accounts.length > 1 && configurados > 0 && evento()}
       </Section>
 
       {precisaPixel && (
-        <Section title="Configurações de Atribuição" icon={ChartColumn} iconClassName="size-4 text-foreground" info="A janela de atribuição define o período em que conversões são atribuídas aos anúncios."
-          right={<Selo>{valor ? "Maximizar Valor" : "Maximizar Conversões"}</Selo>}>
+        <Section title={<span className="flex items-center">Configurações de Atribuição<InfoTip text="A janela de atribuição define o período em que conversões são atribuídas aos anúncios." label="Configurações de Atribuição" /></span>} icon={ChartColumn} iconClassName="size-4 text-foreground"
+          right={<Selo>Maximizar Conversões</Selo>}>
           <div className="grid gap-3 sm:grid-cols-3">
             <Janela icon={MousePointerClick} label="Click-through" value={att.click} opts={[[1, "1 dia"], [7, "7 dias"]]} on={(v) => setAtt({ click: v })} />
             <Janela icon={Eye} label="View-through" value={att.view} opts={[[1, "1 dia"], [0, "Nenhum"]]} on={(v) => setAtt({ view: v })} />
-            <Janela icon={PlayCircle} label="Engaged-view" disabled={!temVideo} value={att.engagedView} opts={[[0, "Nenhum"], [1, "1 dia"]]} on={(v) => setAtt({ engagedView: v })} />
+            <Janela icon={Play} label="Engaged-view" disabled={!temVideo} value={att.engagedView} opts={[[0, "Nenhum"], [1, "1 dia"]]} on={(v) => setAtt({ engagedView: v })} />
           </div>
         </Section>
       )}
@@ -274,7 +308,8 @@ function Qtd({ label, v, on, hint, sugerido, info, roxo, disabled, max = MAX_QTD
     <div>
       <Lbl>
         <span className={cn("inline-flex items-center gap-1", roxo && "text-purple-400")}>
-          {label}{info && <InfoTip text={info} />}
+          {/* espaço de largura zero depois da barra: o rótulo quebra em coluna estreita, como na referência */}
+          {label.replace("/", "/\u200b")}{info && <InfoTip text={info} label={label} />}
           {sugerido && <span className="rounded-full border border-border bg-background px-1 text-[9px] font-medium text-foreground">Sugerido: 1</span>}
         </span>
       </Lbl>
@@ -287,26 +322,67 @@ function Qtd({ label, v, on, hint, sugerido, info, roxo, disabled, max = MAX_QTD
   );
 }
 
-// valor em texto: dígitos e vírgula/ponto ("12,5" vira 12.5), sem símbolo nem milhar; abaixo de 1 vira 1 ao sair
-function Valor({ value, onChange, className, disabled }: { value?: number; onChange: (v?: number) => void; className?: string; disabled?: boolean }) {
+// valor em texto: dígitos e vírgula/ponto ("12,5" vira 12.5), sem símbolo nem milhar; abaixo de 1, como na referência,
+// o texto fica como digitado (com vírgula) e vale vazio até sair do campo, quando vira 1
+function Valor({ value, onChange, className, disabled, id, label, placeholder = "Mín: 1" }: { value?: number; onChange: (v?: number) => void; className?: string; disabled?: boolean; id?: string; label?: string; placeholder?: string }) {
   const [txt, setTxt] = useState(value ? String(value) : "");
-  const shown = (Number(txt) || 0) === (value ?? 0) ? txt : String(value ?? ""); // valor trocado por fora (preset, rascunho) vence o texto
+  const de = (t: string) => { const n = Number(t.replace(",", ".")); return n >= 1 ? n : 0; };
+  const shown = de(txt) === (value ?? 0) ? txt : String(value ?? ""); // valor trocado por fora (preset, rascunho) vence o texto
   const muda = (raw: string) => {
     const [a, ...b] = raw.replace(/,/g, ".").replace(/[^0-9.]/g, "").split(".");
     const t = b.length ? `${a}.${b.join("")}` : a;
-    setTxt(t);
-    onChange(t && !Number.isNaN(Number(t)) ? Number(t) : undefined);
+    if (Number(t) >= 1) { setTxt(t); onChange(Number(t)); } else { setTxt(raw.replace(/[^0-9.,]/g, "")); onChange(undefined); }
   };
-  return <input type="text" inputMode="decimal" placeholder="Mín: 1" disabled={disabled} className={className} value={shown} onChange={(e) => muda(e.target.value)} onBlur={() => { if (value !== undefined && value < 1) { setTxt("1"); onChange(1); } }} />;
+  const sair = () => { if (parseFloat(shown.replace(",", ".")) < 1 || (value !== undefined && value < 1)) { setTxt("1"); onChange(1); } };
+  return <input id={id} aria-label={label} type="text" inputMode="decimal" placeholder={placeholder} disabled={disabled} className={className} value={shown} onChange={(e) => muda(e.target.value)} onBlur={sair} />;
+}
+
+const Opcional = () => <span className="inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-border bg-background px-2 py-0.5 text-xs font-medium">Opcional</span>;
+
+// "Limites de gastos do conjunto" da referência: recolhido de início; desligar a chave apaga os valores, recolher mantém
+function LimitesGasto({ valores, diario, usd, onChange }: { valores: Limites; diario: boolean; usd: boolean; onChange: (p: Limites) => void }) {
+  const [aberto, setAberto] = useState(false);
+  const [ligado, setLigado] = useState(valores.adsetSpendMin !== undefined || valores.adsetSpendMax !== undefined);
+  const porDia = diario ? "/dia" : " por dia da campanha";
+  const rot = "min-w-0 text-sm font-medium leading-none";
+  return (
+    <>
+      <button type="button" aria-expanded={aberto} onClick={() => setAberto(!aberto)} className="mt-4 flex min-h-6 w-full min-w-0 items-center gap-2 text-left text-sm text-muted-foreground hover:text-foreground">
+        <ChevronDown className={cn("size-4 shrink-0 transition-transform duration-150", aberto && "rotate-180")} />
+        <span className="min-w-0 break-words">Limites de gastos do conjunto</span>
+      </button>
+      {aberto && (
+        <div className="mt-3 space-y-3 border-l-2 border-border pl-4">
+          <label className="flex w-fit cursor-pointer items-center gap-2">
+            <span className="text-sm font-medium leading-none">Ativar limites de gasto</span>
+            <Switch on={ligado} onChange={(v) => { setLigado(v); if (!v) onChange({ adsetSpendMin: undefined, adsetSpendMax: undefined }); }} label="Ativar limites de gasto" />
+          </label>
+          {/* como na referência, a grade fica no DOM escondida: a linha da chave mantém os 12px do space-y-3 embaixo */}
+          <div className={cn("grid items-start gap-3 sm:grid-cols-2", !ligado && "hidden")}>
+            <div>
+              <div className="flex flex-wrap items-center gap-2"><label htmlFor="limite-maximo" className={rot}>{diario ? "Máximo diário" : "Máximo total"}</label><Opcional /></div>
+              <Valor id="limite-maximo" className={cn(field, "mt-1 w-full py-1")} placeholder={usd ? "Ex: $1.00" : ""} value={valores.adsetSpendMax} onChange={(v) => onChange({ adsetSpendMax: v })} />
+              {/* sem cotação do dólar aqui: fora do dólar só o equivalente aproximado */}
+              <span className="mt-1 block text-xs text-muted-foreground">{usd ? `Mínimo: $1,00${porDia}` : `Mínimo: ≈ $1 USD${porDia}`}</span>
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2"><label htmlFor="limite-minimo" className={rot}>{diario ? "Mínimo diário" : "Mínimo total"}</label><InfoTip text="Sem máximo definido, qualquer valor positivo é aceito." label={diario ? "Mínimo diário" : "Mínimo total"} /><Opcional /></div>
+              <Valor id="limite-minimo" className={cn(field, "mt-1 w-full py-1")} placeholder="" value={valores.adsetSpendMin} onChange={(v) => onChange({ adsetSpendMin: v })} />
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
 }
 
 // cartão da Meta de Performance: marcador azul cheio com ✓, ícone, selo verde e texto de requisito
 function Meta({ on, onClick, disabled, hint, icon: Icon, title, badge, sub }: { on: boolean; onClick: () => void; disabled?: boolean; hint?: string; icon: LucideIcon; title: string; badge?: string; sub?: string }) {
   return (
     <button type="button" role="radio" aria-checked={on} disabled={disabled} title={hint} onClick={onClick} className={cn("flex w-full items-start gap-3 rounded-[10px] border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50", on ? "border-primary bg-primary/5" : "border-border hover:border-primary/50")}>
-      <span aria-hidden className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border", on ? "border-primary bg-primary text-white" : "border-muted-foreground/40")}>{on && <Check className="size-2.5" strokeWidth={3} />}</span>
+      <span aria-hidden className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border", on ? "border-primary bg-primary text-white" : "border-muted-foreground/40")}>{on && <Check className="size-2.5" />}</span>
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2 text-sm font-medium"><Icon className="size-4 shrink-0 text-primary" />{title}{badge && <span className="rounded-full bg-green-400/10 px-1.5 py-0.5 text-[9px] font-medium text-green-400">{badge}</span>}</span>
+        <span className="flex items-center gap-2 text-sm font-medium"><Icon className="size-4 shrink-0 text-primary" />{title}{badge && <span className="inline-flex items-center rounded-full border border-transparent bg-[#4ade80]/10 px-2 text-[9px] leading-[1.5] font-medium text-[#4ade80]">{badge}</span>}</span>
         {sub && <span className="mt-1 block text-[10px] text-muted-foreground">{sub}</span>}
       </span>
     </button>
@@ -315,9 +391,10 @@ function Meta({ on, onClick, disabled, hint, icon: Icon, title, badge, sub }: { 
 
 function Janela({ icon: Icon, label, value, opts, on, disabled }: { icon: LucideIcon; label: string; value: number; opts: [number, string][]; on: (v: number) => void; disabled?: boolean }) {
   return (
-    <Box className={cn("space-y-2 border-border bg-card", disabled && "opacity-50")}>
-      <span className="flex items-center gap-1.5 text-xs font-medium"><Icon className="size-4 text-primary" />{label}</span>
-      <Select aria-label={label} disabled={disabled} className={`${field} w-full disabled:opacity-100`} value={value} onChange={(e) => on(Number(e.target.value))}>
+    // flex + gap (não space-y): o input escondido do Select depois do gatilho ganharia margem
+    <Box className="flex flex-col gap-2 border-border bg-card">
+      <span className="flex items-center gap-2 text-xs font-medium"><Icon className="size-4 text-primary" />{label}</span>
+      <Select aria-label={label} disabled={disabled} className={`${field} w-full`} value={value} onChange={(e) => on(Number(e.target.value))}>
         {opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </Select>
     </Box>
