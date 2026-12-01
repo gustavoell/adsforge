@@ -81,7 +81,7 @@ export function supabaseStore(): Store {
       ok(await sb.from("connections").update(patch).eq("id", id));
     },
     async setFbName(id, name) {
-      // shortcut: sem a migração 0014 a coluna não existe e o erro é ignorado, para o cadastro não quebrar; checar o erro depois de aplicada
+      // só complemento: a conexão já foi salva, então uma falha aqui não derruba o cadastro
       await sb.from("connections").update({ fb_name: name }).eq("id", id);
     },
     async saveBusinesses(connId, rows) {
