@@ -1,4 +1,4 @@
-// Passos do "Tutorial de conexão": textos, caixas e percentuais da referência (sem o passo de proxy).
+// Passos do "Tutorial de conexão": textos, caixas e percentuais da referência (o passo de proxy é só visual).
 // Nas caixas, "[texto](url)" vira um link que abre em outra aba.
 export type Ramo = "system_user" | "app";
 export type Campo = { k: "bm" | "perfil"; label: string; placeholder: string; hint: string };
@@ -106,12 +106,13 @@ export const PASSOS: Record<Ramo, Passo[]> = {
   ],
 };
 
-// boas-vindas (0%) e escolha (13%) vêm antes dos passos do ramo
-export const PCT_INICIO = [0, 13];
+// boas-vindas (0%), proxy (7%) e escolha (13%) vêm antes dos passos do ramo
+export const PCT_INICIO = [0, 7, 13];
+export const INICIO = PCT_INICIO.length; // índice do 1º passo do ramo
 
 export function pct(ramo: Ramo | null, passo: number): number {
-  if (passo < 2 || !ramo) return PCT_INICIO[Math.min(passo, 1)];
-  return PASSOS[ramo][passo - 2]?.pct ?? 100;
+  if (passo < INICIO || !ramo) return PCT_INICIO[Math.min(passo, INICIO - 1)];
+  return PASSOS[ramo][passo - INICIO]?.pct ?? 100;
 }
 
 // só segue com todas as caixas do passo marcadas
@@ -121,8 +122,8 @@ export function podeSeguir(p: Passo | undefined, marcadas: Set<string>): boolean
 
 // progresso guardado ("Continuar depois") de outra versão do tutorial: não passa do último passo do ramo
 export function passoValido(ramo: Ramo | null, passo: number): number {
-  if (!ramo) return Math.min(Math.max(passo, 0), 1);
-  return Math.min(Math.max(passo, 0), PASSOS[ramo].length + 1);
+  if (!ramo) return Math.min(Math.max(passo, 0), INICIO - 1);
+  return Math.min(Math.max(passo, 0), INICIO + PASSOS[ramo].length - 1);
 }
 
 // "[texto](url)" vira link; o resto fica texto

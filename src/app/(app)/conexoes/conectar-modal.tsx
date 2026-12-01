@@ -3,8 +3,10 @@ import { ArrowLeft, ArrowRight, Boxes, Check, ExternalLink, Eye, EyeOff, KeyRoun
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { IconInfoCircle, IconPlayerPlay } from "@/components/icons/tabler";
+import { IconNetwork } from "@/components/icons/tabler-conexoes";
 import { cn } from "@/lib/utils";
 import { adicionarApp, adicionarUsuarioSistema, conectarPerfil, type Resultado } from "./actions";
+import { ProxyCards } from "./proxy";
 
 type Tipo = "profile" | "system_user" | "app";
 export type Preset = { kind?: Tipo };
@@ -15,7 +17,7 @@ const TEMAS = [
   { on: "border-slate-500 ring-slate-400/50 bg-slate-100 dark:border-slate-400 dark:bg-slate-800/60", off: "hover:border-slate-300 hover:bg-slate-50/40 dark:hover:bg-slate-900/20", bola: "bg-slate-600 dark:bg-slate-500", titulo: "text-slate-900 dark:text-slate-100", texto: "text-slate-700 dark:text-slate-300" },
   { on: "border-violet-500 ring-violet-500/40 bg-violet-100/70 dark:border-violet-500 dark:bg-violet-950/50", off: "hover:border-violet-300/50 hover:bg-violet-50/30 dark:hover:bg-violet-950/15", bola: "bg-violet-500 dark:bg-violet-600", titulo: "text-violet-900 dark:text-violet-200", texto: "text-violet-700/80 dark:text-violet-300/70" },
 ];
-// passo 1: forma de conexão (no lugar do passo de proxy da referência)
+// passo 2: forma de conexão (o passo 1 é o de proxy da referência, só visual)
 const FORMAS: { id: Tipo; title: string; badge?: string; text: string; icon: typeof LogIn }[] = [
   { id: "profile", title: "Login do Facebook", text: "Para quem gerencia anúncios pelo próprio perfil. Você entra no Facebook, libera os acessos e o AdsForge sincroniza contas e páginas.", icon: LogIn },
   { id: "system_user", title: "Usuário do sistema", badge: "Recomendado", text: "Para quem tem a própria BM. Só precisa do token: a BM vem junto com ele.", icon: UserCog },
@@ -29,6 +31,7 @@ const CREDS = [
     on: "border-blue-500 ring-blue-500/30 bg-blue-50 dark:bg-blue-950/30", off: "hover:border-blue-400/50 hover:bg-blue-50/50 dark:hover:bg-blue-950/10", bola: "bg-blue-100 dark:bg-blue-900/50", icone: "text-blue-600 dark:text-blue-400", titulo: "text-blue-800 dark:text-blue-300", subOn: "text-blue-600/70 dark:text-blue-400/60" },
 ] as const;
 const STEPS = [
+  { title: "Proxy", subtitle: "Configuração de proxy", icon: IconNetwork },
   { title: "Conexão", subtitle: "Forma de conectar", icon: Link2 },
   { title: "Credenciais", subtitle: "App ID, Secret e Token", icon: KeyRound },
 ];
@@ -62,7 +65,7 @@ export function ConectarModal({ preset, onClose, onDone, onTutorial }: { preset:
     setSeen(preset);
     if (preset.kind) {
       setTipo(preset.kind);
-      setStep(1);
+      setStep(2);
       setSuModo("token");
       setF(VAZIO);
     }
@@ -136,7 +139,12 @@ export function ConectarModal({ preset, onClose, onDone, onTutorial }: { preset:
             <div className="min-h-0 flex-1 overflow-y-auto">
               {step === 0 ? (
                 <div className="space-y-4 p-6">
-                  <Cabecalho icon={Plug} title="Pronto para conectar seu Facebook" text="Escolha como o AdsForge vai acessar suas contas de anúncio e páginas." />
+                  <Cabecalho icon={IconNetwork} title="Pronto para conectar seu Facebook" text="Sua conta será criada já configurada e pronta para uso." />
+                  <ProxyCards label="Pronto para conectar seu Facebook" />
+                </div>
+              ) : step === 1 ? (
+                <div className="space-y-4 p-6">
+                  <Cabecalho icon={Plug} title="Forma de conexão" text="Escolha como o AdsForge vai acessar suas contas de anúncio e páginas." />
                   <div role="radiogroup" aria-label="Forma de conexão" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     {FORMAS.map((t, i) => {
                       const on = tipo === t.id;
@@ -263,11 +271,11 @@ export function ConectarModal({ preset, onClose, onDone, onTutorial }: { preset:
 
             <div className="flex shrink-0 justify-between border-t bg-background p-4">
               {/* como na referência, o Voltar fica ativo no passo 0 e não faz nada; fechar é o X do canto */}
-              <Button type="button" variant="outline" disabled={busy} onClick={() => { if (step) { setStep(0); setError(null); } }} className="gap-2 px-3">
+              <Button type="button" variant="outline" disabled={busy} onClick={() => { if (step) { setStep(step - 1); setError(null); } }} className="gap-2 px-3">
                 <ArrowLeft className="mr-1 size-4" />Voltar
               </Button>
-              {step === 0 ? (
-                <Button type="button" onClick={() => setStep(1)} className="gap-2 px-3">Próximo<ArrowRight className="ml-1 size-4" /></Button>
+              {step < STEPS.length - 1 ? (
+                <Button type="button" onClick={() => setStep(step + 1)} className="gap-2 px-3">Próximo<ArrowRight className="ml-1 size-4" /></Button>
               ) : (
                 <Button type="button" disabled={!pronto || busy} onClick={enviar} className="min-w-[140px] gap-2 px-3 transition-all">
                   <Facebook className="size-4" />

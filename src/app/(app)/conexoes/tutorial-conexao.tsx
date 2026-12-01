@@ -4,12 +4,13 @@ import { useEffect, useId, useRef, useState, useTransition, type ReactNode } fro
 import { createPortal } from "react-dom";
 import { IconAlertTriangle, IconCopy, IconExternalLink, IconInfoCircle, IconPlayerPlay, IconSparkles } from "@/components/icons/tabler";
 import { IconPlugConnected, IconRocket } from "@/components/icons/tabler-ajuda";
-import { IconAdjustmentsHorizontal, IconAppWindow, IconRoute, IconUserCheck, IconUserCog } from "@/components/icons/tabler-conexoes";
+import { IconAdjustmentsHorizontal, IconAppWindow, IconRoute, IconRouter, IconShieldCheck, IconUserCheck, IconUserCog, IconWorld } from "@/components/icons/tabler-conexoes";
 import { copyText } from "@/lib/copy";
 import { cn } from "@/lib/utils";
 import { adicionarApp, adicionarUsuarioSistema } from "./actions";
 import { campo } from "./conectar-modal";
-import { OBRIGATORIAS, PASSOS, PERMISSOES, partes, passoValido, pct, podeSeguir, type Passo, type Ramo } from "./tutorial-passos";
+import { INDISPONIVEL } from "./proxy";
+import { INICIO, OBRIGATORIAS, PASSOS, PERMISSOES, partes, passoValido, pct, podeSeguir, type Passo, type Ramo } from "./tutorial-passos";
 
 const CHAVE = "conexoes-tutorial"; // progresso e App ID (nunca o token nem a chave secreta)
 type Salvo = { ramo: Ramo | null; passo: number; marcadas: string[]; bm: string; perfil: string; appId: string };
@@ -30,10 +31,17 @@ const verde = "inline-flex h-auto min-h-12 max-w-full shrink cursor-pointer item
 const rotulo = "flex items-center gap-2 text-sm leading-none font-medium select-none";
 const dica = "text-xs text-muted-foreground";
 
-// boas-vindas: os passos da referência sem o de proxy, com as mesmas cores e ícones
+// boas-vindas: os 3 passos da referência, com as mesmas cores e ícones
 const BOAS_VINDAS = [
+  { title: "Escolher o proxy", text: "É só escolher uma opção.", icon: IconShieldCheck, cor: "bg-purple-500", tom: "bg-purple-500/10 text-purple-500" },
   { title: "Escolher a forma de conexão", text: "Veja qual combina com você.", icon: IconAdjustmentsHorizontal, cor: "bg-blue-500", tom: "bg-blue-500/10 text-blue-500" },
   { title: "Criar o acesso e conectar", text: "Você cria no Facebook e cola aqui.", icon: IconUserCheck, cor: "bg-cyan-500", tom: "bg-cyan-500/10 text-cyan-500" },
+];
+// passo do proxy, só visual: "Sem proxy" marcado e as outras opções indisponíveis (o AdsForge não usa proxy)
+const PROXIES = [
+  { title: "Proxy do AdsForge", text: "A gente cuida de tudo. Sem custo extra e sem configurar nada.", forte: "Melhor opção para a maioria.", icon: IconShieldCheck, tom: "bg-purple-500/10 text-purple-500", barra: "bg-purple-500", on: false },
+  { title: "Proxy personalizado", text: "Use um proxy que você já comprou.", forte: "Se ele ficar lento ou cair, seus anúncios podem não subir.", icon: IconRouter, tom: "bg-blue-500/10 text-blue-500", barra: "bg-blue-500", on: false },
+  { title: "Sem proxy", text: "Para quem usa apenas perfis conectados ao próprio navegador.", icon: IconWorld, tom: "bg-cyan-500 text-white", barra: "bg-cyan-500", on: true },
 ];
 const FORMAS = [
   {
@@ -73,9 +81,9 @@ export function TutorialConexao({ open, nome, onClose, onConectado }: { open: bo
 
   if (!open || typeof document === "undefined") return null;
   const lista = s.ramo ? PASSOS[s.ramo] : [];
-  const p = s.passo >= 2 ? lista[s.passo - 2] : undefined;
+  const p = s.passo >= INICIO ? lista[s.passo - INICIO] : undefined;
   const marcadas = new Set(s.marcadas);
-  const seguir = s.passo === 1 ? !!s.ramo : podeSeguir(p, marcadas);
+  const seguir = s.passo === 1 || (s.passo === 2 ? !!s.ramo : podeSeguir(p, marcadas));
   const fechar = () => { if (!busy) onClose(); };
   const ir = (passo: number) => { setErro(null); setPainel(null); salvar({ ...s, passo }); };
 
@@ -157,7 +165,7 @@ export function TutorialConexao({ open, nome, onClose, onConectado }: { open: bo
                     <span className="text-xs text-cyan-500">✦</span>
                     <span className="h-px min-w-6 flex-1 bg-gradient-to-l from-transparent to-cyan-500/40" />
                   </div>
-                  <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5">
+                  <ol className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-5">
                     {BOAS_VINDAS.map((b, i) => (
                       <li key={b.title} className="relative flex flex-col items-center gap-2.5 rounded-xl border bg-muted/30 p-4 pb-5 text-center">
                         {i > 0 && <ChevronRight aria-hidden className="absolute top-1/2 -left-[1.125rem] hidden size-4 -translate-y-1/2 text-muted-foreground/60 sm:block" />}
@@ -177,6 +185,31 @@ export function TutorialConexao({ open, nome, onClose, onConectado }: { open: bo
                 </div>
               </>
             ) : s.passo === 1 ? (
+              <div className="flex flex-col gap-5">
+                <div className="flex flex-col gap-2">
+                  <h3 className="text-lg font-semibold">Escolha o proxy</h3>
+                  <p className="text-sm leading-relaxed text-muted-foreground">Proxy é o endereço de internet usado na conexão com o Facebook.</p>
+                </div>
+                <div className="flex justify-start">
+                  <p className="inline-flex items-start gap-2 rounded-lg border border-blue-500/20 bg-blue-500/5 px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"><IconInfoCircle className="size-4 shrink-0" /><span>No AdsForge as conexões saem da internet de onde ele roda. As outras opções ficam indisponíveis.</span></p>
+                </div>
+                <div role="radiogroup" aria-label="Escolha o proxy" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {PROXIES.map((o) => (
+                    <div key={o.title} role="radio" aria-checked={o.on} aria-disabled={!o.on || undefined} title={o.on ? undefined : INDISPONIVEL}
+                      className={cn("relative flex flex-col items-center gap-2 rounded-xl border-2 p-4 pb-5 text-center text-card-foreground shadow-sm transition-all select-none", o.on ? "border-cyan-500 bg-cyan-50 ring-2 ring-cyan-500/40 dark:bg-cyan-950/40" : "cursor-not-allowed border-muted bg-card opacity-70")}>
+                      <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-full transition-colors", o.tom)}><o.icon className="size-5" /></div>
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <h4 className="text-sm font-semibold">{o.title}</h4>
+                        {!o.on && <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold tracking-wider text-muted-foreground uppercase">Indisponível</span>}
+                      </div>
+                      <p className="text-xs leading-relaxed text-muted-foreground">{o.text}</p>
+                      {o.forte && <p className="text-xs leading-relaxed font-medium">{o.forte}</p>}
+                      <span aria-hidden className={cn("absolute inset-x-0 bottom-0 h-1 rounded-b-xl", o.barra)} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : s.passo === 2 ? (
               <>
                 <div className="flex flex-col gap-5">
                   <div className="flex flex-col gap-2">

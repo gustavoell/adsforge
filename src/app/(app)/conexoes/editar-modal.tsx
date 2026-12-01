@@ -5,15 +5,16 @@ import { createPortal } from "react-dom";
 import { Modal } from "@/components/app/modal";
 import { Button } from "@/components/ui/button";
 import { IconApps, IconDeviceFloppy, IconUser } from "@/components/icons/tabler";
-import { IconBrandFacebook, IconShieldCheck, IconStarFilled } from "@/components/icons/tabler-conexoes";
+import { IconBrandFacebook, IconNetwork, IconShieldCheck, IconStarFilled } from "@/components/icons/tabler-conexoes";
 import { IconKey } from "@/components/icons/tabler-dashboard";
 import { cn } from "@/lib/utils";
 import { atualizarToken, conectarPerfil, renomearConexao, validarCredenciais } from "./actions";
 import { campo } from "./conectar-modal";
 import type { ConexaoRow } from "./conexoes-view";
+import { INDISPONIVEL, ProxyCards } from "./proxy";
 
-// a etapa Proxy da referência fica de fora (evasão)
-const STEPS = [{ title: "Perfil", subtitle: "Renomear o perfil" }, { title: "Apps", subtitle: "Gerenciar Facebook Apps" }];
+// a etapa Proxy da referência aparece só no visual (o AdsForge não usa proxy)
+const STEPS = [{ title: "Perfil", subtitle: "Renomear o perfil" }, { title: "Proxy", subtitle: "Configuração de proxy" }, { title: "Apps", subtitle: "Gerenciar Facebook Apps" }];
 const TIPO = { profile: "Login do Facebook", system_user: "System User", app: "App" } as const;
 const rotulo = "flex items-center gap-2 text-sm leading-none font-medium select-none";
 const selo = "inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border px-1.5 py-0 text-[10px] font-medium whitespace-nowrap";
@@ -23,9 +24,9 @@ const icone = "inline-flex size-7 shrink-0 cursor-pointer items-center justify-c
 export const mascarar = (id: string) => (id.length > 8 ? `${id.slice(0, 4)}••••${id.slice(-4)}` : id);
 
 // "Editar Perfil": mesma janela do "Adicionar Perfil" (etapas à esquerda, todas feitas e clicáveis)
-export function EditarModal({ c, onClose, onDone, onToken }: { c: ConexaoRow; onClose: () => void; onDone: () => void; onToken: (c: ConexaoRow) => void }) {
+export function EditarModal({ c, inicial = 0, onClose, onDone, onToken }: { c: ConexaoRow; inicial?: number; onClose: () => void; onDone: () => void; onToken: (c: ConexaoRow) => void }) {
   const [name, setName] = useState(c.name);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(inicial);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [busy, start] = useTransition();
@@ -101,6 +102,14 @@ export function EditarModal({ c, onClose, onDone, onToken }: { c: ConexaoRow; on
                       <Button onClick={salvar} disabled={busy || name.trim() === c.name}><IconDeviceFloppy className="mr-1.5 size-4" />{busy ? "Salvando..." : "Salvar nome"}</Button>
                     </div>
                   </>
+                ) : step === 1 ? (
+                  <>
+                    <div className="flex flex-col gap-2 text-center sm:text-left">
+                      <h3 className="flex items-center gap-2 text-lg leading-none font-semibold"><IconNetwork className="size-5 text-primary" />Configurar proxy do perfil</h3>
+                      <p className="text-sm text-muted-foreground">Você não precisa configurar nada aqui. Tudo está funcionando normalmente.</p>
+                    </div>
+                    <ProxyCards label="Configurar proxy do perfil" />
+                  </>
                 ) : (
                   <>
                     <div className="flex flex-col gap-2 text-center sm:text-left">
@@ -134,11 +143,12 @@ export function EditarModal({ c, onClose, onDone, onToken }: { c: ConexaoRow; on
                 {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
               </div>
             </div>
-            <div className={cn("flex shrink-0 border-t bg-background p-4", step ? "justify-between" : "justify-end")}>
-              {step > 0 && <Button variant="outline" disabled={busy} onClick={() => ir(0)}><ArrowLeft />Voltar</Button>}
-              {step === 0
-                ? <Button onClick={() => ir(1)}>Próximo<ArrowRight className="ml-1 size-4" /></Button>
-                : <Button onClick={onClose} disabled={busy}><Check />Concluir</Button>}
+            <div className={cn("flex shrink-0 border-t bg-background p-4", step === 2 ? "justify-between" : "justify-end")}>
+              {step === 2 && <Button variant="outline" disabled={busy} onClick={() => ir(1)}><ArrowLeft />Voltar</Button>}
+              {step === 0 && <Button onClick={() => ir(1)}>Próximo<ArrowRight className="ml-1 size-4" /></Button>}
+              {/* como na referência, a etapa Proxy só tem "Salvar proxy"; aqui ele fica desligado */}
+              {step === 1 && <span title={INDISPONIVEL}><Button disabled><Check />Salvar proxy</Button></span>}
+              {step === 2 && <Button onClick={onClose} disabled={busy}><Check />Concluir</Button>}
             </div>
           </div>
         </div>

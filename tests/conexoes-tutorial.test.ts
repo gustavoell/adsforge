@@ -5,9 +5,9 @@ import { PERMISSOES_OBRIGATORIAS } from "@/lib/meta/erros";
 
 describe("tutorial de conexão", () => {
   it("percentuais da referência por passo e ramo", () => {
-    expect([0, 1].map((i) => pct(null, i))).toEqual([0, 13]);
-    expect(PASSOS.system_user.map((_, i) => pct("system_user", i + 2))).toEqual([20, 29, 33, 41, 50, 58, 66, 74, 87]);
-    expect(PASSOS.app.map((_, i) => pct("app", i + 2))).toEqual([20, 31, 43, 54, 66, 83]);
+    expect([0, 1, 2].map((i) => pct(null, i))).toEqual([0, 7, 13]); // boas-vindas, proxy, escolha
+    expect(PASSOS.system_user.map((_, i) => pct("system_user", i + 3))).toEqual([20, 29, 33, 41, 50, 58, 66, 74, 87]);
+    expect(PASSOS.app.map((_, i) => pct("app", i + 3))).toEqual([20, 31, 43, 54, 66, 83]);
   });
   it("só segue com todas as caixas marcadas", () => {
     const p = PASSOS.system_user[4]; // publicar: 2 caixas
@@ -21,8 +21,9 @@ describe("tutorial de conexão", () => {
     expect(new Set(PERMISSOES).size).toBe(14);
   });
   it("progresso guardado de outra versão não passa do último passo", () => {
-    expect(passoValido("app", 10)).toBe(PASSOS.app.length + 1);
-    expect(passoValido(null, 5)).toBe(1);
+    expect(passoValido("app", 20)).toBe(PASSOS.app.length + 2); // último passo do ramo
+    expect(pct("app", passoValido("app", 20))).toBe(83);
+    expect(passoValido(null, 5)).toBe(2);
     expect(passoValido("system_user", -3)).toBe(0);
   });
   it("[texto](url) vira link; o resto continua texto", () => {

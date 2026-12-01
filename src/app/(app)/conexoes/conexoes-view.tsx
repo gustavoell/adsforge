@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/app/empty-state";
 import { selectClass } from "@/components/app/filter-bar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { IconUser } from "@/components/icons/tabler";
+import { IconNetwork } from "@/components/icons/tabler-conexoes";
 import { IconId } from "@/components/icons/tabler-perfis-bm";
 import { cn } from "@/lib/utils";
 import { conectarPerfil, sincronizar } from "./actions";
@@ -55,7 +56,7 @@ function Avatar({ nome, size }: { nome: string; size: string }) {
 const item = "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-secondary [&_svg]:size-4 [&_svg]:text-muted-foreground";
 
 // menu ⋯ "Ações do perfil" da Lista (mesmo padrão do menu das contas: portal, Esc e clique fora fecham)
-function PerfilMenu({ c, busy, onEdit, onSync, onDelete }: { c: ConexaoRow; busy: boolean; onEdit: () => void; onSync: () => void; onDelete: () => void }) {
+function PerfilMenu({ c, busy, onEdit, onSync, onProxy, onDelete }: { c: ConexaoRow; busy: boolean; onEdit: () => void; onSync: () => void; onProxy: () => void; onDelete: () => void }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
   const [shown, setShown] = useState(false);
@@ -84,6 +85,7 @@ function PerfilMenu({ c, busy, onEdit, onSync, onDelete }: { c: ConexaoRow; busy
           <button role="menuitem" className={item} onClick={run(onEdit)}><Pencil /> Editar</button>
           <button role="menuitem" className={item} disabled={busy} onClick={run(onSync)}><RefreshCw /> Sincronizar</button>
           <Link role="menuitem" className={item} href={pixelsHref(c)} onClick={close}><Target /> Pixels</Link>
+          <button role="menuitem" className={item} onClick={run(onProxy)}><IconNetwork /> Configurar proxy</button>
           <div role="separator" className="my-1 h-px bg-white/8" />
           <button role="menuitem" className={`${item} text-destructive hover:bg-destructive/10 [&_svg]:text-destructive`} onClick={run(onDelete)}><Trash2 /> Excluir</button>
         </div>,
@@ -101,7 +103,8 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
   const [q, setQ] = useState("");
   const [fStatus, setFStatus] = useState("");
   const [conectar, setConectar] = useState<Preset | null>(null);
-  const [editar, setEditar] = useState<ConexaoRow | null>(null);
+  const [editar, setEditar] = useState<{ c: ConexaoRow; passo: number } | null>(null);
+  const [fProxy, setFProxy] = useState("");
   const [token, setToken] = useState<ConexaoRow | null>(null);
   const [excluir, setExcluir] = useState<ConexaoRow | null>(null);
   const [tutorial, setTutorial] = useState(false);
@@ -120,7 +123,7 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
     setTutorial(true);
   }, [rows.length, dono]);
   const setView = (v: Modo) => { setViewState(v); localStorage.setItem("conexoes-view", v); };
-  const shown = rows.filter((r) => (!fStatus || r.status === fStatus) && `${r.name} ${r.fbName ?? ""} ${TIPO[r.kind]}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = rows.filter((r) => (!fStatus || r.status === fStatus) && fProxy !== "com" && `${r.name} ${r.fbName ?? ""} ${TIPO[r.kind]}`.toLowerCase().includes(q.trim().toLowerCase()));
   const aviso = textoErro(erro);
 
   // uma sincronização por vez: as server actions da aba rodam em fila, então os outros botões ficam apagados
@@ -144,13 +147,14 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
     { id: "contas", header: "Contas", sortable: true, sortValue: (c) => c.accounts, cell: (c) => c.accounts },
     { id: "apps", header: "Apps", sortable: true, sortValue: nApps, cell: nApps },
     { id: "paginas", header: "Páginas", sortable: true, sortValue: (c) => c.pages, cell: (c) => c.pages },
+    { id: "proxy", header: "Proxy", cell: () => <span className="text-muted-foreground">—</span> },
     { id: "sync", header: "Última sync", sortable: true, sortValue: (c) => c.lastSyncAt, cell: (c) => <span className="whitespace-nowrap text-sm text-muted-foreground">{syncing && syncId === c.id ? "Sincronizando..." : quando(c.lastSyncAt)}</span> },
     { id: "criado", header: "Criado em", sortable: true, sortValue: (c) => c.createdAt, cell: (c) => <span className="whitespace-nowrap text-sm text-muted-foreground">{c.createdAt ? quando(c.createdAt) : "—"}</span> },
     ...(dono ? [{
       id: "acoes", header: "", cell: (c: ConexaoRow) => (
         <div className="flex items-center justify-end gap-2">
           {reconectar(c)}
-          <PerfilMenu c={c} busy={syncing} onEdit={() => setEditar(c)} onSync={() => sync(c)} onDelete={() => setExcluir(c)} />
+          <PerfilMenu c={c} busy={syncing} onEdit={() => setEditar({ c, passo: 0 })} onSync={() => sync(c)} onProxy={() => setEditar({ c, passo: 1 })} onDelete={() => setExcluir(c)} />
         </div>
       ),
     } satisfies Column<ConexaoRow>] : []),
@@ -184,6 +188,14 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
                 {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
               </Select>
             </label>
+            <label className="relative">
+              <IconNetwork className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />
+              <Select aria-label="Proxy" value={fProxy} onChange={(e) => setFProxy(e.target.value)} className={`${selectClass} pl-9`}>
+                <option value="">Todos os proxies</option>
+                <option value="com">Com proxy</option>
+                <option value="sem">Sem proxy</option>
+              </Select>
+            </label>
             <label className="relative ml-auto w-[300px] max-w-full">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />
               <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nome, usuário ou email" aria-label="Buscar por nome, usuário ou email" className="h-9 w-full rounded-[8px] border border-input bg-secondary pl-9 pr-3 text-[14px] outline-none placeholder:text-subtle-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40" />
@@ -212,12 +224,17 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
                 <span className="inline-flex items-center gap-1.5"><FileText className="size-3.5 text-primary" /><b className="font-medium">{c.pages}</b> pages</span>
               </p>
               <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground"><Clock className="size-3.5" />Última sincronização: {quando(c.lastSyncAt)}</p>
+              {dono && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-1.5">
+                  <button type="button" onClick={() => setEditar({ c, passo: 1 })} className="inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:hover:bg-accent/50 [&_svg]:size-4"><IconNetwork /><span className="ml-1">Usar um proxy personalizado</span></button>
+                </div>
+              )}
               {c.lastError && <p className="mt-3 text-sm text-destructive">{c.lastError}</p>}
               {dono && reconectar(c) && <div className="mt-3">{reconectar(c)}</div>}
               <div className="mb-4 mt-4 flex-1 border-t border-border" />
               {dono && (
                 <div className="flex flex-nowrap items-center gap-1.5">
-                  <Button variant="outline" className="h-8 flex-1 text-[12px] font-medium" onClick={() => setEditar(c)}><Pencil /> Editar</Button>
+                  <Button variant="outline" className="h-8 flex-1 text-[12px] font-medium" onClick={() => setEditar({ c, passo: 0 })}><Pencil /> Editar</Button>
                   <Button variant="outline" className="h-8 flex-1 text-[12px] font-medium" disabled={syncing} title="Sincronizar" onClick={() => sync(c)}>
                     {syncing && syncId === c.id ? <><Loader2 className="animate-spin" /> Sincronizando...</> : <><RefreshCw /> Sincronizar</>}
                   </Button>
@@ -236,7 +253,7 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
       </div>
 
       <ConectarModal preset={conectar} onClose={() => setConectar(null)} onDone={() => { setConectar(null); router.refresh(); }} onTutorial={() => { setConectar(null); setTutorial(true); }} />
-      {editar && <EditarModal key={editar.id} c={editar} onClose={() => setEditar(null)} onDone={() => { setEditar(null); router.refresh(); }} onToken={setToken} />}
+      {editar && <EditarModal key={`${editar.c.id}-${editar.passo}`} c={editar.c} inicial={editar.passo} onClose={() => setEditar(null)} onDone={() => { setEditar(null); router.refresh(); }} onToken={setToken} />}
       {token && <AtualizarToken key={token.id} c={token} onClose={() => setToken(null)} onDone={() => { setToken(null); router.refresh(); }} />}
       <ExcluirModal c={excluir} onClose={() => setExcluir(null)} />
       <TutorialConexao open={tutorial} nome={nome} onClose={() => setTutorial(false)} onConectado={() => router.refresh()} />
