@@ -1,10 +1,12 @@
 "use client";
 import { IconBrowser, IconRouter, IconShieldCheck } from "@/components/icons/tabler-conexoes";
+import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
 import { cn } from "@/lib/utils";
+
+export { INDISPONIVEL };
 
 // O AdsForge não usa proxy: as chamadas à Meta saem da internet de onde ele roda.
 // As opções de proxy da referência aparecem só no visual: "Sem proxy" marcado e as outras indisponíveis.
-export const INDISPONIVEL = "Indisponível no AdsForge";
 
 const OPCOES = [
   { title: "Proxy AdsForge", text: "Para quem gerencia mais de um perfil do Facebook e sobe campanhas. O AdsForge cuida do proxy automaticamente.", icon: IconShieldCheck, on: false },
@@ -29,7 +31,7 @@ export function ProxyCards({ label }: { label: string }) {
               <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-full transition-colors", o.on ? "bg-slate-600 text-white dark:bg-slate-500" : "bg-muted text-muted-foreground")}><o.icon className="size-5" /></div>
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <h4 className={cn("text-sm", o.on ? "font-semibold text-slate-900 dark:text-slate-100" : "font-medium text-muted-foreground")}>{o.title}</h4>
-                {!o.on && <span className="inline-flex items-center rounded border border-muted-foreground/15 bg-muted px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-muted-foreground/70 uppercase">Indisponível</span>}
+                {!o.on && <SeloIndisponivel />}
               </div>
             </div>
             <p className={cn("text-xs leading-relaxed", o.on ? "text-slate-700 dark:text-slate-300" : "text-muted-foreground/70")}>{o.text}</p>
