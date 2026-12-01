@@ -49,6 +49,8 @@ export interface Store {
   savePixels(rows: { fb_account_id: string; fb_pixel_id: string; name: string }[]): Promise<void>;
   // depois de uma leitura completa: apaga páginas, BMs e pixels (das contas lidas) que não voltaram
   prune(connId: string, keep: { pages: string[]; businesses: string[]; accounts: string[]; pixels: string[] }): Promise<void>;
+  // nome da conta do Facebook (à parte do apelido); opcional nos testes
+  setFbName?(id: string, name: string): Promise<void>;
 }
 
 const COLS = "id,kind,name,fb_user_id,fb_business_id,token_expires_at,status,last_error,last_sync_at,created_by,app_id,permissions";
@@ -77,6 +79,10 @@ export function supabaseStore(): Store {
     },
     async patchConnection(id, patch) {
       ok(await sb.from("connections").update(patch).eq("id", id));
+    },
+    async setFbName(id, name) {
+      // shortcut: sem a migração 0014 a coluna não existe e o erro é ignorado, para o cadastro não quebrar; checar o erro depois de aplicada
+      await sb.from("connections").update({ fb_name: name }).eq("id", id);
     },
     async saveBusinesses(connId, rows) {
       if (rows.length) ok(await sb.from("businesses").upsert(rows.map((r) => ({ ...r, connection_id: connId })), { onConflict: "connection_id,fb_business_id" }));

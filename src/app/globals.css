@@ -27,6 +27,7 @@
   --color-border: var(--border);
   --color-destructive: var(--destructive);
   --color-success: var(--success);
+  --color-warning: var(--warning);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -67,6 +68,7 @@
   --accent-foreground: #0b0e1d;
   --destructive: #ea5153;
   --success: #15803d;
+  --warning: #b45309; /* referência: alerta amarelo */
   --border: #bfc3cc;
   --input: #f1f0f4; /* referência: borda dos campos clara no tema claro */
   --ring: #00a6e2;
@@ -106,6 +108,7 @@
   --accent-foreground: #ffffff;
   --destructive: #ea5153;
   --success: #4ade80;
+  --warning: #fbbf24;
   --border: rgb(163 204 238 / 15%);
   --input: rgb(163 204 238 / 20%);
   --ring: #00a6e2;

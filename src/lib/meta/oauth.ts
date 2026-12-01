@@ -43,7 +43,7 @@ async function getStore(db?: Store) {
 
 // grava (ou reconecta, se o mesmo perfil/usuário/BM já existe) uma conexão
 async function upsertConnection(
-  row: { kind: Connection["kind"]; name: string; fbUserId: string; fbBusinessId: string | null; token: string; expiresAt: Date | null; createdBy: string | null; appId?: string; appSecret?: string },
+  row: { kind: Connection["kind"]; name: string; fbUserId: string; fbBusinessId: string | null; token: string; expiresAt: Date | null; createdBy: string | null; appId?: string; appSecret?: string; fbName?: string },
   db: Store,
 ): Promise<Connection> {
   const token_enc = encrypt(row.token);
@@ -51,18 +51,22 @@ async function upsertConnection(
   // usuário do sistema guarda o app que emitiu o token (decide o appsecret_proof); "app" guarda também o segredo
   const app = { ...(row.appId !== undefined ? { app_id: row.appId } : {}), ...(row.appSecret ? { app_secret_enc: encrypt(row.appSecret) } : {}) };
   const found = await db.findConnection(row.kind, row.fbUserId, row.kind === "system_user" ? null : row.fbBusinessId, row.kind === "app" ? row.appId : undefined);
+  let c: Connection;
   if (found) {
     await db.patchConnection(found.id, { token_enc, token_expires_at, status: "ok", last_error: null, ...app });
-    return { ...found, token_expires_at, status: "ok", last_error: null };
+    c = { ...found, token_expires_at, status: "ok", last_error: null };
+  } else {
+    c = await db.insertConnection({ kind: row.kind, name: row.name, fb_user_id: row.fbUserId, fb_business_id: row.fbBusinessId, token_enc, token_expires_at, created_by: row.createdBy, ...app });
   }
-  return db.insertConnection({ kind: row.kind, name: row.name, fb_user_id: row.fbUserId, fb_business_id: row.fbBusinessId, token_enc, token_expires_at, created_by: row.createdBy, ...app });
+  if (row.fbName) await db.setFbName?.(c.id, row.fbName);
+  return c;
 }
 
 export async function saveProfile(
   p: { fbUserId: string; name: string; token: string; expiresAt: Date | null; createdBy: string | null },
   db?: Store,
 ) {
-  return upsertConnection({ kind: "profile", name: p.name, fbUserId: p.fbUserId, fbBusinessId: null, token: p.token, expiresAt: p.expiresAt, createdBy: p.createdBy }, await getStore(db));
+  return upsertConnection({ kind: "profile", name: p.name, fbName: p.name, fbUserId: p.fbUserId, fbBusinessId: null, token: p.token, expiresAt: p.expiresAt, createdBy: p.createdBy }, await getStore(db));
 }
 
 type DebugToken = {
@@ -101,14 +105,17 @@ export async function addSystemUser(
   const f = faltando(info.scopes);
   if (f.length) throw semPermissoes(f);
   const appSecret = secretFor(info.appId);
-  const me = info.userId ? { id: info.userId, name: undefined as string | undefined } : await g<{ id: string; name?: string }>(token, "me", { params: { fields: "id,name" }, appSecret });
+  // o nome do usuário do sistema vira o "Nome da conta do Facebook" (falhar aqui não impede o cadastro)
+  const me = info.userId
+    ? { id: info.userId, name: (await g<{ name?: string }>(token, "me", { params: { fields: "name" }, appSecret }).catch(() => null))?.name }
+    : await g<{ id: string; name?: string }>(token, "me", { params: { fields: "id,name" }, appSecret });
   const bmId = info.bmIds[0] ?? null;
   const bmName = bmId ? (await g<{ name?: string }>(token, bmId, { params: { fields: "name" }, appSecret }).catch(() => ({}) as { name?: string })).name : undefined;
   const db = await getStore(deps.db);
   return upsertConnection(
     {
       kind: "system_user", name: opts.nome?.trim() || bmName || me.name || "Usuário do sistema", fbUserId: me.id, fbBusinessId: bmId, token,
-      expiresAt: info.expiresAt, createdBy: deps.createdBy ?? null, appId: info.appId ?? undefined,
+      expiresAt: info.expiresAt, createdBy: deps.createdBy ?? null, appId: info.appId ?? undefined, fbName: me.name,
     },
     db,
   );
@@ -136,7 +143,7 @@ export async function addAppConnection(
     {
       kind: "app", name: input.nome?.trim() || me.name || `App ${input.appId}`, fbUserId: me.id, fbBusinessId: null, token: long.access_token,
       expiresAt: long.expires_in ? new Date(Date.now() + long.expires_in * 1000) : null, createdBy: deps.createdBy ?? null,
-      appId: input.appId, appSecret: input.appSecret,
+      appId: input.appId, appSecret: input.appSecret, fbName: me.name,
     },
     await getStore(deps.db),
   );

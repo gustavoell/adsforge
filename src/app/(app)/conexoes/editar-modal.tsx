@@ -1,44 +1,41 @@
 "use client";
-import { Check, KeyRound, ShieldCheck, User, X } from "lucide-react";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { Modal } from "@/components/app/modal";
 import { Button } from "@/components/ui/button";
+import { IconApps, IconDeviceFloppy, IconUser } from "@/components/icons/tabler";
+import { IconBrandFacebook, IconShieldCheck, IconStarFilled } from "@/components/icons/tabler-conexoes";
+import { IconKey } from "@/components/icons/tabler-dashboard";
 import { cn } from "@/lib/utils";
 import { atualizarToken, conectarPerfil, renomearConexao, validarCredenciais } from "./actions";
-import { Secret } from "./conectar-modal";
+import { campo } from "./conectar-modal";
 import type { ConexaoRow } from "./conexoes-view";
 
 // a etapa Proxy da referência fica de fora (evasão)
 const STEPS = [{ title: "Perfil", subtitle: "Renomear o perfil" }, { title: "Apps", subtitle: "Gerenciar Facebook Apps" }];
 const TIPO = { profile: "Login do Facebook", system_user: "System User", app: "App" } as const;
-const input = "h-9 w-full rounded-lg border border-white/8 bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
-const readonly = `${input} flex items-center text-muted-foreground opacity-70`;
-const selo = "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-medium";
-const icone = "inline-flex size-7 items-center justify-center rounded-[8px] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-50";
+const rotulo = "flex items-center gap-2 text-sm leading-none font-medium select-none";
+const selo = "inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border px-1.5 py-0 text-[10px] font-medium whitespace-nowrap";
+const icone = "inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md p-0 transition-[color,box-shadow] outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 dark:hover:bg-accent/50";
 
 // App ID mascarado como na referência (4 primeiros + •••• + 4 últimos)
 export const mascarar = (id: string) => (id.length > 8 ? `${id.slice(0, 4)}••••${id.slice(-4)}` : id);
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="space-y-1"><p className="text-sm font-medium">{label}</p><div className={readonly}>{children}</div></div>;
-}
-
-export function EditarModal({ c, permLabel, onClose, onDone, onToken }: {
-  c: ConexaoRow | null; permLabel: (p: string) => string; onClose: () => void; onDone: () => void; onToken: (c: ConexaoRow) => void;
-}) {
-  const [name, setName] = useState("");
+// "Editar Perfil": mesma janela do "Adicionar Perfil" (etapas à esquerda, todas feitas e clicáveis)
+export function EditarModal({ c, onClose, onDone, onToken }: { c: ConexaoRow; onClose: () => void; onDone: () => void; onToken: (c: ConexaoRow) => void }) {
+  const [name, setName] = useState(c.name);
   const [step, setStep] = useState(0);
-  const [lastId, setLastId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const box = useRef<HTMLDivElement>(null);
-  if (c && c.id !== lastId) { setLastId(c.id); setName(c.name); setStep(0); setError(null); setAviso(null); } // recomeça a cada abertura
-  useEffect(() => { if (c) box.current?.focus(); }, [c]);
-  if (!c || typeof document === "undefined") return null;
+  const uid = useId();
+  useEffect(() => { box.current?.focus(); }, []);
+  if (typeof document === "undefined") return null;
 
   const salvar = () => start(async () => {
+    setError(null);
     const r = await renomearConexao({ id: c.id, name });
     if (r.ok) onDone(); else setError(r.error);
   });
@@ -47,88 +44,124 @@ export function EditarModal({ c, permLabel, onClose, onDone, onToken }: {
     const r = await validarCredenciais({ id: c.id });
     if (r.ok) setAviso("Credenciais válidas."); else setError(r.error);
   });
+  const ir = (i: number) => { setStep(i); setError(null); setAviso(null); };
   const funcionando = c.status === "ok";
+  const linha = c.appId ? `App ID: ${mascarar(c.appId)}` : c.businessId ? `BM ${c.businessId}` : "Token do login do Facebook";
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => !busy && onClose()} />
+    <div className="animate-in fade-in-0 fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
       <div
-        ref={box} role="dialog" aria-modal="true" aria-label="Editar perfil" tabIndex={-1}
+        ref={box} role="dialog" aria-modal="true" aria-labelledby={`${uid}-t`} tabIndex={-1}
         onKeyDown={(e) => { if (e.key === "Escape" && !busy) { e.stopPropagation(); onClose(); } }}
-        className="relative flex h-[min(520px,90vh)] w-full max-w-3xl overflow-hidden rounded-2xl border border-white/10 bg-card shadow-2xl outline-none"
+        className="animate-in fade-in-0 zoom-in-95 relative flex max-h-[85vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-xl border bg-background p-0 shadow-lg outline-none transition-all duration-300 sm:h-[80vh] sm:max-w-5xl sm:p-6"
       >
-        <div className="hidden w-60 shrink-0 border-r border-white/8 bg-muted/20 p-5 sm:block">
-          <h2 className="text-base font-semibold">Editar perfil</h2>
-          <p className="mb-4 text-xs text-muted-foreground">Clique em qualquer etapa para editar</p>
-          <ol className="space-y-1">
-            {STEPS.map((s, i) => (
-              <li key={s.title}>
-                <button type="button" onClick={() => setStep(i)} aria-current={i === step ? "step" : undefined} className={cn("flex w-full gap-3 rounded-lg p-2 text-left transition-colors hover:bg-primary/10", i === step && "bg-primary/10")}>
-                  <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"><Check className="size-3.5" /></span>
-                  <span><span className="block text-sm font-medium">{s.title}</span><span className="block text-xs text-muted-foreground">{s.subtitle}</span></span>
-                </button>
-              </li>
-            ))}
-          </ol>
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex justify-end px-4 pt-3"><Button variant="ghost" size="icon-sm" aria-label="Fechar" onClick={onClose} disabled={busy}><X /></Button></div>
-          <div className="flex-1 space-y-4 overflow-y-auto px-6 pb-4">
-            {step === 0 ? (
-              <>
-                <div><h3 className="flex items-center gap-2 font-semibold"><User className="size-4 text-primary" /> Nome do perfil</h3><p className="text-xs text-muted-foreground">Nome descritivo para identificar este perfil. Não altera o nome real na Meta.</p></div>
-                <label className="block space-y-1 text-sm font-medium">Nome do perfil
-                  <input data-autofocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} className={input} />
-                </label>
-                <Row label="Nome / ID na Meta">{c.businessId ?? c.appId ?? c.name}</Row>
-                <Button onClick={salvar} disabled={busy || !name.trim() || name.trim() === c.name}>{busy ? "Aguarde..." : "Salvar nome"}</Button>
-              </>
-            ) : (
-              <>
-                <div><h2 className="text-[18px] font-semibold">Facebook Apps</h2><p className="text-xs text-muted-foreground">O app e o token que este perfil usa para falar com a Meta.</p></div>
-                <div className="flex items-center gap-3 rounded-[10px] border border-border bg-card px-4 py-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate text-[14px] font-medium">{c.name}</span>
-                      <span className={cn(selo, "border-primary/30 bg-primary/15 text-primary")}>{TIPO[c.kind]}</span>
-                      <span className={cn(selo, "border-border bg-secondary text-muted-foreground")}>Padrão</span>
-                      <span className={cn(selo, funcionando ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-400" : "border-amber-500/30 bg-amber-500/15 text-amber-400")}>{funcionando ? "Funcionando" : c.status === "expired" ? "Expirada" : "Erro"}</span>
-                    </div>
-                    <p className="mt-1 truncate text-[12px] text-muted-foreground">{c.appId ? `App ID: ${mascarar(c.appId)}` : c.businessId ? `BM ${c.businessId}` : "Token do login do Facebook"}</p>
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          <div className="w-full shrink-0 border-b bg-muted/30 p-4 md:w-72 md:overflow-y-auto md:border-r md:border-b-0 md:p-6">
+            <div className="mb-6">
+              <h2 id={`${uid}-t`} className="flex items-center gap-2 text-lg font-semibold"><IconBrandFacebook className="size-5 text-primary" />Editar Perfil</h2>
+              <p className="mt-1 text-xs text-muted-foreground">Clique em qualquer etapa para editar</p>
+            </div>
+            <nav className="flex flex-col">
+              {STEPS.map((s, i) => (
+                <div key={s.title} className="relative flex items-center">
+                  {i < STEPS.length - 1 && <div aria-hidden className="absolute top-[calc(50%+1.375rem)] bottom-[calc(-50%+1.375rem)] left-[18px] w-0.5 -translate-x-1/2 bg-primary" />}
+                  <div className="relative mr-3 shrink-0">
+                    <div className="flex size-9 items-center justify-center rounded-full border-2 border-primary bg-primary text-primary-foreground transition-colors"><Check className="size-4" /></div>
                   </div>
-                  <button type="button" className={icone} disabled={busy} onClick={validar} aria-label="Validar credenciais" title="Validar credenciais"><ShieldCheck className="size-4" /></button>
-                  {c.kind === "profile"
-                    ? <form action={conectarPerfil}><button type="submit" className={icone} aria-label="Atualizar token" title="Atualizar token"><KeyRound className="size-4" /></button></form>
-                    : <button type="button" className={icone} disabled={busy} onClick={() => onToken(c)} aria-label="Atualizar token" title="Atualizar token"><KeyRound className="size-4" /></button>}
+                  <button type="button" disabled={busy} onClick={() => ir(i)} aria-current={i === step ? "step" : undefined}
+                    className={cn("flex min-h-[52px] flex-1 cursor-pointer flex-col justify-center rounded-lg px-3 py-2 text-left transition-all hover:bg-muted", i === step && "border border-primary/30 bg-primary/10")}>
+                    <p className={cn("truncate text-sm font-medium", i === step ? "text-primary" : "text-foreground")}>{s.title}</p>
+                    <p className="text-xs break-words text-muted-foreground">{s.subtitle}</p>
+                  </button>
                 </div>
-                {aviso && <p role="status" className="rounded-lg bg-emerald-500/10 p-3 text-sm text-emerald-400">{aviso}</p>}
-                {c.lastError && <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{c.lastError}</p>}
-                {c.permissions.length > 0 && <Row label="Permissões concedidas"><span className="py-1.5 text-xs">{c.permissions.map(permLabel).join(", ")}</span></Row>}
-              </>
-            )}
+              ))}
+            </nav>
           </div>
-          {error && <p role="alert" className="mx-6 mb-3 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
-          <div className="flex items-center justify-between border-t border-white/8 px-6 py-4">
-            {step ? <Button variant="ghost" onClick={() => setStep(0)} disabled={busy}>Voltar</Button> : <span />}
-            {step === 0 ? <Button onClick={() => setStep(1)}>Próximo</Button> : <Button onClick={onClose}>Concluir</Button>}
+
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="space-y-4 p-6">
+                {step === 0 ? (
+                  <>
+                    <div className="flex flex-col gap-2 text-center sm:text-left">
+                      <h3 className="flex items-center gap-2 text-lg leading-none font-semibold"><IconUser className="size-5 text-primary" />Nome do perfil</h3>
+                      <p className="text-sm text-muted-foreground">Escolha um nome descritivo para identificar este perfil. Não altera o nome real da conta do Facebook.</p>
+                    </div>
+                    <div className="max-w-lg space-y-4">
+                      <div className="space-y-1.5">
+                        <label htmlFor={`${uid}-n`} className={rotulo}>Nome do Perfil</label>
+                        <input id={`${uid}-n`} data-autofocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Opcional. Se não informado, será usado o nome do perfil do Facebook." className={campo} />
+                        <p className="text-xs text-muted-foreground">Um nome descritivo para identificar este perfil</p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label htmlFor={`${uid}-fb`} className={cn(rotulo, "text-muted-foreground")}>Nome da conta do Facebook</label>
+                        <input id={`${uid}-fb`} disabled value={c.fbName ?? ""} className={cn(campo, "disabled:cursor-not-allowed disabled:opacity-50")} />
+                        <p className="text-xs text-muted-foreground">Definido pelo Facebook. Não pode ser alterado aqui.</p>
+                      </div>
+                      <Button onClick={salvar} disabled={busy || name.trim() === c.name}><IconDeviceFloppy className="mr-1.5 size-4" />{busy ? "Salvando..." : "Salvar nome"}</Button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex flex-col gap-2 text-center sm:text-left">
+                      <h3 className="flex items-center gap-2 text-lg leading-none font-semibold"><IconApps className="size-5 text-primary" />Facebook Apps</h3>
+                      <p className="text-sm text-muted-foreground">Gerencie os apps do Facebook conectados a este perfil.</p>
+                    </div>
+                    <div className="space-y-4">
+                      <div className="space-y-2 rounded-lg border border-l-4 border-l-blue-500 bg-card p-3 transition-shadow hover:shadow-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            <span className="text-sm font-medium break-words">{c.name} - APP 1</span>
+                            <span className={cn(selo, "border-border bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400")}>{TIPO[c.kind]}</span>
+                            <span className={cn(selo, "border-primary/30 bg-primary/10 text-primary")}><IconStarFilled className="mr-0.5 size-2.5" />Padrão</span>
+                            <span className={cn(selo, funcionando ? "border-green-300 bg-green-50 text-green-700 dark:border-green-700 dark:bg-green-950/30 dark:text-green-400" : "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-400")}>
+                              {funcionando && <Check className="mr-0.5 size-2.5" />}{funcionando ? "Funcionando" : c.status === "expired" ? "Expirada" : "Erro"}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button type="button" className={icone} disabled={busy} onClick={validar} aria-label="Validar credenciais" title="Validar credenciais"><IconShieldCheck className="size-3.5" /></button>
+                            {c.kind === "profile"
+                              ? <form action={conectarPerfil}><button type="submit" className={icone} aria-label="Atualizar token" title="Atualizar token"><IconKey className="size-3.5" /></button></form>
+                              : <button type="button" className={icone} disabled={busy} onClick={() => onToken(c)} aria-label="Atualizar token" title="Atualizar token"><IconKey className="size-3.5" /></button>}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3 text-[11px] text-muted-foreground"><span className="font-mono text-xs text-muted-foreground">{linha}</span></div>
+                      </div>
+                      {aviso && <p role="status" className="rounded-lg border border-success/30 bg-success/10 p-3 text-sm text-success">{aviso}</p>}
+                    </div>
+                  </>
+                )}
+                {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+              </div>
+            </div>
+            <div className={cn("flex shrink-0 border-t bg-background p-4", step ? "justify-between" : "justify-end")}>
+              {step > 0 && <Button variant="outline" disabled={busy} onClick={() => ir(0)}><ArrowLeft />Voltar</Button>}
+              {step === 0
+                ? <Button onClick={() => ir(1)}>Próximo<ArrowRight className="ml-1 size-4" /></Button>
+                : <Button onClick={onClose} disabled={busy}><Check />Concluir</Button>}
+            </div>
           </div>
         </div>
+        <button type="button" onClick={onClose} disabled={busy} className="absolute top-4 right-4 cursor-pointer rounded-xs opacity-70 ring-offset-background transition-opacity outline-none hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none">
+          <X className="size-4" /><span className="sr-only">Fechar</span>
+        </button>
       </div>
     </div>,
     document.body,
   );
 }
 
-// "Atualizar Token de Acesso": só o token, validado antes de ser salvo, na mesma conexão
+// "Atualizar Token de Acesso": só o token, validado antes de ser salvo, na mesma conexão (abre por cima do Editar Perfil)
 export function AtualizarToken({ c, onClose, onDone }: { c: ConexaoRow | null; onClose: () => void; onDone: () => void }) {
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const [lastId, setLastId] = useState<string | null>(null);
+  const uid = useId();
   if (c && c.id !== lastId) { setLastId(c.id); setToken(""); setError(null); }
   return (
     <Modal
-      open={!!c} onClose={onClose} title="Atualizar Token de Acesso" className="max-w-lg" bare finishLabel={busy ? "Validando..." : "Salvar"} busy={busy} error={error}
+      open={!!c} onClose={onClose} title="Atualizar Token de Acesso" className="max-w-md" bare finishLabel={busy ? "Validando..." : "Salvar"} busy={busy} error={error}
       finishDisabled={token.trim().length < 10}
       onFinish={() => start(async () => {
         setError(null);
@@ -136,9 +169,15 @@ export function AtualizarToken({ c, onClose, onDone }: { c: ConexaoRow | null; o
         if (r.ok) { setToken(""); onDone(); } else setError(r.error);
       })}
     >
-      <div className="space-y-2 text-sm">
-        <p className="text-muted-foreground">O novo token é validado antes de ser salvo. Ele precisa ser do mesmo {c?.kind === "system_user" ? "usuário do sistema" : "perfil"} de {c?.name}.</p>
-        <Secret value={token} onChange={setToken} multiline />
+      <div className="space-y-4">
+        <p className="text-sm text-muted-foreground">Cole um novo token de acesso do Facebook para rotacionar as credenciais deste app. O token será validado antes de ser salvo.</p>
+        <div className="space-y-2">
+          <label htmlFor={`${uid}-tk`} className={rotulo}>Access Token</label>
+          <textarea
+            id={`${uid}-tk`} data-autofocus rows={3} value={token} onChange={(e) => setToken(e.target.value)} placeholder="EAAxxx..." autoComplete="off" spellCheck={false}
+            className="flex field-sizing-content min-h-16 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 font-mono text-base break-all shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
+          />
+        </div>
       </div>
     </Modal>
   );

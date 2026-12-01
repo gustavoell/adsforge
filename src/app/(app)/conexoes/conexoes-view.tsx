@@ -9,6 +9,7 @@ import { DataTable, type Column } from "@/components/app/data-table";
 import { EmptyState } from "@/components/app/empty-state";
 import { selectClass } from "@/components/app/filter-bar";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { IconUser } from "@/components/icons/tabler";
 import { IconId } from "@/components/icons/tabler-perfis-bm";
 import { cn } from "@/lib/utils";
 import { conectarPerfil, sincronizar } from "./actions";
@@ -20,7 +21,7 @@ import { TutorialConexao } from "./tutorial-conexao";
 import { Select } from "@/components/app/select";
 
 export type ConexaoRow = {
-  id: string; kind: "profile" | "system_user" | "app"; name: string; businessId: string | null; appId: string | null;
+  id: string; kind: "profile" | "system_user" | "app"; name: string; fbName: string | null; businessId: string | null; appId: string | null;
   permissions: string[]; status: "ok" | "expired" | "error"; lastError: string | null; lastSyncAt: string | null; createdAt: string | null; accounts: number; pages: number;
 };
 
@@ -31,10 +32,6 @@ const STATUS = {
   expired: { label: "Expirada", cls: "bg-amber-500/15 text-amber-400" },
   error: { label: "Erro", cls: "bg-destructive/15 text-destructive" },
 } as const;
-const PERM: Record<string, string> = {
-  ads_management: "Gerenciar anúncios", ads_read: "Ler anúncios", business_management: "Gerenciar negócios", catalog_management: "Catálogos",
-  pages_show_list: "Listar páginas", pages_read_engagement: "Ler páginas", pages_manage_ads: "Anúncios de páginas", instagram_basic: "Instagram",
-};
 const VISTO = "conexoes-tutorial-visto";
 // selo do cartão medido na referência: h-5, px-1.5, borda, 10px/500 e ícone de 12px
 const selo = "h-5 items-center gap-1 border border-primary/20 bg-primary/10 px-1.5 py-0 text-[10px] text-primary [&>svg]:size-3";
@@ -42,6 +39,8 @@ const selo = "h-5 items-center gap-1 border border-primary/20 bg-primary/10 px-1
 const quando = (d: string | null) => (d ? `${new Date(d).toLocaleDateString("pt-BR")} às ${new Date(d).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "nunca");
 const iniciais = (n: string) => n.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 const subnome = (c: ConexaoRow) => (c.businessId ? `BM ${c.businessId}` : c.appId ? `App ${c.appId}` : TIPO[c.kind]);
+// 2ª linha do perfil: o nome da conta do Facebook com o ícone de usuário, como na referência (sem ele, o tipo)
+const Subnome = ({ c }: { c: ConexaoRow }) => (c.fbName ? <span className="inline-flex min-w-0 items-center gap-1"><IconUser className="size-3 shrink-0" /><span className="truncate">{c.fbName}</span></span> : <>{subnome(c)}</>);
 const nApps = (c: ConexaoRow) => (c.appId ? 1 : 0);
 const pixelsHref = (c: ConexaoRow) => `/pixels?perfil=${c.id}`;
 
@@ -121,7 +120,7 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
     setTutorial(true);
   }, [rows.length, dono]);
   const setView = (v: Modo) => { setViewState(v); localStorage.setItem("conexoes-view", v); };
-  const shown = rows.filter((r) => (!fStatus || r.status === fStatus) && `${r.name} ${TIPO[r.kind]}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = rows.filter((r) => (!fStatus || r.status === fStatus) && `${r.name} ${r.fbName ?? ""} ${TIPO[r.kind]}`.toLowerCase().includes(q.trim().toLowerCase()));
   const aviso = textoErro(erro);
 
   // uma sincronização por vez: as server actions da aba rodam em fila, então os outros botões ficam apagados
@@ -136,7 +135,7 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
       cell: (c) => (
         <span className="flex items-center gap-3">
           <Avatar nome={c.name} size="size-8" />
-          <span><span className="block font-medium">{c.name}</span><span className="block text-xs text-subtle-foreground">{subnome(c)}</span></span>
+          <span><span className="block font-medium">{c.name}</span><span className="block text-xs text-subtle-foreground"><Subnome c={c} /></span></span>
         </span>
       ),
     },
@@ -200,7 +199,7 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
                 <Avatar nome={c.name} size="size-10" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[16px] font-semibold">{c.name}</p>
-                  <p className="truncate text-xs text-subtle-foreground">{subnome(c)}</p>
+                  <p className="flex truncate text-xs text-subtle-foreground"><Subnome c={c} /></p>
                 </div>
                 <div className="flex flex-wrap justify-end gap-1.5">
                   <Badge cls={selo}><IconId />{TIPO[c.kind]}</Badge>
@@ -237,7 +236,7 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
       </div>
 
       <ConectarModal preset={conectar} onClose={() => setConectar(null)} onDone={() => { setConectar(null); router.refresh(); }} onTutorial={() => { setConectar(null); setTutorial(true); }} />
-      {editar && <EditarModal key={editar.id} c={editar} permLabel={(p) => PERM[p] ?? p} onClose={() => setEditar(null)} onDone={() => { setEditar(null); router.refresh(); }} onToken={(c) => { setEditar(null); setToken(c); }} />}
+      {editar && <EditarModal key={editar.id} c={editar} onClose={() => setEditar(null)} onDone={() => { setEditar(null); router.refresh(); }} onToken={setToken} />}
       {token && <AtualizarToken key={token.id} c={token} onClose={() => setToken(null)} onDone={() => { setToken(null); router.refresh(); }} />}
       <ExcluirModal c={excluir} onClose={() => setExcluir(null)} />
       <TutorialConexao open={tutorial} nome={nome} onClose={() => setTutorial(false)} onConectado={() => router.refresh()} />

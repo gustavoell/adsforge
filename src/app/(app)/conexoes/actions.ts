@@ -114,9 +114,16 @@ async function concluir(id: string): Promise<Resultado> {
 
 export async function renomearConexao(input: { id: string; name: string }): Promise<Resultado> {
   await requireDono();
-  const p = z.object({ id: z.uuid(), name: z.string().trim().min(1).max(80) }).safeParse(input);
+  const p = z.object({ id: z.uuid(), name: z.string().trim().max(80) }).safeParse(input);
   if (!p.success) return falha("Informe um nome de até 80 caracteres.");
-  const { error } = await admin().from("connections").update({ name: p.data.name }).eq("id", p.data.id);
+  let name = p.data.name;
+  if (!name) {
+    // em branco volta ao nome da conta do Facebook, como na referência
+    const { data } = await admin().from("connections").select("fb_name").eq("id", p.data.id).maybeSingle();
+    name = ((data as { fb_name?: string | null } | null)?.fb_name ?? "").trim();
+    if (!name) return falha("Informe um nome para o perfil.");
+  }
+  const { error } = await admin().from("connections").update({ name }).eq("id", p.data.id);
   await logActivity({ action: "conexao.renomear", targetType: "connection", targetId: p.data.id, result: error ? "erro" : "ok" });
   if (error) return falha("Não foi possível renomear.");
   revalidatePath("/conexoes");

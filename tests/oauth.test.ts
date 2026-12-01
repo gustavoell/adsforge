@@ -10,6 +10,7 @@ const fakeDb = (over: Partial<Store> = {}) =>
     findConnection: vi.fn().mockResolvedValue(null),
     insertConnection: vi.fn().mockResolvedValue(conn),
     patchConnection: vi.fn().mockResolvedValue(undefined),
+    setFbName: vi.fn().mockResolvedValue(undefined),
     ...over,
   }) as unknown as Store;
 
@@ -78,7 +79,8 @@ describe("oauth", () => {
     const row = (db.insertConnection as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(row.token_enc).not.toContain("tok");
     expect(row).toMatchObject({ kind: "system_user", fb_user_id: "su1", fb_business_id: "b1", name: "Minha BM", app_id: "outroapp" });
-    expect(seen.map((x) => x.appSecret)).toEqual([undefined, "", ""]); // 1ª com o proof do env, depois sem
+    expect(seen.map((x) => x.appSecret)).toEqual([undefined, "", "", ""]); // 1ª com o proof do env, depois sem (debug, nome e BM)
+    expect(db.setFbName).toHaveBeenCalledWith(c.id, "Minha BM");
     expect(c).not.toHaveProperty("token_enc");
   });
 

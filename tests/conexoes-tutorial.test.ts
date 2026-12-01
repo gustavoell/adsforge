@@ -1,18 +1,33 @@
 import { describe, expect, it } from "vitest";
 import { textoErro } from "@/app/(app)/conexoes/erros";
-import { PASSOS, pct, podeSeguir } from "@/app/(app)/conexoes/tutorial-passos";
+import { OBRIGATORIAS, PASSOS, PERMISSOES, partes, passoValido, pct, podeSeguir } from "@/app/(app)/conexoes/tutorial-passos";
+import { PERMISSOES_OBRIGATORIAS } from "@/lib/meta/erros";
 
 describe("tutorial de conexão", () => {
   it("percentuais da referência por passo e ramo", () => {
     expect([0, 1].map((i) => pct(null, i))).toEqual([0, 13]);
     expect(PASSOS.system_user.map((_, i) => pct("system_user", i + 2))).toEqual([20, 29, 33, 41, 50, 58, 66, 74, 87]);
-    expect(PASSOS.app.slice(0, 3).map((_, i) => pct("app", i + 2))).toEqual([20, 31, 43]);
+    expect(PASSOS.app.map((_, i) => pct("app", i + 2))).toEqual([20, 31, 43, 54, 66, 83]);
   });
   it("só segue com todas as caixas marcadas", () => {
     const p = PASSOS.system_user[4]; // publicar: 2 caixas
     expect(podeSeguir(p, new Set(["publicar:0"]))).toBe(false);
     expect(podeSeguir(p, new Set(["publicar:0", "publicar:1"]))).toBe(true);
     expect(podeSeguir(PASSOS.system_user.at(-1), new Set())).toBe(true); // passo final não tem caixas
+  });
+  it("permissões: as 6 obrigatórias são as que o cadastro exige, e o usuário do sistema lista 14", () => {
+    expect(OBRIGATORIAS).toEqual([...PERMISSOES_OBRIGATORIAS]);
+    expect(PERMISSOES).toHaveLength(14);
+    expect(new Set(PERMISSOES).size).toBe(14);
+  });
+  it("progresso guardado de outra versão não passa do último passo", () => {
+    expect(passoValido("app", 10)).toBe(PASSOS.app.length + 1);
+    expect(passoValido(null, 5)).toBe(1);
+    expect(passoValido("system_user", -3)).toBe(0);
+  });
+  it("[texto](url) vira link; o resto continua texto", () => {
+    expect(partes("Abra a [página](https://developers.facebook.com/x) e siga.")).toEqual(["Abra a ", { label: "página", href: "https://developers.facebook.com/x" }, " e siga."]);
+    expect(partes("[a](javascript:alert(1))")).toEqual(["[a](javascript:alert(1))"]); // só https vira link
   });
   it("?erro= só aceita códigos conhecidos", () => {
     expect(textoErro("sync")).toMatch(/sincronização falhou/);

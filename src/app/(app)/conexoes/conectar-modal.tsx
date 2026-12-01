@@ -33,7 +33,7 @@ const STEPS = [
   { title: "Credenciais", subtitle: "App ID, Secret e Token", icon: KeyRound },
 ];
 // campos no padrão da referência (shadcn: h-9, rounded-md, bg-input/30)
-const campo = "h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
+export const campo = "h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
 const areaToken = "flex field-sizing-content min-h-[80px] min-w-0 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 pr-20 font-mono text-xs break-all shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
 const rotulo = "flex items-center gap-2 text-sm leading-none font-medium";
 const ajuda = "flex flex-wrap items-center gap-1 text-sm text-muted-foreground";
