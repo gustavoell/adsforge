@@ -71,6 +71,55 @@ export function buildSetupChecklist(d: SetupData): SetupItem[] {
   return items;
 }
 
+// resumo guardado na conta (coluna Setup): erro ou aviso pedem atenção, salvo quando o único aviso é algo que não deu para ler
+export type SetupResumo = "ok" | "atencao" | "indeterminado";
+const ILEGIVEL = (i: SetupItem) => (i.id === "pixel" && i.detail === "Não foi possível consultar") || (i.id === "status" && i.detail === "Desconhecido");
+export function resumoSetup(items: SetupItem[]): SetupResumo {
+  if (items.some((i) => i.state === "erro")) return "atencao";
+  const avisos = items.filter((i) => i.state === "aviso");
+  if (!avisos.length) return "ok";
+  return avisos.length === 1 && ILEGIVEL(avisos[0]) ? "indeterminado" : "atencao";
+}
+
+// ---- Histórico de volume ----
+
+export type VolumeFaixa = { tom: "ok" | "aviso" | "perigo"; titulo: string | null; texto: string };
+export type Volume = {
+  pico: number; picoDia: string | null; ultimoUpload: string | null;
+  cap: number; reason: "no_history" | "normal";
+  diasSemUpload: number | null; pausa: "none" | "amarelo" | "laranja" | "vermelho";
+  bmIdade: number | null; bmNivel: "block" | "warn" | "safe" | null;
+  faixa: VolumeFaixa;
+};
+
+const DIA = 86_400_000;
+const dias = (de: string | null, agora: Date) => {
+  const t = de ? Date.parse(de) : NaN;
+  return Number.isFinite(t) ? Math.max(0, Math.floor((agora.getTime() - t) / DIA)) : null;
+};
+
+// sugestão de volume diário: o dobro do maior dia publicado; é referência, não bloqueio
+export function volumeCap(o: { pico: number; picoDia: string | null; ultimoUpload: string | null; bmCreatedAt: string | null; agora: Date }): Volume {
+  const pico = Math.max(0, o.pico || 0);
+  const reason = pico > 0 ? "normal" : "no_history";
+  // shortcut: cap 1 sem histórico ("1-1-1") é suposição; a referência não mostrou o número
+  const cap = pico > 0 ? pico * 2 : 1;
+  const diasSemUpload = dias(o.ultimoUpload, o.agora);
+  const pausa = diasSemUpload === null ? "none" : diasSemUpload > 90 ? "vermelho" : diasSemUpload > 30 ? "laranja" : diasSemUpload > 15 ? "amarelo" : "none";
+  const bmIdade = dias(o.bmCreatedAt, o.agora);
+  // shortcut: "BM recente" < 30 dias é suposição (o limite da referência não foi lido)
+  const bmNivel = bmIdade === null ? null : bmIdade < 7 ? "block" : bmIdade < 30 ? "warn" : "safe";
+  const faixa: VolumeFaixa =
+    bmNivel === "block" ? { tom: "perigo", titulo: "BM muito recente", texto: `Esta BM foi criada há ${bmIdade} ${bmIdade === 1 ? "dia" : "dias"}. Volume alto em BM nova aumenta o risco de restrições; recomendamos aguardar.` }
+    : pausa === "vermelho" ? { tom: "aviso", titulo: "Conta sem atividade há mais de 90 dias", texto: "Considere começar pequeno antes de subir volume novamente." }
+    : bmNivel === "warn" ? { tom: "aviso", titulo: "BM recente", texto: `BM com ${bmIdade} dias. Comece com volume baixo (≤50 anúncios).` }
+    : pausa === "laranja" ? { tom: "aviso", titulo: "Conta sem atividade há mais de 30 dias", texto: "Recomendamos retomar com 30-50% do seu pico anterior." }
+    : pausa === "amarelo" ? { tom: "aviso", titulo: "Conta sem atividade recente", texto: "Mais de 15 dias sem uploads. Comece menor se sentir necessidade." }
+    : reason === "no_history" ? { tom: "aviso", titulo: "Conta sem histórico", texto: "Sugerimos começar com volume pequeno." }
+    : { tom: "ok", titulo: null, texto: `Sugestão de hoje: até ${cap} anúncios (2× do seu pico de ${pico}).` };
+  return { pico, picoDia: o.picoDia, ultimoUpload: o.ultimoUpload, cap, reason, diasSemUpload, pausa, bmIdade, bmNivel, faixa };
+}
+
 // ---- Limpeza ----
 
 export type CleanupFiltro = "pausadas" | "sem_entrega" | "exceto_ativas";

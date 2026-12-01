@@ -48,4 +48,11 @@ describe("colunas visíveis", () => {
     expect(loadVisible(s, "t", all, ["b"])).toEqual(["b"]);
     expect(loadVisible(null, "t", all, ["b"])).toEqual(["b"]);
   });
+  it("coluna padrão nova (fora das que existiam ao salvar) aparece; a que o usuário escondeu continua escondida", () => {
+    const s = mem();
+    saveVisible(s, "t", ["a"], ["a", "b"]);
+    expect(loadVisible(s, "t", ["a", "b", "c", "d"], ["a", "b", "c"])).toEqual(["a", "c"]);
+    saveVisible(s, "t", ["a"]); // formato antigo: sem saber o que é novo, fica só o salvo
+    expect(loadVisible(s, "t", ["a", "b", "c"], ["a", "b", "c"])).toEqual(["a"]);
+  });
 });

@@ -15,7 +15,6 @@ const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const HORAS = Array.from({ length: 24 }, (_, h) => h);
 const TODAS = Array.from({ length: 168 }, (_, c) => c);
 const ROTULO: Record<number, string> = { 0: "12am", 6: "6am", 12: "12pm", 18: "6pm" };
-const SP = "America/Sao_Paulo";
 type Sch = NonNullable<Draft["schedule"]>;
 type Horas = NonNullable<Sch["hours"]>;
 // como na referência: a grade começa vazia, no fuso do espectador
@@ -115,7 +114,8 @@ function Grade({ value, onChange }: { value: Horas; onChange: (h: Horas) => void
   );
 }
 
-export function Agendamento({ cfg, set, contaTz }: Pick<StepProps, "cfg" | "set"> & { contaTz?: string | null }) {
+// fusoMembro: o "Fuso do AdsForge" é o das Configurações do membro (padrão São Paulo)
+export function Agendamento({ cfg, set, contaTz, fusoMembro }: Pick<StepProps, "cfg" | "set"> & { contaTz?: string | null; fusoMembro: string }) {
   const ex = cfg.existingCampaign;
   const lifetime = cfg.budget?.type === "lifetime" || !!ex?.lifetime;
   const [now, setNow] = useState<number | null>(null); // só no cliente, evita diferença na hidratação
@@ -132,7 +132,7 @@ export function Agendamento({ cfg, set, contaTz }: Pick<StepProps, "cfg" | "set"
   const ultima = useRef<Horas | undefined>(undefined);
   useEffect(() => { if (h) ultima.current = h; }, [h]);
   const hoje = now ? agoraEm(now).slice(0, 10) : undefined;
-  const agoraConta = now ? agoraEm(now, cur.tz === "single" ? SP : contaTz) : undefined;
+  const agoraConta = now ? agoraEm(now, cur.tz === "single" ? fusoMembro : contaTz) : undefined;
   const inicio = cur.start ?? agoraConta;
   const dur = cur.end && inicio ? minutos(inicio, cur.end) : 0;
   const curta = !!cur.end && !!inicio && dur < MIN_DURACAO; // a referência exige 24 h entre início e término
@@ -158,7 +158,7 @@ export function Agendamento({ cfg, set, contaTz }: Pick<StepProps, "cfg" | "set"
         {lifetime && <p className="text-[11px] leading-snug text-muted-foreground">Com orçamento vitalício a data de término é obrigatória (o Facebook recusa conjuntos sem ela).</p>}
 
         <div className="space-y-2">
-          <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">Modo de fuso horário<InfoTip text="Cada conta usa o fuso configurado no Facebook dela, o que preserva contas em fusos diferentes. O fuso do AdsForge sobrescreve isso e força o de São Paulo (America/Sao_Paulo) em todas as contas selecionadas." label="Modo de fuso horário" /></span>
+          <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">Modo de fuso horário<InfoTip text="Cada conta usa o fuso configurado no Facebook dela, o que preserva contas em fusos diferentes. O fuso do AdsForge sobrescreve isso e força o fuso das suas Configurações (padrão São Paulo) em todas as contas selecionadas." label="Modo de fuso horário" /></span>
           <div role="radiogroup" aria-label="Modo de fuso horário" className="grid gap-2 sm:grid-cols-2">
             {([["account", "Fuso de cada conta de anúncio"], ["single", "Fuso do AdsForge"]] as const).map(([v, t]) => (
               // como o RadioGroup da referência: uma parada de Tab (a opção marcada) e as setas marcam e focam a outra
@@ -235,7 +235,7 @@ export function Agendamento({ cfg, set, contaTz }: Pick<StepProps, "cfg" | "set"
             {cur.end ? <><ArrowRight className="mx-1.5 inline size-3 text-primary" />{linha(cur.end)}</> : <span className="ml-1 text-[#fbbf24]">(contínuo)</span>}
           </span>
         </div>
-        {cur.tz === "single" && <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground/70"><Globe className="size-3 shrink-0" />Fuso horário: {SP}</p>}
+        {cur.tz === "single" && <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground/70"><Globe className="size-3 shrink-0" />Fuso horário: {fusoMembro}</p>}
 
         <div className="space-y-4 border-t border-border pt-4">
           <div className="flex items-center justify-between gap-3">

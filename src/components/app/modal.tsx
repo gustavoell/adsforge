@@ -28,11 +28,13 @@ function useMounted(open: boolean) {
  * `bare`: janela da referência sem as linhas de cabeçalho e rodapé (p-6, gap 16, título 18/600, botões à direita).
  */
 export function Modal({
-  open, onClose, title, className, steps, step = 0, onBack, onNext, nextDisabled, finishLabel, onFinish, finishDisabled, busy, error, bare, cancelLabel = "Cancelar", semCancelar, alerta, children,
+  open, onClose, title, className, steps, step = 0, onBack, onNext, nextDisabled, finishLabel, onFinish, finishDisabled, finishVariant, busy, error, bare, cancelLabel = "Cancelar", semCancelar, alerta, rodape, children,
 }: {
   open: boolean; onClose: () => void; title: ReactNode; className?: string; steps?: ModalStep[]; step?: number; bare?: boolean; cancelLabel?: string;
   /** `bare`: sem o botão Cancelar (fecha pelo X, Esc ou fora) */ semCancelar?: boolean;
   /** `bare`: confirmação da referência (alertdialog sem X, foco inicial no Cancelar) */ alerta?: boolean;
+  /** `bare`: conteúdo à esquerda no rodapé, na mesma linha dos botões */ rodape?: ReactNode;
+  /** "destructive": ação final em vermelho cheio (excluir), como na referência */ finishVariant?: "destructive";
   onBack?: () => void; onNext?: () => void; nextDisabled?: boolean;
   finishLabel: string; onFinish: () => void; finishDisabled?: boolean; busy?: boolean; error?: string | null; children: ReactNode;
 }) {
@@ -71,6 +73,7 @@ export function Modal({
     else if (!e.shiftKey && document.activeElement === end) { e.preventDefault(); first.focus(); }
   };
 
+  const finishCls = finishVariant === "destructive" ? "bg-destructive text-white hover:bg-destructive/90" : undefined;
   const erro = error && <p role="alert" className={cn("flex items-start gap-2 rounded-[8px] border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive", !bare && "mx-6 mb-3")}><AlertCircle className="mt-0.5 size-4 shrink-0" />{error}</p>;
 
   return createPortal(
@@ -86,9 +89,10 @@ export function Modal({
             {/* -m-1 p-1: o anel de foco de 3px dos campos w-full não é cortado pela rolagem */}
             <div className="-m-1 min-h-0 overflow-y-auto p-1">{children}</div>
             {erro}
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+              {rodape && <div className="sm:mr-auto">{rodape}</div>}
               {!soLeitura && !semCancelar && <Button variant="outline" data-autofocus={alerta || undefined} onClick={onClose} disabled={busy}>{cancelLabel}</Button>}
-              <Button onClick={onFinish} disabled={busy || finishDisabled}>{busy ? "Aguarde..." : finishLabel}</Button>
+              <Button onClick={onFinish} disabled={busy || finishDisabled} className={finishCls}>{busy ? "Aguarde..." : finishLabel}</Button>
             </div>
             {!alerta && <button type="button" aria-label="Fechar" onClick={onClose} disabled={busy} className="absolute right-4 top-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 disabled:pointer-events-none"><X className="size-4" /></button>}
           </div>
@@ -118,7 +122,7 @@ export function Modal({
           <div className="flex items-center justify-between gap-2 border-t border-white/8 px-6 py-4">
             {stepped || !soLeitura ? <Button variant="ghost" onClick={stepped ? onBack : onClose} disabled={busy}>{stepped ? "Voltar" : "Cancelar"}</Button> : <span />}
             {last
-              ? <Button onClick={onFinish} disabled={busy || finishDisabled}>{busy ? "Aguarde..." : finishLabel}</Button>
+              ? <Button onClick={onFinish} disabled={busy || finishDisabled} className={finishCls}>{busy ? "Aguarde..." : finishLabel}</Button>
               : <Button onClick={onNext} disabled={nextDisabled}>Próximo</Button>}
           </div>
         </div>

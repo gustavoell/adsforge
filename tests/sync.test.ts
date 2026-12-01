@@ -23,13 +23,19 @@ function setup(lists: Record<string, unknown>, kind: "profile" | "system_user" =
     if (v instanceof Error) throw v;
     return (v as unknown[]) ?? [];
   });
-  // leitura em lote (?ids=) dos pixels: caminho "" com params.ids; o resto devolve a BM
+  // leitura em lote (?ids=): caminho "" com params.ids; pixels em "?ids", gasto em "?today"/"?yesterday" e BMs em "?bm"; o resto devolve a BM
   const graph = vi.fn(async (_t: string, path: string, o: { params?: Record<string, string> } = {}) => {
     if (path !== "") return { id: "bm1", name: "BM" };
-    const v = lists["?ids"];
+    const f = o.params!.fields;
+    const chave = f.startsWith("adspixels") ? "?ids" : f === "created_time" ? "?bm" : f.includes("(today)") ? "?today" : "?yesterday";
+    const v = lists[chave];
     if (v instanceof Error) throw v;
     const out: Record<string, unknown> = {};
-    for (const id of o.params!.ids.split(",")) out[id] = { adspixels: { data: (lists[`${id}/adspixels`] as unknown[]) ?? [] } };
+    for (const id of o.params!.ids.split(",")) {
+      if (chave === "?ids") out[id] = { adspixels: { data: (lists[`${id}/adspixels`] as unknown[]) ?? [] } };
+      else if (chave === "?bm") out[id] = { created_time: (v as Record<string, string> | undefined)?.[id] };
+      else { const spend = (v as Record<string, string> | undefined)?.[id]; out[id] = spend === undefined ? { id } : { insights: { data: [{ spend }] } }; }
+    }
     return out;
   });
   return { db, saved, deps: { db, graph: graph as never, graphPaged: graphPaged as never } };
@@ -84,6 +90,27 @@ describe("syncConnection", () => {
     const { deps, saved } = setup({ "me/adaccounts": [acct("act_1")], "?ids": new MetaError("x", 100, "invalid", "x"), "act_1/adspixels": [{ id: "px9", name: "N" }] });
     await syncConnection("c1", deps);
     expect(saved.pixels).toEqual([{ fb_account_id: "act_1", fb_pixel_id: "px9", name: "N" }]);
+  });
+
+  it("gasto de hoje/ontem em unidades menores; conta sem insights = 0; e a criação da BM", async () => {
+    const { deps, saved } = setup({
+      "me/adaccounts": [acct("act_1", { business: { id: "b1", name: "B1" } }), acct("act_2", { currency: "JPY" })],
+      "?today": { act_1: "12.34", act_2: "500" }, "?yesterday": { act_1: "1" }, "?bm": { b1: "2026-11-28T10:00:00+0000" },
+    }, "system_user");
+    await syncConnection("c1", deps);
+    const [a1, a2] = saved.accounts as unknown as Record<string, unknown>[];
+    expect(a1).toMatchObject({ spend_today: 1234, spend_yesterday: 100, fb_business_id: "b1", bm_created_at: "2026-11-28T10:00:00+0000" });
+    expect(a1.spend_read_at).toEqual(expect.any(String));
+    expect(a2).toMatchObject({ spend_today: 500, spend_yesterday: 0, fb_business_id: null, bm_created_at: null });
+  });
+
+  it("lote de gasto ou de BM recusado fica null e não derruba a sincronização", async () => {
+    const { deps, saved } = setup({
+      "me/adaccounts": [acct("act_1", { business: { id: "b1" } })],
+      "?today": new MetaError("x", 200, "permission", "sem"), "?yesterday": new MetaError("x", 100, "invalid", "x"), "?bm": new MetaError("x", 200, "permission", "sem"),
+    }, "system_user");
+    expect((await syncConnection("c1", deps)).incompleto).toBe(false);
+    expect(saved.accounts[0]).toMatchObject({ spend_today: null, spend_yesterday: null, spend_read_at: null, fb_business_id: "b1", bm_created_at: null });
   });
 
   it("erro auth marca a conexão como expired com mensagem em português", async () => {

@@ -84,6 +84,10 @@ export const bulkConfigSchema = z
     // adiciona conjuntos/anúncios a uma campanha que já existe na Meta (uma conta só)
     existingCampaign: z.object({ id: z.string().regex(/^\d{5,25}$/, "Campanha existente inválida"), name: z.string().min(1).max(400), budgetMode: z.enum(["CBO", "ABO"]), bidStrategy: z.string().optional(), lifetime: z.boolean().optional() }).optional(),
     dsa: z.object({ beneficiary: dsaText, payor: dsaText }).optional(), // obrigatório se a segmentação alcança a UE
+    // gravados pelo servidor no envio (nunca vêm do formulário): Moeda Padrão do membro com o câmbio do dia por moeda de conta,
+    // e o Fuso Horário dele (modo "single" do agendamento e data da nomenclatura)
+    fx: z.object({ from: z.enum(["BRL", "EUR", "USD"]), rates: z.record(z.string(), z.number().positive()) }).optional(),
+    fusoMembro: z.string().max(64).refine((tz) => { try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return true; } catch { return false; } }, "Fuso horário inválido").optional(),
   })
   .superRefine((c, ctx) => {
     const bad = (message: string, path: (string | number)[] = []) => ctx.addIssue({ code: "custom", message, path });

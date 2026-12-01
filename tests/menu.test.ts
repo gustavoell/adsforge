@@ -5,8 +5,8 @@ describe("menuItems", () => {
   it("ordem do menu (botão Criar campanha primeiro)", () => {
     expect(menuItems.map((i) => i.label)).toEqual([
       "Criar Nova Campanha", "Dashboard", "Perfis Facebook", "Contas de Anúncio", "Páginas", "Catálogo", "Pixels",
-      "Campanhas", "Fila de Processamento", "Biblioteca de Mídia", "Públicos", "Presets",
-      "Tutoriais", "Central de Ajuda", "Métricas", "Histórico", "Configurações",
+      "Campanhas", "Fila de Processamento", "Biblioteca de Mídia", "Públicos", "Criativos white", "Presets",
+      "Tutoriais", "Central de Ajuda", "Relatórios", "Métricas", "Histórico", "Configurações",
     ]);
   });
   it("grupo Contingência é contíguo e tem ícone", () => {
@@ -21,8 +21,8 @@ describe("menuItems", () => {
     expect(sec("Tutoriais")).toBe("Aprendizado");
     expect(sec("Pixels")).toBe("Contas");
   });
-  it("Métricas, Histórico e Configurações saem do menu lateral (abrem por outros caminhos); Presets fica, é o único caminho", () => {
-    expect(menuItems.filter((i) => i.hidden).map((i) => i.label)).toEqual(["Métricas", "Histórico", "Configurações"]);
+  it("Criativos white, Relatórios, Métricas, Histórico e Configurações saem do menu lateral (só dão o título do topo); Presets fica, é o único caminho", () => {
+    expect(menuItems.filter((i) => i.hidden).map((i) => i.label)).toEqual(["Criativos white", "Relatórios", "Métricas", "Histórico", "Configurações"]);
   });
   it("nenhum item exclusivo do dono (a aba Equipe é que é)", () => {
     expect(menuItems.filter((i) => i.donoOnly).map((i) => i.label)).toEqual([]);

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { BotaoSuporte } from "../ajuda-busca";
 import { artigos, artigosDoTema, minutosDeLeitura, norm, temas } from "../conteudo";
 import { azul, cinza, LinhaArtigo, mono, Pulso, titulo, Trilha, Vazio } from "../partes";
+import { Feedback } from "./feedback";
 import { Indice } from "./indice";
 
 export const metadata: Metadata = { title: "Central de Ajuda" };
@@ -81,6 +82,7 @@ async function Artigo({ params }: P) {
               : <ul key={i} className="mb-4 ml-6 list-disc space-y-1">{b.ul.map((x) => <li key={x}>{x}</li>)}</ul>,
             )}
           </div>
+          <Feedback key={artigo.slug} slug={artigo.slug} />
           {outros.length > 0 && (
             <section aria-labelledby="ajuda-relacionados" className="mt-5">
               <h3 id="ajuda-relacionados" className={cn("mb-1.5 text-[11px] tracking-[0.16em]", mono, cinza)}>Relacionados</h3>

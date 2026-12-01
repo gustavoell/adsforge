@@ -21,7 +21,16 @@ function normalizar(text: string) {
   return all.slice(1).map((r) => `${r[i] ?? ""},"${(r[n] ?? "").replace(/"/g, '""')}"`).join("\n");
 }
 
-export function ImportarApelidos({ contas }: { contas: { name: string; fbId: string; nickname: string | null }[] }) {
+type ContaApelido = { name: string; fbId: string; nickname: string | null };
+
+// modelo CSV para preencher apelidos (também usado pela barra de seleção, só com as contas marcadas)
+export function baixarModeloApelidos(contas: ContaApelido[]) {
+  const tabela = [HEAD, ...contas.map((c) => [c.name, c.fbId, c.nickname ?? ""])];
+  const url = URL.createObjectURL(new Blob([toCsv(tabela)], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a"); a.href = url; a.download = "modelo-apelidos.csv"; a.click(); URL.revokeObjectURL(url);
+}
+
+export function ImportarApelidos({ contas }: { contas: ContaApelido[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<ApelidoRow[]>([]);
@@ -36,10 +45,7 @@ export function ImportarApelidos({ contas }: { contas: { name: string; fbId: str
   const tabela = [HEAD, ...contas.map((c) => [c.name, c.fbId, c.nickname ?? ""])];
   const fechar = () => { setOpen(false); setRows([]); setAvisos([]); setErro(null); setOk(null); setArquivo(null); };
   const copiar = () => { void copyText(tabela.map((r) => r.join("\t")).join("\n")).then((ok) => { if (!ok) return; setCopiado(true); setTimeout(() => setCopiado(false), 1500); }); };
-  const baixar = () => {
-    const url = URL.createObjectURL(new Blob([toCsv(tabela)], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a"); a.href = url; a.download = "modelo-apelidos.csv"; a.click(); URL.revokeObjectURL(url);
-  };
+  const baixar = () => baixarModeloApelidos(contas);
   const ler = async (f: File | undefined) => {
     setErro(null); setOk(null); setRows([]); setAvisos([]); setArquivo(null);
     if (!f) return;

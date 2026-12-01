@@ -25,7 +25,6 @@ import { Switch } from "./steps/ui";
 import type { Draft, Lookups, UI } from "./types";
 
 const SEM_CRIATIVO = "Selecione pelo menos um criativo na etapa de Criativos. Só o modo Catálogo dispensa criativos.";
-const SP = "America/Sao_Paulo";
 // formulário guardado no navegador enquanto não há rascunho no servidor (F5 devolve os dados; o passo volta ao 1)
 const LOCAL = "adsforge:criar-campanha";
 
@@ -206,7 +205,7 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
   const last = step === 3;
   const nCriativos = cfg.creatives?.length ?? 0;
   // hora atual no fuso de cada conta (início no passado / mínimo de 24 h)
-  const agoras = (cfg.accounts ?? []).map((a) => agoraEm(now, cfg.schedule?.tz === "single" ? SP : lk.accounts.find((x) => x.id === a.adAccountId)?.timezone));
+  const agoras = (cfg.accounts ?? []).map((a) => agoraEm(now, cfg.schedule?.tz === "single" ? lk.fusoMembro : lk.accounts.find((x) => x.id === a.adAccountId)?.timezone));
   // como na referência, o passo 1 nunca trava: sem criativo quem fica apagado é o "Continuar" dos passos seguintes
   const pendencias = step === 0 ? [] : !nCriativos ? [SEM_CRIATIVO] : stepIssues(step, cfg, !!ui.existingOn && !cfg.existingCampaign, agoras);
   // o plano recalculando não trava o "Criar Campanha" (a referência não muda o botão): a revisão espera por ele

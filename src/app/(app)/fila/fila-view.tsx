@@ -12,6 +12,8 @@ import { toast } from "sonner";
 import { ActionButton } from "@/components/action-button";
 import { Dica } from "@/components/dica";
 import { IconAlertCircle, IconApps, IconArrowBackUp, IconBrowserCheck, IconBuildingStore, IconCheck, IconChevronDown, IconChevronRight, IconCircleDashed, IconClock, IconClockHour4, IconCopy, IconDownload, IconExternalLink, IconFileStack, IconFilter, IconFolder, IconFolders, IconHourglass, IconLayoutGrid, IconListDetails, IconLoader2, IconPhoto, IconPlayerPause, IconPlayerPlay, IconRefresh, IconSearch, IconSortDescending, IconTrash, IconUsers } from "@/components/icons/tabler";
+import { IconNote } from "@/components/icons/tabler-dashboard-fila";
+import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
 import { Select } from "@/components/app/select";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { canTrash, ERROR_KIND_LABEL, JOB_LABEL, leftActive } from "@/lib/bulk/queue";
@@ -20,7 +22,7 @@ import { toCsv } from "@/lib/csv";
 import { BID_LABEL, erroAmigavel, exportRows, falhaTotal, filtrarExport, formatDuration, inTab, norm, progressSegments, relativeTime, resumoRows, STATUS_EXPORT, TABS, type ExportItem, type FiltroExport, type TabId, type summarizeItems } from "@/lib/fila";
 import { cn } from "@/lib/utils";
 import { Arvore } from "./arvore";
-import { backToDraft, cancelJob, itensDoLote, itensParaExportar, moverParaLixeira, restaurarLote, retryFailed, reutilizarConfig } from "./actions";
+import { backToDraft, cancelJob, itensDoLote, itensParaExportar, moverParaLixeira, restaurarLote, retryFailed, reutilizarConfig, salvarNota } from "./actions";
 
 // resumo da config do lote para a aba Configuração do painel; a página monta a partir de bulk_jobs.config
 export type FilaCfg = {
@@ -33,6 +35,7 @@ export type FilaJob = {
   connectionIds: string[]; connectionName: string | null; connectionKind: string | null;
   levels: ReturnType<typeof summarizeItems>["levels"]; kinds: string[]; durationMs: number | null;
   budgetMode?: string | null; cfg?: FilaCfg | null; publishedAt?: string | null; endedAt?: string | null; pages?: number;
+  note?: string | null; // nota interna (bulk_jobs.internal_note)
 };
 // fbId, startedAt, act (act_… da conta), page (página do anúncio), media (criativo do item), attempts e o erro da Meta (code, subcode,
 // userTitle, userMsg, raw) alimentam a árvore e o painel de detalhes; sem eles essas partes somem
@@ -46,6 +49,7 @@ type R = { ok: true } | { ok: false; error: string };
 type Ordem = "volume" | "gravidade" | "recentes" | "az";
 
 const POR_PAGINA = 10;
+const POR_PAGINA_EMBUTIDA = 3; // fila embutida no Dashboard, como na referência
 const FIN = ["done", "partial", "failed"];
 const ATIVO = ["queued", "running", "publishing"];
 
@@ -134,9 +138,10 @@ function paginas(p: number, n: number): number[] {
   return [...r, ...(p < n - 2 ? [0] : []), n];
 }
 
-export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now }: {
+// embutida: a mesma lista no fim do Dashboard (sem contadores, abas, busca, Tipo, Lance e Perfis; 3 por página; some sem lotes)
+export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now, embutida = false }: {
   jobs: FilaJob[]; openId: string | null; items: FilaItem[]; canWrite: boolean; kpis: { queued: number; running: number; done: number; failed: number };
-  connections: { id: string; name: string }[]; now: number;
+  connections: { id: string; name: string }[]; now: number; embutida?: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<TabId>("todos");
@@ -201,7 +206,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
   const semClasse = useMemo(() => {
     const termos = norm(q.trim()).split(/\s+/).filter(Boolean);
     return jobs.filter((j) => {
-      const texto = norm(`${j.name} ${j.accounts} ${j.id} ${j.connectionName ?? ""} ${j.budgetMode ?? ""} ${j.bid ?? ""} ${j.bid ? BID_LABEL[j.bid] ?? "" : ""}`);
+      const texto = norm(`${j.name} ${j.note ?? ""} ${j.accounts} ${j.id} ${j.connectionName ?? ""} ${j.budgetMode ?? ""} ${j.bid ?? ""} ${j.bid ? BID_LABEL[j.bid] ?? "" : ""}`);
       return inTab(j.status, tab, j.deleted)
         && termos.every((t) => texto.includes(t))
         && (!tipos.length || tipos.includes(`normal-${(j.budgetMode ?? "").toLowerCase()}`))
@@ -221,16 +226,18 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
   // 10 por página; trocar aba, busca, filtro ou ordem volta à 1ª
   const filtros = JSON.stringify([tab, q, tipos, lances, erros, perfis, ordem]);
   const [pag, setPag] = useState({ filtros, n: 1 });
-  const totalPag = Math.max(1, Math.ceil(shown.length / POR_PAGINA));
+  const porPagina = embutida ? POR_PAGINA_EMBUTIDA : POR_PAGINA;
+  const totalPag = Math.max(1, Math.ceil(shown.length / porPagina));
   const pagina = Math.min(pag.filtros === filtros ? pag.n : 1, totalPag);
   // como na referência, cada página monta a lista de novo: os cartões abertos fecham
   const irPara = (n: number) => { setAbertos(new Set()); setPag({ filtros, n }); };
-  const visiveis = shown.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
+  const visiveis = shown.slice((pagina - 1) * porPagina, pagina * porPagina);
   const naoVistos = visiveis.filter((j) => FIN.includes(j.status) && !j.deleted && !novos.vistos.has(j.id)).map((j) => j.id);
   if (naoVistos.length || novos.calar) setNovos({ vistos: new Set([...novos.vistos, ...naoVistos]), n: novos.calar ? novos.n : novos.n + naoVistos.length, calar: false });
   const ativos = jobs.filter((j) => ATIVO.includes(j.status) && !j.deleted).length;
 
   const [exportOpen, setExportOpen] = useState(false);
+  const [nota, setNota] = useState({ id: "", aberto: false });
   const exportarFila = async (j: FilaJob) => {
     marcar(`exportar:${j.id}`, true);
     const r = await itensParaExportar([j.id]).catch(() => null);
@@ -266,43 +273,14 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
   const jobPainel = jobs.find((j) => j.id === painel.id);
   const c = CONFIRMA[conf.tipo];
 
-  return (
-    <div>
-      {/* contadores num quadro com contorno e divisórias, 24px acima das abas, como na referência */}
-      <div className="mb-6 grid grid-cols-2 overflow-hidden rounded-[14px] border border-border bg-card/50 backdrop-blur-sm sm:grid-cols-4">
-        {STATS.map((s, i) => (
-          <div key={s.key} className={cn("flex items-center gap-2 border-border/50 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3.5", i === 0 || i === 2 ? "border-r" : i === 1 && "sm:border-r", i < 2 && "border-b sm:border-b-0")}>
-            <s.icon className={`size-4 shrink-0 ${s.box}`} />
-            <div className="min-w-0">
-              <div className={`text-lg font-bold leading-none ${s.num}`}>{kpis[s.key]}</div>
-              <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{s.label}</div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* abas da referência: setas ←/→ trocam de aba; inativa não muda com o mouse. Como lá, cada aba monta a própria lista:
-          os cartões abertos fecham e "N new" zera */}
-      <Tabs.Root value={tab} onValueChange={(v) => { setTab(v as TabId); setAbertos(new Set()); setNovos({ vistos: new Set(), n: 0, calar: v === "todos" }); }}>
-        <Tabs.List activateOnFocus className="inline-flex flex-wrap gap-1 rounded-[10px] bg-muted/50 p-1">
-          {TABS.map((t) => (
-            <Tabs.Tab
-              key={t.id} value={t.id}
-              className={cn("flex h-[26px] cursor-pointer items-center rounded-[8px] border px-2 py-1 text-xs font-medium transition-[color,box-shadow] focus-visible:border-ring focus-visible:outline-1 focus-visible:outline-ring focus-visible:ring-[3px] focus-visible:ring-ring/50", tab === t.id ? "border-input bg-input/30 text-foreground shadow-sm focus-visible:border-input" : "border-transparent text-muted-foreground")}
-            >
-              {t.label}
-            </Tabs.Tab>
-          ))}
-        </Tabs.List>
-
-      {/* a lista fica no painel da aba (focável, como o TabsContent da referência) */}
-      <Tabs.Panel value={tab} className="outline-none">
-      {/* cartão da lista: cabeçalho, filtros e lotes separados por 24px */}
-      <section className="mt-10 flex flex-col gap-6 overflow-hidden rounded-[14px] border border-border/50 bg-card/30 py-6 shadow-sm backdrop-blur-sm">
+  // cartão da lista: cabeçalho, filtros e lotes separados por 24px
+  const lista = (
+      <section className={cn("flex flex-col gap-6 overflow-hidden rounded-[14px] border border-border/50 bg-card/30 py-6 shadow-sm backdrop-blur-sm", !embutida && "mt-10")}>
         <div className="flex items-center justify-between gap-2 px-6 pb-5">
           <span className="flex flex-wrap items-center gap-2 text-base font-semibold">
-            <IconHourglass className={cn("size-4", ativos > 0 ? "text-primary" : "text-muted-foreground")} />
-            {ativos > 0 && <span className="ml-1 inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-transparent bg-primary px-1.5 py-0 text-[10px] font-medium text-primary-foreground">{ativos} {ativos > 1 ? "ativos" : "ativo"}</span>}
+            <IconHourglass className={cn("size-4", ativos > 0 && !embutida ? "text-primary" : "text-muted-foreground")} />
+            {embutida && "Fila de Processamento"}
+            {ativos > 0 && !embutida && <span className="ml-1 inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-transparent bg-primary px-1.5 py-0 text-[10px] font-medium text-primary-foreground">{ativos} {ativos > 1 ? "ativos" : "ativo"}</span>}
             {/* textos fixos em inglês, como na referência */}
             {novos.n > 0 && (
               <button type="button" className="ml-1 cursor-pointer" title="Click to dismiss" aria-label={`${novos.n} bulk${novos.n === 1 ? "" : "s"} just completed`} onClick={() => setNovos((s) => ({ ...s, n: 0 }))}>
@@ -320,6 +298,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
         </div>
 
         <div className="flex flex-wrap items-start gap-2 px-6 pb-3">
+          {!embutida && <>
           <label className="relative w-full sm:w-[280px]">
             <IconSearch className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar: cat abo bid, nome, perfil, conta..."
@@ -327,13 +306,22 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
           </label>
           <FiltroMenu rotulo="Tipo" opcoes={TIPOS} marcados={tipos} onChange={setTipos} />
           <FiltroMenu rotulo="Lance" opcoes={LANCES} marcados={lances} onChange={setLances} />
+          </>}
           <FiltroMenu rotulo="Classe de erro" aria="Filtrar por classe de erro" icone={<IconFilter className="size-3.5" />} quadrado opcoes={CLASSES} marcados={erros} onChange={setErros} />
           {erros.map((k) => (
             <button key={k} type="button" title="Clique para remover" onClick={() => setErros(erros.filter((x) => x !== k))} className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-primary/40 bg-primary/10 px-2 text-[11px] font-medium text-primary">
               {ERROR_KIND_LABEL[k] ?? k}<X className="size-3" />
             </button>
           ))}
-          {connections.length > 0 && <FiltroPerfis perfis={connections} marcados={perfis} onChange={setPerfis} />}
+          {!embutida && connections.length > 0 && <FiltroPerfis perfis={connections} marcados={perfis} onChange={setPerfis} />}
+          {/* indisponível: só o visual da referência, sem estado (disabled corta o mouse: a dica fica no span de fora) */}
+          <Dica text={INDISPONIVEL}>
+            <span className="inline-flex cursor-not-allowed">
+              <Button type="button" variant="outline" size="sm" disabled aria-disabled aria-pressed={false} className="h-7 gap-1.5 px-3 text-xs">
+                <span className="inline-flex size-3.5 shrink-0 rounded border border-muted-foreground/40" />Mostrar testes/aquecimentos<SeloIndisponivel />
+              </Button>
+            </span>
+          </Dica>
           {filtrando && <Button variant="ghost" size="sm" className="h-7 gap-1.5 border-0 px-2.5 text-xs text-muted-foreground hover:text-foreground" onClick={limpar}><X className="size-3.5" />Limpar filtros</Button>}
           <div className="ml-auto">
             <Menu.Root>
@@ -416,6 +404,11 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
                           )}
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
+                          {w && !j.deleted && (
+                            <Dica text={j.note ? "Editar nota interna" : "Adicionar nota interna"}>
+                              <button type="button" aria-label={j.note ? "Editar nota interna" : "Adicionar nota interna"} onClick={() => setNota({ id: j.id, aberto: true })} className={cn(icone, "text-muted-foreground hover:text-foreground")}><IconNote className="size-4" /></button>
+                            </Dica>
+                          )}
                           {w && j.stuck && <ActionButton run={backToDraft.bind(null, j.id)} confirmText="Apagar os itens deste lote e voltar a rascunho?">Voltar a rascunho</ActionButton>}
                           {j.status !== "draft" && (
                             <Dica text="Ver detalhes da fila">
@@ -469,6 +462,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
 
                     {/* nome da campanha (o servidor grava no lote ao publicar), contagens, pílulas e progresso como na referência */}
                     <Nome texto={j.name} linhas={4} id={`job-name-${j.id}`} className="text-sm font-semibold sm:text-base" />
+                    {j.note && <p className="mt-1 text-xs text-muted-foreground italic break-words whitespace-pre-wrap">{j.note}</p>}
                     {j.status === "draft" && !j.deleted && (
                       <div className="mt-4 flex items-center gap-3 rounded-lg border border-gray-300/50 bg-gray-50/80 px-4 py-3 dark:border-gray-700/50 dark:bg-gray-950/30">
                         <IconCircleDashed className="size-5 shrink-0 text-gray-500 dark:text-gray-400" />
@@ -545,8 +539,46 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
           )}
         </div>
       </section>
-      </Tabs.Panel>
+  );
+  // como na referência, o bloco do Dashboard some quando não há lote (com o filtro Classe de erro fica o vazio com "Limpar filtros")
+  if (embutida && !semClasse.length) return null;
+
+  return (
+    <div>
+      {embutida ? lista : (
+      <>
+      {/* contadores num quadro com contorno e divisórias, 24px acima das abas, como na referência */}
+      <div className="mb-6 grid grid-cols-2 overflow-hidden rounded-[14px] border border-border bg-card/50 backdrop-blur-sm sm:grid-cols-4">
+        {STATS.map((s, i) => (
+          <div key={s.key} className={cn("flex items-center gap-2 border-border/50 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3.5", i === 0 || i === 2 ? "border-r" : i === 1 && "sm:border-r", i < 2 && "border-b sm:border-b-0")}>
+            <s.icon className={`size-4 shrink-0 ${s.box}`} />
+            <div className="min-w-0">
+              <div className={`text-lg font-bold leading-none ${s.num}`}>{kpis[s.key]}</div>
+              <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{s.label}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* abas da referência: setas ←/→ trocam de aba; inativa não muda com o mouse. Como lá, cada aba monta a própria lista:
+          os cartões abertos fecham e "N new" zera */}
+      <Tabs.Root value={tab} onValueChange={(v) => { setTab(v as TabId); setAbertos(new Set()); setNovos({ vistos: new Set(), n: 0, calar: v === "todos" }); }}>
+        <Tabs.List activateOnFocus className="inline-flex flex-wrap gap-1 rounded-[10px] bg-muted/50 p-1">
+          {TABS.map((t) => (
+            <Tabs.Tab
+              key={t.id} value={t.id}
+              className={cn("flex h-[26px] cursor-pointer items-center rounded-[8px] border px-2 py-1 text-xs font-medium transition-[color,box-shadow] focus-visible:border-ring focus-visible:outline-1 focus-visible:outline-ring focus-visible:ring-[3px] focus-visible:ring-ring/50", tab === t.id ? "border-input bg-input/30 text-foreground shadow-sm focus-visible:border-input" : "border-transparent text-muted-foreground")}
+            >
+              {t.label}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+
+      {/* a lista fica no painel da aba (focável, como o TabsContent da referência) */}
+      <Tabs.Panel value={tab} className="outline-none">{lista}</Tabs.Panel>
       </Tabs.Root>
+      </>
+      )}
 
       {/* painel lateral "Detalhes da fila" (720px, entra deslizando da direita em 300 ms) */}
       <Dialog.Root open={painel.aberto} onOpenChange={(o) => { if (!o) setPainel((p) => ({ ...p, aberto: false })); }}>
@@ -569,6 +601,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
       </Dialog.Root>
 
       <ExportarFilas jobs={jobs} open={exportOpen} onOpenChange={setExportOpen} />
+      <NotaInterna job={jobs.find((j) => j.id === nota.id)} open={nota.aberto} onOpenChange={(o) => setNota((n) => ({ ...n, aberto: o }))} />
 
       <AlertDialog.Root open={conf.aberto} onOpenChange={(o) => { if (!o) setConf((s) => ({ ...s, aberto: false })); }}>
         <AlertDialog.Portal>
@@ -684,6 +717,66 @@ function ExportarFilas({ jobs, open, onOpenChange }: { jobs: FilaJob[]; open: bo
             <Dialog.Close render={<Button type="button" variant="ghost" />}>Cancelar</Dialog.Close>
             <Button type="button" disabled={gerando} onClick={() => void gerar()}>
               {gerando ? <><IconLoader2 className="size-4 animate-spin" />Gerando...</> : <><IconDownload className="size-4" />Gerar CSV</>}
+            </Button>
+          </div>
+          <Dialog.Close aria-label="Fechar" className="absolute right-4 top-4 cursor-pointer rounded-xs opacity-70 transition-opacity hover:opacity-100"><X className="size-4" /></Dialog.Close>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+// janela "Editar nota interna" da referência (título sempre "Editar"); apagar o texto remove a nota
+function NotaInterna({ job, open, onOpenChange }: { job: FilaJob | undefined; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const router = useRouter();
+  const [texto, setTexto] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  // ao abrir, o campo recebe a nota atual
+  const [aberta, setAberta] = useState(open);
+  if (aberta !== open) {
+    setAberta(open);
+    if (open) setTexto(job?.note ?? "");
+  }
+  const salvar = async () => {
+    if (!job) return;
+    setSalvando(true);
+    const r = await salvarNota(job.id, texto.trim() || null).catch((): R => ({ ok: false, error: "" }));
+    setSalvando(false);
+    if (!r.ok) return void toast.error(r.error || "Não foi possível salvar a nota interna");
+    toast.success("Nota interna salva");
+    onOpenChange(false);
+    router.refresh();
+  };
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => { if (!salvando) onOpenChange(o); }}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 grid max-h-[90vh] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-3 overflow-y-auto rounded-xl border border-border bg-background p-4 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 sm:max-w-[480px] sm:gap-4 sm:p-6">
+          <div className="flex flex-col gap-2 text-center sm:text-left">
+            <Dialog.Title className="flex items-center gap-2 text-lg font-semibold leading-none"><IconNote className="size-5" />Editar nota interna</Dialog.Title>
+            <Dialog.Description className="text-sm text-muted-foreground">Um rótulo seu para reconhecer esta fila sem depender do nome técnico.</Dialog.Description>
+          </div>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <span className="block text-sm font-medium">Fila</span>
+              <p className="break-words font-mono text-xs text-muted-foreground">{job?.name}</p>
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="bulk-internal-note" className="block text-sm font-medium">Nota interna</label>
+              <textarea
+                id="bulk-internal-note" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Digite aqui" maxLength={280} rows={3} disabled={salvando}
+                className="flex field-sizing-content min-h-16 w-full min-w-0 resize-none whitespace-pre-wrap break-words rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none [overflow-wrap:anywhere] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">Aparece no card e na busca da fila.</p>
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{texto.length}/280</span>
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Dialog.Close disabled={salvando} render={<Button type="button" variant="outline" className="h-9 px-4" />}>Cancelar</Dialog.Close>
+            <Button type="button" disabled={salvando} className="h-9 px-4" onClick={() => void salvar()}>
+              {salvando && <IconLoader2 className="mr-2 size-4 animate-spin" />}Salvar
             </Button>
           </div>
           <Dialog.Close aria-label="Fechar" className="absolute right-4 top-4 cursor-pointer rounded-xs opacity-70 transition-opacity hover:opacity-100"><X className="size-4" /></Dialog.Close>

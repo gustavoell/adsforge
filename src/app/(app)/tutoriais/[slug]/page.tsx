@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { IconArrowLeft, IconClock, IconExternalLink } from "@/components/icons/tabler";
 import { IconPlayerTrackNext, IconPlayerTrackPrev } from "@/components/icons/tabler-tutoriais";
 import { buttonVariants } from "@/components/ui/button";
+import { requireMember } from "@/lib/auth/require-member";
+import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { artigos, artigosDoTema, temas } from "../../ajuda/conteudo";
 import Loading from "../../loading";
@@ -14,6 +17,10 @@ import { AcoesVideo } from "../idioma";
 import { ListaRolada } from "../lista-rolada";
 import { blocosDoTexto } from "../blocos";
 import { voltar } from "../estilos";
+import { agregarNotas } from "../avaliacoes";
+import { COLUNAS_COMENTARIO, paraComentario, POR_PAGINA, type LinhaComentario } from "../comentarios-logica";
+import { Avaliacao } from "./avaliacao";
+import { Comentarios } from "./comentarios";
 
 export const metadata: Metadata = { title: "Tutoriais" };
 
@@ -39,6 +46,19 @@ async function Assistir({ params }: { params: Promise<{ slug: string }> }) {
   const prox = lista[idx + 1];
   const dur = duracao(artigo);
   const blocos = blocosDoTexto(artigo.body);
+
+  // notas (média de todos + a minha) e os 50 comentários mais recentes em português; o RLS limita a membros
+  await connection(); // pedido a pedido: notas, comentários e o "agora" das datas
+  const me = await requireMember();
+  const sb = await createClient();
+  const [{ data: notas }, { data: coms, error: eComs }, { count, error: eTotal }] = await Promise.all([
+    sb.from("tutorial_ratings").select("slug,stars,user_id").eq("slug", slug),
+    sb.from("tutorial_comments").select(COLUNAS_COMENTARIO).eq("slug", slug).eq("lang", "pt").order("created_at", { ascending: false }).limit(POR_PAGINA + 1),
+    sb.from("tutorial_comments").select("id", { count: "exact", head: true }).eq("slug", slug).eq("lang", "pt"),
+  ]);
+  const nota = agregarNotas(notas ?? [])[slug] ?? { media: 0, total: 0 };
+  const minha = notas?.find((n) => n.user_id === me.userId)?.stars ?? 0;
+  const linhas = (coms ?? []) as LinhaComentario[];
 
   return (
     <div className="@container/tutorial-watch flex w-full min-w-0 flex-col gap-4">
@@ -68,6 +88,7 @@ async function Assistir({ params }: { params: Promise<{ slug: string }> }) {
                 </>
               )}
             </p>
+            <Avaliacao key={slug} slug={slug} media={nota.media} total={nota.total} minha={minha} />
             <AcoesVideo>
               <CopiarLink />
               {artigo.video && (
@@ -122,6 +143,7 @@ async function Assistir({ params }: { params: Promise<{ slug: string }> }) {
               )}
             </div>
           </section>
+          <Comentarios key={slug} slug={slug} itens={linhas.slice(0, POR_PAGINA).map((r) => paraComentario(r, me.userId))} total={count ?? 0} mais={linhas.length > POR_PAGINA} erro={!!(eComs || eTotal)} agora={new Date().toISOString()} />
         </div>
       </div>
     </div>

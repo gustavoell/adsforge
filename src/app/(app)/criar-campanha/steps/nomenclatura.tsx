@@ -176,6 +176,7 @@ export function previewVars(cfg: Draft, lk: Lookups, level: Level, seqStart: str
       criativo, criativos: level === "campaign" ? criativo : `[${criativo}]`, objetivo: cfg.objective ?? "OUTCOME_SALES", pais: countries[0] ?? "BR", paises: countries.join("-") || "BR",
       // fila e página só se conhecem na criação: exemplos da referência
       orcamento: cfg.budget?.mode ?? "CBO", estrutura, seq_global: 1, pixel: first?.pixelId ?? "", lote: "[ID da Fila]", pagina: "[Nome da Pagina]", seqStart, custom,
+      timeZone: lk.fusoMembro, // a data do nome sai no fuso das Configurações, como no envio (lib/bulk/expand.ts)
     };
   }
 

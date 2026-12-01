@@ -4,7 +4,8 @@ import { logActivity } from "@/lib/activity";
 import { canAct, canView } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
 import { loadCtx } from "@/lib/bulk/ctx";
-import { expand } from "@/lib/bulk/expand";
+import { expand, taxaFx, type ExpandCtx } from "@/lib/bulk/expand";
+import { cambioDoDia } from "@/lib/bulk/fx";
 import { verifyExistingCampaign } from "@/lib/bulk/existing";
 import { accountBlock, buildItemRows, formatBudget } from "@/lib/bulk/plan";
 import { runPublish, type PublishStore } from "@/lib/bulk/publish";
@@ -34,6 +35,21 @@ function paraValidar(c: Partial<BulkConfig>): Partial<BulkConfig> {
     ...(ex?.name && c.naming && !c.naming.campaign ? { naming: { ...c.naming, campaign: ex.name } } : {}),
     ...(b && (ex?.budgetMode ?? b.mode) !== "CBO" ? { budget: { ...b, adsetSpendMin: undefined, adsetSpendMax: undefined } } : {}),
   };
+}
+
+// Moeda Padrão e Fuso das Configurações do membro: o servidor grava no config (o que viesse do formulário é descartado).
+// Retorna a mensagem de erro quando não dá para converter (nunca envia valor na moeda errada)
+async function aplicarMembro(sb: Awaited<ReturnType<typeof createClient>>, userId: string, config: BulkConfig, ctx: ExpandCtx): Promise<string | null> {
+  delete config.fx;
+  delete config.fusoMembro;
+  const { data, error } = await sb.from("member_settings").select("currency,timezone").eq("user_id", userId).maybeSingle();
+  if (error) return "Não foi possível ler suas preferências de moeda e fuso. Tente de novo.";
+  if (data?.timezone) config.fusoMembro = data.timezone;
+  if (!data?.currency) return null;
+  const rates = await cambioDoDia(data.currency, Object.values(ctx.accountCurrencies));
+  if (!rates) return "Não foi possível obter o câmbio de hoje. Tente de novo.";
+  config.fx = { from: data.currency, rates };
+  return null;
 }
 
 // ---------- rascunho ----------
@@ -82,10 +98,14 @@ export async function previewJob(config: Partial<BulkConfig>): Promise<Preview> 
       return motivo ? [`${c?.name ?? a.adAccountId}: ${motivo}.`] : [];
     });
     if (problems.length) return { ok: false, errors: problems.slice(0, 8) };
+    const semMembro = await aplicarMembro(sb, me.userId, p.data, ctx);
+    if (semMembro) return { ok: false, errors: [semMembro] };
     const r = expand(p.data, ctx);
+    // o total está na Moeda Padrão do membro: cada conta mostra o convertido
+    const moeda = (id: string) => ctx.accountCurrencies[id] ?? "BRL";
     return {
       ok: true, totals: r.totals, warnings: r.warnings,
-      budgets: p.data.accounts.map((a) => ({ id: a.adAccountId, name: ctx.accountNames[a.adAccountId] ?? a.adAccountId, label: formatBudget(r.totals.budgetPerAccount, ctx.accountCurrencies[a.adAccountId] ?? "BRL") })),
+      budgets: p.data.accounts.map((a) => ({ id: a.adAccountId, name: ctx.accountNames[a.adAccountId] ?? a.adAccountId, label: formatBudget(r.totals.budgetPerAccount * taxaFx(p.data.fx, moeda(a.adAccountId)), moeda(a.adAccountId)) })),
       names: r.items.map((i) => ({ level: i.level, name: i.name, account: ctx.accountNames[i.adAccountId] ?? i.adAccountId })),
     };
   } catch (e) {
@@ -133,7 +153,10 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
 
   let rows: ReturnType<typeof buildItemRows> & { all: number };
   try {
-    const r = expand(config, { ...(await loadCtx(sb, config)), jobId });
+    const ctx = { ...(await loadCtx(sb, config)), jobId };
+    const semMembro = await aplicarMembro(sb, me.userId, config, ctx);
+    if (semMembro) return fail(semMembro);
+    const r = expand(config, ctx);
     rows = { all: r.items.length, ...buildItemRows(jobId, r.items) };
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Não foi possível montar os itens.");

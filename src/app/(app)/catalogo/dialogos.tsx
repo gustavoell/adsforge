@@ -103,7 +103,7 @@ export function ExcluirCatalogo({ ctx, nome, produtos, onClose, onFeito }: { ctx
   const texto = produtos ? `Os anúncios que usam este catálogo param de entregar e os ${produtos.toLocaleString("pt-BR")} produtos são apagados no Facebook. Não dá para desfazer.`
     : "Os anúncios que usam este catálogo param de entregar e o catálogo é apagado no Facebook. Não dá para desfazer.";
   return (
-    <Modal bare alerta open onClose={onClose} title={`Excluir ${nome}?`} className="sm:max-w-lg" finishLabel="Excluir catálogo" finishDisabled={v.trim() !== nome.trim()} busy={busy} error={erro}
+    <Modal bare alerta open onClose={onClose} title={`Excluir ${nome}?`} className="sm:max-w-lg" finishLabel="Excluir catálogo" finishVariant="destructive" finishDisabled={v.trim() !== nome.trim()} busy={busy} error={erro}
       onFinish={() => void run(() => excluirCatalogo({ ...ctx, confirmacao: v }), () => { toast.success("Catálogo excluído"); onClose(); onFeito(); })}>
       <p className="mb-4 text-sm text-muted-foreground">{texto}</p>
       <Campo rotulo="Digite o nome do catálogo para confirmar"><input value={v} onChange={(e) => setV(e.target.value)} placeholder={nome} className={campo} /></Campo>
@@ -115,7 +115,7 @@ export function ExcluirCatalogo({ ctx, nome, produtos, onClose, onFeito }: { ctx
 export function ExcluirConjunto({ ctx, conjunto, onClose, onFeito }: { ctx: Ctx; conjunto: Conjunto; onClose: () => void; onFeito: () => void }) {
   const { busy, erro, run } = useAcao();
   return (
-    <Modal bare alerta open onClose={onClose} title={`Excluir ${conjunto.name}?`} className="sm:max-w-lg" finishLabel="Excluir conjunto" busy={busy} error={erro}
+    <Modal bare alerta open onClose={onClose} title={`Excluir ${conjunto.name}?`} className="sm:max-w-lg" finishLabel="Excluir conjunto" finishVariant="destructive" busy={busy} error={erro}
       onFinish={() => void run(() => excluirConjunto({ ...ctx, setId: conjunto.id }), () => { toast.success("Conjunto excluído"); onClose(); onFeito(); })}>
       <p className="text-sm text-muted-foreground">O conjunto sai do catálogo no Facebook. Não dá para desfazer.</p>
       {busy && <Andamento texto="Excluindo no Facebook" />}
@@ -233,7 +233,7 @@ export function ExcluirProdutos({ ctx, produtos, onClose, onFeito }: { ctx: Ctx;
   };
   return (
     <Modal bare alerta open onClose={fechar} title={um ? `Excluir ${alvo[0].name ?? alvo[0].id}?` : `Excluir ${alvo.length} produtos?`} className="sm:max-w-lg"
-      finishLabel={st && !st.rodando ? "Fechar" : "Excluir"} onFinish={st && !st.rodando ? fechar : () => void executar()} busy={!!st?.rodando}>
+      finishLabel={st && !st.rodando ? "Fechar" : "Excluir"} finishVariant={st && !st.rodando ? undefined : "destructive"} onFinish={st && !st.rodando ? fechar : () => void executar()} busy={!!st?.rodando}>
       {!um && <ListaNomes produtos={alvo} />}
       <p className="text-sm text-muted-foreground">{um ? "O produto sai do catálogo no Facebook. Não dá para desfazer." : "Saem do catálogo no Facebook. Não dá para desfazer."}</p>
       {produtos.length > MAX_LOTE && <p className="mt-2 text-xs text-muted-foreground">Vão os primeiros {MAX_LOTE} nesta rodada.</p>}

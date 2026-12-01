@@ -6,6 +6,8 @@ import { logActivity } from "@/lib/activity";
 import { requireMember } from "@/lib/auth/require-member";
 import { env } from "@/lib/env";
 import { admin } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+import { preferenciasSchema, type Preferencias } from "./preferencias-schema";
 
 const role = z.enum(["dono", "gestor", "visualizador"]);
 
@@ -95,5 +97,31 @@ export async function salvarNome(nome: string): Promise<{ ok: true } | { ok: fal
   await logActivity({ action: "conta.nome", targetType: "member", targetId: me.userId, result: error ? "erro" : "ok" });
   if (error) return { ok: false, error: "Não foi possível salvar o nome." };
   revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+// Moeda, Fuso e Imagem Padrão do Catálogo: preferências pessoais, gravadas pela sessão do próprio membro (RLS member_settings_own)
+export async function salvarPreferencias(input: Preferencias): Promise<{ ok: true } | { ok: false; error: string }> {
+  const me = await requireMember();
+  const p = preferenciasSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: "Dados inválidos." };
+  const { currency, timezone, catalogImageId } = p.data;
+  const sb = await createClient();
+  if (catalogImageId) {
+    // o banco só garante que a mídia existe; vídeo não serve de imagem de catálogo
+    const { data } = await sb.from("media").select("kind").eq("id", catalogImageId).maybeSingle();
+    if (data?.kind !== "image") return { ok: false, error: "Escolha uma imagem da Biblioteca de Mídia." };
+  }
+  const { error } = await sb.from("member_settings").upsert({
+    user_id: me.userId,
+    updated_at: new Date().toISOString(),
+    // só as colunas enviadas: o upsert não mexe nas outras
+    ...(currency !== undefined && { currency }),
+    ...(timezone !== undefined && { timezone }),
+    ...(catalogImageId !== undefined && { catalog_image_id: catalogImageId }),
+  }, { onConflict: "user_id" });
+  await logActivity({ action: "conta.preferencias", targetType: "member", targetId: me.userId, result: error ? "erro" : "ok", detail: error ? { ...p.data, erro: error.message } : p.data });
+  if (error) return { ok: false, error: "Não foi possível salvar." };
+  revalidatePath("/configuracoes");
   return { ok: true };
 }

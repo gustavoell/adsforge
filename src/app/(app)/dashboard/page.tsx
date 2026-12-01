@@ -5,10 +5,13 @@ import type { ComponentType, ReactNode, SVGProps } from "react";
 import { IconKey, IconRocket } from "@/components/icons/tabler-dashboard";
 import { IconAlertTriangle, IconBan, IconChartBar, IconCheck, IconChevronRight, IconClock, IconCreditCard, IconList, IconLoader2, IconUsers, IconX } from "@/components/icons/tabler";
 import { requireMember } from "@/lib/auth/require-member";
-import { ACTIVE_JOB } from "@/lib/bulk/queue";
+import { ACTIVE_JOB, hasActiveJob } from "@/lib/bulk/queue";
 import { contasComProblema, diaSP, montarAlertas, serieDiaria } from "@/lib/dashboard";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
+import { AutoRefresh } from "../fila/auto-refresh";
+import { carregarFila } from "../fila/dados";
+import { FilaView } from "../fila/fila-view";
 import { CreatedChart } from "./chart";
 import { Kpi } from "./kpi";
 
@@ -34,7 +37,7 @@ const ICONE_ALERTA: Record<string, ReactNode> = { perfis: <IconKey className="si
 
 export default async function DashboardPage() {
   await connection(); // dados por requisição
-  await requireMember();
+  const me = await requireMember();
   const sb = await createClient();
   // eslint-disable-next-line react-hooks/purity -- componente de servidor: roda uma vez por requisição
   const agora = Date.now();
@@ -44,7 +47,7 @@ export default async function DashboardPage() {
   // itens de lotes fora da lixeira
   const itens = (level: "ad" | "campaign", status = "done") =>
     sb.from("bulk_items").select("id,bulk_jobs!inner(deleted_at)", { count: "exact", head: true }).is("bulk_jobs.deleted_at", null).eq("level", level).eq("status", status);
-  const [{ data: contas }, { data: conexoes }, { data: perDay }, { data: recentes }, campHoje, adsHoje, campSemana, okQ, falhaQ, filaQ, falhos24hQ, { data: falhasRows }] = await Promise.all([
+  const [{ data: contas }, { data: conexoes }, { data: perDay }, { data: recentes }, campHoje, adsHoje, campSemana, okQ, falhaQ, filaQ, falhos24hQ, { data: falhasRows }, fila] = await Promise.all([
     sb.from("ad_accounts").select("id,status,payment_state,archived"),
     sb.from("connections").select("id,status"),
     sb.rpc("created_per_day", { p_days: 90 }),
@@ -58,6 +61,7 @@ export default async function DashboardPage() {
     sb.from("bulk_jobs").select("id", { count: "exact", head: true }).in("status", [...ACTIVE_JOB]),
     sb.from("bulk_jobs").select("id", { count: "exact", head: true }).is("deleted_at", null).gt("failed", 0).gte("created_at", desde(1)),
     sb.from("bulk_items").select("started_at,bulk_jobs!inner(deleted_at)").is("bulk_jobs.deleted_at", null).eq("level", "ad").eq("status", "failed").gte("started_at", desde(90)).limit(5000),
+    carregarFila(me, sb),
   ]);
 
   const vivas = (contas ?? []).filter((c) => !c.archived);
@@ -143,6 +147,10 @@ export default async function DashboardPage() {
           </section>
         </div>
       </div>
+
+      {/* Fila de Processamento embutida, como na referência: o mesmo componente da página Fila, 3 por página; some sem lotes */}
+      <AutoRefresh active={hasActiveJob(fila.jobs)} />
+      <FilaView embutida jobs={fila.lotes} openId={null} items={[]} canWrite={me.role !== "visualizador"} connections={fila.connections} now={fila.now} kpis={fila.kpis} />
     </div>
   );
 }

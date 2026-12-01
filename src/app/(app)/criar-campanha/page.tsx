@@ -19,13 +19,14 @@ export default async function CriarCampanhaPage({ searchParams }: { searchParams
   const { rascunho } = await searchParams;
   const sb = await createClient(); // RLS: só contas liberadas ao membro
 
-  const [{ data: accts }, { data: pgs }, { data: pxs }, { data: media }, { data: presets }, draft] = await Promise.all([
+  const [{ data: accts }, { data: pgs }, { data: pxs }, { data: media }, { data: presets }, draft, { data: prefs }] = await Promise.all([
     sb.from("ad_accounts").select("id,name,nickname,currency,fb_account_id,connection_id,status,archived,timezone,payment_state,last_sync_at").eq("archived", false).order("name"),
     sb.from("pages").select("id,connection_id,fb_page_id,name,ig_account_id,ig_username").eq("can_advertise", true).order("name"),
     sb.from("pixels").select("ad_account_id,fb_pixel_id,name"),
     sb.from("media").select("id,name,kind,storage_path,width,height,size_bytes,mime_type").eq("status", "ready").order("name").limit(300),
     sb.from("presets").select("id,kind,name,data,created_at").order("name"),
     rascunho && /^[0-9a-f-]{36}$/i.test(rascunho) ? sb.from("bulk_jobs").select("id,config,status").eq("id", rascunho).is("deleted_at", null).maybeSingle() : Promise.resolve({ data: null }),
+    sb.from("member_settings").select("currency,timezone").eq("user_id", me.userId).maybeSingle(),
   ]);
 
   const imgs = (media ?? []).filter((m) => m.kind === "image");
@@ -45,6 +46,7 @@ export default async function CriarCampanhaPage({ searchParams }: { searchParams
     pixels: (pxs ?? []).map((p) => ({ adAccountId: p.ad_account_id, fbPixelId: p.fb_pixel_id, name: p.name })),
     media: (media ?? []).map((m) => ({ id: m.id, name: m.name, kind: m.kind, thumb: thumbs.get(m.storage_path) ?? null, ready: true, width: m.width, height: m.height, sizeBytes: m.size_bytes, mimeType: m.mime_type })),
     presets: (presets ?? []).map((p) => ({ id: p.id, kind: p.kind, name: p.name, data: p.data, createdAt: p.created_at })),
+    moedaMembro: prefs?.currency ?? null, fusoMembro: prefs?.timezone ?? "America/Sao_Paulo",
   };
 
   const d = draft.data && draft.data.status === "draft" ? draft.data : null;

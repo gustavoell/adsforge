@@ -2,6 +2,7 @@ import { decrypt } from "@/lib/crypto";
 import { appSecretOf } from "./app-secret";
 import { graph, graphPaged, MetaError } from "./client";
 import { mensagemMeta } from "./erros";
+import { toMinorUnits } from "./money";
 import type { AccountRow, PageRow, Store } from "./store";
 
 export type SyncDeps = { graph: typeof graph; graphPaged: typeof graphPaged; db: Store };
@@ -98,6 +99,8 @@ export async function syncConnection(connectionId: string, deps: Partial<SyncDep
         balance: num(a.balance),
         payment_state: a.funding_source_details?.display_string ?? null,
         last_sync_at: now,
+        spend_today: null, spend_yesterday: null, spend_read_at: null,
+        fb_business_id: a.business?.id ?? null, bm_created_at: null,
       });
     }
     const pageRows = new Map<string, PageRow>();
@@ -122,6 +125,29 @@ export async function syncConnection(connectionId: string, deps: Partial<SyncDep
         const lidos = r ? r[id]?.adspixels?.data ?? [] : await list<{ id: string; name?: string }>(`${id}/adspixels`, { fields: "id,name" });
         for (const px of lidos) pixels.push({ fb_account_id: id, fb_pixel_id: px.id, name: px.name ?? px.id });
       }
+    }
+
+    // gasto de hoje/ontem (no fuso da conta) e criação das BMs, em lote à parte: são só números de exibição,
+    // então lote recusado fica sem valor (null) e não derruba a sincronização nem cai para uma chamada por conta
+    const exibicao = (e: unknown) => { if (e instanceof MetaError && e.kind !== "auth") return null; throw e; };
+    const lotes = <T>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / 50) }, (_, i) => xs.slice(i * 50, i * 50 + 50));
+    for (const [preset, campo] of [["today", "spend_today"], ["yesterday", "spend_yesterday"]] as const) {
+      for (const lote of lotes(ids)) {
+        const r = await g<Record<string, { insights?: { data?: { spend?: string }[] } }>>(token, "", { params: { ids: lote.join(","), fields: `insights.date_preset(${preset}){spend}` } }).catch(exibicao);
+        if (!r) continue;
+        for (const id of lote) {
+          const a = accounts.get(id)!;
+          // conta sem linha de insights no período gastou 0
+          a[campo] = toMinorUnits(Number(r[id]?.insights?.data?.[0]?.spend ?? 0) || 0, a.currency ?? "BRL");
+          a.spend_read_at = now;
+        }
+      }
+    }
+    // created_time fora do business{} de adaccounts: um erro de permissão ali derrubaria a lista inteira
+    const bmIds = [...new Set([...accounts.values()].map((a) => a.fb_business_id).filter((b): b is string => !!b))];
+    for (const lote of lotes(bmIds)) {
+      const r = await g<Record<string, { created_time?: string }>>(token, "", { params: { ids: lote.join(","), fields: "created_time" } }).catch(exibicao);
+      for (const a of accounts.values()) if (a.fb_business_id && lote.includes(a.fb_business_id)) a.bm_created_at = r?.[a.fb_business_id]?.created_time ?? null;
     }
 
     await db.saveBusinesses(connectionId, businesses.map((b) => ({ fb_business_id: b.id, name: b.name })));

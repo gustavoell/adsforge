@@ -1,15 +1,16 @@
 "use client";
-import { Loader2 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { Modal } from "@/components/app/modal";
-import { OWNERSHIP_LABEL, STATUS_CONTA } from "@/lib/contas";
-import { formatMinor } from "@/lib/naming";
+import { IconChartBar, IconClick, IconCurrencyDollar, IconExternalLink, IconEye, IconRefresh, IconTargetArrow } from "@/components/icons/tabler";
+import { IconChartHistogram } from "@/components/icons/tabler-contas";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { editarConta } from "./actions";
-import { metricasConta } from "./ferramentas-actions";
+import { metricasConta, volumeConta } from "./ferramentas-actions";
 import type { ContaRow } from "./contas-view";
-
-const quando = (d: string | null) => (d ? new Date(d).toLocaleString("pt-BR") : "nunca");
+import { compacto } from "./gasto";
+import { Volume } from "./volume";
 
 export function EditarApelido({ conta, onClose }: { conta: ContaRow | null; onClose: () => void }) {
   const [busy, start] = useTransition();
@@ -28,57 +29,99 @@ export function EditarApelido({ conta, onClose }: { conta: ContaRow | null; onCl
   );
 }
 
-export function DetalhesConta({ conta, onClose }: { conta: ContaRow | null; onClose: () => void }) {
-  const [tab, setTab] = useState<"m" | "d">("m");
-  const [m, setM] = useState<{ id: string; r: Awaited<ReturnType<typeof metricasConta>> } | null>(null);
-  const c = conta;
-  // lê as métricas ao abrir (uma chamada de insights); trocar de conta descarta a leitura anterior
+type Lido<T> = { id: string; n: number; r: T } | null;
+
+// lê ao abrir (e no "Tentar novamente"); trocar de conta descarta a leitura anterior
+function useLeitura<T>(id: string | null, n: number, load: (id: string) => Promise<T>) {
+  const [res, setRes] = useState<Lido<T>>(null);
   useEffect(() => {
-    if (!c) return;
+    if (!id) return;
     let vivo = true;
-    void metricasConta(c.id).then((r) => { if (vivo) setM({ id: c.id, r }); });
+    void load(id).then((r) => { if (vivo) setRes({ id, n, r }); });
     return () => { vivo = false; };
-  }, [c]);
-  const atual = m && m.id === c?.id ? m.r : null;
-  const box = (label: string, value: string) => (
-    <div className="rounded-xl border border-white/8 bg-muted/30 p-4"><div className="text-xs text-muted-foreground">{label}</div><div className="mt-1 text-lg font-semibold tabular-nums">{value}</div></div>
+  }, [id, n, load]);
+  return res && res.id === id && res.n === n ? res.r : null;
+}
+
+export function DetalhesConta({ conta, onClose }: { conta: ContaRow | null; onClose: () => void }) {
+  const [tab, setTab] = useState<"m" | "v">("m");
+  const [tentativa, setTentativa] = useState(0);
+  const c = conta;
+  const m = useLeitura(c?.id ?? null, tentativa, metricasConta);
+  const vol = useLeitura(c?.id ?? null, 0, volumeConta);
+  const fechar = () => { setTab("m"); onClose(); };
+  const moeda = (n: number) => {
+    try { return n.toLocaleString("pt-BR", { style: "currency", currency: c?.currency ?? "BRL", minimumFractionDigits: 2, maximumFractionDigits: 2 }); } catch { return n.toFixed(2); }
+  };
+  // cartão da referência (card py-6 > p-3): ícone em cima, rótulo e valor embaixo
+  const cartao = (Icone: typeof IconEye, label: string, value: string) => (
+    <div className="flex flex-col gap-6 rounded-xl border border-border bg-card py-6 shadow-sm">
+      <div className="p-3">
+        <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10"><Icone className="size-4 text-primary" /></div>
+        <div className="mt-2"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-0.5 text-xl font-bold tracking-tight">{value}</p></div>
+      </div>
+    </div>
   );
-  const nf = (n: number, d = 0) => n.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
-  const moeda = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: c?.currency ?? "BRL" });
+  const caixa = "rounded-xl border border-border bg-card p-6 text-center text-sm text-muted-foreground shadow-sm";
+  const vazio = m?.ok && !m.m.impressoes && !m.m.cliques && !m.m.alcance && !m.m.investimento;
+  const pulso = (cols: string) => <div className={cn("grid gap-3", cols)}>{[0, 1, 2, 3].map((i) => <div key={i} className="h-40 animate-pulse rounded bg-muted/40" />)}</div>;
   return (
-    <Modal open={!!c} onClose={onClose} title="Detalhes da conta" className="max-w-xl" finishLabel="Fechar" onFinish={onClose}>
+    <Modal open={!!c} onClose={fechar} title="Detalhes da conta" className="sm:max-w-3xl" bare finishLabel="Fechar" onFinish={fechar}
+      // rodapé da referência: o link fica à esquerda do Fechar, na mesma linha
+      rodape={c && (
+        <Link href={`/contas/${c.id}/historico-volume`} onClick={fechar} className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-sm font-medium whitespace-nowrap shadow-xs hover:bg-muted sm:w-auto dark:border-input dark:bg-input/30 dark:hover:bg-input/50">
+          <IconExternalLink className="size-3.5" /> Abrir página de volume
+        </Link>
+      )}>
       <div className="space-y-4">
-        <p className="text-sm text-muted-foreground">{c?.nickname || c?.name}: números e dados da conta</p>
-        <div role="tablist" className="inline-flex gap-1 rounded-[10px] bg-muted p-[3px]">
-          {([["m", "Métricas"], ["d", "Dados"]] as const).map(([id, l]) => (
-            <button key={id} role="tab" type="button" aria-selected={tab === id} onClick={() => setTab(id)}
-              className={cn("h-[29px] rounded-[8px] px-3 text-sm font-medium transition-colors", tab === id ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>{l}</button>
+        <p className="-mt-2 text-sm text-muted-foreground">{c?.nickname || c?.name}: Métricas de performance e histórico de volume em um só lugar.</p>
+        <div role="tablist" className="grid h-9 w-full grid-cols-2 rounded-lg bg-muted p-[3px]">
+          {([["m", "Métricas", IconChartBar], ["v", "Histórico de volume", IconChartHistogram]] as const).map(([id, l, Icone]) => (
+            <button
+              key={id} role="tab" type="button" aria-selected={tab === id} onClick={() => setTab(id)}
+              className={cn("inline-flex items-center justify-center gap-1.5 rounded-md text-sm font-medium transition-colors", tab === id ? "bg-background text-foreground shadow-sm dark:bg-input/30" : "text-muted-foreground hover:text-foreground")}
+            ><Icone className="size-4" />{l}</button>
           ))}
         </div>
         {c && (tab === "m" ? (
-          <div className="space-y-3">
-            {!atual ? (
-              <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Carregando métricas...</p>
-            ) : !atual.ok ? (
-              <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{atual.error}</p>
-            ) : (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {box("Impressões", nf(atual.m.impressoes))}{box("Alcance", nf(atual.m.alcance))}{box("Cliques", nf(atual.m.cliques))}
-                {box("Investimento", moeda(atual.m.investimento))}{box("CTR", `${nf(atual.m.ctr, 2)}%`)}{box("CPC Médio", moeda(atual.m.cpc))}
+          <div className="space-y-3 py-2">
+            <p className="text-xs text-muted-foreground">Período: Últimos 30 dias</p>
+            {!m ? pulso("sm:grid-cols-2 lg:grid-cols-4") : !m.ok ? (
+              <div role="alert" className={caixa}>
+                <p>Não foi possível carregar as métricas</p>
+                <Button variant="outline" className="mt-3 h-8 px-3 text-sm" onClick={() => setTentativa((n) => n + 1)}><IconRefresh className="mr-2 size-4" /> Tentar novamente</Button>
               </div>
-            )}
-            <div className="flex items-center justify-between rounded-xl border border-white/8 bg-muted/30 p-4">
-              <span className="text-sm font-medium">Performance ao Longo do Tempo</span>
-              <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-medium text-primary">Em breve</span>
+            ) : vazio ? (
+              <div className={caixa}>Sem atividade no período</div>
+            ) : (<>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {cartao(IconEye, "Impressões", compacto(m.m.impressoes))}
+                {cartao(IconTargetArrow, "Alcance", compacto(m.m.alcance))}
+                {cartao(IconClick, "Cliques", compacto(m.m.cliques))}
+                {cartao(IconCurrencyDollar, "Investimento", moeda(m.m.investimento))}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {cartao(IconChartBar, "CTR", `${m.m.ctr.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`)}
+                {cartao(IconCurrencyDollar, "CPC Médio", moeda(m.m.cpc))}
+              </div>
+            </>)}
+            <div className="flex flex-col gap-6 rounded-xl border border-border bg-card py-6 shadow-sm">
+              <div className="grid gap-2 px-6">
+                <h3 className="text-sm font-semibold">Performance ao Longo do Tempo</h3>
+                <p className="text-xs text-muted-foreground">Visualize a evolução das suas métricas nos últimos 30 dias</p>
+              </div>
+              <div className="px-6">
+                <div className="flex h-32 items-center justify-center rounded-md border-2 border-dashed border-muted-foreground/25 text-center">
+                  <div>
+                    <IconChartBar className="mx-auto mb-2 size-8 text-muted-foreground/50" />
+                    <p className="text-sm text-muted-foreground">Em breve</p>
+                    <p className="text-xs text-muted-foreground/70">Gráficos interativos em breve</p>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
-        ) : (
-          <dl className="divide-y divide-white/8 text-sm">
-            {[["ID", c.fbId.replace(/^act_/, "")], ["Perfil de origem", c.bm || "Sem BM"], ["Status", (c.status && STATUS_CONTA[c.status]?.label) ?? c.status ?? "—"], ["Gasto total", formatMinor(c.spent, c.currency)], ["Saldo", formatMinor(c.balance, c.currency)], ["Moeda", c.currency ?? "—"], ["Fuso", c.fuso ?? c.timezone ?? "—"], ["Origem", OWNERSHIP_LABEL[c.ownership]], ["Última sincronização", quando(c.lastSyncAt)]].map(([k, v]) => (
-              <div key={k} className="flex justify-between gap-4 py-2.5"><dt className="text-muted-foreground">{k}</dt><dd className="text-right font-medium">{v}</dd></div>
-            ))}
-          </dl>
-        ))}
+        ) : !vol ? pulso("sm:grid-cols-2") : vol.ok ? <Volume v={vol.v} variante="aba" /> : <div role="alert" className={caixa}>Não foi possível carregar o histórico de volume desta conta.</div>)}
       </div>
     </Modal>
   );

@@ -53,7 +53,7 @@ export function Tabela<T>({ id, columns, rows, rowKey, selected, onSelectedChang
   const mudarVisiveis = (next: string[]) => {
     if (!next.length) return;
     setVisible(next);
-    try { saveVisible(window.localStorage, id, next); } catch { /* acesso bloqueado */ }
+    try { saveVisible(window.localStorage, id, next, allKey.split("|")); } catch { /* acesso bloqueado */ }
   };
   const ordenar = (col: string) => {
     const o = proximaOrdem(ordem, col);

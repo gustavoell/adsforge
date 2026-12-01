@@ -1,15 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense, use, useState } from "react";
 import { IconPlayerPlay, IconSearch } from "@/components/icons/tabler";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { artigosDoTema, norm, temas } from "../ajuda/conteudo";
+import { notaTexto, type Nota } from "./avaliacoes";
 import { duracao } from "./duracoes";
+import { IconStarFilled } from "./icones";
 import { Idioma, SeloSoPt, useIdioma } from "./idioma";
 
-export function TutoriaisView() {
+// nota média do cartão, só quando o vídeo tem avaliações (como na referência)
+function NotaCartao({ notas, slug }: { notas: Promise<Record<string, Nota>>; slug: string }) {
+  const n = use(notas)[slug];
+  if (!n?.total) return null;
+  const m = notaTexto(n.media);
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+      <span id={`tutorial-${slug}-rating`} className="inline-flex items-center gap-0.5 tabular-nums">
+        <IconStarFilled className="size-3 text-warning" />
+        <span aria-hidden>{m}</span>
+        <span className="sr-only">Nota média {m} de 5, {n.total} {n.total === 1 ? "avaliação" : "avaliações"}</span>
+      </span>
+    </p>
+  );
+}
+
+export function TutoriaisView({ notas }: { notas: Promise<Record<string, Nota>> }) {
   const [q, setQ] = useState("");
   const [lang, setLang] = useIdioma();
   const termo = norm(q.trim());
@@ -70,14 +88,15 @@ export function TutoriaisView() {
               <ul className="grid grid-cols-1 gap-x-4 gap-y-6 p-4 @md/tutorials:p-6 @lg/tutorials:grid-cols-2 @3xl/tutorials:grid-cols-3 @6xl/tutorials:grid-cols-4">
                 {videos.map((a) => (
                   <li key={a.slug} className="min-w-0">
-                    <Link href={`/tutoriais/${a.slug}`} className="group flex h-full flex-col gap-2.5 rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                    <Link href={`/tutoriais/${a.slug}`} aria-describedby={`tutorial-${a.slug}-rating tutorial-${a.slug}-duration`} className="group flex h-full flex-col gap-2.5 rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
                       <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-lg border bg-muted transition-colors group-hover:border-primary/60">
                         <t.icon className="size-10 text-primary/40" />
                         {lang === "en" && <SeloSoPt />}
-                        <span className="absolute right-2 bottom-2 rounded-md bg-foreground/85 px-1.5 py-0.5 text-xs font-semibold text-background tabular-nums">{duracao(a) ?? "Em breve"}</span>
+                        <span id={`tutorial-${a.slug}-duration`} className="absolute right-2 bottom-2 rounded-md bg-foreground/85 px-1.5 py-0.5 text-xs font-semibold text-background tabular-nums">{duracao(a) ?? "Em breve"}</span>
                       </div>
                       <div className="flex flex-col gap-1">
                         <h3 className="text-sm leading-snug font-semibold break-words text-foreground transition-colors group-hover:text-primary">{a.titulo}</h3>
+                        <Suspense fallback={null}><NotaCartao notas={notas} slug={a.slug} /></Suspense>
                       </div>
                     </Link>
                   </li>

@@ -7,10 +7,11 @@ import { requireMember } from "@/lib/auth/require-member";
 import { accountToken } from "@/lib/meta/account-token";
 import { graph, MetaError } from "@/lib/meta/client";
 import { reviewReasons } from "@/lib/meta/manage";
+import { toMinorUnits } from "@/lib/meta/money";
 import { accountStatusLabel } from "@/lib/meta/sync";
 import {
-  buildSetupChecklist, cleanupStatuses, MAX_EXEC, MAX_PREVIEW, selectCleanup,
-  type CleanupAcao, type CleanupCampaign, type CleanupFiltro, type SetupData, type SetupItem,
+  buildSetupChecklist, cleanupStatuses, MAX_EXEC, MAX_PREVIEW, resumoSetup, selectCleanup, volumeCap,
+  type CleanupAcao, type CleanupCampaign, type CleanupFiltro, type SetupData, type SetupItem, type Volume,
 } from "@/lib/meta/setup-rules";
 import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -37,23 +38,25 @@ async function leitura(accountId: string) {
   return typeof t === "string" ? t : { ...t, act: `act_${t.fb.replace(/^act_/, "")}` };
 }
 
-export type AdRejeitado = { id: string; name: string; status: string; campanha: string; conjunto: string; updated: string | null; motivos: string[] };
+export type AdRejeitado = { id: string; name: string; status: string; campanha: string; conjunto: string; updated: string | null; motivos: string[]; catalogo: boolean };
 
 export async function anunciosRejeitados(accountId: string): Promise<{ ok: true; act: string; ads: AdRejeitado[] } | Fail> {
   const t = await leitura(accountId);
   if (typeof t === "string") return { ok: false, error: t };
   try {
-    type Raw = { id: string; name?: string; effective_status?: string; campaign?: { name?: string }; adset?: { name?: string }; ad_review_feedback?: unknown; issues_info?: { error_summary?: string; error_message?: string }[]; updated_time?: string };
+    type Raw = { id: string; name?: string; effective_status?: string; campaign?: { name?: string }; adset?: { name?: string; promoted_object?: { product_set_id?: string } }; ad_review_feedback?: unknown; issues_info?: { error_summary?: string; error_message?: string }[]; updated_time?: string };
     const r = await graph<{ data?: Raw[] }>(t.token, `${t.act}/ads`, {
       appSecret: t.appSecret,
       params: {
-        fields: "id,name,effective_status,campaign{name},adset{name},ad_review_feedback,issues_info,updated_time", limit: 100,
-        filtering: [{ field: "effective_status", operator: "IN", value: ["DISAPPROVED", "WITH_ISSUES"] }],
+        // só reprovados, como a referência; "com problemas" fica no Gerenciador
+        fields: "id,name,effective_status,campaign{name},adset{name,promoted_object},ad_review_feedback,issues_info,updated_time", limit: 100,
+        filtering: [{ field: "effective_status", operator: "IN", value: ["DISAPPROVED"] }],
       },
     });
     const ads = (r.data ?? []).map((a) => ({
       id: a.id, name: a.name ?? a.id, status: a.effective_status ?? "", campanha: a.campaign?.name ?? "—", conjunto: a.adset?.name ?? "—", updated: a.updated_time ?? null,
       motivos: [...reviewReasons(a.ad_review_feedback), ...(a.issues_info ?? []).map((i) => [i.error_summary, i.error_message].filter(Boolean).join(": ")).filter(Boolean)],
+      catalogo: !!a.adset?.promoted_object?.product_set_id,
     }));
     return { ok: true, act: t.act.slice(4), ads };
   } catch (e) {
@@ -73,7 +76,11 @@ export async function verificarSetup(accountId: string): Promise<{ ok: true; ite
       // pixel sem permissão vira "não foi possível consultar", não derruba o resto
       graph<{ data?: unknown[] }>(t.token, `${t.act}/adspixels`, { appSecret: t.appSecret, params: { fields: "id", limit: 25 } }).then((r) => r.data?.length ?? 0).catch(() => null),
     ]);
-    return { ok: true, items: buildSetupChecklist({ ...acc, pixels, pages: count ?? 0 }) };
+    const items = buildSetupChecklist({ ...acc, pixels, pages: count ?? 0 });
+    // guarda o resumo para a coluna Setup (canView já conferido em leitura)
+    await admin().from("ad_accounts").update({ setup_status: resumoSetup(items), setup_checked_at: new Date().toISOString(), setup_pages: count ?? 0, setup_pixels: pixels }).eq("id", accountId);
+    revalidatePath("/contas");
+    return { ok: true, items };
   } catch (e) {
     return { ok: false, error: erro(e) };
   }
@@ -163,12 +170,12 @@ export async function executarLimpeza(accountId: string, acao: CleanupAcao, ids:
 
 export type Metricas = { impressoes: number; alcance: number; cliques: number; investimento: number; ctr: number; cpc: number };
 
-// janela "Detalhes da conta", aba Métricas: totais da conta desde o início (uma chamada de insights)
+// janela "Detalhes da conta", aba Métricas: totais dos últimos 30 dias (uma chamada de insights)
 export async function metricasConta(accountId: string): Promise<{ ok: true; m: Metricas } | Fail> {
   const t = await leitura(accountId);
   if (typeof t === "string") return { ok: false, error: t };
   try {
-    const r = await graph<{ data?: Record<string, string>[] }>(t.token, `${t.act}/insights`, { appSecret: t.appSecret, params: { fields: "impressions,reach,clicks,spend,ctr,cpc", date_preset: "maximum" } });
+    const r = await graph<{ data?: Record<string, string>[] }>(t.token, `${t.act}/insights`, { appSecret: t.appSecret, params: { fields: "impressions,reach,clicks,spend,ctr,cpc", date_preset: "last_30d" } });
     const d = r.data?.[0] ?? {};
     const n = (k: string) => Number(d[k]) || 0;
     return { ok: true, m: { impressoes: n("impressions"), alcance: n("reach"), cliques: n("clicks"), investimento: n("spend"), ctr: n("ctr"), cpc: n("cpc") } };
@@ -184,13 +191,26 @@ export async function sincronizarConta(accountId: string): Promise<{ ok: true } 
   const t = await leitura(accountId);
   if (typeof t === "string") return { ok: false, error: t };
   try {
-    const a = await graph<{ name?: string; currency?: string; timezone_name?: string; account_status?: number; amount_spent?: string; balance?: string; funding_source_details?: { display_string?: string } }>(
-      t.token, t.act, { appSecret: t.appSecret, params: { fields: "name,currency,timezone_name,account_status,amount_spent,balance,funding_source_details" } },
+    const a = await graph<{ name?: string; currency?: string; timezone_name?: string; account_status?: number; amount_spent?: string; balance?: string; funding_source_details?: { display_string?: string }; business?: { id?: string } }>(
+      t.token, t.act, { appSecret: t.appSecret, params: { fields: "name,currency,timezone_name,account_status,amount_spent,balance,funding_source_details,business{id}" } },
     );
     const num = (s?: string) => (s === undefined || s === "" || Number.isNaN(Number(s)) ? null : Number(s));
+    // gasto de hoje/ontem e criação da BM são só exibição: falha (menos token) vira null e não derruba a sincronização
+    const tolera = <T>(p: Promise<T>) => p.catch((e) => { if (e instanceof MetaError && e.kind !== "auth") return null; throw e; });
+    const gasto = (preset: "today" | "yesterday") =>
+      tolera(graph<{ data?: { spend?: string }[] }>(t.token, `${t.act}/insights`, { appSecret: t.appSecret, params: { fields: "spend", date_preset: preset } }))
+        .then((r) => (r ? toMinorUnits(Number(r.data?.[0]?.spend ?? 0) || 0, a.currency ?? "BRL") : null));
+    const bmId = a.business?.id ?? null;
+    const [hoje, ontem, bm] = await Promise.all([
+      gasto("today"), gasto("yesterday"),
+      bmId ? tolera(graph<{ created_time?: string }>(t.token, bmId, { appSecret: t.appSecret, params: { fields: "created_time" } })) : null,
+    ]);
+    const now = new Date().toISOString();
     const { error } = await admin().from("ad_accounts").update({
       name: a.name ?? undefined, currency: a.currency ?? null, timezone: a.timezone_name ?? null, status: accountStatusLabel(a.account_status),
-      amount_spent: num(a.amount_spent), balance: num(a.balance), payment_state: a.funding_source_details?.display_string ?? null, last_sync_at: new Date().toISOString(),
+      amount_spent: num(a.amount_spent), balance: num(a.balance), payment_state: a.funding_source_details?.display_string ?? null, last_sync_at: now,
+      spend_today: hoje, spend_yesterday: ontem, spend_read_at: hoje !== null || ontem !== null ? now : null,
+      fb_business_id: bmId, bm_created_at: bm?.created_time ?? null,
     }).eq("id", accountId);
     await logActivity({ action: "conta.sincronizar", targetType: "ad_account", targetId: accountId, result: error ? "erro" : "ok" });
     if (error) return { ok: false, error: "Não foi possível salvar." };
@@ -199,4 +219,19 @@ export async function sincronizarConta(accountId: string): Promise<{ ok: true } 
   } catch (e) {
     return { ok: false, error: erro(e) };
   }
+}
+
+// Histórico de volume (aba de Detalhes e página): só banco, sem chamar a Meta; o RLS do usuário vale na conta e nos bulk_items
+export async function volumeConta(accountId: string): Promise<{ ok: true; v: Volume } | Fail> {
+  const me = await requireMember();
+  if (!uuid.safeParse(accountId).success) return { ok: false, error: "Conta inválida." };
+  if (!canView(me.role, accountId, me.allowedAccountIds)) return { ok: false, error: "Sem permissão nesta conta." };
+  const sb = await createClient();
+  const [conta, vol] = await Promise.all([
+    sb.from("ad_accounts").select("bm_created_at").eq("id", accountId).maybeSingle(),
+    sb.rpc("account_volume", { p_account: accountId }),
+  ]);
+  if (conta.error || vol.error || !conta.data) return { ok: false, error: "Não foi possível carregar o histórico de volume desta conta." };
+  const r = ((vol.data ?? []) as { pico: number | null; pico_dia: string | null; ultimo_upload: string | null }[])[0];
+  return { ok: true, v: volumeCap({ pico: r?.pico ?? 0, picoDia: r?.pico_dia ?? null, ultimoUpload: r?.ultimo_upload ?? null, bmCreatedAt: (conta.data.bm_created_at as string | null) ?? null, agora: new Date() }) };
 }

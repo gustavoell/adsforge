@@ -5,10 +5,10 @@ import { normStatus, utcOffsetLabel } from "@/lib/contas";
 import type { AdAccount, BusinessRow } from "@/lib/db-types";
 import { createClient } from "@/lib/supabase/server";
 import { ContasView, type ContaRow, type LimpezaRow } from "./contas-view";
+import { gastoDoDia } from "./gasto";
 
 export const metadata: Metadata = { title: "Contas de Anúncio" };
 
-// Gasto hoje/ontem ficou de fora: exigiria uma chamada de insights por conta a cada abertura da tela.
 export default async function ContasPage() {
   await connection(); // dados por requisição
   const me = await requireMember();
@@ -19,10 +19,14 @@ export default async function ContasPage() {
   ]);
   const bmNames = new Map<string, string[]>();
   ((bms ?? []) as BusinessRow[]).forEach((b) => bmNames.set(b.connection_id, [...(bmNames.get(b.connection_id) ?? []), b.name]));
+  const agora = new Date();
   const rows: ContaRow[] = ((contas ?? []) as AdAccount[]).map((c) => ({
     id: c.id, fbId: c.fb_account_id, name: c.name, nickname: c.nickname, bm: (c.connection_id && bmNames.get(c.connection_id)?.join(", ")) || "",
     ownership: c.ownership, status: normStatus(c.status), currency: c.currency, timezone: c.timezone, fuso: utcOffsetLabel(c.timezone), spent: c.amount_spent, balance: c.balance,
     paymentState: c.payment_state, archived: c.archived, lastSyncAt: c.last_sync_at,
+    // gasto lido pela sincronização; só vale se a leitura foi hoje no fuso da conta
+    spendToday: gastoDoDia(c.spend_today, c.spend_read_at, c.timezone, agora), spendYesterday: gastoDoDia(c.spend_yesterday, c.spend_read_at, c.timezone, agora),
+    setupStatus: c.setup_status, setupCheckedAt: c.setup_checked_at, setupPages: c.setup_pages, setupPixels: c.setup_pixels,
   }));
   const dono = me.role === "dono";
   const { data: logs } = dono

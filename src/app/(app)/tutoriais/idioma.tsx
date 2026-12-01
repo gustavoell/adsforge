@@ -1,7 +1,9 @@
 "use client";
 
 import { useSyncExternalStore, type ReactNode } from "react";
+import { Dica } from "@/components/dica";
 import { IconInfoCircle } from "@/components/icons/tabler";
+import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
 import { cn } from "@/lib/utils";
 
 export type Lang = "pt" | "en";
@@ -50,7 +52,7 @@ export const SeloSoPt = () => (
   </span>
 );
 
-// ações do vídeo com o alternador h-8: todos os vídeos são só em português, então PT fica marcado e EN desativado; com EN escolhido, avisa abaixo.
+// ações do vídeo com o alternador h-8: todos os vídeos são só em português, então PT fica marcado e EN indisponível (só visual, sem efeito); com EN escolhido na lista, avisa abaixo.
 // clicar em PT aqui não muda a preferência, igual à referência (o aviso continua)
 export function AcoesVideo({ children }: { children: ReactNode }) {
   const [lang] = useIdioma();
@@ -59,9 +61,11 @@ export function AcoesVideo({ children }: { children: ReactNode }) {
       <div className="flex flex-wrap items-center gap-2">
         <div role="group" aria-label="Idioma dos tutoriais" className="inline-flex h-8 shrink-0 items-stretch gap-0.5 self-start rounded-lg border bg-muted p-0.5">
           <button type="button" aria-pressed aria-label="Português (PT)" className={cn(botao, ativo)}><Br /><span>PT</span></button>
-          <button type="button" aria-pressed={false} aria-disabled aria-label="Inglês (EN)" aria-describedby="tutorial-sem-en" className={cn(botao, "cursor-not-allowed text-muted-foreground opacity-50 hover:text-muted-foreground")}><Us /><span>EN</span></button>
-          <span id="tutorial-sem-en" className="sr-only">Este vídeo ainda não tem versão em inglês</span>
+          <Dica text={`${INDISPONIVEL} — este vídeo ainda não tem versão em inglês`}>
+            <button type="button" aria-pressed={false} aria-disabled aria-label="Inglês (EN)" title={INDISPONIVEL} className={cn(botao, "cursor-not-allowed text-muted-foreground opacity-50 hover:text-muted-foreground")}><Us /><span>EN</span></button>
+          </Dica>
         </div>
+        <SeloIndisponivel />
         {children}
       </div>
       {lang === "en" && (

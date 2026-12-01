@@ -10,7 +10,11 @@ import { Select } from "@/components/app/select";
 
 export type Column<T> = {
   id: string;
-  header: string;
+  header: ReactNode;
+  /** nome no menu Colunas quando o header não é texto */
+  label?: string;
+  /** largura fixa da coluna em px, como na referência (sem ela a largura sai do conteúdo) */
+  width?: number;
   cell: (row: T) => ReactNode;
   sortable?: boolean;
   /** valor usado na ordenação; informe quando sortable */
@@ -50,7 +54,7 @@ export function DataTable<T>({
   const mudarVisiveis = (next: string[]) => {
     if (!next.length) return;
     setVisible(next);
-    try { saveVisible(window.localStorage, id, next); } catch { /* acesso bloqueado */ }
+    try { saveVisible(window.localStorage, id, next, all); } catch { /* acesso bloqueado */ }
   };
 
   const sorted = useMemo(() => {
@@ -111,12 +115,13 @@ export function DataTable<T>({
           <thead>
             <tr className="border-b border-border bg-muted/40 text-left">
               {selectable && (
-                <th className="w-10 px-3">
+                <th className="w-10 border-r-[5px] border-border/50 pr-0 pl-3">
                   <input type="checkbox" aria-label="Selecionar a página" checked={allOn} onChange={() => pick(allOn ? sel.filter((k) => !pageKeys.includes(k)) : [...new Set([...sel, ...pageKeys])])} />
                 </th>
               )}
+              {/* divisória de 5px entre os títulos, como na referência */}
               {cols.map((c) => (
-                <th key={c.id} aria-sort={sort?.col === c.id ? (sort.dir === "asc" ? "ascending" : "descending") : undefined} className={`h-10 whitespace-nowrap px-3 text-[14px] font-semibold text-foreground ${fixa(c, true)}`}>
+                <th key={c.id} style={c.width ? { width: c.width, minWidth: c.width } : undefined} aria-sort={sort?.col === c.id ? (sort.dir === "asc" ? "ascending" : "descending") : undefined} className={`h-10 whitespace-nowrap border-r-[5px] border-border/50 px-3 text-[14px] font-semibold text-foreground last:border-r-0 ${fixa(c, true)}`}>
                   {c.sortable ? (
                     <button type="button" onClick={() => cycle(c.id)} className="inline-flex items-center gap-1.5 transition-colors hover:text-primary">
                       {c.header}
@@ -182,7 +187,7 @@ function ColumnsMenu<T>({ columns, visible, onToggle }: { columns: Column<T>[]; 
                     className="relative flex cursor-pointer items-center gap-2 rounded-[6px] py-1.5 pr-2 pl-8 text-xs leading-4 outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent"
                   >
                     <Menu.CheckboxItemIndicator className="absolute left-2 flex size-4 items-center justify-center"><Check className="size-4" /></Menu.CheckboxItemIndicator>
-                    {c.header}
+                    {c.label ?? c.header}
                   </Menu.CheckboxItem>
                 );
               })}

@@ -29,6 +29,14 @@ export type ExpandCtx = {
 };
 
 const SINGLE_TZ = "America/Sao_Paulo";
+
+// valores do formulário estão na Moeda Padrão do membro (config.fx.from); cada conta recebe convertido pelo câmbio gravado no envio
+export function taxaFx(fx: BulkConfig["fx"], currency: string): number {
+  if (!fx || fx.from === currency) return 1;
+  const t = fx.rates[currency];
+  if (!t) throw new Error(`Sem câmbio de ${fx.from} para ${currency}; tente enviar de novo.`);
+  return t;
+}
 // variáveis do AdsForge nos parâmetros de URL ({{conta_nome}}, {{sequencial:01}}…), trocadas na criação; as do Facebook
 // ({{campaign.id}}, {{placement}}) não estão em `v` e seguem intactas. Valores vão codificados para não quebrar a query string.
 // {{sequencial:XX}} (o da lista, como na referência) começa em 1 com a largura igual ao número de X
@@ -56,12 +64,13 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
   const lote = ctx.jobId ? ctx.jobId.slice(0, 8) : "lote";
   const seqGlobal = { campaign: 0, adset: 0, ad: 0 };
   const sch = config.schedule;
+  const tzMembro = config.fusoMembro ?? SINGLE_TZ; // fuso das Configurações do membro (padrão São Paulo)
   // horários de veiculação: cada bloco da grade vira uma faixa do adset_schedule; sem bloco marcado vai sem day_parting (como a referência)
   const horas = sch?.hours?.blocks.length ? sch.hours : undefined;
   // tz ausente: start/end já são instantes ISO; senão são hora de parede, lida no fuso da conta (ou em São Paulo)
   const when = (v: string | undefined, accId: string) => {
     if (!v || !sch?.tz) return v;
-    const zone = sch.tz === "single" ? SINGLE_TZ : ctx.accountTimezones[accId] ?? SINGLE_TZ;
+    const zone = sch.tz === "single" ? tzMembro : ctx.accountTimezones[accId] ?? tzMembro;
     try { return wallToIso(v, zone); } catch { return undefined; } // o schema já rejeita formato inválido; nunca lança aqui
   };
   const conversion = config.objective === "OUTCOME_SALES" || config.objective === "OUTCOME_LEADS";
@@ -81,8 +90,9 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
     const conta = ctx.accountRealNames?.[id] ?? ctx.accountNames[id] ?? id;
     const apelido = ctx.accountNicknames?.[id] ?? conta;
     const contaId = (ctx.accountFbIds?.[id] ?? id).replace(/\D/g, "").slice(-6);
-    if (sch?.tz === "account" && (sch.start || sch.end) && !ctx.accountTimezones[id]) warnings.push(`${conta}: sem fuso cadastrado, usando ${SINGLE_TZ}.`);
-    const money = (v: number) => toMinorUnits(v, currency);
+    if (sch?.tz === "account" && (sch.start || sch.end) && !ctx.accountTimezones[id]) warnings.push(`${conta}: sem fuso cadastrado, usando ${tzMembro}.`);
+    const taxa = taxaFx(config.fx, currency);
+    const money = (v: number) => toMinorUnits(v * taxa, currency); // toMinorUnits arredonda à unidade menor (centavo)
     const counters = { campaign: 0, adset: 0, ad: 0 };
     // limites de gasto por conjunto (só CBO): diário ou total conforme o orçamento da campanha
     const vit = ex ? !!ex.lifetime : budget.type === "lifetime";
@@ -103,7 +113,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
       counters[level]++;
       const { name, truncated } = renderName(template, {
         ...v, conta, apelido, conta_id: contaId, data, agora: ctx.now, n: counters[level], objetivo: config.objective, pais, paises: countriesAll,
-        orcamento: mode, estrutura, seq_global: ++seqGlobal[level], pixel: acc.pixelId ?? "", lote, pagina: ctx.pageNames?.[acc.pageId] ?? "", timeZone: ctx.accountTimezones[id],
+        orcamento: mode, estrutura, seq_global: ++seqGlobal[level], pixel: acc.pixelId ?? "", lote, pagina: ctx.pageNames?.[acc.pageId] ?? "", timeZone: config.fusoMembro ?? ctx.accountTimezones[id],
         seqStart: config.naming.seqStart, custom: config.naming.custom,
       });
       if (truncated) warnings.push(`Nome truncado em 400 bytes (${level === "ad" ? "anúncio" : level === "adset" ? "conjunto" : "campanha"} ${rest.key}, conta ${conta}).`);
@@ -154,7 +164,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
         set.ads.forEach((cid, ai) => {
           let tags: string | undefined;
           if (config.urlTags) {
-            const h = (agora ??= dateParts(ctx.now, ctx.accountTimezones[id] ?? SINGLE_TZ));
+            const h = (agora ??= dateParts(ctx.now, ctx.accountTimezones[id] ?? tzMembro));
             tags = urlVars(config.urlTags, {
               conta_nome: conta, conta_apelido: apelido, conta_id: contaId, criativo: cname(cid), criativos: `[${cname(cid)}]`, budget: mode,
               pixel: acc.pixelId ?? "", estrutura, objetivo: config.objective, pagina: ctx.pageNames?.[acc.pageId] ?? "", catalogo_nome: "", conjunto_de_produtos: "",

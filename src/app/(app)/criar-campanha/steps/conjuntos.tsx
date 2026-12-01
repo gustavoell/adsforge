@@ -136,8 +136,11 @@ export function Conjuntos(props: StepProps) {
     </div>
   );
   const diario = ex ? !ex.lifetime : budget.type === "daily";
-  const usd = currencies.every((c) => c === "USD"); // sem conta conta como dólar, como na referência
-  const rotOrc = `${mode === "CBO" ? "Orçamento da Campanha" : "Orçamento/Conjunto"} (${currencies.map((c) => currencySymbol(c)).join("/") || currencySymbol()}) *`;
+  // com Moeda Padrão nas Configurações o valor é digitado nela e convertido para cada conta no envio
+  const moedas = lk.moedaMembro ? [lk.moedaMembro] : currencies;
+  const converte = !!lk.moedaMembro && currencies.some((c) => c !== lk.moedaMembro);
+  const usd = moedas.every((c) => c === "USD"); // sem conta conta como dólar, como na referência
+  const rotOrc = `${mode === "CBO" ? "Orçamento da Campanha" : "Orçamento/Conjunto"} (${moedas.map((c) => currencySymbol(c)).join("/") || currencySymbol()}) *`;
 
   return (
     <div className="space-y-3">
@@ -227,7 +230,8 @@ export function Conjuntos(props: StepProps) {
           </div>
           {mode === "CBO" && <LimitesGasto valores={budget} diario={diario} usd={usd} onChange={(p) => set({ budget: { ...budget, ...p } })} />}
         </div>
-        {currencies.length > 1 && <p className="text-xs text-amber-500">Há contas em moedas diferentes ({currencies.join(", ")}): o mesmo número vale em cada moeda (ex.: 50 = R$ 50 e US$ 50), sem conversão.</p>}
+        {converte && <p className="text-xs text-muted-foreground">Convertido para a moeda de cada conta ao enviar.</p>}
+        {!lk.moedaMembro && currencies.length > 1 && <p className="text-xs text-amber-500">Há contas em moedas diferentes ({currencies.join(", ")}): o mesmo número vale em cada moeda (ex.: 50 = R$ 50 e US$ 50), sem conversão.</p>}
       </Section>
 
       <Section title="Nome do Conjunto" info="Se vazio: [nome_criativo]_CJ01, CJ02...">
@@ -298,7 +302,7 @@ export function Conjuntos(props: StepProps) {
         </Section>
       )}
 
-      <Agendamento cfg={cfg} set={set} contaTz={lk.accounts.find((x) => x.id === first)?.timezone} />
+      <Agendamento cfg={cfg} set={set} contaTz={lk.accounts.find((x) => x.id === first)?.timezone} fusoMembro={lk.fusoMembro} />
       <PublicoSections {...props} />
     </div>
   );

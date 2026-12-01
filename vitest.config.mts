@@ -5,6 +5,9 @@ export default defineConfig({
   resolve: { alias: { "@": path.resolve(__dirname, "src") } },
   test: {
     include: ["tests/**/*.test.ts"],
+    // os testes de migração sobem um Postgres em memória (PGlite) no beforeAll: com a máquina carregada passa dos 10 s padrão
+    hookTimeout: 60_000,
+    testTimeout: 30_000,
     // valores falsos só para o import de `env` não lançar nos testes
     env: {
       NEXT_PUBLIC_SUPABASE_URL: "http://localhost",

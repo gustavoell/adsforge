@@ -1,36 +1,33 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import type { ReactNode, SVGProps } from "react";
 import { connection } from "next/server";
-import { IconUser, IconUsers } from "@/components/icons/tabler";
-import { IconBell, IconLink } from "@/components/icons/tabler-configuracoes";
+import { IconBuildingStore, IconUsers } from "@/components/icons/tabler";
+import { IconLink } from "@/components/icons/tabler-configuracoes";
 import { Button } from "@/components/ui/button";
 import { requireMember } from "@/lib/auth/require-member";
-import type { AdAccount, Member } from "@/lib/db-types";
+import type { AdAccount, Media, Member, MemberSettings } from "@/lib/db-types";
+import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { convidar, liberarContas, mudarPapel, remover } from "./actions";
 import { Conta } from "./conta";
 import { fieldClass, SettingsCard } from "./settings-card";
 import { Notificacoes } from "./notificacoes";
+import { AcessoSuporte, GoogleDrive } from "./indisponiveis";
+import { Preferencias } from "./preferencias";
 import { Select } from "@/components/app/select";
 
 export const metadata: Metadata = { title: "Configurações" };
 
 const papeis = [["dono", "Dono"], ["gestor", "Gestor"], ["visualizador", "Visualizador"]] as const;
-type Aba = "conta" | "equipe" | "notificacoes";
 
 export default async function ConfiguracoesPage({ searchParams }: { searchParams: Promise<{ erro?: string; aba?: string }> }) {
   await connection(); // dados por requisição
   const me = await requireMember();
   const dono = me.role === "dono";
   const { erro, aba: pedida } = await searchParams;
-  const abas: { id: Aba; label: string; icon: (p: SVGProps<SVGSVGElement>) => ReactNode }[] = [
-    { id: "conta", label: "Conta", icon: IconUser },
-    ...(dono ? [{ id: "equipe" as const, label: "Equipe", icon: IconUsers }] : []),
-    { id: "notificacoes", label: "Notificações", icon: IconBell },
-  ];
-  const aba: Aba = abas.some((a) => a.id === pedida) ? (pedida as Aba) : "conta";
+  // mesma regra da faixa (abas.tsx): Equipe só para o dono, o resto cai em Conta
+  const aba = pedida === "notificacoes" || (pedida === "equipe" && dono) ? pedida : "conta";
   const sb = await createClient();
   const [{ data: eu }, { data: { user } }] = await Promise.all([
     sb.from("members").select("name").eq("user_id", me.userId).single(),
@@ -38,40 +35,60 @@ export default async function ConfiguracoesPage({ searchParams }: { searchParams
   ]);
 
   return (
-    // -m cancela o padding do <main>: a faixa ocupa a largura toda e gruda no topo ao rolar, como na referência
-    <div className="-m-4 lg:-m-6">
-      <div className="sticky top-0 z-10 border-b border-border/50 bg-background">
-        <div className="mx-auto w-full max-w-5xl px-4 lg:px-8">
-          <nav aria-label="Seções das configurações" className="flex gap-6 overflow-x-auto">
-            {abas.map((a) => (
-              <Link key={a.id} href={`/configuracoes?aba=${a.id}`} aria-current={aba === a.id ? "page" : undefined}
-                className={cn("flex cursor-pointer items-center gap-2 border-b-2 py-3 text-sm font-medium whitespace-nowrap transition-colors", aba === a.id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:border-border hover:text-foreground")}>
-                <a.icon className="size-4" /> {a.label}
-              </Link>
-            ))}
-          </nav>
-        </div>
-      </div>
-      <div className={cn("mx-auto w-full space-y-6 px-4 py-6 lg:px-8", aba === "conta" ? "max-w-4xl" : "max-w-5xl")}>
-        {aba === "conta" && !dono && <ContaFilha />}
-        {aba === "conta" && <Conta name={eu?.name ?? ""} email={user?.email ?? ""} />}
-        {aba === "notificacoes" && <Notificacoes />}
-        {aba === "equipe" && dono && <Equipe meId={me.userId} erro={erro} />}
-      </div>
+    <div className={cn("mx-auto w-full space-y-6 px-4 py-6 lg:px-8", aba === "conta" ? "max-w-4xl" : "max-w-5xl")}>
+      {aba === "conta" && !dono && (
+        <AvisoAzul icon={IconLink} texto="Equipe e contas liberadas são controladas pelo administrador da conta principal.">
+          Esta é uma conta filha vinculada à conta <span className="text-sky-400">principal</span>
+        </AvisoAzul>
+      )}
+      {aba === "conta" && (
+        <Conta name={eu?.name ?? ""} email={user?.email ?? ""}>
+          <PreferenciasDoMembro userId={me.userId} />
+          {/* apelido e arquivamento das contas são do dono (RLS ad_accounts_write) */}
+          {!dono && <AvisoAzul icon={IconBuildingStore} texto="Os ajustes de apelido, origem e arquivamento das contas são definidos pelo dono. Fale com ele para alterar.">Propagação de ajustes controlada pela conta principal</AvisoAzul>}
+          <GoogleDrive />
+          <AcessoSuporte />
+        </Conta>
+      )}
+      {aba === "notificacoes" && <Notificacoes />}
+      {aba === "equipe" && dono && <Equipe meId={me.userId} erro={erro} />}
     </div>
   );
 }
 
-// aviso da referência para conta filha; "principal" é o texto de reserva dela quando não há e-mail
-function ContaFilha() {
+// Moeda, Fuso e Imagem Padrão do Catálogo: a linha do membro e até 50 imagens prontas da Biblioteca (a escolhida sempre entra, primeiro)
+async function PreferenciasDoMembro({ userId }: { userId: string }) {
+  const sb = await createClient();
+  const cols = "id,name,storage_path";
+  const [{ data: pref }, { data: lista }] = await Promise.all([
+    sb.from("member_settings").select("currency,timezone,catalog_image_id").eq("user_id", userId).maybeSingle(),
+    sb.from("media").select(cols).eq("kind", "image").eq("status", "ready").order("name").limit(50),
+  ]);
+  const p = pref as Pick<MemberSettings, "currency" | "timezone" | "catalog_image_id"> | null;
+  let imgs = (lista ?? []) as Pick<Media, "id" | "name" | "storage_path">[];
+  const escolhida = p?.catalog_image_id;
+  if (escolhida && !imgs.some((m) => m.id === escolhida)) {
+    const { data } = await sb.from("media").select(cols).eq("id", escolhida).maybeSingle();
+    if (data) imgs = [data as (typeof imgs)[number], ...imgs];
+  } else if (escolhida) imgs = [imgs.find((m) => m.id === escolhida)!, ...imgs.filter((m) => m.id !== escolhida)];
+  const { data: urls } = imgs.length ? await admin().storage.from("media").createSignedUrls(imgs.map((m) => m.storage_path), 3600) : { data: [] };
+  const url = new Map((urls ?? []).map((u) => [u.path, u.signedUrl]));
+  return (
+    <Preferencias moeda={p?.currency ?? null} fuso={p?.timezone ?? null} imagem={escolhida ?? null}
+      imagens={imgs.map((m) => ({ id: m.id, name: m.name, url: url.get(m.storage_path) ?? null }))} />
+  );
+}
+
+// avisos azuis da referência (conta filha, propagação de ajustes)
+function AvisoAzul({ icon: Icon, texto, children }: { icon: (p: SVGProps<SVGSVGElement>) => ReactNode; texto: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-6 rounded-xl border border-sky-500/30 bg-gradient-to-r from-sky-500/5 to-sky-500/10 py-6 text-card-foreground shadow-sm">
       <div className="p-4">
         <div className="flex items-center gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-sky-500/10"><IconLink className="size-5 text-sky-500" /></div>
-          <div>
-            <p className="text-sm font-semibold">Esta é uma conta filha vinculada à conta <span className="text-sky-400">principal</span></p>
-            <p className="mt-0.5 text-xs text-muted-foreground">Equipe e contas liberadas são controladas pelo administrador da conta principal.</p>
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-sky-500/10"><Icon className="size-5 text-sky-500" /></div>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">{children}</p>
+            <p className="mt-0.5 text-xs break-words text-muted-foreground">{texto}</p>
           </div>
         </div>
       </div>

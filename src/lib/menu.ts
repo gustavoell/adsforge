@@ -6,6 +6,8 @@ import {
   IconBrandPagekit, IconBuildingStore, IconDashboard, IconFolder, IconHelpCircle, IconLoader2, IconPhoto, IconSchool, IconShield,
   IconShoppingBag, IconTarget, IconUsers,
 } from "@/components/icons/tabler";
+import { IconPalette } from "@/components/icons/tabler-midia-criar";
+import { IconFileDescription } from "@/components/icons/tabler-relatorios";
 
 // section: título em letra miúda antes do primeiro item do grupo
 // group: itens seguidos com o mesmo group ficam aninhados num item que abre e fecha
@@ -28,9 +30,11 @@ export const menuItems: MenuItem[] = [
   { label: "Biblioteca de Mídia", href: "/midia", icon: IconPhoto, section: "Gestão de Anúncios" },
   { label: "Públicos", href: "/publicos", icon: IconUsers, section: "Gestão de Anúncios" },
   // único caminho para /presets (Nomes, Textos e Campanha) desde que o menu de preset do assistente ficou igual ao da referência
+  { label: "Criativos white", href: "/criativos-white", icon: IconPalette, section: "Gestão de Anúncios", hidden: true },
   { label: "Presets", href: "/presets", icon: SlidersHorizontal, section: "Gestão de Anúncios" },
   { label: "Tutoriais", href: "/tutoriais", icon: IconSchool, section: "Aprendizado" },
   { label: "Central de Ajuda", href: "/ajuda", icon: IconHelpCircle, section: "Aprendizado" },
+  { label: "Relatórios", href: "/relatorios", icon: IconFileDescription, section: "Relatórios", hidden: true },
   { label: "Métricas", href: "/metricas", icon: BarChart3, section: "Relatórios", hidden: true },
   { label: "Histórico", href: "/historico", icon: History, section: "Relatórios", hidden: true },
   { label: "Configurações", href: "/configuracoes", icon: Settings, section: "Sistema", hidden: true },

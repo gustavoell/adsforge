@@ -5,18 +5,16 @@ import { toast } from "sonner";
 import { Modal } from "@/components/app/modal";
 import { IconUser } from "@/components/icons/tabler";
 import { IconShield } from "@/components/icons/tabler-configuracoes";
+import { INDISPONIVEL } from "@/components/indisponivel";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/browser";
 import { cn } from "@/lib/utils";
 import { salvarNome } from "./actions";
-import { SettingsCard } from "./settings-card";
+import { btn, rotulo, SettingsCard } from "./settings-card";
 import { validarEmail, validarSenha } from "./validar";
 
 // Input e Label da referência
 const campo = "h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30";
-const rotulo = "flex items-center gap-2 text-sm leading-none font-medium select-none";
-// botões de texto da referência: px-4 gap-2 (o Button padrão do AdsForge é px-3 gap-1.5)
-const btn = "gap-2 px-4";
 
 const Campo = ({ id, label, ...p }: { id: string; label: string } & ComponentProps<"input">) => (
   <div className="space-y-2"><label htmlFor={id} className={rotulo}>{label}</label><input id={id} className={campo} {...p} /></div>
@@ -36,7 +34,8 @@ const Msg = ({ m }: { m: { ok: boolean; text: string } | null }) =>
 
 type Janela = "senha" | "email" | "sair" | null;
 
-export function Conta({ name, email }: { name: string; email: string }) {
+// children: os cartões que a referência põe entre Perfil e Segurança (Moeda, Fuso, Imagem, avisos, Drive, Suporte)
+export function Conta({ name, email, children }: { name: string; email: string; children?: ReactNode }) {
   const router = useRouter();
   const [nome, setNome] = useState(name);
   const [busy, setBusy] = useState<string | null>(null);
@@ -105,6 +104,8 @@ export function Conta({ name, email }: { name: string; email: string }) {
         </div>
       </SettingsCard>
 
+      {children}
+
       <SettingsCard icon={IconShield} title="Segurança" text="Gerencie a segurança da sua conta">
         <Linha titulo="Alterar Senha" texto="Atualize sua senha regularmente para maior segurança"><Button variant="outline" className={btn} onClick={() => abrir("senha")}>Alterar</Button></Linha>
         <Sep />
@@ -113,7 +114,7 @@ export function Conta({ name, email }: { name: string; email: string }) {
         <Linha titulo="Sair de Todos os Dispositivos" texto="Encerra todas as sessões ativas em outros dispositivos e navegadores. Sua sessão atual permanece ativa."><Button variant="outline" className={btn} onClick={() => abrir("sair")}>Sair de Todos os Dispositivos</Button></Linha>
         <Sep />
         {/* a referência mostra a linha apagada, com o botão desabilitado */}
-        <Linha apagada titulo="Sessões Ativas" texto="Gerencie os dispositivos conectados à sua conta"><Button variant="outline" className={btn} disabled>Ver Sessões</Button></Linha>
+        <Linha apagada titulo="Sessões Ativas" texto="Gerencie os dispositivos conectados à sua conta"><span title={INDISPONIVEL} className="cursor-not-allowed"><Button variant="outline" className={btn} disabled aria-disabled>Ver Sessões</Button></span></Linha>
       </SettingsCard>
 
       <Modal bare open={janela === "senha"} onClose={fechar} title="Alterar Senha" semCancelar className="sm:max-w-[425px]" finishLabel="Alterar" onFinish={() => void trocarSenha()} busy={busy === "senha"} error={erro}>

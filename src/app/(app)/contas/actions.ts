@@ -38,6 +38,27 @@ export async function editarConta(fd: FormData) {
 
 export type Res = { ok: true; msg: string } | { ok: false; error: string };
 
+// barra de seleção: arquivar/desarquivar ou trocar a origem de várias contas de uma vez
+const massaSchema = z.object({
+  ids: z.array(z.uuid()).min(1).max(1000),
+  archived: z.boolean().optional(),
+  ownership: z.enum(["propria", "cliente", "indefinida"]).optional(),
+}).refine((p) => p.archived !== undefined || p.ownership !== undefined);
+
+export async function editarContas(input: { ids: string[]; archived?: boolean; ownership?: "propria" | "cliente" | "indefinida" }): Promise<Res> {
+  await requireDono();
+  const p = massaSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: "Seleção inválida." };
+  const { ids, ...patch } = p.data;
+  let error: unknown = null;
+  // in(...) vai na URL: fatias de 150 ids
+  for (let i = 0; i < ids.length && !error; i += 150) ({ error } = await admin().from("ad_accounts").update(patch).in("id", ids.slice(i, i + 150)));
+  await logActivity({ action: "conta.editar", targetType: "ad_account", result: error ? "erro" : "ok", detail: { ...patch, contas: ids.length } });
+  revalidatePath("/contas");
+  if (error) return { ok: false, error: "Não foi possível salvar." };
+  return { ok: true, msg: `${ids.length} ${ids.length === 1 ? "conta atualizada" : "contas atualizadas"}.` };
+}
+
 // atualiza o apelido das contas cujo ID (com ou sem act_) bate; o resto é contado e devolvido
 const apelidosSchema = z.array(z.object({ id: z.string().regex(/^\d{3,25}$/), apelido: z.string().trim().min(1).max(80) })).min(1).max(MAX_APELIDOS);
 

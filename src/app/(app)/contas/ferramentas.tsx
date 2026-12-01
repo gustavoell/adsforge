@@ -1,12 +1,12 @@
 "use client";
-import { AlertTriangle, CheckCircle2, ExternalLink, Loader2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { Modal } from "@/components/app/modal";
 import { Button } from "@/components/ui/button";
 import type { CleanupAcao, CleanupCampaign, CleanupFiltro, SetupItem } from "@/lib/meta/setup-rules";
 import { cn } from "@/lib/utils";
-import { anunciosRejeitados, executarLimpeza, previaLimpeza, verificarSetup, type AdRejeitado, type LimpezaRes } from "./ferramentas-actions";
+import { executarLimpeza, previaLimpeza, verificarSetup, type LimpezaRes } from "./ferramentas-actions";
 import type { ContaRow } from "./contas-view";
 
 const data = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString("pt-BR") : "—");
@@ -23,51 +23,6 @@ function useLive<T>(conta: ContaRow | null, load: (id: string) => Promise<({ ok:
     return () => { vivo = false; };
   }, [conta, load]);
   return res && res.id === conta?.id ? res.r : null;
-}
-
-function Pills<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [T, string][] }) {
-  return (
-    <div role="tablist" className="inline-flex gap-1 rounded-[10px] bg-muted p-[3px]">
-      {items.map(([id, l]) => (
-        <button key={id} role="tab" type="button" aria-selected={value === id} onClick={() => onChange(id)}
-          className={cn("h-[29px] rounded-[8px] px-3 text-sm font-medium transition-colors", value === id ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>{l}</button>
-      ))}
-    </div>
-  );
-}
-
-export function AnunciosRejeitados({ conta, onClose }: { conta: ContaRow | null; onClose: () => void }) {
-  const r = useLive<{ act: string; ads: AdRejeitado[] }>(conta, anunciosRejeitados);
-  const [tab, setTab] = useState<"DISAPPROVED" | "WITH_ISSUES">("DISAPPROVED");
-  const ads = r?.ok ? r.ads.filter((a) => a.status === tab) : [];
-  const n = (s: string) => (r?.ok ? r.ads.filter((a) => a.status === s).length : 0);
-  return (
-    <Modal open={!!conta} onClose={onClose} title="Anúncios rejeitados" className="max-w-3xl" finishLabel="Fechar" onFinish={onClose} error={r && !r.ok ? r.error : null}>
-      <div className="space-y-4">
-        <p className="text-sm text-muted-foreground">{titulo(conta)}: anúncios com problema na revisão da Meta (até 100)</p>
-        <Pills value={tab} onChange={setTab} items={[["DISAPPROVED", `Reprovados (${n("DISAPPROVED")})`], ["WITH_ISSUES", `Com problemas (${n("WITH_ISSUES")})`]]} />
-        {!r ? <Carregando /> : r.ok && (ads.length ? (
-          <ul className="divide-y divide-white/8 rounded-xl border border-white/8">
-            {ads.map((a) => (
-              <li key={a.id} className="space-y-1.5 p-4 text-sm">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="truncate font-medium">{a.name}</div>
-                    <div className="truncate text-xs text-muted-foreground">{a.campanha} › {a.conjunto} • {data(a.updated)}</div>
-                  </div>
-                  <a className="inline-flex shrink-0 items-center gap-1 text-xs text-primary hover:underline" target="_blank" rel="noopener noreferrer"
-                    href={`https://adsmanager.facebook.com/adsmanager/manage/ads?act=${r.act}&selected_ad_ids=${a.id}`}>Abrir no Gerenciador <ExternalLink className="size-3" /></a>
-                </div>
-                {a.motivos.length
-                  ? <ul className="list-disc space-y-0.5 pl-5 text-xs text-amber-400">{a.motivos.map((m) => <li key={m}>{m}</li>)}</ul>
-                  : <p className="text-xs text-muted-foreground">A Meta não informou o motivo.</p>}
-              </li>
-            ))}
-          </ul>
-        ) : <p className="py-6 text-center text-sm text-muted-foreground">{tab === "DISAPPROVED" ? "Nenhum anúncio reprovado." : "Nenhum anúncio com problema."}</p>)}
-      </div>
-    </Modal>
-  );
 }
 
 const ICON = {

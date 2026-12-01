@@ -91,6 +91,16 @@ export async function backToDraft(jobId: string): Promise<R> {
   });
 }
 
+// rótulo livre do lote (até 280); texto vazio remove a nota. Lote na lixeira recusa, como as outras ações
+export async function salvarNota(jobId: string, nota: string | null): Promise<R> {
+  const v = z.string().max(280).nullable().safeParse(nota);
+  if (!v.success) return { ok: false, error: "A nota interna tem no máximo 280 caracteres." };
+  return run("lote.nota", jobId, async ({ sb, job }) => {
+    const { data, error } = await sb.from("bulk_jobs").update({ internal_note: v.data?.trim() || null }).eq("id", job.id).select("id");
+    return error || !data?.length ? "Não foi possível salvar a nota interna" : null;
+  });
+}
+
 // novo rascunho com a configuração de um lote (qualquer status); criador ou dono, como as outras ações do lote
 export async function reutilizarConfig(jobId: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const c = await ownJob(jobId);

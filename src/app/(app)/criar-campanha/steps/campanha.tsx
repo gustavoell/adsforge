@@ -93,7 +93,9 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
   const [syncMsg, setSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const accounts = cfg.accounts ?? [];
   const budget = cfg.budget ?? { mode: "CBO" as const, amount: 0, type: "daily" as const };
-  const sym = currencySymbol(lk.accounts.find((a) => a.id === accounts[0]?.adAccountId)?.currency);
+  const moedaConta = (id: string) => lk.accounts.find((a) => a.id === id)?.currency;
+  const sym = currencySymbol(lk.moedaMembro ?? moedaConta(accounts[0]?.adAccountId)); // Moeda Padrão das Configurações, convertida no envio
+  const converte = !!lk.moedaMembro && accounts.some((a) => { const c = moedaConta(a.adAccountId); return !!c && c !== lk.moedaMembro; });
   const nivel = cfg.creativeLevel ?? "AD";
   const objective: Obj = cfg.objective ?? "OUTCOME_SALES";
   const bid = coerceBid(objective, cfg.bidStrategy ?? "LOWEST_COST_WITHOUT_CAP");
@@ -265,6 +267,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
                 <label htmlFor="valor-lance" className="block text-xs font-medium">{BID_UI[bid]}</label>
                 <div className="flex items-center gap-2"><span className="text-xs text-muted-foreground">{sym}</span><Decimal id="valor-lance" placeholder="100.00" value={cfg.bidAmount} onChange={(v) => set({ bidAmount: v })} /></div>
                 <p className="text-[10px] text-muted-foreground">{bid === "COST_CAP" ? "Custo médio próximo a este valor" : "Lance máximo por leilão"}</p>
+                {converte && <p className="text-xs text-muted-foreground">Convertido para a moeda de cada conta ao enviar.</p>}
               </div>
             )}
             {bid === "LOWEST_COST_WITH_MIN_ROAS" && (

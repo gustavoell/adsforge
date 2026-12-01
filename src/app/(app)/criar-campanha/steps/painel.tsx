@@ -24,7 +24,7 @@ export function Painel({ cfg, ui, lk }: { cfg: Draft; ui: UI; lk: Lookups }) {
   const contas = accounts.length ? accounts : [{ adAccountId: "", pageId: "" }];
   const n = cfg.creatives?.length ?? 0;
   const live = liveSummary({ ...cfg, accounts: contas }, cfg.creativeLevel === "GROUPS" ? groupsOf(cfg.creatives ?? [], ui.groupOf) : undefined);
-  const moeda = (id: string) => lk.accounts.find((x) => x.id === id)?.currency ?? null;
+  const moeda = (id: string) => lk.moedaMembro ?? lk.accounts.find((x) => x.id === id)?.currency ?? null; // com Moeda Padrão, tudo nela
   const currencies = [...new Set(contas.map((a) => moeda(a.adAccountId)))];
   const camps = live?.totalCampaigns ?? 0;
   const porCampanha = (x: number) => (camps ? +(x / camps).toFixed(1) : 0);

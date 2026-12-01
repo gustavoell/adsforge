@@ -6,11 +6,12 @@ import type { ComponentType } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Facebook } from "@/components/app/facebook-icon";
 import { Modal } from "@/components/app/modal";
 import { Dica } from "@/components/dica";
 import {
   IconAlertTriangle, IconBell, IconBellOff, IconChartPie, IconCheck, IconCreditCard, IconDeviceDesktop, IconHeadsetChat, IconLanguage, IconLogout, IconMoon,
-  IconSun, IconUserCircle,
+  IconSun, IconUserCircle, IconUsers,
 } from "@/components/icons/tabler";
 import { IconPlugConnected } from "@/components/icons/tabler-ajuda";
 import { IconShieldCheck } from "@/components/icons/tabler-conexoes";
@@ -186,12 +187,9 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
     setTema(t);
   }
   const resolvido: Tema = escuro ? "escuro" : "claro";
-  const link = (href: string, Icon: Icone, label: string) => (
-    <Menu.LinkItem closeOnClick render={<Link href={href} />} className={item}><Icon className={icone} />{label}</Menu.LinkItem>
-  );
-  // itens da referência sem par no AdsForge: aparecem desligados, com o selo
-  const itemOff = (Icon: Icone, label: string) => (
-    <Menu.Item disabled title={INDISPONIVEL} className={cn(item, "cursor-not-allowed opacity-60")}><Icon className={icone} />{label}<SeloIndisponivel className="ml-auto" /></Menu.Item>
+  // off: abre uma tela só visual (indisponível), por isso leva a dica
+  const link = (href: string, Icon: Icone, label: string, off?: boolean) => (
+    <Menu.LinkItem closeOnClick render={<Link href={href} />} title={off ? INDISPONIVEL : undefined} className={item}><Icon className={icone} />{label}</Menu.LinkItem>
   );
   return (
     <Menu.Root>
@@ -221,8 +219,16 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
               ))}
             </Submenu>
             <Menu.Separator className={sep} />
-            {/* Equipe e Notificações seguem nas abas de Configurações */}
-            <Menu.Group>{itemOff(IconCreditCard, "Pagamento")}{link("/configuracoes?aba=conta", IconUserCircle, "Conta")}{itemOff(IconPlugConnected, "Integrações/MCP")}{itemOff(IconShieldCheck, "Automação")}</Menu.Group>
+            {/* ordem da referência; Equipe é do AdsForge (só dono) */}
+            <Menu.Group>
+              {link("/configuracoes/pagamento", IconCreditCard, "Pagamento", true)}
+              {link("/configuracoes?aba=conta", IconUserCircle, "Conta")}
+              {role === "dono" && link("/configuracoes?aba=equipe", IconUsers, "Equipe")}
+              {link("/configuracoes?aba=notificacoes", IconBell, "Notificações")}
+              {link("/configuracoes/integracoes", IconPlugConnected, "Integrações/MCP", true)}
+              {link("/configuracoes/automacao", IconShieldCheck, "Automação", true)}
+              {link("/conexoes", Facebook, "Perfis Facebook")}
+            </Menu.Group>
             <Menu.Separator className={sep} />
             {/* "Uso do plano" da referência: só visual, anel vazio */}
             <div title={INDISPONIVEL} aria-disabled="true" className="cursor-not-allowed px-3 py-2.5 opacity-60">

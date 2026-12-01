@@ -29,18 +29,22 @@ export function sortRows<T>(rows: readonly T[], get: (r: T) => unknown, dir: Sor
 type Store = Pick<Storage, "getItem" | "setItem">;
 const key = (tableId: string) => `adsforge:colunas:${tableId}`;
 
-// colunas visíveis salvas; ids que não existem mais são descartados; sem nada válido = padrão
+// colunas visíveis salvas; ids que não existem mais são descartados; sem nada válido = padrão.
+// Salvo como { v: visíveis, all: colunas que existiam }: coluna padrão criada depois da escolha aparece sozinha (o formato antigo, só a lista, não sabe quais são novas)
 export function loadVisible(store: Store | null, tableId: string, all: string[], defaults: string[]): string[] {
   try {
-    const saved = JSON.parse(store?.getItem(key(tableId)) ?? "null");
-    if (Array.isArray(saved)) {
-      const ok = all.filter((id) => saved.includes(id));
+    const raw = JSON.parse(store?.getItem(key(tableId)) ?? "null") as unknown;
+    const obj = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as { v?: unknown; all?: unknown }) : null;
+    const saved = Array.isArray(raw) ? raw : Array.isArray(obj?.v) ? obj.v : null;
+    const seen = Array.isArray(obj?.all) ? obj.all : null;
+    if (saved) {
+      const ok = all.filter((id) => saved.includes(id) || (seen && !seen.includes(id) && defaults.includes(id)));
       if (ok.length) return ok;
     }
   } catch { /* JSON ruim: usa o padrão */ }
   return defaults;
 }
 
-export function saveVisible(store: Store | null, tableId: string, visible: string[]) {
-  try { store?.setItem(key(tableId), JSON.stringify(visible)); } catch { /* cota/privado: ignora */ }
+export function saveVisible(store: Store | null, tableId: string, visible: string[], all?: string[]) {
+  try { store?.setItem(key(tableId), JSON.stringify(all ? { v: visible, all } : visible)); } catch { /* cota/privado: ignora */ }
 }

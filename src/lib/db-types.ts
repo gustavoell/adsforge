@@ -1,6 +1,7 @@
 import type { Role } from "@/lib/auth/permissions";
 
 export type Member = { user_id: string; name: string; role: Role };
+export type MemberSettings = { user_id: string; currency: "BRL" | "EUR" | "USD" | null; timezone: string | null; catalog_image_id: string | null; updated_at: string };
 
 // sem token_enc: é o que o UI (papel authenticated) consegue ler
 export type Connection = {
@@ -36,6 +37,16 @@ export type AdAccount = {
   ownership: "propria" | "cliente" | "indefinida";
   archived: boolean;
   last_sync_at: string | null;
+  // migração 0016: gasto de hoje/ontem (unidades menores), último "Verificar setup" e a BM dona da conta
+  spend_today: number | null;
+  spend_yesterday: number | null;
+  spend_read_at: string | null;
+  setup_status: "ok" | "atencao" | "indeterminado" | null;
+  setup_checked_at: string | null;
+  setup_pages: number | null;
+  setup_pixels: number | null;
+  fb_business_id: string | null;
+  bm_created_at: string | null;
 };
 
 export type Page = {

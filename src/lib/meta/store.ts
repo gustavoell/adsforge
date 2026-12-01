@@ -13,6 +13,12 @@ export type AccountRow = {
   balance: number | null; // unidades menores da moeda
   payment_state: string | null;
   last_sync_at: string;
+  // vão sempre no upsert: coluna ausente numa linha do lote vira null do mesmo jeito
+  spend_today: number | null; // unidades menores; null = leitura falhou
+  spend_yesterday: number | null;
+  spend_read_at: string | null;
+  fb_business_id: string | null;
+  bm_created_at: string | null;
 };
 export type PageRow = {
   fb_page_id: string;
