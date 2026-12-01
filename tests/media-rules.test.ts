@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkFile, safeFileName, verifyStored } from "@/lib/media-rules";
+import { alturaPasta, checkFile, MAX_NIVEIS_PASTA, nivelPasta, safeFileName, verifyStored } from "@/lib/media-rules";
 
 const MB = 1024 * 1024;
 
@@ -42,5 +42,21 @@ describe("verifyStored", () => {
     expect(verifyStored("video", "video/mp4", 4097 * MB, "video/mp4").ok).toBe(false);
     expect(verifyStored("image", "image/png", 0, "image/png").ok).toBe(false);
     expect(verifyStored("image", "image/png", MB, "video/mp4").ok).toBe(false);
+  });
+});
+
+describe("níveis de pasta", () => {
+  const p = [{ id: "a", parent_id: null }, { id: "b", parent_id: "a" }, { id: "c", parent_id: "b" }, { id: "d", parent_id: "a" }];
+  it("nivelPasta conta da raiz", () => {
+    expect(nivelPasta(p, null)).toBe(0);
+    expect(nivelPasta(p, "a")).toBe(1);
+    expect(nivelPasta(p, "c")).toBe(3);
+    expect(nivelPasta(p, "x")).toBe(0);
+    expect(nivelPasta([{ id: "a", parent_id: "b" }, { id: "b", parent_id: "a" }], "a")).toBe(50); // ciclo não trava
+  });
+  it("alturaPasta conta as subpastas", () => {
+    expect(alturaPasta(p, "a")).toBe(3);
+    expect(alturaPasta(p, "c")).toBe(1);
+    expect(nivelPasta(p, "d") + alturaPasta(p, "b") - 1 > MAX_NIVEIS_PASTA).toBe(false);
   });
 });

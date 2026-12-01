@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { requireMember } from "@/lib/auth/require-member";
+import { normStatus, utcOffsetLabel } from "@/lib/contas";
 import type { AdAccount, BusinessRow } from "@/lib/db-types";
 import { createClient } from "@/lib/supabase/server";
 import { ContasView, type ContaRow, type LimpezaRow } from "./contas-view";
@@ -20,7 +21,7 @@ export default async function ContasPage() {
   ((bms ?? []) as BusinessRow[]).forEach((b) => bmNames.set(b.connection_id, [...(bmNames.get(b.connection_id) ?? []), b.name]));
   const rows: ContaRow[] = ((contas ?? []) as AdAccount[]).map((c) => ({
     id: c.id, fbId: c.fb_account_id, name: c.name, nickname: c.nickname, bm: (c.connection_id && bmNames.get(c.connection_id)?.join(", ")) || "",
-    ownership: c.ownership, status: c.status, currency: c.currency, timezone: c.timezone, spent: c.amount_spent, balance: c.balance,
+    ownership: c.ownership, status: normStatus(c.status), currency: c.currency, timezone: c.timezone, fuso: utcOffsetLabel(c.timezone), spent: c.amount_spent, balance: c.balance,
     paymentState: c.payment_state, archived: c.archived, lastSyncAt: c.last_sync_at,
   }));
   const dono = me.role === "dono";

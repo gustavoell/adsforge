@@ -14,10 +14,10 @@ export default async function PublicosPage() {
   const sb = await createClient();
   const [{ data }, { data: accts }] = await Promise.all([
     sb.from("presets").select("*").eq("kind", "targeting").order("name"),
-    sb.from("ad_accounts").select("id").eq("archived", false).not("connection_id", "is", null).order("name"),
+    sb.from("ad_accounts").select("id, name").eq("archived", false).not("connection_id", "is", null).order("name"),
   ]);
   const rows: PublicoRow[] = ((data ?? []) as Preset[]).map((p) => ({ id: p.id, name: p.name, data: p.data, createdAt: p.created_at ?? null }));
-  // as buscas de local/interesse usam o token de uma conta em que o membro pode agir
-  const buscaConta = (accts ?? []).map((a) => a.id as string).find((id) => canAct(me.role, id, me.allowedAccountIds)) ?? null;
-  return <PublicosView rows={rows} canWrite={me.role !== "visualizador"} buscaConta={buscaConta} />;
+  // Conta de Anúncio da janela: as buscas de local/interesse usam o token de uma conta em que o membro pode agir
+  const contas = (accts ?? []).filter((a) => canAct(me.role, a.id as string, me.allowedAccountIds)).map((a) => ({ id: a.id as string, name: (a.name as string | null) ?? (a.id as string) }));
+  return <PublicosView rows={rows} canWrite={me.role !== "visualizador"} contas={contas} />;
 }

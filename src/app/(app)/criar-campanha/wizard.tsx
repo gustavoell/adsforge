@@ -120,8 +120,10 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
     if (sem?.length) toast.warning("Itens sem equivalente no novo perfil", { id: "sem-equivalente", description: `${sem.join(", ")}. Selecione de novo no assistente.` });
     if (!jobInicial) {
       let restaurado = false;
+      let soCriativos = false; // "Criar campanha" da Biblioteca sem formulário guardado grava só {cfg:{creatives}}: ainda é campanha nova
       try {
         const s = JSON.parse(localStorage.getItem(LOCAL) ?? "null") as { cfg?: Draft; ui?: UI; view?: FiltrosCriativos["view"] } | null;
+        soCriativos = !!s?.cfg && !s.ui && Object.keys(s.cfg).every((k) => k === "creatives");
         if (s?.cfg) {
           // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage só existe no navegador
           setCfg(normalize({ ...DEFAULTS, targeting: buildTargeting((s.ui ?? initialUI).tform), ...s.cfg }));
@@ -131,7 +133,7 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
         }
       } catch { /* dado guardado inválido: começa do zero */ }
       // campanha nova: o preset padrão (o mais recente marcado como padrão) já vem aplicado, como na referência
-      const padrao = restaurado ? undefined : lk.presets.filter((p) => p.kind === "campaign" && p.data.isDefault === true).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+      const padrao = restaurado && !soCriativos ? undefined : lk.presets.filter((p) => p.kind === "campaign" && p.data.isDefault === true).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
       if (padrao) aplicarPreset(padrao.id);
     }
     setPronto(true);
@@ -163,13 +165,15 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, preview, cfg, ui]);
 
-  async function salvar(): Promise<string | null> {
+  // publicar também grava o rascunho, mas sem o aviso "Rascunho salvo" nem a troca de URL (vai direto para a fila)
+  async function salvar(publicando = false): Promise<string | null> {
     setBusy(true);
     try {
       const r = await saveDraft({ ...buildConfig(), _ui: ui } as Draft, jobId);
       if (!r.ok) { toast.error(r.error || "Erro ao salvar rascunho"); return null; }
       setJobId(r.id);
       localStorage.removeItem(LOCAL); // daqui em diante o rascunho do servidor é que vale
+      if (publicando) return r.id;
       toast.success("Rascunho salvo", { description: "Você pode continuar editando a qualquer momento pela fila" });
       if (!jobId) router.replace(`/criar-campanha?rascunho=${r.id}`);
       return r.id;
@@ -183,12 +187,13 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
 
   async function publicar() {
     if (busy) return;
-    const id = await salvar();
+    const id = await salvar(true);
     if (!id) return;
     setBusy(true);
     const r = await publishJob(id, ativar ? { activateOnPublish: true, confirmActivate: true } : { activateOnPublish: false });
     setBusy(false);
-    if (!r.ok) { setRevisao(false); return setMsg(r.error); }
+    // falhou: o rascunho fica gravado, então a URL passa a apontar para ele (F5 não perde o formulário)
+    if (!r.ok) { if (!jobId) router.replace(`/criar-campanha?rascunho=${id}`); setRevisao(false); return setMsg(r.error); }
     localStorage.removeItem(LOCAL);
     router.push(`/fila?job=${id}`);
   }
@@ -313,7 +318,7 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
       {/* revisão antes de criar (pausadas ou ativas): resumo completo, status e Voltar / Salvar rascunho / Criar (Ctrl+Enter) */}
       <Dialog.Root open={revisao} onOpenChange={(o) => { if (!busy) setRevisao(o); }}>
         <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 ease-[ease] data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
           <Dialog.Popup
             onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (preview?.ok) void publicar(); } }}
             className="fixed left-1/2 top-1/2 z-50 flex h-[90vh] w-[min(1024px,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[14px] border border-border bg-background p-0 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0"

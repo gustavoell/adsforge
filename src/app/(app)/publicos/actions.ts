@@ -47,3 +47,19 @@ export async function excluirPublico(id: string): Promise<R> {
   revalidatePath("/publicos");
   return { ok: true };
 }
+
+// Duplicar da referência: mesma segmentação com o nome "{nome} (Cópia)"
+export async function duplicarPublico(id: string): Promise<R> {
+  const me = await requireMember();
+  if (me.role === "visualizador") return { ok: false, error: "Você não tem permissão para esta ação." };
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "Público inválido." };
+  const db = admin();
+  const { data: antes } = await db.from("presets").select("name, data").eq("id", id).eq("kind", "targeting").maybeSingle();
+  if (!antes) return { ok: false, error: "Público não encontrado." };
+  const name = `${antes.name} (Cópia)`;
+  const { data, error } = await db.from("presets").insert({ kind: "targeting", name, data: antes.data, created_by: me.userId }).select("id").single();
+  await logActivity({ action: "publico.duplicar", targetType: "preset", targetId: data?.id ?? id, result: error ? "erro" : "ok", detail: { name } });
+  if (error) return { ok: false, error: "Não foi possível duplicar o público." };
+  revalidatePath("/publicos");
+  return { ok: true };
+}

@@ -2,6 +2,10 @@
 import { z } from "zod";
 import { buildTargeting, defaultTForm, type Geo, type TForm } from "@/lib/bulk/plan";
 
+// grupos de países da Meta com o nome que a referência mostra (seletor de locais e coluna Configuração)
+export const GRUPOS = [["worldwide", "No mundo todo"], ["africa", "África"], ["asia", "Ásia"], ["europe", "Europa"], ["north_america", "América do Norte"], ["south_america", "América do Sul"], ["oceania", "Oceania"], ["caribbean", "Caribe"], ["central_america", "América Central"], ["mercosur", "Mercosul"], ["nafta", "NAFTA"], ["eea", "Espaço Econômico Europeu (EEE)"], ["gcc", "Conselho de Cooperação do Golfo (CCG)"], ["emerging_markets", "Mercados Emergentes"]] as const;
+const NOME_GRUPO: Record<string, string> = Object.fromEntries(GRUPOS);
+
 export const PLATFORMS = { facebook: "Facebook", instagram: "Instagram", audience_network: "Audience Network", messenger: "Messenger" } as const;
 
 export const publicoSchema = z.object({
@@ -87,19 +91,19 @@ export function paraForm(data: Json): TForm {
   };
 }
 
-// colunas da tabela
-export function resumo(data: Json) {
-  const f = paraForm(data);
-  const paises = f.geo.filter((x) => x.type === "country" || x.type === "country_group").map((x) => x.name);
-  const outros = f.geo.length - paises.length;
-  return {
-    locais: [...paises, ...(outros ? [`+${outros} região/cidade`] : [])].join(", ") || "—",
-    idade: `${f.ageMin}–${f.ageMax}`,
-    genero: f.gender === "1" ? "Homens" : f.gender === "2" ? "Mulheres" : "Todos",
-    interesses: f.interests.length,
-    advantage: f.advantage,
-    posicionamentos: f.platforms.length ? f.platforms.map((p) => PLATFORMS[p as keyof typeof PLATFORMS] ?? p).join(", ") : "Automáticos",
-  };
+// coluna Configuração da lista, como na referência: locais por tipo (" · "), depois idade mínima e idiomas (" • ")
+export function configuracao(data: Json): string {
+  const g = (data.geo_locations ?? {}) as Json;
+  const ate3 = (v: unknown[]) => v.slice(0, 3).map((x) => String((x as Json)?.name || keyOf(x))).join(", ") + (v.length > 3 ? ` +${v.length - 3}` : "");
+  const locais = [
+    arr(g.countries).join(", "),
+    arr(g.country_groups).map((k) => NOME_GRUPO[String(k)] ?? String(k)).join(", "),
+    arr(g.regions).length ? ate3(arr(g.regions)) : "",
+    arr(g.cities).length ? ate3(arr(g.cities)) : "",
+  ].filter(Boolean);
+  const n = arr(data.locales).length;
+  const partes = [locais.join(" · "), data.age_min ? `${data.age_min}+ anos` : "", n ? `${n} ${n === 1 ? "idioma" : "idiomas"}` : ""].filter(Boolean);
+  return partes.join(" • ") || "Sem configurações";
 }
 
 // resultado de searchGeo vem como "tipo:chave"

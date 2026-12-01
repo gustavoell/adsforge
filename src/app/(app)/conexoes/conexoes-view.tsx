@@ -1,67 +1,134 @@
 "use client";
-import { Building2, Clock, FileText, Filter, GraduationCap, LayoutGrid, List, Pencil, Plus, RefreshCw, RotateCw, Search, Tag, Unplug } from "lucide-react";
+import { Boxes, Building2, Clock, FileText, Filter, GraduationCap, LayoutGrid, List, Loader2, MoreHorizontal, Pencil, Plus, RefreshCw, RotateCw, Search, Target, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { OnboardingVideo } from "@/components/onboarding-video";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { DataTable, type Column } from "@/components/app/data-table";
 import { EmptyState } from "@/components/app/empty-state";
 import { selectClass } from "@/components/app/filter-bar";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { conectarPerfil, removerConexao, sincronizar } from "./actions";
+import { IconId } from "@/components/icons/tabler-perfis-bm";
+import { cn } from "@/lib/utils";
+import { conectarPerfil, sincronizar } from "./actions";
 import { ConectarModal, type Preset } from "./conectar-modal";
-import { EditarModal } from "./editar-modal";
-import { RemoverButton } from "./remover-button";
+import { AtualizarToken, EditarModal } from "./editar-modal";
+import { textoErro } from "./erros";
+import { ExcluirModal } from "./remover-button";
+import { TutorialConexao } from "./tutorial-conexao";
 import { Select } from "@/components/app/select";
 
 export type ConexaoRow = {
   id: string; kind: "profile" | "system_user" | "app"; name: string; businessId: string | null; appId: string | null;
-  permissions: string[]; status: "ok" | "expired" | "error"; lastError: string | null; lastSyncAt: string | null; accounts: number; pages: number;
+  permissions: string[]; status: "ok" | "expired" | "error"; lastError: string | null; lastSyncAt: string | null; createdAt: string | null; accounts: number; pages: number;
 };
 
-const TIPO = { profile: "Perfil", system_user: "Usuário do sistema", app: "App" } as const;
+// Facebook App e login aparecem como "Perfil", como na referência
+const TIPO = { profile: "Perfil", system_user: "Usuário do sistema", app: "Perfil" } as const;
 const STATUS = {
   ok: { label: "Ativa", cls: "bg-emerald-500/15 text-emerald-400" },
-  expired: { label: "Vencida", cls: "bg-amber-500/15 text-amber-400" },
+  expired: { label: "Expirada", cls: "bg-amber-500/15 text-amber-400" },
   error: { label: "Erro", cls: "bg-destructive/15 text-destructive" },
 } as const;
 const PERM: Record<string, string> = {
-  ads_management: "Gerenciar anúncios", ads_read: "Ler anúncios", business_management: "Gerenciar negócios",
+  ads_management: "Gerenciar anúncios", ads_read: "Ler anúncios", business_management: "Gerenciar negócios", catalog_management: "Catálogos",
   pages_show_list: "Listar páginas", pages_read_engagement: "Ler páginas", pages_manage_ads: "Anúncios de páginas", instagram_basic: "Instagram",
 };
-const quando = (d: string | null) => (d ? new Date(d).toLocaleString("pt-BR") : "nunca");
+const VISTO = "conexoes-tutorial-visto";
+// selo do cartão medido na referência: h-5, px-1.5, borda, 10px/500 e ícone de 12px
+const selo = "h-5 items-center gap-1 border border-primary/20 bg-primary/10 px-1.5 py-0 text-[10px] text-primary [&>svg]:size-3";
+// "01/12/2026 às 05:20", como a referência
+const quando = (d: string | null) => (d ? `${new Date(d).toLocaleDateString("pt-BR")} às ${new Date(d).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "nunca");
 const iniciais = (n: string) => n.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 const subnome = (c: ConexaoRow) => (c.businessId ? `BM ${c.businessId}` : c.appId ? `App ${c.appId}` : TIPO[c.kind]);
+const nApps = (c: ConexaoRow) => (c.appId ? 1 : 0);
+const pixelsHref = (c: ConexaoRow) => `/pixels?perfil=${c.id}`;
 
 function Badge({ cls, children }: { cls: string; children: React.ReactNode }) {
-  return <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${cls}`}>{children}</span>;
+  return <span className={cn("inline-flex rounded-full px-2 py-0.5 text-xs font-medium", cls)}>{children}</span>;
 }
 
 function Avatar({ nome, size }: { nome: string; size: string }) {
   return <span className={`bg-brand flex ${size} shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white`}>{iniciais(nome) || <Building2 className="size-5" />}</span>;
 }
 
+const item = "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-secondary [&_svg]:size-4 [&_svg]:text-muted-foreground";
+
+// menu ⋯ "Ações do perfil" da Lista (mesmo padrão do menu das contas: portal, Esc e clique fora fecham)
+function PerfilMenu({ c, busy, onEdit, onSync, onDelete }: { c: ConexaoRow; busy: boolean; onEdit: () => void; onSync: () => void; onDelete: () => void }) {
+  const btn = useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!pos) return;
+    const t = requestAnimationFrame(() => setShown(true));
+    const close = () => { setShown(false); setPos(null); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { close(); btn.current?.focus(); } };
+    const click = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest("[data-perfil-menu]") && !btn.current?.contains(e.target as Node)) close(); };
+    document.addEventListener("keydown", key); document.addEventListener("mousedown", click);
+    window.addEventListener("scroll", close, true); window.addEventListener("resize", close);
+    return () => { cancelAnimationFrame(t); document.removeEventListener("keydown", key); document.removeEventListener("mousedown", click); window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
+  }, [pos]);
+  const close = () => { setShown(false); setPos(null); };
+  const run = (f: () => void) => () => { close(); f(); };
+  return (
+    <>
+      <button
+        ref={btn} type="button" aria-label="Ações do perfil" title="Ações do perfil" aria-haspopup="menu" aria-expanded={!!pos}
+        onClick={() => { if (pos) return close(); const r = btn.current!.getBoundingClientRect(); setPos({ top: r.bottom + 4, right: window.innerWidth - r.right }); }}
+        className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
+      ><MoreHorizontal className="size-4" /></button>
+      {pos && createPortal(
+        <div data-perfil-menu role="menu" style={{ top: pos.top, right: pos.right }}
+          className={`fixed z-50 w-48 rounded-xl border border-white/10 bg-card p-1 shadow-2xl transition duration-150 ${shown ? "translate-y-0 opacity-100" : "-translate-y-1 opacity-0"}`}>
+          <button role="menuitem" className={item} onClick={run(onEdit)}><Pencil /> Editar</button>
+          <button role="menuitem" className={item} disabled={busy} onClick={run(onSync)}><RefreshCw /> Sincronizar</button>
+          <Link role="menuitem" className={item} href={pixelsHref(c)} onClick={close}><Target /> Pixels</Link>
+          <div role="separator" className="my-1 h-px bg-white/8" />
+          <button role="menuitem" className={`${item} text-destructive hover:bg-destructive/10 [&_svg]:text-destructive`} onClick={run(onDelete)}><Trash2 /> Excluir</button>
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
 type Modo = "cards" | "lista";
 
-export function ConexoesView({ rows, dono, erro }: { rows: ConexaoRow[]; dono: boolean; erro?: string }) {
+export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; dono: boolean; erro?: string; nome: string }) {
   const router = useRouter();
   const [view, setViewState] = useState<Modo>("cards");
   const [q, setQ] = useState("");
   const [fStatus, setFStatus] = useState("");
-  const [fTipo, setFTipo] = useState("");
   const [conectar, setConectar] = useState<Preset | null>(null);
   const [editar, setEditar] = useState<ConexaoRow | null>(null);
+  const [token, setToken] = useState<ConexaoRow | null>(null);
+  const [excluir, setExcluir] = useState<ConexaoRow | null>(null);
+  const [tutorial, setTutorial] = useState(false);
+  const [syncId, setSyncId] = useState<string | null>(null);
+  const [syncing, startSync] = useTransition();
   // preferência guardada no navegador; lida após a montagem para não divergir do HTML do servidor
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (localStorage.getItem("conexoes-view") === "lista") setViewState("lista");
   }, []);
+  // sem perfil, o tutorial abre sozinho na primeira vez (como na referência)
+  useEffect(() => {
+    if (rows.length || !dono || localStorage.getItem(VISTO)) return;
+    localStorage.setItem(VISTO, "1");
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTutorial(true);
+  }, [rows.length, dono]);
   const setView = (v: Modo) => { setViewState(v); localStorage.setItem("conexoes-view", v); };
-  const shown = rows.filter((r) => (!fStatus || r.status === fStatus) && (!fTipo || r.kind === fTipo) && `${r.name} ${TIPO[r.kind]}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = rows.filter((r) => (!fStatus || r.status === fStatus) && `${r.name} ${TIPO[r.kind]}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const aviso = textoErro(erro);
 
+  // uma sincronização por vez: as server actions da aba rodam em fila, então os outros botões ficam apagados
+  const sync = (c: ConexaoRow) => startSync(async () => { setSyncId(c.id); const fd = new FormData(); fd.set("id", c.id); await sincronizar(fd); });
   const reconectar = (c: ConexaoRow) => c.status !== "ok" && (c.kind === "profile"
     ? <form action={conectarPerfil}><Button type="submit" variant="outline" size="sm"><RotateCw /> Reconectar</Button></form>
-    : <Button variant="outline" size="sm" onClick={() => setConectar({ kind: c.kind, businessId: c.businessId ?? "", appId: c.appId ?? "" })}><RotateCw /> Reconectar</Button>);
+    : <Button variant="outline" size="sm" onClick={() => setToken(c)}><RotateCw /> Reconectar</Button>);
 
   const colunas: Column<ConexaoRow>[] = [
     {
@@ -76,16 +143,15 @@ export function ConexoesView({ rows, dono, erro }: { rows: ConexaoRow[]; dono: b
     { id: "status", header: "Status", sortable: true, sortValue: (c) => STATUS[c.status].label, cell: (c) => <Badge cls={STATUS[c.status].cls}>{c.status === "ok" && "✓ "}{STATUS[c.status].label}</Badge> },
     { id: "tipo", header: "Tipo de token", sortable: true, sortValue: (c) => TIPO[c.kind], cell: (c) => <Badge cls="bg-primary/15 text-primary">{TIPO[c.kind]}</Badge> },
     { id: "contas", header: "Contas", sortable: true, sortValue: (c) => c.accounts, cell: (c) => c.accounts },
+    { id: "apps", header: "Apps", sortable: true, sortValue: nApps, cell: nApps },
     { id: "paginas", header: "Páginas", sortable: true, sortValue: (c) => c.pages, cell: (c) => c.pages },
-    { id: "sync", header: "Última sync", sortable: true, sortValue: (c) => c.lastSyncAt, cell: (c) => quando(c.lastSyncAt) },
-    { id: "perms", header: "Permissões", defaultVisible: false, cell: (c) => c.permissions.map((p) => PERM[p] ?? p).join(", ") || "-" },
+    { id: "sync", header: "Última sync", sortable: true, sortValue: (c) => c.lastSyncAt, cell: (c) => <span className="whitespace-nowrap text-sm text-muted-foreground">{syncing && syncId === c.id ? "Sincronizando..." : quando(c.lastSyncAt)}</span> },
+    { id: "criado", header: "Criado em", sortable: true, sortValue: (c) => c.createdAt, cell: (c) => <span className="whitespace-nowrap text-sm text-muted-foreground">{c.createdAt ? quando(c.createdAt) : "—"}</span> },
     ...(dono ? [{
-      id: "acoes", header: "Ações", cell: (c: ConexaoRow) => (
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setEditar(c)}><Pencil /> Editar</Button>
-          <form action={sincronizar}><input type="hidden" name="id" value={c.id} /><Button type="submit" variant="outline" size="sm"><RefreshCw /> Sincronizar</Button></form>
+      id: "acoes", header: "", cell: (c: ConexaoRow) => (
+        <div className="flex items-center justify-end gap-2">
           {reconectar(c)}
-          <RemoverButton id={c.id} nome={c.name} action={removerConexao} />
+          <PerfilMenu c={c} busy={syncing} onEdit={() => setEditar(c)} onSync={() => sync(c)} onDelete={() => setExcluir(c)} />
         </div>
       ),
     } satisfies Column<ConexaoRow>] : []),
@@ -93,11 +159,11 @@ export function ConexoesView({ rows, dono, erro }: { rows: ConexaoRow[]; dono: b
 
   return (
     <div className="space-y-6">
-      {erro && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{erro}</p>}
+      {aviso && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{aviso}</p>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] text-muted-foreground">{rows.length} {rows.length === 1 ? "perfil conectado" : "perfis conectados"}</p>
         <div className="flex flex-wrap items-center gap-3">
-          <Link href="/tutoriais/conectar-perfil" className={`${buttonVariants({ variant: "outline" })} h-8 w-[171px] font-medium`}><GraduationCap /> Tutorial de conexão</Link>
+          <Button variant="outline" onClick={() => setTutorial(true)} className="h-8 w-[171px] font-medium"><GraduationCap /> Tutorial de conexão</Button>
           <div className="flex h-8 rounded-[8px] bg-secondary" role="group" aria-label="Modo de exibição">
             {([["cards", "Cards", LayoutGrid], ["lista", "Lista", List]] as const).map(([id, label, Icon]) => (
               <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)} className={`inline-flex h-8 items-center gap-1.5 rounded-[8px] px-3.5 text-[14px] font-medium transition-colors ${view === id ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"}`}><Icon className="size-4" /> {label}</button>
@@ -108,7 +174,7 @@ export function ConexoesView({ rows, dono, erro }: { rows: ConexaoRow[]; dono: b
       </div>
 
       {!rows.length ? (
-        <EmptyState icon={Unplug} title="Nenhum perfil ainda" text="Conecte um perfil, um usuário do sistema ou um app para sincronizar contas e páginas." action={dono ? <Button onClick={() => setConectar({})}><Plus /> Adicionar perfil</Button> : undefined} />
+        <EmptyState icon={Building2} title="Nenhum perfil ainda" text="Conecte um perfil, um usuário do sistema ou um app para sincronizar contas e páginas." action={dono ? <Button onClick={() => setConectar({})}><Plus /> Adicionar perfil</Button> : undefined} />
       ) : view === "lista" ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
@@ -119,16 +185,9 @@ export function ConexoesView({ rows, dono, erro }: { rows: ConexaoRow[]; dono: b
                 {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
               </Select>
             </label>
-            <label className="relative">
-              <Tag className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />
-              <Select aria-label="Tipo" value={fTipo} onChange={(e) => setFTipo(e.target.value)} className={`${selectClass} pl-9`}>
-                <option value="">Todos os tipos</option>
-                {Object.entries(TIPO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </Select>
-            </label>
             <label className="relative ml-auto w-[300px] max-w-full">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />
-              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar perfil..." aria-label="Buscar perfil" className="h-9 w-full rounded-[8px] border border-input bg-secondary pl-9 pr-3 text-[14px] outline-none placeholder:text-subtle-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40" />
+              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nome, usuário ou email" aria-label="Buscar por nome, usuário ou email" className="h-9 w-full rounded-[8px] border border-input bg-secondary pl-9 pr-3 text-[14px] outline-none placeholder:text-subtle-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40" />
             </label>
           </div>
           <DataTable id="conexoes" columns={colunas} rows={shown} rowKey={(c) => c.id} />
@@ -144,23 +203,27 @@ export function ConexoesView({ rows, dono, erro }: { rows: ConexaoRow[]; dono: b
                   <p className="truncate text-xs text-subtle-foreground">{subnome(c)}</p>
                 </div>
                 <div className="flex flex-wrap justify-end gap-1.5">
-                  <Badge cls="bg-primary/15 text-primary">{TIPO[c.kind]}</Badge>
-                  <Badge cls={STATUS[c.status].cls}>{STATUS[c.status].label}</Badge>
+                  <Badge cls={selo}><IconId />{TIPO[c.kind]}</Badge>
+                  <Badge cls={cn(selo, STATUS[c.status].cls, "border-current/30")}>{STATUS[c.status].label}</Badge>
                 </div>
               </div>
               <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5"><Building2 className="size-3.5 text-primary" />{c.accounts} {c.accounts === 1 ? "conta de anúncio" : "contas de anúncio"}</span>
-                <span className="inline-flex items-center gap-1.5"><FileText className="size-3.5 text-primary" />{c.pages} {c.pages === 1 ? "page" : "pages"}</span>
+                <span className="inline-flex items-center gap-1.5"><Building2 className="size-3.5 text-primary" /><b className="font-medium">{c.accounts}</b> {c.accounts === 1 ? "conta de anúncio" : "contas de anúncio"}</span>
+                <span className="inline-flex items-center gap-1.5"><Boxes className="size-3.5 text-primary" /><b className="font-medium">{nApps(c)}</b> app</span>
+                <span className="inline-flex items-center gap-1.5"><FileText className="size-3.5 text-primary" /><b className="font-medium">{c.pages}</b> pages</span>
               </p>
               <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground"><Clock className="size-3.5" />Última sincronização: {quando(c.lastSyncAt)}</p>
               {c.lastError && <p className="mt-3 text-sm text-destructive">{c.lastError}</p>}
+              {dono && reconectar(c) && <div className="mt-3">{reconectar(c)}</div>}
               <div className="mb-4 mt-4 flex-1 border-t border-border" />
               {dono && (
-                <div className="flex items-center gap-2">
-                  <Button variant="outline" className="h-8 w-[178px] text-[12px] font-medium" onClick={() => setEditar(c)}><Pencil /> Editar</Button>
-                  <form action={sincronizar}><input type="hidden" name="id" value={c.id} /><Button type="submit" variant="outline" className="h-8 w-[178px] text-[12px] font-medium"><RefreshCw /> Sincronizar</Button></form>
-                  {reconectar(c)}
-                  <RemoverButton id={c.id} nome={c.name} action={removerConexao} />
+                <div className="flex flex-nowrap items-center gap-1.5">
+                  <Button variant="outline" className="h-8 flex-1 text-[12px] font-medium" onClick={() => setEditar(c)}><Pencil /> Editar</Button>
+                  <Button variant="outline" className="h-8 flex-1 text-[12px] font-medium" disabled={syncing} title="Sincronizar" onClick={() => sync(c)}>
+                    {syncing && syncId === c.id ? <><Loader2 className="animate-spin" /> Sincronizando...</> : <><RefreshCw /> Sincronizar</>}
+                  </Button>
+                  <Link href={pixelsHref(c)} aria-label="Pixels" title="Pixels" className={cn(buttonVariants({ variant: "outline", size: "icon-sm" }), "h-8 w-9")}><Target /></Link>
+                  <Button variant="outline" size="icon-sm" aria-label="Excluir perfil" title="Excluir perfil" onClick={() => setExcluir(c)} className="h-8 w-9 border-destructive/40 text-destructive hover:bg-destructive/15"><Trash2 /></Button>
                 </div>
               )}
             </li>
@@ -173,8 +236,11 @@ export function ConexoesView({ rows, dono, erro }: { rows: ConexaoRow[]; dono: b
         <OnboardingVideo className="w-[476px] max-w-full" />
       </div>
 
-      <ConectarModal preset={conectar} onClose={() => setConectar(null)} onDone={() => { setConectar(null); router.refresh(); }} />
-      <EditarModal c={editar} permLabel={(p) => PERM[p] ?? p} onClose={() => setEditar(null)} onDone={() => { setEditar(null); router.refresh(); }} onReconectar={(c) => { setEditar(null); setConectar({ kind: c.kind, businessId: c.businessId ?? "", appId: c.appId ?? "" }); }} />
+      <ConectarModal preset={conectar} onClose={() => setConectar(null)} onDone={() => { setConectar(null); router.refresh(); }} onTutorial={() => { setConectar(null); setTutorial(true); }} />
+      {editar && <EditarModal key={editar.id} c={editar} permLabel={(p) => PERM[p] ?? p} onClose={() => setEditar(null)} onDone={() => { setEditar(null); router.refresh(); }} onToken={(c) => { setEditar(null); setToken(c); }} />}
+      {token && <AtualizarToken key={token.id} c={token} onClose={() => setToken(null)} onDone={() => { setToken(null); router.refresh(); }} />}
+      <ExcluirModal c={excluir} onClose={() => setExcluir(null)} />
+      <TutorialConexao open={tutorial} nome={nome} onClose={() => setTutorial(false)} onConectado={() => router.refresh()} />
     </div>
   );
 }

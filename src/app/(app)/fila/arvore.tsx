@@ -1,8 +1,8 @@
 "use client";
 import { Dialog } from "@base-ui/react/dialog";
 import { Popover } from "@base-ui/react/popover";
-import { AlertCircle, Copy, ExternalLink, X } from "lucide-react";
-import { IconAlertCircle, IconArrowsMaximize, IconArrowsMinimize, IconBrowserCheck, IconBuildingStore, IconChevronDown, IconChevronRight, IconCopy, IconFolder, IconLayoutGrid } from "@/components/icons/tabler";
+import { X } from "lucide-react";
+import { IconAlertCircle, IconArrowsMaximize, IconArrowsMinimize, IconBrowserCheck, IconBuildingStore, IconChevronDown, IconChevronRight, IconCopy, IconExternalLink, IconFolder, IconLayoutGrid } from "@/components/icons/tabler";
 import { useState } from "react";
 import { Dica } from "@/components/dica";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -110,9 +110,9 @@ export function Arvore({ items }: { items: ItemArvore[] }) {
                 <p className="mt-0.5 break-all font-mono text-[10px] text-muted-foreground">{n.fbId}</p>
               </div>
               <div className="mt-2 grid grid-cols-3 gap-1">
-                <button type="button" className={acao} onClick={() => void copyText(n.fbId!, "ID copiado!")}><Copy />Copiar ID</button>
-                <button type="button" className={acao} onClick={() => void copyText(linkDe(n), "URL copiada!")}><Copy />Copiar link</button>
-                <a href={linkDe(n)} target="_blank" rel="noopener noreferrer" className={acao}><ExternalLink />Abrir em outra guia</a>
+                <button type="button" className={acao} onClick={() => void copyText(n.fbId!, "ID copiado!")}><IconCopy />Copiar ID</button>
+                <button type="button" className={acao} onClick={() => void copyText(linkDe(n), "URL copiada!")}><IconCopy />Copiar link</button>
+                <a href={linkDe(n)} target="_blank" rel="noopener noreferrer" className={acao}><IconExternalLink />Abrir em outra guia</a>
               </div>
             </Acoes>
           ) : (
@@ -133,8 +133,8 @@ export function Arvore({ items }: { items: ItemArvore[] }) {
                   </div>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-1">
-                  <button type="button" className={acao} onClick={() => void copyText(n.page!.name, "Nome copiado!")}><Copy />Copiar nome</button>
-                  <button type="button" className={acao} onClick={() => void copyText(n.page!.id, "ID copiado!")}><Copy />Copiar ID</button>
+                  <button type="button" className={acao} onClick={() => void copyText(n.page!.name, "Nome copiado!")}><IconCopy />Copiar nome</button>
+                  <button type="button" className={acao} onClick={() => void copyText(n.page!.id, "ID copiado!")}><IconCopy />Copiar ID</button>
                 </div>
               </Acoes>
             </span>
@@ -199,7 +199,7 @@ export function Arvore({ items }: { items: ItemArvore[] }) {
                 </span>
               </Dialog.Title>
               <section className="space-y-2">
-                <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"><AlertCircle className="size-3.5 text-[#fbbf24]" />O que deu errado</h3>
+                <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"><IconAlertCircle className="size-3.5 text-[#fbbf24]" />O que deu errado</h3>
                 {/* com texto amigável: ele em destaque e a mensagem crua abaixo, menor e apagada */}
                 <div className="space-y-2 rounded-md border border-border bg-card/50 p-3">
                   {amigavel && <p className="text-sm font-medium text-foreground">{amigavel}</p>}

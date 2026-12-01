@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { accentOf, exportRows, formatDuration, inTab, progressSegments, relativeTime, summarizeItems } from "@/lib/fila";
-import { tabOf } from "@/lib/fila";
+import { falhaTotal, filtrarExport, resumoRows, tabOf, type FiltroExport, type LoteExport } from "@/lib/fila";
 
 describe("fila", () => {
   it("agrupa status em abas", () => {
@@ -25,7 +25,7 @@ describe("fila", () => {
     expect(r[1][6]).toBe("Rate Limited");
   });
   it("duração e tempo relativo em pt-BR", () => {
-    expect([0, 19_000, 125_000, 3_600_000, 3_780_000].map(formatDuration)).toEqual(["0s", "19s", "2min 5s", "1h", "1h 3min"]);
+    expect([0, 19_000, 125_000, 3_600_000, 3_780_000].map(formatDuration)).toEqual(["0s", "19s", "2m 5s", "1h 0m", "1h 3m"]);
     const now = Date.parse("2026-11-22T12:00:00Z");
     expect(["2026-11-22T11:59:40Z", "2026-11-22T11:55:00Z", "2026-11-22T10:00:00Z", "2026-11-20T12:00:00Z", "2026-11-21T11:00:00Z"].map((d) => relativeTime(d, now)))
       .toEqual(["há menos de um minuto", "há 5 minutos", "há cerca de 2 horas", "há 2 dias", "há 1 dia"]);
@@ -48,5 +48,39 @@ describe("fila", () => {
     expect(summarizeItems([]).durationMs).toBeNull();
     expect(summarizeItems([{ ad_account_id: "a", level: "ad", status: "failed", error_kind: "invalido", started_at: null }]).kinds).toEqual(["outro"]);
     expect(accentOf("partial")).toBe("border-l-amber-500");
+  });
+});
+
+const lote = (o: Partial<LoteExport>): LoteExport => ({
+  id: "abc12345-0000", name: "Lote", status: "done", total: 3, done: 3, failed: 0, createdAt: "2026-11-10T12:00:00Z", publishedAt: "2026-11-10T12:05:00Z",
+  endedAt: "2026-11-10T12:09:00Z", deleted: false, connectionName: "Perfil Um", accounts: "Conta Loja 123", accountIds: ["a"], levels: { ad: { done: 1, total: 1 } }, ...o,
+});
+const F: FiltroExport = { de: "", ate: "", data: "criacao", perfil: "", conta: "", nome: "", id: "", status: [], resultado: "todos", lixeira: false };
+
+describe("exportar filas", () => {
+  it("Falha Total: terminado, com anúncios planejados e nenhum criado", () => {
+    expect(falhaTotal("partial", { done: 0, total: 2 })).toBe(true);
+    expect(falhaTotal("running", { done: 0, total: 2 })).toBe(false);
+    expect(falhaTotal("done", { done: 0, total: 0 })).toBe(false);
+  });
+  it("filtra por texto, ID, status, resultado, lixeira e período", () => {
+    const a = lote({ id: "aaa1", name: "Black Friday" });
+    const b = lote({ id: "bbb2", status: "partial", failed: 2, done: 1, levels: { ad: { done: 0, total: 2 } }, deleted: true });
+    const c = lote({ id: "ccc3", status: "draft", createdAt: "2026-11-20T12:00:00Z", connectionName: "Outro" });
+    const ids = (f: Partial<FiltroExport>) => filtrarExport([a, b, c], { ...F, ...f }).map((j) => j.id);
+    expect(ids({})).toEqual(["aaa1", "ccc3"]);
+    expect(ids({ lixeira: true })).toEqual(["aaa1", "bbb2", "ccc3"]);
+    expect(ids({ nome: "friday", perfil: "perfil um", conta: "loja" })).toEqual(["aaa1"]);
+    expect(ids({ id: "CC" })).toEqual(["ccc3"]);
+    expect(ids({ status: ["DRAFT"] })).toEqual(["ccc3"]);
+    expect(ids({ lixeira: true, status: ["COMPLETED"], resultado: "falha_total" })).toEqual(["bbb2"]);
+    expect(ids({ lixeira: true, resultado: "sem_falhas" })).toEqual(["aaa1", "ccc3"]);
+    expect(ids({ de: "2026-11-15" })).toEqual(["ccc3"]);
+    expect(ids({ ate: "2026-11-10", data: "conclusao" })).toEqual(["aaa1"]); // rascunho não tem conclusão
+  });
+  it("Modo B: 1 linha por lote", () => {
+    const r = resumoRows([lote({})]);
+    expect(r).toHaveLength(2);
+    expect(r[1].slice(0, 8)).toEqual(["Lote", "abc12345-0000", "COMPLETED", "Perfil Um", 1, 3, 3, 0]);
   });
 });

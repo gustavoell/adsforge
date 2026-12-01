@@ -1,109 +1,267 @@
 "use client";
-import { ChevronDown, Circle, RefreshCw, Search, User, Users } from "lucide-react";
+import { AlertDialog } from "@base-ui/react/alert-dialog";
+import { Popover } from "@base-ui/react/popover";
+import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition, type ReactNode } from "react";
+import { useMemo, useState, useTransition, type ReactElement, type ReactNode } from "react";
+import { toast } from "sonner";
 import { sincronizarTodas } from "@/app/(app)/contas/actions";
-import { DataTable, type Column } from "@/components/app/data-table";
-import { Button } from "@/components/ui/button";
+import { Facebook } from "@/components/app/facebook-icon";
 import { Select } from "@/components/app/select";
+import { Dica } from "@/components/dica";
+import { IconCopy, IconExternalLink, IconEye, IconFilter, IconSearch, IconTrash } from "@/components/icons/tabler";
+import { IconBrandPagekit, IconCloudDownload, IconHelpCircle, IconShieldLock } from "./icones";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { apagarPaginas } from "./actions";
+import { casaStatus, STATUS_OPCOES } from "./logica";
+import { Tabela, type Coluna } from "./tabela";
 
 export type PaginaRow = {
   id: string; fbId: string; name: string; picture: string | null; canAdvertise: boolean; ig: string | null;
   connectionId: string; connection: string; access: "BM" | "Perfil";
 };
 
-const pill = (tone: string, text: string) => <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{text}</span>;
+const selo = "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium";
+// dica de duas linhas da referência: título 12/500 e explicação 12/400 logo abaixo
+const dica2 = (titulo: string, texto: string) => <><p className="font-medium">{titulo}</p><p className="mt-1 opacity-70">{texto}</p></>;
 
 function SelectBtn({ label, w, icon, value, onChange, children }: { label: string; w: string; icon: ReactNode; value: string; onChange: (v: string) => void; children: ReactNode }) {
   return (
     <label className={`relative ${w}`}>
-      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">{icon}</span>
-      <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="h-9 w-full rounded-[8px] border border-input bg-secondary pl-9 pr-3 text-[14px] outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40">{children}</Select>
+      <span className="pointer-events-none absolute left-3 top-1/2 z-[1] -translate-y-1/2 text-muted-foreground">{icon}</span>
+      <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="h-9 w-full rounded-[8px] border border-input bg-input/30 pl-9 pr-3 text-[14px] outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50">{children}</Select>
     </label>
   );
 }
 
-export function PaginasView({ rows, dono }: { rows: PaginaRow[]; dono: boolean }) {
+// ícone da linha (Facebook / olho) que abre, em cima, "Abrir em nova aba" e "Copiar URL" do link
+function LinkPop({ url, label, children }: { url: string; label: string; children: ReactElement }) {
+  const item = "size-8 p-0";
+  return (
+    <Popover.Root>
+      <Popover.Trigger render={<Button variant="ghost" aria-label={label} className="size-8 p-0 data-[popup-open]:bg-accent/50" />}>{children}</Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="top" sideOffset={4} className="z-50">
+          <Popover.Popup className="flex w-auto origin-[var(--transform-origin)] gap-0.5 rounded-[8px] border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none transition-[opacity,scale,translate] duration-150 ease-[ease] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-2 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+            <Dica delay={200} text="Abrir em nova aba">
+              <Button variant="ghost" aria-label="Abrir em nova aba" className={item} onClick={() => window.open(url, "_blank", "noopener,noreferrer")}><IconExternalLink className="size-4" /></Button>
+            </Dica>
+            <Dica delay={200} text="Copiar URL">
+              <Button
+                variant="ghost" aria-label="Copiar URL" className={item}
+                onClick={() => navigator.clipboard.writeText(url).then(() => toast.success("URL copiada!"), () => toast.error("Não foi possível copiar a URL"))}
+              ><IconCopy className="size-4" /></Button>
+            </Dica>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+// confirmação no padrão AlertDialog da referência (o mesmo da Fila)
+function Confirmar({ open, onOpenChange, titulo, texto, sim, perigo, onSim }: { open: boolean; onOpenChange: (o: boolean) => void; titulo: string; texto: ReactNode; sim: string; perigo?: boolean; onSim: () => void }) {
+  return (
+    <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
+      <AlertDialog.Portal>
+        <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-200 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[10px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          <div className="flex flex-col gap-2 text-center sm:text-left">
+            <AlertDialog.Title className="text-lg font-semibold">{titulo}</AlertDialog.Title>
+            <AlertDialog.Description className="text-sm text-muted-foreground">{texto}</AlertDialog.Description>
+          </div>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <AlertDialog.Close render={<Button variant="outline" />}>Cancelar</AlertDialog.Close>
+            <AlertDialog.Close render={<Button className={cn(perigo && "bg-red-600 text-white hover:bg-red-700")} />} onClick={onSim}>{sim}</AlertDialog.Close>
+          </div>
+        </AlertDialog.Popup>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  );
+}
+
+export function PaginasView({ rows, perfis, dono }: { rows: PaginaRow[]; perfis: { id: string; name: string }[]; dono: boolean }) {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [origem, setOrigem] = useState("");
+  const [sel, setSel] = useState<string[]>([]);
+  const [conf, setConf] = useState<"" | "buscar" | "apagar">("");
   const [syncing, start] = useTransition();
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const conexoes = useMemo(() => [...new Map(rows.map((r) => [r.connectionId, r.connection]))], [rows]);
+  const [apagando, startApagar] = useTransition();
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
     return rows.filter((r) =>
-      (!t || `${r.name} ${r.fbId}`.toLowerCase().includes(t)) &&
-      (!status || (status === "sim") === r.canAdvertise) && (!origem || r.connectionId === origem));
+      (!t || `${r.name} ${r.fbId}`.toLowerCase().includes(t)) && casaStatus(status, r.canAdvertise) && (!origem || r.connectionId === origem));
   }, [rows, q, status, origem]);
+  // "deste perfil": o escolhido em Origem; sem escolha, todos os perfis com páginas
+  const alvoApagar = origem ? [origem] : [...new Set(rows.map((r) => r.connectionId))];
+  const nApagar = rows.filter((r) => alvoApagar.includes(r.connectionId)).length;
 
-  const colunas: Column<PaginaRow>[] = [
+  const buscar = () => start(async () => {
+    const id = toast.loading("Importando páginas...");
+    const r = await sincronizarTodas();
+    if (r.ok) toast.success(r.msg, { id, duration: 5000 });
+    else toast.error(r.error, { id, duration: 10000 });
+    router.refresh();
+  });
+  const apagar = () => startApagar(async () => {
+    const id = toast.loading("Removendo páginas...");
+    const r = await apagarPaginas(alvoApagar);
+    if (r.ok) { toast.success(`${r.apagadas} páginas removidas`, { id }); setSel([]); }
+    else toast.error(r.error, { id });
+    router.refresh();
+  });
+
+  const fbUrl = (r: PaginaRow) => `https://facebook.com/${r.fbId}`;
+  const colunas: Coluna<PaginaRow>[] = [
     {
-      id: "pagina", header: "Página", sortable: true, sortValue: (r) => r.name,
+      id: "pagina", header: "Página", sortValue: (r) => r.name, size: 320, min: 200, max: 450,
       cell: (r) => (
-        // 296px da referência; em 1366 com o menu aberto encolhe (as outras colunas somam ~1100px) para a Origem caber sem rolar
-        <div className="flex w-[clamp(220px,calc(100vw-1100px),296px)] items-center gap-3 py-1.5">
+        <div className="flex max-w-[320px] items-center gap-3">
           {r.picture
             // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={r.picture} alt="" loading="lazy" className="size-9 shrink-0 rounded-full object-cover" />
-            : <span className="bg-brand flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white">{r.name.slice(0, 1).toUpperCase()}</span>}
-          <div className="min-w-0"><div className="truncate font-semibold">{r.name}</div><div className="text-[11px] text-muted-foreground">ID: {r.fbId}</div></div>
+            ? <img src={r.picture} alt="" loading="lazy" className="size-8 shrink-0 rounded-full object-cover" />
+            : <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-medium text-primary">{r.name.slice(0, 1).toUpperCase()}</span>}
+          <div className="min-w-0">
+            <div className="truncate text-sm font-medium" title={r.name}>{r.name}</div>
+            <div className="mt-0.5 truncate text-[11px] text-muted-foreground">ID: {r.fbId}</div>
+          </div>
         </div>
       ),
     },
     {
-      id: "status", header: "Status", sortable: true, sortValue: (r) => Number(r.canAdvertise),
-      cell: (r) => r.canAdvertise ? pill("bg-emerald-500/15 text-emerald-400", "• Apta para anunciar") : pill("bg-muted text-muted-foreground", "• Sem acesso a anúncios"),
+      id: "status", header: "Status", sortValue: (r) => Number(r.canAdvertise), size: 220, min: 120, max: 320,
+      cell: (r) => r.canAdvertise
+        ? (
+          <Dica delay={300} className="max-w-[280px] text-center" text={dica2("O status desta página nunca foi verificado", "O AdsForge ainda não confirmou a saúde desta página com o Facebook. Isso não impede anunciar com ela.")}>
+            <span className={`${selo} cursor-help border-muted-foreground/20 bg-muted/50 text-muted-foreground`}><IconHelpCircle className="size-3" />Não verificado</span>
+          </Dica>
+        )
+        : <span className={`${selo} border-amber-500/20 bg-amber-500/10 text-amber-500`}><IconShieldLock className="size-3" />Sem permissão de anunciante</span>,
     },
-    { id: "ig", header: "Instagram", sortable: true, sortValue: (r) => r.ig, cell: (r) => r.ig ?? <span className="text-muted-foreground">Não ligado</span> },
-    { id: "acesso", header: "Tipo de Acesso", sortable: true, sortValue: (r) => r.access, cell: (r) => pill(r.access === "Perfil" ? "bg-violet-500/15 text-violet-400" : "bg-primary/15 text-primary", r.access) },
     {
-      id: "conexao", header: "Origem / Acesso", sortable: true, sortValue: (r) => r.connection,
-      cell: (r) => <span className="inline-flex items-center gap-2"><User className="size-4 text-muted-foreground" />{r.connection}</span>,
+      id: "acesso", header: "Tipo de Acesso", sortValue: (r) => r.access, size: 100, min: 80, max: 120,
+      cell: (r) => {
+        const cor = r.access === "Perfil" ? "border-purple-500/20 bg-purple-500/10 text-purple-500" : "border-blue-500/20 bg-blue-500/10 text-blue-500";
+        const s = <span className={`${selo} cursor-help ${cor}`}><span className={`size-1.5 animate-pulse rounded-full ${r.access === "Perfil" ? "bg-purple-500" : "bg-blue-500"}`} />{r.access}</span>;
+        // texto da dica do selo BM não foi visto na referência: sem dica
+        return r.access === "Perfil" ? <Dica delay={300} className="max-w-[280px] text-center" text={dica2("Acesso via Perfil", "Acesso administrativo direto pelo seu perfil pessoal do Facebook")}>{s}</Dica> : s;
+      },
     },
-    { id: "origem", header: "Origem", cell: () => pill("bg-secondary", "API") },
+    {
+      id: "conexao", header: "Origem / Acesso", menu: "Nome do Perfil", sortValue: (r) => r.connection, size: 200, min: 150, max: 300,
+      cell: (r) => (
+        <Dica delay={300} text="Perfil do Facebook que tem acesso a esta página">
+          <span className="flex cursor-help items-center gap-2">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#1877F2]/10"><Facebook className="size-3.5 text-[#1877F2]" /></span>
+            <span className="text-sm break-words" title={r.connection}>{r.connection}</span>
+          </span>
+        </Dica>
+      ),
+    },
+    {
+      id: "origem", header: "Origem", size: 120, min: 100, max: 160,
+      cell: () => (
+        <Dica delay={300} text="Importada via Facebook API (pode ter limitações)">
+          <span className={`${selo} cursor-help border-blue-500/20 bg-blue-500/10 text-blue-500`}><IconCloudDownload className="size-3" />API</span>
+        </Dica>
+      ),
+    },
+    // opcional da referência ("IG @"), escondida por padrão
+    { id: "ig", header: "IG @", defaultVisible: false, sortValue: (r) => r.ig, cell: (r) => <span className="text-sm text-muted-foreground">{r.ig ?? "—"}</span> },
+    {
+      id: "acoes", header: "", fixa: true, size: 170,
+      cell: (r) => (
+        // aparece no hover da linha; fica à vista com foco por teclado ou com o popover aberto
+        <div className="flex justify-end gap-1 pr-1 opacity-0 transition-opacity group-hover/linha:opacity-100 focus-within:opacity-100 has-[[data-popup-open]]:opacity-100">
+          <LinkPop url={fbUrl(r)} label="Página no Facebook"><Facebook className="size-4 text-[#1877F2]" /></LinkPop>
+          <LinkPop url={`https://business.facebook.com/latest/home?asset_id=${r.fbId}`} label="Página no Meta Business Suite"><IconEye className="size-4" /></LinkPop>
+        </div>
+      ),
+    },
   ];
 
-  return (
-    <div>
-      <section className="rounded-2xl border border-border bg-card p-6">
-        <h1 className="sr-only">Páginas</h1>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[12px] text-muted-foreground">{rows.length} {rows.length === 1 ? "página" : "páginas"}</p>
-          {dono && (
-            <Button
-              variant="outline" className="w-[135px]" disabled={syncing}
-              onClick={() => start(async () => { setMsg(null); const r = await sincronizarTodas(); setMsg({ ok: r.ok, text: r.ok ? r.msg : r.error }); router.refresh(); })}
-            ><RefreshCw className={syncing ? "animate-spin" : ""} /> Buscar via API</Button>
-          )}
-        </div>
-        <div role="tablist" className="mt-5">
-          <button type="button" role="tab" aria-selected className="h-8 w-[139px] rounded-[8px] bg-primary text-[14px] font-medium text-primary-foreground">Todas as páginas</button>
-        </div>
-        <div className="mt-4 space-y-4">
-          {msg && <p role={msg.ok ? "status" : "alert"} className={`rounded-lg p-3 text-sm ${msg.ok ? "bg-emerald-500/10 text-emerald-400" : "bg-destructive/10 text-destructive"}`}>{msg.text}</p>}
-          <div className="flex flex-wrap items-center gap-3">
-            <SelectBtn label="Status" w="w-[180px]" icon={<Circle className="size-4" />} value={status} onChange={setStatus}>
-              <option value="">Todos os status</option>
-              <option value="sim">Aptas para anunciar</option>
-              <option value="nao">Sem acesso a anúncios</option>
-            </SelectBtn>
-            <SelectBtn label="Origem" w="w-[200px]" icon={<Users className="size-4" />} value={origem} onChange={setOrigem}>
-              <option value="">Todas as origens</option>
-              {conexoes.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
-            </SelectBtn>
-            <label className="relative ml-auto w-[250px] max-w-full">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />
-              <input
-                type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar página..." aria-label="Buscar página"
-                className="h-9 w-full rounded-[8px] border border-input bg-secondary pl-9 pr-3 text-[14px] outline-none transition-colors placeholder:text-subtle-foreground hover:border-white/15 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40"
-              />
-            </label>
-          </div>
-          <DataTable id="paginas" columns={colunas} rows={shown} rowKey={(r) => r.id} selectable empty="Nenhuma página encontrada." />
-        </div>
-      </section>
+  const escolhidas = rows.filter((r) => sel.includes(r.id));
+  const barra = escolhidas.length > 0 && (
+    <div className="flex flex-wrap items-center gap-1">
+      <span role="status" className="text-xs font-medium text-primary">{escolhidas.length} selecionados</span>
+      <Button variant="ghost" className="h-6 px-2 text-xs" onClick={() => setSel([])}>Limpar</Button>
+      <Button variant="outline" className="h-7 px-2.5 text-xs text-blue-600 hover:text-blue-600" onClick={() => escolhidas.forEach((r) => window.open(fbUrl(r), "_blank", "noopener,noreferrer"))}>
+        <IconExternalLink className="mr-1 size-3" />Abrir no Facebook ({escolhidas.length})
+      </Button>
     </div>
+  );
+
+  return (
+    // altura da tela: o corpo da tabela rola dentro do cartão com o cabeçalho e os paginadores à vista (radius-2xl do AdsForge é 14, a referência usa 16)
+    <section className="flex h-[calc(100svh-112px)] min-h-[480px] flex-col overflow-x-hidden rounded-[16px] border border-border bg-card shadow-sm">
+      <h1 className="sr-only">Páginas</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/30 px-6 py-3">
+        <p className="min-w-0 text-xs text-muted-foreground">{shown.length} de {rows.length} páginas</p>
+        {dono && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Dica text="Re-importar páginas de todas as contas via API do Facebook">
+              <Button variant="outline" className="h-9 gap-2 px-2.5" disabled={syncing} onClick={() => (rows.length ? setConf("buscar") : buscar())}>
+                {syncing ? <Loader2 className="size-4 animate-spin" /> : <IconCloudDownload className="size-4" />}Buscar via API
+              </Button>
+            </Dica>
+            {rows.length > 0 && (
+              <Dica text="Remover todas as páginas deste perfil">
+                <Button
+                  variant="outline" disabled={apagando} onClick={() => setConf("apagar")}
+                  className="h-9 gap-2 border-red-500/20 px-2.5 text-red-500 hover:bg-red-500/10"
+                ><IconTrash className="size-4" />Deletar Todas</Button>
+              </Dica>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="border-b border-border px-6 py-3">
+        <div role="tablist" className="flex items-center gap-2">
+          <button type="button" role="tab" aria-selected className="inline-flex h-8 cursor-pointer items-center justify-center rounded-[8px] bg-primary px-3 text-sm font-medium text-primary-foreground transition-[color,box-shadow] hover:bg-primary/90">Todas as fanpages</button>
+        </div>
+      </div>
+      <div className="border-b border-border bg-muted/20 px-6 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SelectBtn label="Status" w="w-[180px]" icon={<IconFilter className="size-4" />} value={status} onChange={setStatus}>
+            <option value="">Todos os Status</option>
+            {STATUS_OPCOES.map((o) => <option key={o.value} value={o.value}><span className="flex items-center gap-2"><span className={`size-2 shrink-0 rounded-full ${o.dot}`} />{o.label}</span></option>)}
+          </SelectBtn>
+          <SelectBtn label="Origem" w="w-[200px]" icon={<Facebook className="size-4" />} value={origem} onChange={setOrigem}>
+            <option value="">Todas as Origens</option>
+            {perfis.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </SelectBtn>
+          <label className="relative w-full sm:ml-auto sm:w-auto">
+            <IconSearch className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar página..." aria-label="Buscar página"
+              className="h-9 w-full rounded-[8px] border border-input bg-input/30 py-1 pr-3 pl-9 text-sm shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:w-[250px]"
+            />
+          </label>
+        </div>
+      </div>
+      <Tabela
+        id="paginas" columns={colunas} rows={shown} rowKey={(r) => r.id} selected={sel} onSelectedChange={setSel} barra={barra}
+        empty={(
+          <div className="flex flex-col items-center justify-center gap-3 text-muted-foreground">
+            <IconBrandPagekit className="size-8 text-muted-foreground/50" />
+            <div className="text-center">
+              <p className="text-sm font-medium">Nenhuma página encontrada</p>
+              <p className="text-xs">Tente ajustar os filtros ou criar um novo item</p>
+            </div>
+          </div>
+        )}
+      />
+      <Confirmar
+        open={conf === "buscar"} onOpenChange={(o) => !o && setConf("")} sim="Buscar via API" onSim={buscar}
+        titulo="Buscar páginas via API?" texto="As páginas de todos os perfis serão importadas de novo pela API do Facebook."
+      />
+      <Confirmar
+        open={conf === "apagar"} onOpenChange={(o) => !o && setConf("")} sim="Deletar Todas" perigo onSim={apagar}
+        titulo="Deletar todas as páginas?" texto={`${nApagar} ${nApagar === 1 ? "página será removida" : "páginas serão removidas"} do AdsForge. Elas voltam no próximo Buscar via API se o perfil ainda tiver acesso.`}
+      />
+    </section>
   );
 }

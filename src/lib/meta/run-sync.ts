@@ -1,6 +1,6 @@
 import "server-only";
 import { logActivity } from "@/lib/activity";
-import { MetaError } from "./client";
+import { mensagemMeta } from "./erros";
 import { supabaseStore } from "./store";
 import { syncConnection } from "./sync";
 
@@ -11,7 +11,7 @@ export async function syncAndLog(id: string): Promise<string | undefined> {
     await logActivity({ action: "conexao.sincronizar", targetType: "connection", targetId: id, result: "ok", detail: r });
     return undefined;
   } catch (e) {
-    const erro = e instanceof MetaError ? e.userMessage : "Falha inesperada na sincronização.";
+    const erro = mensagemMeta(e, "Falha inesperada na sincronização.");
     await logActivity({ action: "conexao.sincronizar", targetType: "connection", targetId: id, result: "erro", detail: { erro } });
     return erro;
   }

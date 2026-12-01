@@ -31,6 +31,7 @@ describe("buildItemRows", () => {
 describe("accountBlock", () => {
   const ok = { connection_id: "c", status: "ativa" };
   it("libera conta ativa, conectada e permitida", () => expect(accountBlock(ok, true)).toBeNull());
+  it("conta não atualizada (sumiu) não bloqueia, como na referência", () => expect(accountBlock({ ...ok, status: "sumiu" }, true)).toBeNull());
   it("bloqueia sem conexão, status diferente de ativa e sem permissão", () => {
     expect(accountBlock({ ...ok, connection_id: null }, true)).toBe("Sem conexão");
     expect(accountBlock({ ...ok, status: "desativada" }, true)).toContain("desativada");

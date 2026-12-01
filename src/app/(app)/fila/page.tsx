@@ -31,7 +31,7 @@ export default async function FilaPage({ searchParams }: { searchParams: Promise
   };
   const [pend, run, done, fail, , { data: accts }, { data: conns }] = await Promise.all([
     count("pending"), count("running"), count("done"), count("failed"), allItems(),
-    sb.from("ad_accounts").select("id,name,nickname,connection_id"),
+    sb.from("ad_accounts").select("id,name,nickname,connection_id,fb_account_id"),
     sb.from("connections").select("id,name,kind"),
   ]);
   const acct = new Map((accts ?? []).map((a) => [a.id as string, a]));
@@ -51,12 +51,12 @@ export default async function FilaPage({ searchParams }: { searchParams: Promise
     };
     return {
       id: j.id, name: j.name, status: j.status, total: j.total, done: j.done, failed: j.failed, createdAt: j.created_at, publishedAt: j.publishing_at, stuck: isStuckPublishing(j.status, j.publishing_at),
-      accounts: accs.map((a) => `${a!.name}${a!.nickname ? ` ${a!.nickname}` : ""}`).join(" "), accountIds: sum.accountIds,
+      accounts: accs.map((a) => `${a!.name}${a!.nickname ? ` ${a!.nickname}` : ""} ${a!.fb_account_id ?? ""}`).join(" "), accountIds: sum.accountIds,
       mine: me.role === "dono" || (me.role === "gestor" && j.created_by === me.userId),
       // filtro Tipo (CBO/ABO): com campanha existente vale o tipo dela
       deleted: !!j.deleted_at, existing: !!cfg.existingCampaign, bid: cfg.bidStrategy ?? null, budgetMode: cfg.existingCampaign?.budgetMode ?? cfg.budget?.mode ?? null,
       connectionIds: cids, connectionName: (c?.name as string) ?? null, connectionKind: (c?.kind as string) ?? null,
-      levels: sum.levels, pages: sum.pages, kinds: sum.kinds, durationMs: sum.durationMs,
+      levels: sum.levels, pages: sum.pages, kinds: sum.kinds, durationMs: sum.durationMs, endedAt: sum.endedAt,
       // resumo para a aba Configuração do painel
       cfg: {
         objective: cfg.objective ?? null, budget: cfg.budget?.amount ?? null, campaigns: cfg.campaignCount ?? null, adsetsPerCampaign: cfg.adSetsPerCampaign ?? null,

@@ -28,9 +28,11 @@ function useMounted(open: boolean) {
  * `bare`: janela da referência sem as linhas de cabeçalho e rodapé (p-6, gap 16, título 18/600, botões à direita).
  */
 export function Modal({
-  open, onClose, title, className, steps, step = 0, onBack, onNext, nextDisabled, finishLabel, onFinish, finishDisabled, busy, error, bare, cancelLabel = "Cancelar", children,
+  open, onClose, title, className, steps, step = 0, onBack, onNext, nextDisabled, finishLabel, onFinish, finishDisabled, busy, error, bare, cancelLabel = "Cancelar", semCancelar, alerta, children,
 }: {
   open: boolean; onClose: () => void; title: ReactNode; className?: string; steps?: ModalStep[]; step?: number; bare?: boolean; cancelLabel?: string;
+  /** `bare`: sem o botão Cancelar (fecha pelo X, Esc ou fora) */ semCancelar?: boolean;
+  /** `bare`: confirmação da referência (alertdialog sem X, foco inicial no Cancelar) */ alerta?: boolean;
   onBack?: () => void; onNext?: () => void; nextDisabled?: boolean;
   finishLabel: string; onFinish: () => void; finishDisabled?: boolean; busy?: boolean; error?: string | null; children: ReactNode;
 }) {
@@ -75,19 +77,20 @@ export function Modal({
     <div className={cn("fixed inset-0 z-50 flex items-center justify-center p-4", open ? "animate-in fade-in-0 duration-200" : "animate-out fade-out-0 fill-mode-forwards duration-150")}>
       <div className="absolute inset-0 bg-black/50" onClick={() => !busy && onClose()} />
       <div
-        ref={box} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={onKeyDown}
+        ref={box} role={alerta ? "alertdialog" : "dialog"} aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={onKeyDown}
         className={cn("relative flex max-h-[90vh] w-full overflow-hidden border border-border bg-background shadow-lg outline-none", bare ? "rounded-[14px]" : "rounded-xl", className ?? "max-w-3xl", open ? "animate-in fade-in-0 zoom-in-95 duration-200" : "animate-out fade-out-0 zoom-out-95 duration-200")}
       >
         {bare ? (
           <div className="flex min-w-0 flex-1 flex-col gap-4 p-6">
             <h2 id={titleId} className="flex items-center gap-2 pr-6 text-lg font-semibold leading-none">{title}</h2>
-            <div className="min-h-0 overflow-y-auto">{children}</div>
+            {/* -m-1 p-1: o anel de foco de 3px dos campos w-full não é cortado pela rolagem */}
+            <div className="-m-1 min-h-0 overflow-y-auto p-1">{children}</div>
             {erro}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              {!soLeitura && <Button variant="outline" onClick={onClose} disabled={busy}>{cancelLabel}</Button>}
+              {!soLeitura && !semCancelar && <Button variant="outline" data-autofocus={alerta || undefined} onClick={onClose} disabled={busy}>{cancelLabel}</Button>}
               <Button onClick={onFinish} disabled={busy || finishDisabled}>{busy ? "Aguarde..." : finishLabel}</Button>
             </div>
-            <button type="button" aria-label="Fechar" onClick={onClose} disabled={busy} className="absolute right-4 top-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 disabled:pointer-events-none"><X className="size-4" /></button>
+            {!alerta && <button type="button" aria-label="Fechar" onClick={onClose} disabled={busy} className="absolute right-4 top-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 disabled:pointer-events-none"><X className="size-4" /></button>}
           </div>
         ) : (<>
         {steps && (

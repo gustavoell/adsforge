@@ -93,3 +93,33 @@ export const IconWifi = (p: P) => <svg {...base} {...p}><path d="M12 18l.01 0" /
 export const IconX = (p: P) => <svg {...base} {...p}><path d="M18 6l-12 12" /><path d="M6 6l12 12" /></svg>;
 export const IconZoomIn = (p: P) => <svg {...base} {...p}><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" /><path d="M7 10l6 0" /><path d="M10 7l0 6" /><path d="M21 21l-6 -6" /></svg>;
 export const IconZoomOut = (p: P) => <svg {...base} {...p}><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" /><path d="M7 10l6 0" /><path d="M21 21l-6 -6" /></svg>;
+// moldura (menu lateral, topo, menu do usuário, sino)
+export const IconDashboard = (p: P) => <svg {...base} {...p}><path d="M10 13a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /><path d="M13.45 11.55l2.05 -2.05" /><path d="M6.4 20a9 9 0 1 1 11.2 0l-11.2 0" /></svg>;
+export const IconShield = (p: P) => <svg {...base} {...p}><path d="M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3" /></svg>;
+export const IconBrandPagekit = (p: P) => <svg {...base} {...p}><path d="M12.077 20h-5.077v-16h11v14h-5.077" /></svg>;
+export const IconShoppingBag = (p: P) => <svg {...base} {...p}><path d="M6.331 8h11.339a2 2 0 0 1 1.977 2.304l-1.255 8.152a3 3 0 0 1 -2.966 2.544h-6.852a3 3 0 0 1 -2.965 -2.544l-1.255 -8.152a2 2 0 0 1 1.977 -2.304" /><path d="M9 11v-5a3 3 0 0 1 6 0v5" /></svg>;
+export const IconLoader2 = (p: P) => <svg {...base} {...p}><path d="M12 3a9 9 0 1 0 9 9" /></svg>;
+export const IconSchool = (p: P) => <svg {...base} {...p}><path d="M22 9l-10 -4l-10 4l10 4l10 -4v6" /><path d="M6 10.6v5.4a6 3 0 0 0 12 0v-5.4" /></svg>;
+export const IconHelpCircle = (p: P) => <svg {...base} {...p}><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /><path d="M12 16v.01" /><path d="M12 13a2 2 0 0 0 .914 -3.782a1.98 1.98 0 0 0 -2.414 .483" /></svg>;
+export const IconCirclePlusFilled = (p: P) => <svg {...base} fill="currentColor" stroke="none" {...p}><path d="M4.929 4.929a10 10 0 1 1 14.141 14.141a10 10 0 0 1 -14.14 -14.14m8.071 4.071a1 1 0 1 0 -2 0v2h-2a1 1 0 1 0 0 2h2v2a1 1 0 1 0 2 0v-2h2a1 1 0 1 0 0 -2h-2v-2z" /></svg>;
+export const IconChartPie = (p: P) => <svg {...base} {...p}><path d="M10 3.2a9 9 0 1 0 10.8 10.8a1 1 0 0 0 -1 -1h-6.8a2 2 0 0 1 -2 -2v-7a.9 .9 0 0 0 -1 -.8" /><path d="M15 3.5a9 9 0 0 1 5.5 5.5h-4.5a1 1 0 0 1 -1 -1v-4.5" /></svg>;
+export const IconBell = (p: P) => <svg {...base} {...p}><path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6" /><path d="M9 17v1a3 3 0 0 0 6 0v-1" /></svg>;
+export const IconBellOff = (p: P) => <svg {...base} {...p}><path d="M9.346 5.353c.21 -.129 .428 -.246 .654 -.353a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3m-1 3h-13a4 4 0 0 0 2 -3v-3a6.996 6.996 0 0 1 1.273 -3.707" /><path d="M9 17v1a3 3 0 0 0 6 0v-1" /><path d="M3 3l18 18" /></svg>;
+export const IconMoon = (p: P) => <svg {...base} {...p}><path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454l0 .008" /></svg>;
+export const IconSun = (p: P) => <svg {...base} {...p}><path d="M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0" /><path d="M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7" /></svg>;
+export const IconUserCircle = (p: P) => <svg {...base} {...p}><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M9 10a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" /><path d="M6.168 18.849a4 4 0 0 1 3.832 -2.849h4a4 4 0 0 1 3.834 2.855" /></svg>;
+export const IconLogout = (p: P) => <svg {...base} {...p}><path d="M14 8v-2a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2 -2v-2" /><path d="M9 12h12l-3 -3" /><path d="M18 15l3 -3" /></svg>;
+// fone com balão do botão Contato e do botão flutuante da referência (desenho próprio, não é Tabler: traço 1,7 e partes cheias)
+export const IconHeadsetChat = (p: P) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width={24} height={24} viewBox="0 0 24 24" fill="none" aria-hidden {...p}>
+    <path d="M3.8 11.2a8.2 8.2 0 0 1 16.4 0" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    <rect x="2.3" y="9.4" width="3" height="5.6" rx="1.5" fill="currentColor" />
+    <rect x="18.7" y="9.4" width="3" height="5.6" rx="1.5" fill="currentColor" />
+    <path d="M20.2 14.6c0 3.1-3.3 5-7.6 5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    <circle cx="11.6" cy="19.6" r="1.45" fill="currentColor" />
+    <path fill="currentColor" fillRule="evenodd" d="M6.4 17.9 8.38 15.02A5.4 5.4 0 1 1 10.35 16.27ZM8.65 11.2a0.95 0.95 0 1 0 1.9 0a0.95 0.95 0 1 0-1.9 0ZM11.25 11.2a0.95 0.95 0 1 0 1.9 0a0.95 0.95 0 1 0-1.9 0ZM13.85 11.2a0.95 0.95 0 1 0 1.9 0a0.95 0.95 0 1 0-1.9 0Z" />
+  </svg>
+);
+export const IconColumns3 = (p: P) => <svg {...base} {...p}><path d="M3 4a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v16a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-16" /><path d="M9 3v18" /><path d="M15 3v18" /></svg>;
+export const IconChevronsLeft = (p: P) => <svg {...base} {...p}><path d="M11 7l-5 5l5 5" /><path d="M17 7l-5 5l5 5" /></svg>;
+export const IconChevronsRight = (p: P) => <svg {...base} {...p}><path d="M7 7l5 5l-5 5" /><path d="M13 7l5 5l-5 5" /></svg>;

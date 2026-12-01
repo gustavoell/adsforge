@@ -12,12 +12,33 @@ export function spentByCurrency(rows: Acc[]): { currency: string; total: number 
 // só vale para conta já sincronizada; sem sincronização o dado simplesmente não existe
 export const noPayment = (paymentState: string | null, lastSyncAt: string | null) => !!lastSyncAt && !paymentState?.trim();
 
-export const STATUS_TONE: Record<string, string> = {
-  ativa: "bg-emerald-500/15 text-emerald-400",
-  pendente: "bg-amber-500/15 text-amber-400",
-  desativada: "bg-destructive/15 text-destructive",
-  encerrada: "bg-destructive/15 text-destructive",
-  sumiu: "bg-muted text-muted-foreground",
+// status gravado pela sincronização → rótulo e cor (um por código da Meta, como na referência);
+// "3"/"100" são valores antigos, de antes do mapa completo
+const AMARELO = "bg-amber-500/15 text-amber-400";
+const VERMELHO = "bg-destructive/15 text-destructive";
+export const STATUS_CONTA: Record<string, { label: string; tone: string }> = {
+  ativa: { label: "Ativa", tone: "bg-emerald-500/15 text-emerald-400" },
+  desativada: { label: "Bloqueada", tone: VERMELHO },
+  pendente: { label: "Pendente", tone: AMARELO },
+  "em análise de risco": { label: "Em análise de risco", tone: AMARELO },
+  "aguardando liquidação": { label: "Aguardando liquidação", tone: AMARELO },
+  "em carência": { label: "Em carência", tone: AMARELO },
+  "pendente fechamento": { label: "Pendente fechamento", tone: AMARELO },
+  encerrada: { label: "Fechada", tone: VERMELHO },
+  sumiu: { label: "Não atualizada", tone: "bg-muted text-muted-foreground" },
 };
+const LEGADO: Record<string, string> = { "3": "pendente", "100": "pendente fechamento" };
+export const normStatus = (s: string | null) => (s && LEGADO[s]) || s;
+
+// "UTC-3" a partir do fuso IANA (a referência mostra o deslocamento, não o nome)
+export function utcOffsetLabel(tz: string | null, quando = new Date()): string | null {
+  if (!tz) return null;
+  try {
+    const n = new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "shortOffset" }).formatToParts(quando).find((x) => x.type === "timeZoneName")?.value;
+    return n ? n.replace(/^GMT/, "UTC").replace(/^UTC$/, "UTC+0") : tz;
+  } catch {
+    return tz;
+  }
+}
 
 export const OWNERSHIP_LABEL = { propria: "Própria", cliente: "Cliente", indefinida: "Indefinida" } as const;

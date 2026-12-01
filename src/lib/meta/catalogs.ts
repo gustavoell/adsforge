@@ -11,7 +11,7 @@ export type ConnAuth = { id: string; kind: string; name: string; businessId: str
 
 // token da conexão (só no servidor); null = conexão não existe neste app ou segredo ilegível
 export async function connectionAuth(id: string): Promise<ConnAuth | null> {
-  const { data: c } = await admin().from("connections").select("id,kind,name,fb_business_id,token_enc,app_secret_enc").eq("id", id).maybeSingle();
+  const { data: c } = await admin().from("connections").select("id,kind,name,fb_business_id,token_enc,app_secret_enc,app_id").eq("id", id).maybeSingle();
   if (!c) return null;
   try {
     return { id: c.id, kind: c.kind, name: c.name, businessId: c.fb_business_id, token: decrypt(c.token_enc), appSecret: appSecretOf(c) };
@@ -20,9 +20,13 @@ export async function connectionAuth(id: string): Promise<ConnAuth | null> {
   }
 }
 
-// usuário do sistema só enxerga a BM dele (o nome da conexão é o da BM)
+// usuário do sistema: as BMs gravadas na sincronização (o nome da conexão agora é um apelido)
 export async function listBusinesses(a: ConnAuth): Promise<{ id: string; name: string }[]> {
-  if (a.kind === "system_user") return a.businessId ? [{ id: a.businessId, name: a.name }] : [];
+  if (a.kind === "system_user") {
+    const { data } = await admin().from("businesses").select("fb_business_id,name").eq("connection_id", a.id);
+    const bms = (data ?? []).map((b) => ({ id: b.fb_business_id as string, name: b.name as string }));
+    return bms.length ? bms.slice(0, MAX_BMS) : a.businessId ? [{ id: a.businessId, name: a.name }] : [];
+  }
   const bms = await graphPaged<{ id: string; name: string }>(a.token, "me/businesses", { fields: "id,name", limit: 100 }, { appSecret: a.appSecret });
   return bms.slice(0, MAX_BMS);
 }

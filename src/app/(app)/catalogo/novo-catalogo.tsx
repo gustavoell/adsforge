@@ -1,5 +1,5 @@
 "use client";
-import { CircleCheck, Loader2, Search, UserRound } from "lucide-react";
+import { IconCircleCheck, IconLoader2, IconSearch, IconUser } from "@/components/icons/tabler";
 import { useState } from "react";
 import { Modal } from "@/components/app/modal";
 import { selectClass } from "@/components/app/filter-bar";
@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 import { criarCatalogo, type ResultadoCatalogo } from "./actions";
 import { CopiarId } from "./catalogo-view";
 
-const STEPS = [{ title: "BM", subtitle: "Onde criar" }, { title: "Catálogo", subtitle: "Nome" }, { title: "Andamento" }];
+// referência: "1. BM" / "2. Catálogo" / "3. Andamento"; o número já vem na bolinha do Modal
+const STEPS = [{ title: "BM" }, { title: "Catálogo" }, { title: "Andamento" }];
 
 export function NovoCatalogo({ open, onClose, perfil, bms, onCriado }: {
   open: boolean; onClose: () => void; perfil: { id: string; name: string }; bms: { id: string; name: string }[]; onCriado: () => void;
@@ -47,13 +48,15 @@ export function NovoCatalogo({ open, onClose, perfil, bms, onCriado }: {
       onNext={() => (step === 0 ? setStep(1) : void criar())} nextDisabled={step === 0 ? !bm : !!erroNome}
       finishLabel={res?.ok ? "Concluir" : "Fechar"} onFinish={fechar}
     >
-      <p className="mb-4 inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-[12px]"><UserRound className="size-3.5 text-muted-foreground" /> Perfil: <b>{perfil.name}</b></p>
+      {/* descrição da janela da referência (o Modal compartilhado não tem campo de descrição) */}
+      <p className="mb-3 text-sm text-muted-foreground">Escolha a BM, dê nome ao catálogo e acompanhe a criação.</p>
+      <p className="mb-4 inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-[12px]"><IconUser className="size-3.5 text-muted-foreground" /> Perfil: <b>{perfil.name}</b></p>
 
       {step === 0 && (
         <fieldset className="space-y-3">
           <legend className="mb-2 text-[14px] font-medium">BM onde criar</legend>
           <label className="relative block">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />
+            <IconSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />
             <input data-autofocus type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome ou ID da BM" aria-label="Buscar BM" className={cn(selectClass, "w-full pl-9")} />
           </label>
           <div className="max-h-64 space-y-1 overflow-y-auto">
@@ -86,10 +89,10 @@ export function NovoCatalogo({ open, onClose, perfil, bms, onCriado }: {
 
       {step === 2 && (
         <div role="status" className="flex flex-col items-center gap-3 py-6 text-center">
-          {busy && <><Loader2 className="size-8 animate-spin text-primary" /><p className="text-[14px]">Criando o catálogo na Meta...</p></>}
+          {busy && <><IconLoader2 className="size-8 animate-spin text-primary" /><p className="text-[14px]">Criando o catálogo na Meta...</p></>}
           {res?.ok && (
             <>
-              <CircleCheck className="size-10 text-emerald-400" />
+              <IconCircleCheck className="size-10 text-emerald-400" />
               <p className="text-[14px] font-medium">Catálogo &quot;{nome.trim()}&quot; criado.</p>
               <CopiarId id={res.id} />
             </>

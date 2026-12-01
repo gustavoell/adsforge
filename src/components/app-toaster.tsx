@@ -17,7 +17,7 @@ export function AppToaster() {
   }, []);
   return (
     <Toaster
-      theme={escuro ? "dark" : "light"} position="bottom-right" richColors closeButton offset={{ right: 24, bottom: 24 }}
+      theme={escuro ? "dark" : "light"} position="bottom-right" richColors closeButton duration={8000} offset={{ right: 24, bottom: 24 }}
       // ícones lucide de 16px da referência (não os svg cheios do sonner); carregando com o arco girando
       icons={{ success: <CircleCheck className="size-4" />, info: <Info className="size-4" />, warning: <TriangleAlert className="size-4" />, error: <OctagonX className="size-4" />, loading: <Loader2 className="size-4 animate-spin" /> }}
       // X centrado na vertical a 8px da direita: troca o translate(-35%,-35%) do sonner, que somava ao do Tailwind e tirava o X do lugar

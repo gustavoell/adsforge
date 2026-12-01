@@ -7,6 +7,7 @@ describe("parseConfirm", () => {
   it("aceita invite e recovery", () => {
     expect(parseConfirm(q("token_hash=abc&type=invite"))).toEqual({ tokenHash: "abc", type: "invite" });
     expect(parseConfirm(q("token_hash=abc&type=recovery"))?.type).toBe("recovery");
+    expect(parseConfirm(q("token_hash=abc&type=email_change"))?.type).toBe("email_change");
   });
   it("rejeita tipo desconhecido ou token ausente", () => {
     expect(parseConfirm(q("token_hash=abc&type=magiclink"))).toBeNull();
@@ -14,6 +15,8 @@ describe("parseConfirm", () => {
   });
   it("destino", () => {
     expect(confirmTarget(true)).toBe("/definir-senha");
-    expect(confirmTarget(false)).toBe("/login?erro=link");
+    expect(confirmTarget(false)).toBe("/definir-senha?erro=link");
+    expect(confirmTarget(true, "email_change")).toBe("/configuracoes?aba=conta");
+    expect(confirmTarget(false, "email_change")).toBe("/configuracoes?aba=conta&erro=link");
   });
 });

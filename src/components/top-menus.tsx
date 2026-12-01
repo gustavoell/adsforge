@@ -1,15 +1,22 @@
 "use client";
 import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
-import { Bell, BellOff, ChartPie, Check, ChevronRight, CircleUser, Globe, Headset, LogOut, Monitor, Moon, Settings, Sun, Users, X, type LucideIcon } from "lucide-react";
+import { Bell, Check, ChevronRight, Settings, Users, X } from "lucide-react";
+import type { ComponentType } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/app/modal";
 import { Dica } from "@/components/dica";
+import {
+  IconAlertTriangle, IconBell, IconBellOff, IconChartPie, IconCheck, IconDeviceDesktop, IconHeadsetChat, IconLanguage, IconLogout, IconMoon, IconSun,
+  IconUserCircle,
+} from "@/components/icons/tabler";
 import { relativeTime } from "@/lib/fila";
 import { createClient } from "@/lib/supabase/browser";
 import { cn } from "@/lib/utils";
+
+type Icone = ComponentType<{ className?: string }>;
 
 export type Notice = { id: string; title: string; text: string; ok: boolean; at: string };
 
@@ -33,8 +40,8 @@ export function NotificationsBell({ items }: { items: Notice[] }) {
   return (
     <>
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger aria-label={naoLidas.length ? `Notificações (${naoLidas.length} não lidas)` : "Notificações"} className="relative flex size-9 items-center justify-center rounded-[8px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[popup-open]:bg-accent">
-        <Bell className="size-5" />
+      <Popover.Trigger aria-label={naoLidas.length ? `Notificações, ${naoLidas.length} ${naoLidas.length === 1 ? "não lida" : "não lidas"}` : "Notificações"} className="relative flex size-9 items-center justify-center rounded-[8px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[popup-open]:bg-accent">
+        <IconBell className="size-5" />
         {naoLidas.length > 0 && <span aria-hidden className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-background bg-red-500 px-1 text-[11px] font-bold text-white">{naoLidas.length > 9 ? "9+" : naoLidas.length}</span>}
       </Popover.Trigger>
       <Popover.Portal>
@@ -53,7 +60,7 @@ export function NotificationsBell({ items }: { items: Notice[] }) {
                       <span className={cn("flex size-8 items-center justify-center rounded-full", n.ok ? "bg-emerald-500/10 text-emerald-400" : "bg-red-500/10 text-red-400")}><Icon className="size-3.5" /></span>
                       <span className="min-w-0">
                         <span className="block text-sm leading-tight font-semibold">{n.title}</span>
-                        {n.text && <span className="mt-1 line-clamp-2 block text-xs text-muted-foreground">{n.text}</span>}
+                        {n.text && <span className="mt-0.5 line-clamp-2 block text-xs leading-snug text-muted-foreground">{n.text}</span>}
                       </span>
                       {/* como o sino da referência (formatDistanceToNow, o mesmo do cartão da Fila): "há 15 minutos", "há cerca de 3 horas" */}
                       <span className="pt-0.5 text-[11px] whitespace-nowrap text-muted-foreground/70">{relativeTime(n.at)}</span>
@@ -61,7 +68,7 @@ export function NotificationsBell({ items }: { items: Notice[] }) {
                   </li>
                 );
               })}
-              {!items.length && <li className="flex flex-col items-center gap-2 px-4 py-8"><BellOff className="size-8 text-muted-foreground/40" /><p className="text-sm text-muted-foreground">Nenhuma notificação</p></li>}
+              {!items.length && <li className="flex flex-col items-center gap-2 px-4 py-8"><IconBellOff className="size-8 text-muted-foreground/40" /><p className="text-sm text-muted-foreground">Sua caixa está em dia</p></li>}
             </ul>
             <Link href="/historico" onClick={() => setOpen(false)} className="block border-t border-border px-4 py-3 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground">Ver histórico</Link>
           </Popover.Popup>
@@ -86,28 +93,46 @@ export function NotificationsBell({ items }: { items: Notice[] }) {
 // botão verde "Contato" da referência: abre o painel de atendimento do canto (help-bubble.tsx), sem sair da tela
 export function HelpPill() {
   return (
-    <button type="button" aria-label="Contato: abrir o chat de atendimento" onClick={() => window.dispatchEvent(new Event("ajuda:abrir"))} className="relative flex h-[26px] items-center gap-1.5 rounded-[10px] border border-[#25d366]/70 bg-[#25d366]/10 px-2.5 py-1 text-xs font-medium text-[#0f7a3d] outline-none transition-colors before:absolute before:inset-x-0 before:-inset-y-[11px] before:content-[''] hover:bg-[#25d366]/15 focus-visible:ring-2 focus-visible:ring-[#0f7a3d] focus-visible:ring-offset-1 dark:border-[#25d366]/60 dark:bg-[#25d366]/15 dark:text-[#25d366] dark:hover:bg-[#25d366]/25 dark:focus-visible:ring-[#25d366]">
-      <Headset className="-my-px size-4" /><span className="hidden sm:inline">Contato</span>
+    <button type="button" aria-label="Contato: abrir o chat de atendimento" onClick={() => window.dispatchEvent(new Event("ajuda:abrir"))} className="relative flex h-[26px] cursor-pointer items-center gap-1.5 rounded-[10px] border border-[#25d366]/70 bg-[#25d366]/10 px-2.5 py-1 text-xs font-medium text-[#0f7a3d] outline-none transition-colors before:absolute before:inset-x-0 before:-inset-y-[11px] before:content-[''] hover:bg-[#25d366]/15 focus-visible:ring-2 focus-visible:ring-[#0f7a3d] focus-visible:ring-offset-1 dark:border-[#25d366]/60 dark:bg-[#25d366]/15 dark:text-[#25d366] dark:hover:bg-[#25d366]/25 dark:focus-visible:ring-[#25d366]">
+      <IconHeadsetChat className="-my-px size-4" /><span className="hidden sm:inline">Contato</span>
     </button>
+  );
+}
+
+// selo vermelho da referência quando há perfil com token vencido; aqui leva direto a Perfis Facebook para reconectar
+export function TokensExpirados({ n }: { n: number }) {
+  return (
+    <Link href="/conexoes" className="flex items-center gap-1.5 rounded-md border border-red-800 bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-400 transition-colors animate-in fade-in duration-300 hover:bg-red-500/20">
+      <IconAlertTriangle className="size-3.5 shrink-0" />{n === 1 ? "1 token expirado" : `${n} tokens expirados`}
+    </Link>
   );
 }
 
 // pílula de uso do mês (no lugar do medidor de plano da referência; o AdsForge não tem limite de plano)
 export function UsagePill({ count }: { count: number }) {
   const hoje = new Date();
-  const resta = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate() - hoje.getDate();
+  const diasNoMes = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate();
+  const resta = diasNoMes - hoje.getDate();
   const dica = (
-    <>
+    <div className="space-y-0.5">
       <p>{count.toLocaleString("pt-BR")} anúncios criados neste mês</p>
-      <p className="text-background/60">{resta === 1 ? "1 dia restante" : `${resta} dias restantes`} no mês</p>
-    </>
+      <p className="text-muted-foreground">{resta === 1 ? "1 dia restante" : `${resta} dias restantes`} no mês</p>
+    </div>
   );
   return (
     <Dica side="bottom" text={dica}>
       <Link href="/fila" className="flex h-[27px] items-center gap-2 rounded-[10px] border border-border bg-muted/40 px-2.5 transition-colors hover:bg-muted/70">
-        <ChartPie className="size-3.5 text-primary" />
-        <span className="text-[9px] text-muted-foreground">este mês</span>
-        <span className="text-[11px] font-medium tabular-nums">{count.toLocaleString("pt-BR")} anúncios</span>
+        <IconChartPie className="size-3.5 text-primary" />
+        {/* miolo do medidor de plano da referência; a barra é a parte do mês que já passou */}
+        <div className="hidden items-center gap-1.5 sm:flex">
+          <div className="flex flex-col gap-0.5">
+            <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted-foreground/20">
+              <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${(hoje.getDate() / diasNoMes) * 100}%`, minWidth: "0.375rem" }} />
+            </div>
+            <span className="text-center text-[9px] leading-none text-muted-foreground">{resta}d restantes</span>
+          </div>
+          <span className="text-[11px] font-medium whitespace-nowrap tabular-nums">{count.toLocaleString("pt-BR")} anúncios</span>
+        </div>
       </Link>
     </Dica>
   );
@@ -116,12 +141,12 @@ export function UsagePill({ count }: { count: number }) {
 const PAPEL: Record<string, string> = { dono: "Dono", gestor: "Gestor", visualizador: "Visualizador" };
 
 type Tema = "claro" | "escuro" | "sistema";
-const TEMAS: { v: Tema; label: string; icon: LucideIcon }[] = [
-  { v: "claro", label: "Claro", icon: Sun }, { v: "escuro", label: "Escuro", icon: Moon }, { v: "sistema", label: "Sistema", icon: Monitor },
+const TEMAS: { v: Tema; label: string; icon: Icone }[] = [
+  { v: "claro", label: "Claro", icon: IconSun }, { v: "escuro", label: "Escuro", icon: IconMoon }, { v: "sistema", label: "Sistema", icon: IconDeviceDesktop },
 ];
 
 // medidas do menu do usuário da referência: itens de 32px, raio 6, ícone 16px a 16px do texto, divisórias de ponta a ponta
-const item = "flex h-8 w-full cursor-default items-center gap-2 rounded-[6px] px-2 py-1.5 text-sm leading-5 outline-none select-none data-[highlighted]:bg-accent data-[popup-open]:bg-accent";
+const item = "flex h-8 w-full cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1.5 text-sm leading-5 outline-none select-none data-[highlighted]:bg-accent data-[popup-open]:bg-accent";
 const icone = "mr-2 size-4 shrink-0 text-muted-foreground";
 const sep = "-mx-1 my-1 h-px bg-border";
 // submenus abrem à esquerda, com o topo no item, deslizando da direita
@@ -129,17 +154,17 @@ const subPopup = cn("min-w-32 rounded-[8px] border border-border bg-card p-1 tex
 
 // bandeira de 16px desenhada (emoji de bandeira não aparece no Windows)
 const Bandeira = () => (
-  <svg viewBox="0 0 20 14" aria-hidden className="h-3 w-4 shrink-0 rounded-[2px]">
+  <svg viewBox="0 0 20 14" aria-hidden className="mr-2 h-3 w-4 shrink-0 rounded-[2px]">
     <rect width="20" height="14" fill="#009c3b" /><path d="M10 1.5 18.5 7 10 12.5 1.5 7z" fill="#ffdf00" /><circle cx="10" cy="7" r="3" fill="#002776" />
   </svg>
 );
 
-function Submenu({ label, icon: Icon, children }: { label: string; icon: LucideIcon; children: React.ReactNode }) {
+function Submenu({ label, icon: Icon, children }: { label: string; icon: Icone; children: React.ReactNode }) {
   return (
     <Menu.SubmenuRoot>
       <Menu.SubmenuTrigger className={item}><Icon className={icone} />{label}<ChevronRight className="ml-auto size-4 text-muted-foreground" /></Menu.SubmenuTrigger>
       <Menu.Portal>
-        <Menu.Positioner side="left" align="start" sideOffset={8} className="z-50 outline-none">
+        <Menu.Positioner side="left" align="start" sideOffset={0} className="z-50 outline-none">
           <Menu.Popup className={subPopup}>{children}</Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
@@ -170,12 +195,12 @@ export function UserMenu({ name, email, role, adsNoMes }: { name: string; email:
     setTema(t);
   }
   const resolvido: Tema = escuro ? "escuro" : "claro";
-  const link = (href: string, Icon: LucideIcon, label: string) => (
+  const link = (href: string, Icon: Icone, label: string) => (
     <Menu.LinkItem closeOnClick render={<Link href={href} />} className={item}><Icon className={icone} />{label}</Menu.LinkItem>
   );
   return (
     <Menu.Root>
-      <Menu.Trigger aria-label="Menu do usuário" className="flex size-9 items-center justify-center rounded-full border-2 border-primary/20 outline-none transition-colors duration-150 hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[popup-open]:border-primary/50">
+      <Menu.Trigger aria-label="Menu do usuário" className="flex size-9 cursor-pointer items-center justify-center rounded-full border-2 border-primary/20 outline-none transition-colors duration-150 hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[popup-open]:border-primary/50">
         <span className="flex size-8 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white">{initials}</span>
       </Menu.Trigger>
       <Menu.Portal>
@@ -183,36 +208,36 @@ export function UserMenu({ name, email, role, adsNoMes }: { name: string; email:
           <Menu.Popup className={cn("w-64 rounded-[14px] border border-border bg-card p-1 text-card-foreground shadow-md data-[starting-style]:-translate-y-2", anim)}>
             <div className="flex items-center gap-3 p-3">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white">{initials}</span>
-              <div className="min-w-0">
-                <p className="break-words text-sm font-semibold">{name}</p>
-                <p className="break-words text-xs text-muted-foreground">{email}</p>
-                <span className="mt-1 inline-block rounded-full bg-primary/10 px-2 py-px text-[10px] font-semibold text-primary">{PAPEL[role] ?? role}</span>
+              <div className="grid min-w-0 flex-1 text-left leading-tight">
+                <span className="break-words text-sm font-semibold">{name}</span>
+                <span className="break-words text-xs text-muted-foreground">{email}</span>
+                <span className="mt-1 inline-flex w-fit items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">{PAPEL[role] ?? role}</span>
               </div>
             </div>
             <Menu.Separator className={sep} />
-            <Submenu label="Idioma" icon={Globe}>
-              <Menu.Item className={cn(item, "font-semibold")}><Bandeira />Português (BR)<Check className="ml-auto size-3.5 text-primary" /></Menu.Item>
+            <Submenu label="Idioma" icon={IconLanguage}>
+              <Menu.Item className={cn(item, "font-semibold")}><Bandeira />Português (BR)<IconCheck className="ml-auto size-3.5 text-primary" /></Menu.Item>
             </Submenu>
-            <Submenu label="Tema" icon={escuro ? Moon : Sun}>
+            <Submenu label="Tema" icon={escuro ? IconMoon : IconSun}>
               {TEMAS.map(({ v, label, icon: Icon }) => (
                 <Menu.Item key={v} onClick={() => aplicarTema(v)} className={cn(item, resolvido === v && "font-semibold")}>
-                  <Icon className="size-4 shrink-0 text-muted-foreground" />{label}{resolvido === v && <Check className="ml-auto size-3.5 text-primary" />}
+                  <Icon className="mr-2 size-4 shrink-0 text-muted-foreground" />{label}{resolvido === v && <IconCheck className="ml-auto size-3.5 text-primary" />}
                 </Menu.Item>
               ))}
             </Submenu>
             <Menu.Separator className={sep} />
-            {link("/configuracoes?aba=conta", CircleUser, "Conta")}
+            {link("/configuracoes?aba=conta", IconUserCircle, "Conta")}
             {role === "dono" && link("/configuracoes?aba=equipe", Users, "Equipe")}
             {link("/configuracoes?aba=notificacoes", Bell, "Notificações")}
             {link("/conexoes", Settings, "Perfis Facebook")}
             <Menu.Separator className={sep} />
             {/* bloco fixo, como o "Uso do plano" da referência (o AdsForge não tem limite de plano) */}
             <div className="flex items-center gap-2 px-3 py-2.5">
-              <ChartPie className={icone} />
+              <IconChartPie className="size-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1"><span className="block text-sm">Uso do mês</span><span className="block text-xs text-muted-foreground tabular-nums">{adsNoMes.toLocaleString("pt-BR")} anúncios criados</span></span>
             </div>
             <Menu.Separator className={sep} />
-            <Menu.Item onClick={() => void sair()} className={cn(item, "text-[oklch(0.637_0.237_25.331)] data-[highlighted]:bg-destructive/10")}><LogOut className={icone} />Sair</Menu.Item>
+            <Menu.Item onClick={() => void sair()} className={cn(item, "text-[oklch(0.637_0.237_25.331)] data-[highlighted]:bg-red-500/10")}><IconLogout className={icone} />Sair</Menu.Item>
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

@@ -32,7 +32,7 @@ describe("conexão kind 'app'", () => {
     const db = {
       getConnection: vi.fn().mockResolvedValue({ id: "c1", kind: "app", fb_business_id: null, token_enc: encrypt("tok-app"), app_secret_enc: encrypt("segredo-do-app") }),
       patchConnection: vi.fn().mockResolvedValue(undefined),
-      saveBusinesses: vi.fn(), saveAccounts: vi.fn(), markMissing: vi.fn(), savePages: vi.fn(), savePixels: vi.fn(),
+      saveBusinesses: vi.fn(), saveAccounts: vi.fn(), markMissing: vi.fn(), savePages: vi.fn(), savePixels: vi.fn(), prune: vi.fn(),
     } as unknown as Store;
     await syncConnection("c1", {
       db,
@@ -46,7 +46,8 @@ describe("conexão kind 'app'", () => {
   });
 
   it("addAppConnection confere /me com o proof do app, troca o token e guarda tudo cifrado", async () => {
-    const f = fakeFetch({ me: { id: "u1", name: "Ana" }, "oauth/access_token": { access_token: "longo", expires_in: 5000 } });
+    const perms = ["ads_management", "ads_read", "business_management", "catalog_management", "pages_read_engagement", "pages_show_list"].map((permission) => ({ permission, status: "granted" }));
+    const f = fakeFetch({ me: { id: "u1", name: "Ana" }, "oauth/access_token": { access_token: "longo", expires_in: 5000 }, "me/permissions": { data: perms } });
     const db = {
       findConnection: vi.fn().mockResolvedValue(null),
       insertConnection: vi.fn(async (r: unknown) => ({ id: "n1", ...(r as object) })),
@@ -67,5 +68,13 @@ describe("conexão kind 'app'", () => {
     expect(decrypt(row.token_enc)).toBe("longo");
     expect(decrypt(row.app_secret_enc)).toBe("segredo-do-app");
     expect(JSON.stringify(row)).not.toContain("segredo-do-app");
+  });
+
+  it("addAppConnection recusa token sem as permissões obrigatórias", async () => {
+    const f = fakeFetch({ me: { id: "u1" }, "oauth/access_token": { access_token: "longo" }, "me/permissions": { data: [{ permission: "ads_read", status: "granted" }] } });
+    const db = { findConnection: vi.fn(), insertConnection: vi.fn() } as unknown as Store;
+    await expect(addAppConnection({ appId: "123456", appSecret: "segredo-do-app", token: "curto" }, { db, graph: ((t, p, o) => graph(t, p, { ...o, fetchImpl: f.fetchImpl })) as typeof graph }))
+      .rejects.toThrow(/Faltam permissões/);
+    expect(db.insertConnection).not.toHaveBeenCalled();
   });
 });

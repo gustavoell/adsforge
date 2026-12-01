@@ -27,7 +27,7 @@ export default async function CatalogoPage({ searchParams }: { searchParams: Pro
       try {
         bms = await listBusinesses(a);
       } catch (e) {
-        avisos.push(`BMs: ${mensagemCatalogo(e)}`);
+        avisos.push(`Não deu para atualizar: ${mensagemCatalogo(e)}`); // padrão de erro da referência
       }
       if (bms.length >= MAX_BMS) avisos.push(`Mostrando só as primeiras ${MAX_BMS} BMs deste perfil.`);
       // erro numa BM (ex.: sem catalog_management) não derruba as outras
@@ -37,8 +37,9 @@ export default async function CatalogoPage({ searchParams }: { searchParams: Pro
   rows.sort((x, y) => x.name.localeCompare(y.name));
 
   return (
+    // key: trocar de perfil recomeça a tela (filtros de coluna não passam de um perfil para outro)
     <CatalogoView
-      perfis={perfis} perfilId={atual?.id ?? null} bms={bms} rows={rows} avisos={avisos}
+      key={atual?.id ?? "nenhum"} perfis={perfis} perfilId={atual?.id ?? null} bms={bms} rows={rows} avisos={avisos}
       atualizadoEm={new Date().toISOString()} podeCriar={me.role === "dono"}
     />
   );

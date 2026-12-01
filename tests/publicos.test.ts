@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultTForm } from "@/lib/bulk/plan";
-import { mesclar, paraForm, publicoSchema, resumo } from "@/lib/publicos";
+import { configuracao, mesclar, paraForm, publicoSchema } from "@/lib/publicos";
 
 describe("publicoSchema", () => {
   const ok = { name: "Brasil 18+", form: { ...defaultTForm } };
@@ -30,9 +30,13 @@ describe("formato Meta", () => {
     expect(t.age_min).toBe(18);
     expect(t.genders).toBeUndefined();
   });
-  it("resumo para a tabela", () => {
-    expect(resumo(mesclar(null, form))).toMatchObject({ locais: "Brasil", idade: "18–65", genero: "Mulheres", interesses: 1, advantage: true, posicionamentos: "Instagram" });
-    expect(resumo({})).toMatchObject({ locais: "—", genero: "Todos", posicionamentos: "Automáticos" });
+  it("configuração para a lista, como na referência", () => {
+    expect(configuracao(mesclar(null, form))).toBe("BR • 18+ anos");
+    const cidades = [1, 2, 3, 4, 5].map((k) => ({ key: String(k), name: `C${k}` }));
+    expect(configuracao({ geo_locations: { countries: ["BR", "PT"], country_groups: ["europe"], regions: [{ key: "9" }], cities: cidades }, age_min: 25, locales: [6, 24] }))
+      .toBe("BR, PT · Europa · 9 · C1, C2, C3 +2 • 25+ anos • 2 idiomas");
+    expect(configuracao({ locales: [6] })).toBe("1 idioma");
+    expect(configuracao({})).toBe("Sem configurações");
   });
 });
 

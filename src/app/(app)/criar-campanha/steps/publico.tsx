@@ -10,7 +10,7 @@ import { IconBan, IconBuilding, IconBulb, IconChecks, IconChevronDown, IconDevic
 import { Button, buttonVariants } from "@/components/ui/button";
 import { buildTargeting, type Geo, type TForm } from "@/lib/bulk/plan";
 import { targetsEU } from "@/lib/bulk/schema";
-import { paraForm } from "@/lib/publicos";
+import { GRUPOS, paraForm } from "@/lib/publicos";
 import { cn } from "@/lib/utils";
 import { listAudiences, searchBehaviors, searchGeo, searchInterests, searchLocales, sugerirDsa, type Found } from "../actions";
 import type { Draft, StepProps } from "../types";
@@ -50,7 +50,6 @@ const TIPO: Record<string, string> = { country: "🌍 País", region: "📍 Esta
 const NOME: Record<Geo["type"], string> = { country: "País", region: "Estado/Região", city: "Cidade", country_group: "Continente/Grupo", neighborhood: "Bairro" };
 const ICONE: Record<Geo["type"], React.ComponentType<{ className?: string }>> = { country: Mundo, region: IconMapPin, city: IconBuilding, country_group: Mundo, neighborhood: IconMapPin };
 // continentes e grupos de países da Meta (geo_locations.country_groups), na ordem da referência; ficam no topo da lista sem texto
-const GRUPOS = [["worldwide", "No mundo todo"], ["africa", "África"], ["asia", "Ásia"], ["europe", "Europa"], ["north_america", "América do Norte"], ["south_america", "América do Sul"], ["oceania", "Oceania"], ["caribbean", "Caribe"], ["central_america", "América Central"], ["mercosur", "Mercosul"], ["nafta", "NAFTA"], ["eea", "Espaço Econômico Europeu (EEE)"], ["gcc", "Conselho de Cooperação do Golfo (CCG)"], ["emerging_markets", "Mercados Emergentes"]] as const;
 const mundo = (g: Geo) => g.type === "country_group" && g.key === "worldwide";
 // botão de largura total (32px) que abre a busca de interesses; texto à esquerda, depois do + com mr-2; hover com texto branco e
 // fundo trocando na hora; no foco a borda não muda, só o anel
@@ -91,7 +90,7 @@ function DicaAdvantage({ children }: { children: React.ReactElement }) {
       <Tooltip.Trigger delay={0} render={children} />
       <Tooltip.Portal>
         <Tooltip.Positioner side="left" sideOffset={10} className="z-[80]">
-          <Tooltip.Popup className="max-w-[280px] origin-[var(--transform-origin)] rounded-[8px] bg-foreground px-3 py-1.5 text-background transition-[opacity,scale,translate] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:translate-x-2 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          <Tooltip.Popup className="max-w-[280px] origin-[var(--transform-origin)] rounded-[8px] bg-foreground px-3 py-1.5 text-background transition-[opacity,scale,translate] duration-150 ease-[ease] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:translate-x-2 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
             <p className="text-sm"><strong>Advantage+ Audience</strong> usa IA para expandir seu público além das configurações definidas.</p>
             <Tooltip.Arrow className="-right-1 size-2.5 rotate-45 rounded-[2px] bg-foreground" />
           </Tooltip.Popup>
@@ -382,7 +381,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
           <DicaAdvantage>
             <label className="flex cursor-pointer items-center gap-2">
               <Chave verde on={t.advantage} onChange={(v) => edit(v ? { advantage: true, ageRange: [t.ageMin, t.ageMax], ageMin: Math.min(t.ageMin, 25), ageMax: 65 } : semAdvantage)} label="Advantage+ público" />
-              <span className={cn("flex items-center gap-1 text-sm font-medium transition-colors", t.advantage ? "text-[#4ade80]" : "text-muted-foreground")}><IconSparkles className="size-4" />Advantage+</span>
+              <span className={cn("flex items-center gap-1 text-sm font-medium", t.advantage ? "text-[#4ade80]" : "text-muted-foreground")}><IconSparkles className="size-4" />Advantage+</span>
             </label>
           </DicaAdvantage>
         }>
@@ -632,9 +631,9 @@ function SalvarPreset({ dados }: { dados: () => Record<string, unknown> }) {
       <Button type="button" variant="outline" size="icon" title="Salvar preset" aria-label="Salvar preset" onClick={() => { setNome(""); setErro(null); setAberta(true); }}><IconDeviceFloppy /></Button>
       <Dialog.Root open={aberta} onOpenChange={(o) => { if (!busy) setAberta(o); }}>
         <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 ease-[ease] data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
           {/* left 50vw: centro da janela inteira, como na referência (o Base UI deixa scrollbar-gutter no html) */}
-          <Dialog.Popup initialFocus={nomeRef} className="fixed left-[50vw] top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          <Dialog.Popup initialFocus={nomeRef} className="fixed left-[50vw] top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 ease-[ease] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
             <form onSubmit={salvar} className="flex flex-col gap-4">
               <div className="flex flex-col gap-2 pr-6">
                 <Dialog.Title className="text-lg font-semibold leading-none">Salvar Preset de Segmentação</Dialog.Title>

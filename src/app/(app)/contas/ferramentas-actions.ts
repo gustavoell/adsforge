@@ -7,10 +7,12 @@ import { requireMember } from "@/lib/auth/require-member";
 import { accountToken } from "@/lib/meta/account-token";
 import { graph, MetaError } from "@/lib/meta/client";
 import { reviewReasons } from "@/lib/meta/manage";
+import { accountStatusLabel } from "@/lib/meta/sync";
 import {
   buildSetupChecklist, cleanupStatuses, MAX_EXEC, MAX_PREVIEW, selectCleanup,
   type CleanupAcao, type CleanupCampaign, type CleanupFiltro, type SetupData, type SetupItem,
 } from "@/lib/meta/setup-rules";
+import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 type Fail = { ok: false; error: string };
@@ -157,4 +159,44 @@ export async function executarLimpeza(accountId: string, acao: CleanupAcao, ids:
   });
   revalidatePath("/contas");
   return { ok: true, feitas, puladas, erros, restantes, parou };
+}
+
+export type Metricas = { impressoes: number; alcance: number; cliques: number; investimento: number; ctr: number; cpc: number };
+
+// janela "Detalhes da conta", aba Métricas: totais da conta desde o início (uma chamada de insights)
+export async function metricasConta(accountId: string): Promise<{ ok: true; m: Metricas } | Fail> {
+  const t = await leitura(accountId);
+  if (typeof t === "string") return { ok: false, error: t };
+  try {
+    const r = await graph<{ data?: Record<string, string>[] }>(t.token, `${t.act}/insights`, { appSecret: t.appSecret, params: { fields: "impressions,reach,clicks,spend,ctr,cpc", date_preset: "maximum" } });
+    const d = r.data?.[0] ?? {};
+    const n = (k: string) => Number(d[k]) || 0;
+    return { ok: true, m: { impressoes: n("impressions"), alcance: n("reach"), cliques: n("clicks"), investimento: n("spend"), ctr: n("ctr"), cpc: n("cpc") } };
+  } catch (e) {
+    return { ok: false, error: erro(e) };
+  }
+}
+
+// menu ⋯ › Sincronizar: relê só esta conta na Meta (status, gasto, saldo, pagamento)
+export async function sincronizarConta(accountId: string): Promise<{ ok: true } | Fail> {
+  const me = await requireMember();
+  if (me.role !== "dono") return { ok: false, error: "Sem permissão." };
+  const t = await leitura(accountId);
+  if (typeof t === "string") return { ok: false, error: t };
+  try {
+    const a = await graph<{ name?: string; currency?: string; timezone_name?: string; account_status?: number; amount_spent?: string; balance?: string; funding_source_details?: { display_string?: string } }>(
+      t.token, t.act, { appSecret: t.appSecret, params: { fields: "name,currency,timezone_name,account_status,amount_spent,balance,funding_source_details" } },
+    );
+    const num = (s?: string) => (s === undefined || s === "" || Number.isNaN(Number(s)) ? null : Number(s));
+    const { error } = await admin().from("ad_accounts").update({
+      name: a.name ?? undefined, currency: a.currency ?? null, timezone: a.timezone_name ?? null, status: accountStatusLabel(a.account_status),
+      amount_spent: num(a.amount_spent), balance: num(a.balance), payment_state: a.funding_source_details?.display_string ?? null, last_sync_at: new Date().toISOString(),
+    }).eq("id", accountId);
+    await logActivity({ action: "conta.sincronizar", targetType: "ad_account", targetId: accountId, result: error ? "erro" : "ok" });
+    if (error) return { ok: false, error: "Não foi possível salvar." };
+    revalidatePath("/contas");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: erro(e) };
+  }
 }

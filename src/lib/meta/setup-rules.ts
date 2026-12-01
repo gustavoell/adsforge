@@ -24,10 +24,14 @@ const DISABLE_REASON: Record<number, string> = {
 function statusItem(code: number | undefined, reason: number | undefined): SetupItem {
   const base = { id: "status", label: "Status da conta" };
   if (code === 1) return { ...base, state: "ok", detail: "Ativa" };
-  if (code === 2) return { ...base, state: "erro", detail: `Desativada${reason && DISABLE_REASON[reason] ? ` (${DISABLE_REASON[reason]})` : ""}`, dica: "Peça revisão na Qualidade da Conta da Meta." };
-  if (code === 3) return { ...base, state: "erro", detail: "Pagamento pendente", dica: "Quite o saldo devedor nas configurações de pagamento." };
-  if (code === 100 || code === 101) return { ...base, state: "erro", detail: "Encerrada", dica: "Use outra conta de anúncio." };
-  if (code === 7 || code === 8 || code === 9) return { ...base, state: "aviso", detail: "Em análise ou período de carência", dica: "Aguarde a Meta concluir a análise." };
+  if (code === 2) return { ...base, state: "erro", detail: `Bloqueada${reason && DISABLE_REASON[reason] ? ` (${DISABLE_REASON[reason]})` : ""}`, dica: "Peça revisão na Qualidade da Conta da Meta." };
+  if (code === 3) return { ...base, state: "erro", detail: "Pendente", dica: "Quite o saldo devedor nas configurações de pagamento." };
+  // um rótulo por código, como na referência
+  if (code === 100) return { ...base, state: "erro", detail: "Pendente fechamento", dica: "Use outra conta de anúncio." };
+  if (code === 101) return { ...base, state: "erro", detail: "Fechada", dica: "Use outra conta de anúncio." };
+  if (code === 7) return { ...base, state: "aviso", detail: "Em análise de risco", dica: "Aguarde a Meta concluir a análise." };
+  if (code === 8) return { ...base, state: "aviso", detail: "Aguardando liquidação", dica: "Aguarde a Meta concluir a liquidação." };
+  if (code === 9) return { ...base, state: "aviso", detail: "Em carência", dica: "Quite o saldo antes do fim do período de carência." };
   return { ...base, state: "aviso", detail: code === undefined ? "Desconhecido" : `Código ${code}`, dica: "Confira a conta no Gerenciador." };
 }
 

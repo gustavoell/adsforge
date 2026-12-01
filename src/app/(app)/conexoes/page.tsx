@@ -3,8 +3,12 @@ import { connection } from "next/server";
 import { requireMember } from "@/lib/auth/require-member";
 import { createClient } from "@/lib/supabase/server";
 import { ConexoesView, type ConexaoRow } from "./conexoes-view";
+import { erroDoCartao } from "./erro-cartao";
 
 export const metadata: Metadata = { title: "Perfis Facebook" };
+
+// token vencido pela data (a página é por requisição: a hora é a da requisição)
+const vencido = (iso: string | null) => !!iso && Date.parse(iso) < Date.now();
 
 export default async function ConexoesPage({ searchParams }: { searchParams: Promise<{ erro?: string }> }) {
   await connection(); // dados por requisição
@@ -12,10 +16,13 @@ export default async function ConexoesPage({ searchParams }: { searchParams: Pro
   const { erro } = await searchParams;
   const sb = await createClient();
   // colunas explícitas: token_enc e app_secret_enc nunca saem do servidor
-  const [{ data: conexoes }, { data: contas }, { data: paginas }] = await Promise.all([
-    sb.from("connections").select("id,kind,name,fb_business_id,app_id,permissions,status,last_error,last_sync_at").order("name"),
+  const [{ data: conexoes }, { data: criados }, { data: contas }, { data: paginas }, { data: membro }] = await Promise.all([
+    sb.from("connections").select("id,kind,name,fb_business_id,app_id,permissions,status,last_error,last_sync_at,token_expires_at").order("name"),
+    // shortcut: consulta à parte para a tela não quebrar antes da migração 0013 (sem ela, "Criado em" mostra "—"); juntar à de cima depois de aplicada
+    sb.from("connections").select("id,created_at"),
     sb.from("ad_accounts").select("connection_id,status"),
     sb.from("pages").select("connection_id"),
+    sb.from("members").select("name").eq("user_id", me.userId).maybeSingle(),
   ]);
   const count = (rows: { connection_id: string | null }[] | null) => {
     const m = new Map<string, number>();
@@ -24,9 +31,11 @@ export default async function ConexoesPage({ searchParams }: { searchParams: Pro
   };
   const nContas = count((contas ?? []).filter((c) => c.status !== "sumiu"));
   const nPaginas = count(paginas);
+  const criadoEm = new Map(((criados ?? []) as { id: string; created_at: string | null }[]).map((c) => [c.id, c.created_at]));
   const rows: ConexaoRow[] = (conexoes ?? []).map((c) => ({
     id: c.id, kind: c.kind, name: c.name, businessId: c.fb_business_id, appId: c.app_id, permissions: c.permissions ?? [],
-    status: c.status, lastError: c.last_error, lastSyncAt: c.last_sync_at, accounts: nContas.get(c.id) ?? 0, pages: nPaginas.get(c.id) ?? 0,
+    // vencido pela data também é "Expirada" (o criador de campanha já barra pela data)
+    status: c.status === "ok" && vencido(c.token_expires_at) ? "expired" : c.status, lastError: erroDoCartao(c.last_error), lastSyncAt: c.last_sync_at, createdAt: criadoEm.get(c.id) ?? null, accounts: nContas.get(c.id) ?? 0, pages: nPaginas.get(c.id) ?? 0,
   }));
-  return <ConexoesView rows={rows} dono={me.role === "dono"} erro={erro} />;
+  return <ConexoesView rows={rows} dono={me.role === "dono"} erro={erro} nome={(membro?.name as string | undefined) ?? ""} />;
 }

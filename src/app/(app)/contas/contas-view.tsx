@@ -1,27 +1,30 @@
 "use client";
-import { AlertTriangle, Building2, ChevronDown, Circle, DollarSign, RefreshCw, Search, Wallet2 } from "lucide-react";
+import { AlertTriangle, Building2, Circle, DollarSign, Pencil, RefreshCw, Search, Wallet2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { DataTable, type Column } from "@/components/app/data-table";
 import { Button } from "@/components/ui/button";
-import { noPayment, OWNERSHIP_LABEL, spentByCurrency, STATUS_TONE } from "@/lib/contas";
+import { noPayment, OWNERSHIP_LABEL, spentByCurrency, STATUS_CONTA } from "@/lib/contas";
 import { formatMinor } from "@/lib/naming";
 import { sincronizarTodas } from "./actions";
 import { ContaMenu, CopyId } from "./conta-menu";
 import { DetalhesConta, EditarApelido } from "./conta-modais";
 import { AnunciosRejeitados, FazerLimpeza, VerificarSetup } from "./ferramentas";
+import { sincronizarConta } from "./ferramentas-actions";
 import { ImportarApelidos } from "./importar-apelidos";
 import { Select } from "@/components/app/select";
+import { IconBuildingStore } from "@/components/icons/tabler";
+import { IconArchive } from "@/components/icons/tabler-perfis-bm";
 
 export type ContaRow = {
   id: string; fbId: string; name: string; nickname: string | null; bm: string; ownership: "propria" | "cliente" | "indefinida";
-  status: string | null; currency: string | null; timezone: string | null; spent: number | null; balance: number | null;
+  status: string | null; currency: string | null; timezone: string | null; fuso: string | null; spent: number | null; balance: number | null;
   paymentState: string | null; archived: boolean; lastSyncAt: string | null;
 };
 
-// status de conta na Meta, na ordem do painel de referência (valor gravado pela sincronização → rótulo)
-const STATUS_OPTS: [string, string][] = [["ativa", "Ativa"], ["desativada", "Bloqueada"], ["pendente", "Pendente / em análise"], ["3", "Aguardando liquidação"], ["100", "Pendente fechamento"], ["encerrada", "Fechada"]];
+// status de conta na Meta, um por código, na ordem do painel de referência (valor gravado pela sincronização → rótulo)
+const STATUS_OPTS = Object.entries(STATUS_CONTA).filter(([v]) => v !== "sumiu").map(([v, s]) => [v, s.label] as const);
 
 export type LimpezaRow = { id: string; quando: string; contaId: string | null; quem: string; acao: string; total: number; feitas: number; puladas: number; erros: number };
 
@@ -61,6 +64,12 @@ export function ContasView({ rows, dono, limpezas }: { rows: ContaRow[]; dono: b
       (!t || `${r.name} ${r.fbId} ${r.nickname ?? ""}`.toLowerCase().includes(t)) &&
       (!status || r.status === status) && (!moeda || r.currency === moeda) && (!origem || r.ownership === origem));
   }, [tab, q, status, moeda, origem, ativasTab, arquivadas]);
+  const syncConta = (r: ContaRow) => startSync(async () => {
+    setMsg(null);
+    const res = await sincronizarConta(r.id);
+    setMsg(res.ok ? { ok: true, text: `${r.nickname || r.name} sincronizada.` } : { ok: false, text: res.error });
+    router.refresh();
+  });
   const invest = spentByCurrency(ativasTab.map((r) => ({ amount_spent: r.spent, currency: r.currency })));
 
   const colunas: Column<ContaRow>[] = [
@@ -76,21 +85,30 @@ export function ContasView({ rows, dono, limpezas }: { rows: ContaRow[]; dono: b
         </div>
       ),
     },
-    { id: "id", header: "ID da Conta", sortable: true, sortValue: (r) => r.fbId, cell: (r) => <span className="inline-flex rounded-md bg-background px-2 py-1"><CopyId value={r.fbId} /></span> },
-    { id: "apelido", header: "Apelido", sortable: true, sortValue: (r) => r.nickname, cell: (r) => r.nickname ?? <span className="italic text-muted-foreground">Sem apelido</span> },
+    // ID sem o "act_", como na referência
+    { id: "id", header: "ID da Conta", sortable: true, sortValue: (r) => r.fbId, cell: (r) => <span className="inline-flex rounded-md bg-background px-2 py-1"><CopyId value={r.fbId.replace(/^act_/, "")} /></span> },
+    {
+      id: "apelido", header: "Apelido", sortable: true, sortValue: (r) => r.nickname,
+      cell: (r) => (
+        <span className="inline-flex items-center gap-1.5">
+          {r.nickname ?? <span className="italic text-muted-foreground">Sem apelido</span>}
+          {dono && <button type="button" aria-label="Editar apelido" title="Editar apelido" onClick={() => setEditando(r)} className="rounded p-0.5 text-muted-foreground hover:text-foreground"><Pencil className="size-3.5" /></button>}
+        </span>
+      ),
+    },
     { id: "origem", header: "Origem", sortable: true, sortValue: (r) => r.ownership, cell: (r) => <span className="inline-flex rounded-full bg-secondary px-2 py-0.5 text-xs font-medium">{OWNERSHIP_LABEL[r.ownership]}</span> },
     {
       id: "status", header: "Status", sortable: true, sortValue: (r) => r.status,
-      cell: (r) => r.status ? <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium capitalize ${STATUS_TONE[r.status] ?? "bg-muted"}`}>• {r.status}</span> : "—",
+      cell: (r) => r.status ? <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CONTA[r.status]?.tone ?? "bg-muted"}`}>• {STATUS_CONTA[r.status]?.label ?? r.status}</span> : "—",
     },
     { id: "moeda", header: "Moeda", sortable: true, sortValue: (r) => r.currency, cell: (r) => r.currency ?? "—" },
-    { id: "fuso", header: "Fuso", sortable: true, sortValue: (r) => r.timezone, cell: (r) => r.timezone ?? "—" },
+    { id: "fuso", header: "Fuso", sortable: true, sortValue: (r) => r.fuso, cell: (r) => <span title={r.timezone ?? undefined}>{r.fuso ?? "—"}</span> },
     { id: "gasto", header: "Gasto Total", sortable: true, sortValue: (r) => r.spent, cell: (r) => formatMinor(r.spent, r.currency) },
     { id: "saldo", header: "Saldo", defaultVisible: false, sortable: true, sortValue: (r) => r.balance, cell: (r) => formatMinor(r.balance, r.currency) },
     { id: "sync", header: "Última Sync", sortable: true, sortValue: (r) => r.lastSyncAt, cell: (r) => quando(r.lastSyncAt) },
     {
       id: "acoes", header: "",
-      cell: (r) => <ContaMenu id={r.id} archived={r.archived} ownership={r.ownership} dono={dono} onEdit={() => setEditando(r)} onDetails={() => setDetalhe(r)} onRejeitados={() => setRejeitados(r)} onSetup={() => setSetup(r)} onLimpeza={() => setLimpeza(r)} />,
+      cell: (r) => <ContaMenu id={r.id} archived={r.archived} ownership={r.ownership} dono={dono} onEdit={() => setEditando(r)} onDetails={() => setDetalhe(r)} onRejeitados={() => setRejeitados(r)} onSetup={() => setSetup(r)} onLimpeza={() => setLimpeza(r)} onSync={() => syncConta(r)} />,
     },
   ];
 
@@ -173,7 +191,9 @@ export function ContasView({ rows, dono, limpezas }: { rows: ContaRow[]; dono: b
                 {Object.entries(OWNERSHIP_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </SelectBtn>
             </div>
-            <DataTable id="contas" columns={colunas} rows={shown} rowKey={(r) => r.id} selectable empty="Nenhuma conta encontrada." />
+            <DataTable id="contas" columns={colunas} rows={shown} rowKey={(r) => r.id} selectable empty={
+              <span className="flex flex-col items-center gap-3 text-muted-foreground">{tab === "arquivadas" ? <IconArchive className="size-8 text-muted-foreground/50" /> : <IconBuildingStore className="size-8 text-muted-foreground/50" />}<span><span className="block text-[14px] font-medium">{tab === "arquivadas" ? "Nenhuma conta arquivada" : "Nenhuma conta de anúncio encontrada"}</span><span className="block text-[12px]">Tente ajustar os filtros ou criar um novo item</span></span></span>
+            } />
           </div>}
         </div>
       </section>

@@ -2,7 +2,9 @@ import { timingSafeEqual } from "node:crypto";
 import { encrypt } from "@/lib/crypto";
 import type { Connection } from "@/lib/db-types";
 import { env } from "@/lib/env";
-import { graph, META_API_VERSION } from "./client";
+import { decrypt } from "@/lib/crypto";
+import { graph, MetaError, META_API_VERSION } from "./client";
+import { erroNosso, faltando, semPermissoes } from "./erros";
 import type { Store } from "./store";
 
 export const STATE_COOKIE = "meta_oauth_state";
@@ -46,8 +48,9 @@ async function upsertConnection(
 ): Promise<Connection> {
   const token_enc = encrypt(row.token);
   const token_expires_at = row.expiresAt?.toISOString() ?? null;
-  const app = row.appSecret ? { app_id: row.appId ?? null, app_secret_enc: encrypt(row.appSecret) } : {};
-  const found = await db.findConnection(row.kind, row.fbUserId, row.fbBusinessId, row.appId);
+  // usuário do sistema guarda o app que emitiu o token (decide o appsecret_proof); "app" guarda também o segredo
+  const app = { ...(row.appId !== undefined ? { app_id: row.appId } : {}), ...(row.appSecret ? { app_secret_enc: encrypt(row.appSecret) } : {}) };
+  const found = await db.findConnection(row.kind, row.fbUserId, row.kind === "system_user" ? null : row.fbBusinessId, row.kind === "app" ? row.appId : undefined);
   if (found) {
     await db.patchConnection(found.id, { token_enc, token_expires_at, status: "ok", last_error: null, ...app });
     return { ...found, token_expires_at, status: "ok", last_error: null };
@@ -62,41 +65,115 @@ export async function saveProfile(
   return upsertConnection({ kind: "profile", name: p.name, fbUserId: p.fbUserId, fbBusinessId: null, token: p.token, expiresAt: p.expiresAt, createdBy: p.createdBy }, await getStore(db));
 }
 
-// confere o token (/me) e o acesso à BM antes de salvar; lança MetaError se algo falhar
+type DebugToken = {
+  data?: {
+    app_id?: string; user_id?: string; is_valid?: boolean; expires_at?: number; scopes?: string[];
+    granular_scopes?: { scope: string; target_ids?: string[] }[];
+  };
+};
+export type TokenInfo = { appId: string | null; userId: string | null; scopes: string[]; bmIds: string[]; expiresAt: Date | null };
+
+// Lê o próprio token (debug_token): app que o emitiu, usuário, permissões e BMs liberadas.
+// Tenta com o proof do nosso app; se a Meta recusar (token de outro app), repete sem proof.
+export async function inspectToken(token: string, deps: { graph?: typeof graph } = {}): Promise<TokenInfo> {
+  const g = deps.graph ?? graph;
+  const ler = (appSecret?: string) => g<DebugToken>(token, "debug_token", { params: { input_token: token }, appSecret });
+  const r = await ler().catch((e) => {
+    if (e instanceof MetaError && e.kind === "invalid") return ler("");
+    throw e;
+  });
+  const d = r.data ?? {};
+  if (d.is_valid === false) throw erroNosso("auth", "Token inválido ou expirado. Gere um novo token e cole aqui.");
+  const bmIds = d.granular_scopes?.find((s) => s.scope === "business_management")?.target_ids ?? [];
+  return { appId: d.app_id ?? null, userId: d.user_id ?? null, scopes: d.scopes ?? [], bmIds, expiresAt: d.expires_at ? new Date(d.expires_at * 1000) : null };
+}
+
+const secretFor = (appId: string | null) => (appId && appId !== env.META_APP_ID ? "" : undefined);
+
+// Só o token: a BM e o usuário saem do próprio token; recusa se faltar permissão obrigatória; lança MetaError se algo falhar.
 export async function addSystemUser(
   token: string,
-  businessId: string,
+  opts: { nome?: string } = {},
   deps: { graph?: typeof graph; db?: Store; createdBy?: string | null } = {},
 ): Promise<Connection> {
   const g = deps.graph ?? graph;
-  const me = await g<{ id: string; name?: string }>(token, "me", { params: { fields: "id,name" } });
-  const bm = await g<{ name: string }>(token, businessId, { params: { fields: "name" } });
+  const info = await inspectToken(token, { graph: g });
+  const f = faltando(info.scopes);
+  if (f.length) throw semPermissoes(f);
+  const appSecret = secretFor(info.appId);
+  const me = info.userId ? { id: info.userId, name: undefined as string | undefined } : await g<{ id: string; name?: string }>(token, "me", { params: { fields: "id,name" }, appSecret });
+  const bmId = info.bmIds[0] ?? null;
+  const bmName = bmId ? (await g<{ name?: string }>(token, bmId, { params: { fields: "name" }, appSecret }).catch(() => ({}) as { name?: string })).name : undefined;
   const db = await getStore(deps.db);
   return upsertConnection(
-    { kind: "system_user", name: bm.name, fbUserId: me.id, fbBusinessId: businessId, token, expiresAt: null, createdBy: deps.createdBy ?? null },
+    {
+      kind: "system_user", name: opts.nome?.trim() || bmName || me.name || "Usuário do sistema", fbUserId: me.id, fbBusinessId: bmId, token,
+      expiresAt: info.expiresAt, createdBy: deps.createdBy ?? null, appId: info.appId ?? undefined,
+    },
     db,
   );
+}
+
+// permissões concedidas a um token de perfil/app (me/permissions)
+export async function grantedPermissions(token: string, appSecret: string | undefined, deps: { graph?: typeof graph } = {}): Promise<string[]> {
+  const g = deps.graph ?? graph;
+  const r = await g<{ data?: { permission: string; status: string }[] }>(token, "me/permissions", { params: { limit: 100 }, appSecret });
+  return (r.data ?? []).filter((p) => p.status === "granted").map((p) => p.permission);
 }
 
 // "App do Facebook": valida o token (/me com o proof do segredo DESSE app), troca por um de longa duração
 // e guarda token + App ID + App Secret cifrados; lança MetaError se algo falhar
 export async function addAppConnection(
-  input: { appId: string; appSecret: string; token: string },
+  input: { appId: string; appSecret: string; token: string; nome?: string },
   deps: { graph?: typeof graph; db?: Store; createdBy?: string | null } = {},
 ): Promise<Connection> {
   const g = deps.graph ?? graph;
   const me = await g<{ id: string; name?: string }>(input.token, "me", { params: { fields: "id,name" }, appSecret: input.appSecret });
-  const long = await g<Token>(`${input.appId}|${input.appSecret}`, "oauth/access_token", {
-    method: "POST", // client_secret vai no corpo, não na URL
-    params: { grant_type: "fb_exchange_token", client_id: input.appId, client_secret: input.appSecret, fb_exchange_token: input.token },
-    appSecret: null,
-  });
+  const long = await trocarLongo(g, input.appId, input.appSecret, input.token);
+  const f = faltando(await grantedPermissions(long.access_token, input.appSecret, { graph: g }));
+  if (f.length) throw semPermissoes(f);
   return upsertConnection(
     {
-      kind: "app", name: me.name ?? `App ${input.appId}`, fbUserId: me.id, fbBusinessId: null, token: long.access_token,
+      kind: "app", name: input.nome?.trim() || me.name || `App ${input.appId}`, fbUserId: me.id, fbBusinessId: null, token: long.access_token,
       expiresAt: long.expires_in ? new Date(Date.now() + long.expires_in * 1000) : null, createdBy: deps.createdBy ?? null,
       appId: input.appId, appSecret: input.appSecret,
     },
     await getStore(deps.db),
   );
+}
+
+const trocarLongo = (g: typeof graph, appId: string, appSecret: string, token: string) =>
+  g<Token>(`${appId}|${appSecret}`, "oauth/access_token", {
+    method: "POST", // client_secret vai no corpo, não na URL
+    params: { grant_type: "fb_exchange_token", client_id: appId, client_secret: appSecret, fb_exchange_token: token },
+    appSecret: null,
+  });
+
+// "Atualizar token" de uma conexão existente (mesmo id): só aceita token do mesmo usuário/usuário do sistema,
+// confere as permissões e troca o token guardado. Perfil (login do Facebook) renova pelo próprio login.
+export async function refreshToken(connId: string, token: string, deps: { graph?: typeof graph; db?: Store } = {}): Promise<void> {
+  const g = deps.graph ?? graph;
+  const db = await getStore(deps.db);
+  const c = await db.getConnection(connId);
+  if (!c) throw erroNosso("invalid", "Perfil não encontrado.");
+  const outro = erroNosso("invalid", "Este token é de outro usuário. Para ele, use Adicionar mais Perfis.");
+  if (c.kind === "system_user") {
+    const info = await inspectToken(token, { graph: g });
+    if (c.fb_user_id && info.userId && info.userId !== c.fb_user_id) throw outro;
+    const f = faltando(info.scopes);
+    if (f.length) throw semPermissoes(f);
+    await db.patchConnection(connId, { token_enc: encrypt(token), token_expires_at: info.expiresAt?.toISOString() ?? null, app_id: info.appId, status: "ok", last_error: null });
+    return;
+  }
+  if (c.kind !== "app" || !c.app_secret_enc || !c.app_id) throw erroNosso("invalid", "Para renovar este perfil, entre de novo com o Facebook.");
+  const secret = decrypt(c.app_secret_enc);
+  const me = await g<{ id: string }>(token, "me", { params: { fields: "id" }, appSecret: secret });
+  if (c.fb_user_id && me.id !== c.fb_user_id) throw outro;
+  const long = await trocarLongo(g, c.app_id, secret, token);
+  const f = faltando(await grantedPermissions(long.access_token, secret, { graph: g }));
+  if (f.length) throw semPermissoes(f);
+  await db.patchConnection(connId, {
+    token_enc: encrypt(long.access_token), status: "ok", last_error: null,
+    token_expires_at: long.expires_in ? new Date(Date.now() + long.expires_in * 1000).toISOString() : null,
+  });
 }

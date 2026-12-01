@@ -1,15 +1,17 @@
-import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactNode, SVGProps } from "react";
 
 // mesmo visual do selectClass (que mora num módulo client e não chega como texto num componente de servidor)
 export const fieldClass = "h-9 w-full rounded-[8px] border border-input bg-secondary px-3 text-[14px] outline-none transition-colors not-data-[popup-open]:hover:border-primary/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
 
-export function SettingsCard({ icon: Icon, title, text, children }: { icon: LucideIcon; title: string; text?: string; children: ReactNode }) {
+// Card da referência: cabeçalho (ícone 20 muted + título leading-none, descrição 8px abaixo) e conteúdo 24px abaixo
+export function SettingsCard({ icon: Icon, title, text, children }: { icon: (p: SVGProps<SVGSVGElement>) => ReactNode; title: string; text?: string; children: ReactNode }) {
   return (
-    <section className="rounded-2xl border border-border bg-card p-6">
-      <h2 className="flex items-center gap-2 text-[16px] font-semibold"><Icon className="size-[18px]" /> {title}</h2>
-      {text && <p className="mt-1 text-[14px] text-muted-foreground">{text}</p>}
-      <div className="mt-5">{children}</div>
+    <section className="flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground shadow-sm">
+      <div className="grid auto-rows-min gap-2 px-6">
+        <h2 className="flex items-center gap-2 leading-none font-semibold"><Icon className="size-5 text-muted-foreground" /> {title}</h2>
+        {text && <p className="text-sm text-muted-foreground">{text}</p>}
+      </div>
+      <div className="space-y-4 px-6">{children}</div>
     </section>
   );
 }

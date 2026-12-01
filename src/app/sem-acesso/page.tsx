@@ -1,17 +1,23 @@
 import type { Metadata } from "next";
-import { Logo } from "@/components/logo";
-import { SignOutButton } from "@/components/sign-out-button";
+import { cn } from "@/lib/utils";
+import { IconLock } from "../(auth)/icones";
+import { Moldura, cabecalho, cartao, descricao, quadrado, titulo } from "../(auth)/moldura";
+import { Sair } from "./sair";
 
 export const metadata: Metadata = { title: "Sem acesso" };
 
+// mesmo cartão de aviso da referência (como o "Link expirado"): cadeado vermelho, título, descrição e botão principal
 export default function SemAcessoPage() {
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <div className="w-full max-w-sm space-y-4 rounded-xl border bg-card p-6">
-        <Logo />
-        <p>Sua conta ainda não tem acesso. Peça ao dono para te convidar.</p>
-        <SignOutButton />
+    <Moldura listras={false}>
+      <div className={cartao}>
+        <div className={cn(cabecalho, "text-center")}>
+          <div className={cn(quadrado, "bg-destructive/10")}><IconLock className="size-8 text-destructive" /></div>
+          <div className={titulo}>Sem acesso</div>
+          <div className={descricao}>Sua conta ainda não tem acesso. Peça ao dono para te convidar.</div>
+        </div>
+        <div className="flex flex-col space-y-3 px-6 pt-6"><Sair /></div>
       </div>
-    </main>
+    </Moldura>
   );
 }

@@ -9,7 +9,7 @@ import { logActivity } from "@/lib/activity";
 import { requireMember } from "@/lib/auth/require-member";
 import type { Media } from "@/lib/db-types";
 import { driveDownloadUrl } from "@/lib/drive";
-import { checkFile, safeFileName, verifyStored } from "@/lib/media-rules";
+import { alturaPasta, checkFile, MAX_NIVEIS_PASTA, nivelPasta, safeFileName, verifyStored } from "@/lib/media-rules";
 import { admin } from "@/lib/supabase/admin";
 import { downloadToTemp, ImportError } from "@/lib/url-import";
 
@@ -145,15 +145,53 @@ function fim(pasta: string | null | undefined, erro?: string): never {
 const pastaAtual = (fd: FormData) => String(fd.get("pasta") ?? "") || null;
 const nomeSchema = z.string().trim().min(1).max(80);
 
+// cria a pasta sob `pai` (null = raiz), respeitando o limite de níveis
+async function inserirPasta(nome: string, pai: string | null): Promise<{ id: string } | { error: string }> {
+  const db = admin();
+  if (pai) {
+    const { data: todas } = await db.from("media_folders").select("id,parent_id");
+    if (nivelPasta(todas ?? [], pai) >= MAX_NIVEIS_PASTA) return { error: `Limite de ${MAX_NIVEIS_PASTA} níveis de pasta atingido` };
+  }
+  const { data, error } = await db.from("media_folders").insert({ name: nome, parent_id: pai }).select("id").single();
+  await logActivity({ action: "midia.pasta.criar", targetType: "media_folder", targetId: data?.id, result: error ? "erro" : "ok", detail: { name: nome } });
+  return error || !data ? { error: "Não foi possível criar a pasta." } : { id: data.id };
+}
+
+// "pai" = onde a pasta nasce (vazio = raiz); "pasta" = para onde a tela volta
 export async function criarPasta(fd: FormData) {
   await requireWriter();
   const pasta = pastaAtual(fd);
   const nome = nomeSchema.safeParse(fd.get("nome"));
   if (!nome.success) fim(pasta, "Informe o nome da pasta.");
-  const parent = pasta && id.safeParse(pasta).success ? pasta : null;
-  const { data, error } = await admin().from("media_folders").insert({ name: nome.data, parent_id: parent }).select("id").single();
-  await logActivity({ action: "midia.pasta.criar", targetType: "media_folder", targetId: data?.id, result: error ? "erro" : "ok", detail: { name: nome.data } });
-  fim(pasta, error ? "Não foi possível criar a pasta." : undefined);
+  const pai = String(fd.get("pai") ?? "");
+  const r = await inserirPasta(nome.data, id.safeParse(pai).success ? pai : null);
+  fim(pasta, "error" in r ? r.error : undefined);
+}
+
+// "Nova pasta..." da janela de Upload: cria na raiz e devolve o id para o envio usar
+export async function criarPastaRapida(nome: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  await requireWriter();
+  const n = nomeSchema.safeParse(nome);
+  if (!n.success) return { ok: false, error: "Informe o nome da pasta." };
+  const r = await inserirPasta(n.data, null);
+  if ("error" in r) return { ok: false, error: r.error };
+  revalidatePath("/midia");
+  return { ok: true, id: r.id };
+}
+
+// "Criar campanha com mídias": até 500 arquivos prontos da pasta (com "Incluir subpastas", também os das subpastas), na ordem da lista
+export async function midiasDaPasta(pasta: string, sub: boolean): Promise<{ ids: string[]; total: number }> {
+  await requireWriter();
+  if (!id.safeParse(pasta).success) return { ids: [], total: 0 };
+  const db = admin();
+  const pastas = new Set([pasta]);
+  if (sub) {
+    const { data: todas } = await db.from("media_folders").select("id,parent_id");
+    for (let grew = true; grew; ) { grew = false; for (const f of todas ?? []) if (f.parent_id && pastas.has(f.parent_id) && !pastas.has(f.id)) { pastas.add(f.id); grew = true; } }
+  }
+  const { data, count } = await db.from("media").select("id", { count: "exact" }).in("folder_id", [...pastas]).eq("status", "ready").order("name").order("id").limit(500);
+  const ids = (data ?? []).map((m) => m.id);
+  return { ids, total: count ?? ids.length };
 }
 
 export async function renomearPasta(fd: FormData) {
@@ -173,6 +211,8 @@ export async function moverPasta(fd: FormData) {
   if (!p.success || (p.data.destino && !id.safeParse(p.data.destino).success)) fim(pasta, "Dados inválidos.");
   const destino = p.data.destino || null;
   const db = admin();
+  const { data: todas } = await db.from("media_folders").select("id,parent_id");
+  if (nivelPasta(todas ?? [], destino) + alturaPasta(todas ?? [], p.data.id) > MAX_NIVEIS_PASTA) fim(pasta, `Limite de ${MAX_NIVEIS_PASTA} níveis de pasta atingido`);
   // impede ciclo: sobe a partir do destino e não pode cruzar a própria pasta
   for (let cur = destino, n = 0; cur; n++) {
     if (cur === p.data.id || n > 50) fim(pasta, "Não é possível mover uma pasta para dentro dela mesma.");
@@ -189,12 +229,7 @@ export async function excluirPasta(fd: FormData) {
   const p = id.safeParse(fd.get("id"));
   if (!p.success) fim(pasta, "Dados inválidos.");
   const db = admin();
-  const [sub, itens] = await Promise.all([
-    db.from("media_folders").select("id", { count: "exact", head: true }).eq("parent_id", p.data),
-    db.from("media").select("id", { count: "exact", head: true }).eq("folder_id", p.data),
-  ]);
-  if (sub.error || itens.error) fim(pasta, "Não foi possível excluir a pasta.");
-  if ((sub.count ?? 0) + (itens.count ?? 0) > 0) fim(pasta, "A pasta não está vazia. Mova ou exclua o conteúdo antes.");
+  // como na referência: as subpastas saem junto (on delete cascade) e as mídias voltam para "Sem pasta" (on delete set null)
   const { data: antes } = await db.from("media_folders").select("name").eq("id", p.data).maybeSingle();
   const { error } = await db.from("media_folders").delete().eq("id", p.data);
   await logActivity({ action: "midia.pasta.excluir", targetType: "media_folder", targetId: p.data, result: error ? "erro" : "ok", detail: { name: antes?.name } });

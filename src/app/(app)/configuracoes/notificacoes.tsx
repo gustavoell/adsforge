@@ -1,6 +1,6 @@
 "use client";
-import { Bell } from "lucide-react";
 import { useEffect, useState } from "react";
+import { IconBell, IconBellOff } from "@/components/icons/tabler-configuracoes";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { SettingsCard } from "./settings-card";
@@ -32,9 +32,15 @@ export function Notificacoes() {
   }
 
   return (
-    <SettingsCard icon={Bell} title="Notificações do navegador" text="Avisa neste dispositivo quando os lotes da Fila de Processamento terminam, mesmo com a aba em segundo plano (com a Fila aberta).">
+    // a referência diz "Notificações push" e manda push de verdade; aqui o aviso só sai com a Fila aberta, por isso o título fica
+    <SettingsCard icon={IconBell} title="Notificações do navegador" text="Receba alertas em tempo real sobre a fila diretamente neste dispositivo (com a Fila aberta).">
       {estado === "indisponivel" && <p className="rounded-lg border border-border bg-background p-3 text-[13px] text-muted-foreground">Este navegador não suporta notificações.</p>}
-      {estado === "denied" && <p className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-[13px] text-red-400">As notificações estão bloqueadas no navegador. Para reativar, libere nas configurações do site.</p>}
+      {estado === "denied" && (
+        <div role="alert" className="relative grid w-full grid-cols-[calc(var(--spacing)*4)_1fr] items-start gap-x-3 gap-y-0.5 rounded-lg border bg-card px-4 py-3 text-sm text-destructive">
+          <IconBellOff className="size-4 translate-y-0.5" />
+          <div className="col-start-2 grid justify-items-start gap-1 text-sm text-destructive/90">Você bloqueou as notificações no navegador. Para reativar, acesse as configurações do site nas configurações do navegador.</div>
+        </div>
+      )}
       {(estado === "default" || estado === "granted") && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background p-4">
           <div>

@@ -38,7 +38,7 @@ export function ListaBusca({ value, onChange, grupos, placeholder, busca, label,
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={4} className="z-[70]">
-          <Popover.Popup style={{ width }} className="max-w-[var(--available-width)] origin-[var(--transform-origin)] rounded-[8px] border border-border bg-card text-sm text-card-foreground shadow-md outline-none transition-[opacity,scale] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          <Popover.Popup style={{ width }} className="max-w-[var(--available-width)] origin-[var(--transform-origin)] rounded-[8px] border border-border bg-card text-sm text-card-foreground shadow-md outline-none transition-[opacity,scale] duration-150 ease-[ease] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
             {/* linha de 36px com o campo de 40px transbordando, como na referência */}
             <div className="flex h-9 items-center gap-2 border-b border-border px-3">
               <Search className="size-4 shrink-0 opacity-50" />

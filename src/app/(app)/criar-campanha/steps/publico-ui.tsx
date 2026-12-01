@@ -24,7 +24,7 @@ export function Balao({ text, largo, offset = 10, className, children }: { text:
       <Tooltip.Trigger delay={0} render={children} />
       <Tooltip.Portal>
         <Tooltip.Positioner side="top" sideOffset={offset} className="z-[80]">
-          <Tooltip.Popup className={cn("origin-[var(--transform-origin)] rounded-[8px] bg-foreground px-3 py-1.5 text-xs font-normal normal-case text-background transition-[opacity,scale,translate] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-2 data-[starting-style]:scale-95 data-[starting-style]:opacity-0", largo ? "max-w-[320px] leading-[19.5px]" : "max-w-[250px]", className)}>
+          <Tooltip.Popup className={cn("origin-[var(--transform-origin)] rounded-[8px] bg-foreground px-3 py-1.5 text-xs font-normal normal-case text-background transition-[opacity,scale,translate] duration-150 ease-[ease] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-2 data-[starting-style]:scale-95 data-[starting-style]:opacity-0", largo ? "max-w-[320px] leading-[19.5px]" : "max-w-[250px]", className)}>
             {text}
             <Tooltip.Arrow className="size-2.5 rotate-45 rounded-[2px] bg-foreground data-[side=top]:-bottom-1" />
           </Tooltip.Popup>
@@ -164,7 +164,7 @@ export function Escolher({ children, className, label, width, busca, grupos = []
       <Popover.Trigger aria-label={label} disabled={disabled} title={title} className={className}>{children}</Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={4} className="z-[70]">
-          <Popover.Popup initialFocus={topo ? true : input} style={{ width }} className="max-w-[var(--available-width)] origin-[var(--transform-origin)] overflow-hidden rounded-[8px] border border-border bg-card text-sm text-card-foreground shadow-md outline-none transition-[opacity,scale,translate] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-2 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          <Popover.Popup initialFocus={topo ? true : input} style={{ width }} className="max-w-[var(--available-width)] origin-[var(--transform-origin)] overflow-hidden rounded-[8px] border border-border bg-card text-sm text-card-foreground shadow-md outline-none transition-[opacity,scale,translate] duration-150 ease-[ease] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-2 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
             {topo}
             <div className="flex h-9 items-center gap-2 border-b border-border px-3">
               <Search className="size-4 shrink-0 opacity-50" />

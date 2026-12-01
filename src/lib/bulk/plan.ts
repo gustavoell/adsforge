@@ -8,7 +8,8 @@ import type { PlannedItem } from "./expand";
 export function accountBlock(a: { connection_id: string | null; status: string | null; archived?: boolean }, podeAgir: boolean): string | null {
   if (a.archived) return "Conta arquivada";
   if (!a.connection_id) return "Sem conexão";
-  if (a.status !== "ativa") return `Status da conta: ${a.status ?? "desconhecido"}`;
+  // "sumiu" (Não atualizada) não bloqueia, como na referência: o selo cinza já avisa no seletor
+  if (a.status !== "ativa" && a.status !== "sumiu") return `Status da conta: ${a.status ?? "desconhecido"}`;
   if (!podeAgir) return "Sem permissão para criar nesta conta";
   return null;
 }

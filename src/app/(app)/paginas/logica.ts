@@ -1,0 +1,45 @@
+// lógica pura da tela Páginas (testada em tests/paginas.test.ts)
+import type { SortDir } from "@/lib/table";
+
+// opções do filtro de Status na ordem da referência (Blacklist fica fora). O AdsForge só guarda can_advertise:
+// "Sem permissão de anunciante" filtra por ele; as outras dependem de saúde e bloqueio por conta, que o sync ainda não traz
+export const STATUS_OPCOES = [
+  { value: "ok", label: "Sem problemas conhecidos", dot: "bg-emerald-500" },
+  { value: "alguns", label: "Alguns problemas", dot: "bg-amber-500" },
+  { value: "risco", label: "Em risco", dot: "bg-orange-500" },
+  { value: "suspensa", label: "Suspensas", dot: "bg-red-500" },
+  { value: "restrita", label: "Restritas pela Meta", dot: "bg-red-500" },
+  { value: "sem_permissao", label: "Sem permissão de anunciante", dot: "bg-amber-500" },
+  { value: "fora_lista", label: "Fora da lista da conta", dot: "bg-orange-500" },
+  { value: "indisponivel", label: "Indisponíveis na conta", dot: "bg-orange-500" },
+  { value: "sem_acesso", label: "Sem acesso por este perfil", dot: "bg-amber-500" },
+  { value: "derrubada", label: "Derrubadas pela Meta", dot: "bg-red-500" },
+] as const;
+
+export function casaStatus(filtro: string, canAdvertise: boolean): boolean {
+  if (!filtro) return true;
+  if (filtro === "sem_permissao") return !canAdvertise;
+  return false; // shortcut: sem dado de saúde/bloqueio por conta, nenhuma página casa; trocar quando o sync guardar isso
+}
+
+export { POR_PAGINA } from "@/lib/table";
+
+type Store = Pick<Storage, "getItem" | "setItem">;
+export type Ordem = { col: string; dir: SortDir } | null;
+const chave = (id: string) => `adsforge:ordem:${id}`;
+
+// ordenação guardada no navegador como na referência; coluna que não existe mais ou valor ruim = sem ordenação
+export function lerOrdem(store: Store | null, id: string, cols: string[]): Ordem {
+  try {
+    const o = JSON.parse(store?.getItem(chave(id)) ?? "null");
+    if (o && cols.includes(o.col) && (o.dir === "asc" || o.dir === "desc")) return { col: o.col, dir: o.dir };
+  } catch { /* JSON ruim */ }
+  return null;
+}
+
+export function salvarOrdem(store: Store | null, id: string, o: Ordem) {
+  try { store?.setItem(chave(id), JSON.stringify(o)); } catch { /* cota/privado */ }
+}
+
+// ciclo da referência: sobe, desce, neutro
+export const proximaOrdem = (o: Ordem, col: string): Ordem => (o?.col !== col ? { col, dir: "asc" } : o.dir === "asc" ? { col, dir: "desc" } : null);

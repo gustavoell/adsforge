@@ -347,7 +347,7 @@ function ObjectivePicker({ value, onChange, disabled }: { value: Obj; onChange: 
               {OBJETIVOS.map(([v, l, Icon]) => {
                 if (!v) return (
                   <div key={l} role="radio" aria-checked={false} aria-disabled="true" className="flex cursor-not-allowed items-center gap-3 rounded-[10px] border border-border bg-muted/30 p-3 opacity-50">
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><Icon className="size-5" /></span>
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground/50"><Icon className="size-5" /></span>
                     <span className="flex items-center gap-2 text-[16px] font-medium text-muted-foreground">{l}<span className={soon}>Em breve</span></span>
                   </div>
                 );

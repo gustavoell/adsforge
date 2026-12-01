@@ -1,12 +1,14 @@
 import { decrypt } from "@/lib/crypto";
 import { appSecretOf } from "./app-secret";
 import { graph, graphPaged, MetaError } from "./client";
+import { mensagemMeta } from "./erros";
 import type { AccountRow, PageRow, Store } from "./store";
 
 export type SyncDeps = { graph: typeof graph; graphPaged: typeof graphPaged; db: Store };
 
-const ACCT_FIELDS = "name,currency,timezone_name,account_status,amount_spent,balance,funding_source_details";
+const ACCT_FIELDS = "name,currency,timezone_name,account_status,amount_spent,balance,funding_source_details,business{id,name}";
 const PAGE_FIELDS = "name,picture{url},instagram_business_account{id,username},tasks";
+const LIMIT = 100; // itens por página da Meta (o padrão é 25)
 
 type RawAcct = {
   id: string;
@@ -17,6 +19,7 @@ type RawAcct = {
   amount_spent?: string;
   balance?: string;
   funding_source_details?: { display_string?: string };
+  business?: { id: string; name?: string };
 };
 type RawPage = {
   id: string;
@@ -26,21 +29,17 @@ type RawPage = {
   tasks?: string[];
 };
 
+// um valor por código da Meta (account_status); 1/2/101 mantêm o valor antigo porque outras telas comparam com ele
+const STATUS_CODE: Record<number, string> = {
+  1: "ativa", 2: "desativada", 3: "pendente", 7: "em análise de risco", 8: "aguardando liquidação", 9: "em carência",
+  100: "pendente fechamento", 101: "encerrada",
+};
 export function accountStatusLabel(code: number | undefined): string | null {
   if (code === undefined || code === null) return null;
-  if (code === 1) return "ativa";
-  if (code === 2) return "desativada";
-  if ([7, 8, 9].includes(code)) return "pendente";
-  if (code === 101) return "encerrada";
-  return String(code);
+  return STATUS_CODE[code] ?? String(code);
 }
 
-// BM sem permissão numa lista não derruba a sincronização das outras
-const tolerant = <T>(p: Promise<T[]>) =>
-  p.catch((e) => {
-    if (e instanceof MetaError && e.kind === "permission") return [] as T[];
-    throw e;
-  });
+export const AVISO_PARCIAL = "Sincronizado em parte: o Facebook não liberou parte das listas. Nada foi apagado; sincronize de novo mais tarde.";
 
 const num = (s?: string) => (s === undefined || s === "" || Number.isNaN(Number(s)) ? null : Number(s));
 
@@ -54,27 +53,36 @@ export async function syncConnection(connectionId: string, deps: Partial<SyncDep
     const token = decrypt(conn.token_enc);
     // o proof usa o segredo do app que emitiu o token (kind 'app' = o da própria conexão)
     const appSecret = appSecretOf(conn);
-    const gp = ((t, path, params = {}, o = {}) => gp0(t, path, params, { ...o, appSecret })) as typeof graphPaged;
+    const gp = ((t, path, params = {}, o = {}) => gp0(t, path, { limit: LIMIT, ...params }, { ...o, appSecret })) as typeof graphPaged;
     const g = ((t, path, o = {}) => g0(t, path, { ...o, appSecret })) as typeof graph;
+    // lista que a Meta recusa por permissão não derruba as outras, mas marca a leitura como incompleta
+    let incompleto = false;
+    const tolerant = <T>(p: Promise<T[]>) =>
+      p.catch((e) => {
+        if (e instanceof MetaError && e.kind === "permission") { incompleto = true; return [] as T[]; }
+        throw e;
+      });
     const list = <T>(path: string, params: Record<string, unknown> = {}) => tolerant(gp<T>(token, path, params));
 
     let businesses: { id: string; name: string }[];
-    let pages: RawPage[];
     const rawAccts: RawAcct[] = [];
+    // usuário do sistema: só o que foi liberado a ele (contas e páginas atribuídas), não a BM inteira
+    rawAccts.push(...(await gp<RawAcct>(token, "me/adaccounts", { fields: ACCT_FIELDS })));
+    const pages = await gp<RawPage>(token, "me/accounts", { fields: PAGE_FIELDS });
     if (conn.kind !== "system_user") {
       businesses = await gp<{ id: string; name: string }>(token, "me/businesses", { fields: "id,name" });
-      rawAccts.push(...(await gp<RawAcct>(token, "me/adaccounts", { fields: ACCT_FIELDS })));
-      pages = await gp<RawPage>(token, "me/accounts", { fields: PAGE_FIELDS });
-    } else {
-      const bm = conn.fb_business_id!;
-      const b = await g<{ id: string; name: string }>(token, bm, { params: { fields: "id,name" } });
-      businesses = [{ id: b.id ?? bm, name: b.name }];
-      pages = [...(await list<RawPage>(`${bm}/owned_pages`, { fields: PAGE_FIELDS })), ...(await list<RawPage>(`${bm}/client_pages`, { fields: PAGE_FIELDS }))];
-    }
-    for (const b of businesses) {
-      for (const edge of ["owned_ad_accounts", "client_ad_accounts"]) {
-        rawAccts.push(...(await list<RawAcct>(`${b.id}/${edge}`, { fields: ACCT_FIELDS })));
+      for (const b of businesses) {
+        for (const edge of ["owned_ad_accounts", "client_ad_accounts"]) rawAccts.push(...(await list<RawAcct>(`${b.id}/${edge}`, { fields: ACCT_FIELDS })));
       }
+    } else {
+      const bms = new Map<string, string>();
+      for (const a of rawAccts) if (a.business?.id) bms.set(a.business.id, a.business.name ?? a.business.id);
+      const bm = conn.fb_business_id;
+      if (bm && !bms.has(bm)) {
+        const b = await g<{ name?: string }>(token, bm, { params: { fields: "id,name" } }).catch(() => null);
+        if (b?.name) bms.set(bm, b.name);
+      }
+      businesses = [...bms].map(([id, name]) => ({ id, name }));
     }
 
     const now = new Date().toISOString();
@@ -103,30 +111,40 @@ export async function syncConnection(connectionId: string, deps: Partial<SyncDep
         can_advertise: p.tasks ? p.tasks.includes("ADVERTISE") : true,
       });
     }
+    // pixels em lote (?ids=, 50 contas por chamada); um id recusado derruba o lote, então esse lote cai para uma chamada por conta
     const pixels: { fb_account_id: string; fb_pixel_id: string; name: string }[] = [];
-    for (const id of accounts.keys()) {
-      for (const px of await list<{ id: string; name?: string }>(`${id}/adspixels`, { fields: "id,name" })) {
-        pixels.push({ fb_account_id: id, fb_pixel_id: px.id, name: px.name ?? px.id });
+    const ids = [...accounts.keys()];
+    for (let i = 0; i < ids.length; i += 50) {
+      const lote = ids.slice(i, i + 50);
+      const r = await g<Record<string, { adspixels?: { data?: { id: string; name?: string }[] } }>>(token, "", { params: { ids: lote.join(","), fields: `adspixels.limit(${LIMIT}){id,name}` } })
+        .catch((e) => { if (e instanceof MetaError && (e.kind === "permission" || e.kind === "invalid")) return null; throw e; });
+      for (const id of lote) {
+        const lidos = r ? r[id]?.adspixels?.data ?? [] : await list<{ id: string; name?: string }>(`${id}/adspixels`, { fields: "id,name" });
+        for (const px of lidos) pixels.push({ fb_account_id: id, fb_pixel_id: px.id, name: px.name ?? px.id });
       }
     }
 
     await db.saveBusinesses(connectionId, businesses.map((b) => ({ fb_business_id: b.id, name: b.name })));
     await db.saveAccounts(connectionId, [...accounts.values()]);
-    await db.markMissing(connectionId, [...accounts.keys()]);
     await db.savePages(connectionId, [...pageRows.values()]);
     await db.savePixels(pixels);
+    // só uma leitura completa pode dizer que algo saiu do acesso
+    if (!incompleto) {
+      await db.markMissing(connectionId, ids);
+      await db.prune(connectionId, { pages: [...pageRows.keys()], businesses: businesses.map((b) => b.id), accounts: ids, pixels: pixels.map((p) => p.fb_pixel_id) });
+    }
     // permissões liberadas (perfil/app); usuário do sistema não tem /me/permissions
     const perms = conn.kind === "system_user" ? null : await gp<{ permission: string; status: string }>(token, "me/permissions").catch(() => null);
     await db.patchConnection(connectionId, {
-      status: "ok", last_error: null, last_sync_at: now,
+      status: "ok", last_error: incompleto ? AVISO_PARCIAL : null, last_sync_at: now,
       ...(perms ? { permissions: perms.filter((p) => p.status === "granted").map((p) => p.permission) } : {}),
     });
-    return { accounts: accounts.size, pages: pageRows.size, pixels: pixels.length };
+    return { accounts: accounts.size, pages: pageRows.size, pixels: pixels.length, incompleto };
   } catch (e) {
     const m = e instanceof MetaError ? e : null;
     await db.patchConnection(connectionId, {
       status: m?.kind === "auth" ? "expired" : "error",
-      last_error: m?.userMessage ?? "Falha inesperada na sincronização.",
+      last_error: mensagemMeta(e, "Falha inesperada na sincronização."),
     });
     throw e;
   }

@@ -26,6 +26,7 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-success: var(--success);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -65,8 +66,9 @@
   --accent: #f1f0f4;
   --accent-foreground: #0b0e1d;
   --destructive: #ea5153;
+  --success: #15803d;
   --border: #bfc3cc;
-  --input: #bfc3cc;
+  --input: #f1f0f4; /* referência: borda dos campos clara no tema claro */
   --ring: #00a6e2;
   --chart-1: #1877f2;
   --chart-2: oklch(0.556 0 0);
@@ -103,6 +105,7 @@
   --accent: #1f2435;
   --accent-foreground: #ffffff;
   --destructive: #ea5153;
+  --success: #4ade80;
   --border: rgb(163 204 238 / 15%);
   --input: rgb(163 204 238 / 20%);
   --ring: #00a6e2;
@@ -157,7 +160,7 @@
   color: var(--popover-foreground);
 }
 
-/* caixas de seleção e rádios no visual do painel de referência (quadrado escuro de 16px; marcado em azul) */
+/* caixas de seleção e rádios no visual do painel de referência (16px, raio 6, sombra xs; fundo input/30 só no escuro; marcado em azul) */
 input[type="checkbox"], input[type="radio"] {
   appearance: none;
   -webkit-appearance: none;
@@ -166,13 +169,15 @@ input[type="checkbox"], input[type="radio"] {
   height: 16px;
   margin: 0;
   border: 1px solid var(--input);
-  background-color: var(--secondary);
+  background-color: transparent;
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   background-position: center;
   background-repeat: no-repeat;
   cursor: pointer;
   transition: background-color 150ms, border-color 150ms, box-shadow 150ms;
 }
-input[type="checkbox"] { border-radius: 4px; }
+input[type="checkbox"] { border-radius: 6px; }
+.dark input[type="checkbox"], .dark input[type="radio"] { background-color: color-mix(in oklab, var(--input) 30%, transparent); }
 input[type="radio"] { border-radius: 9999px; }
 input[type="checkbox"]:checked {
   background-color: var(--primary);
@@ -192,6 +197,6 @@ input[type="radio"]:checked {
 }
 input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 40%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent), 0 1px 2px 0 rgb(0 0 0 / 0.05);
 }
 input[type="checkbox"]:disabled, input[type="radio"]:disabled { cursor: not-allowed; opacity: 0.5; }

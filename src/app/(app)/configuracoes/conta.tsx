@@ -1,28 +1,53 @@
 "use client";
-import { Eye, EyeOff, KeyRound, LogOut, ShieldCheck, User } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { selectClass } from "@/components/app/filter-bar";
+import { useState, type ComponentProps, type ReactNode } from "react";
+import { toast } from "sonner";
+import { Modal } from "@/components/app/modal";
+import { IconUser } from "@/components/icons/tabler";
+import { IconShield } from "@/components/icons/tabler-configuracoes";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/browser";
 import { cn } from "@/lib/utils";
 import { salvarNome } from "./actions";
 import { SettingsCard } from "./settings-card";
+import { validarEmail, validarSenha } from "./validar";
 
-const input = cn(selectClass, "w-full");
+// Input e Label da referência
+const campo = "h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30";
+const rotulo = "flex items-center gap-2 text-sm leading-none font-medium select-none";
+// botões de texto da referência: px-4 gap-2 (o Button padrão do AdsForge é px-3 gap-1.5)
+const btn = "gap-2 px-4";
+
+const Campo = ({ id, label, ...p }: { id: string; label: string } & ComponentProps<"input">) => (
+  <div className="space-y-2"><label htmlFor={id} className={rotulo}>{label}</label><input id={id} className={campo} {...p} /></div>
+);
+const Linha = ({ titulo, texto, apagada, children }: { titulo: string; texto: string; apagada?: boolean; children: ReactNode }) => (
+  <div className={cn("flex items-center justify-between", apagada && "opacity-60")}>
+    <div className="space-y-0.5">
+      <p className={cn(rotulo, apagada && "text-muted-foreground")}>{titulo}</p>
+      <p className={cn("text-sm text-muted-foreground", apagada && "text-muted-foreground/70")}>{texto}</p>
+    </div>
+    {children}
+  </div>
+);
+const Sep = () => <div className="h-px w-full shrink-0 bg-border" />;
 const Msg = ({ m }: { m: { ok: boolean; text: string } | null }) =>
   m && <p role={m.ok ? "status" : "alert"} className={cn("text-[13px]", m.ok ? "text-emerald-400" : "text-destructive")}>{m.text}</p>;
+
+type Janela = "senha" | "email" | "sair" | null;
 
 export function Conta({ name, email }: { name: string; email: string }) {
   const router = useRouter();
   const [nome, setNome] = useState(name);
   const [busy, setBusy] = useState<string | null>(null);
   const [msgNome, setMsgNome] = useState<{ ok: boolean; text: string } | null>(null);
-  const [senha, setSenha] = useState("");
-  const [senha2, setSenha2] = useState("");
-  const [ver, setVer] = useState(false);
-  const [msgSenha, setMsgSenha] = useState<{ ok: boolean; text: string } | null>(null);
-  const [msgSair, setMsgSair] = useState<{ ok: boolean; text: string } | null>(null);
+  const [janela, setJanela] = useState<Janela>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [f, setF] = useState({ atual: "", nova: "", nova2: "", email: "", email2: "" });
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => { setF({ ...f, [k]: e.target.value }); setErro(null); };
+
+  const abrir = (j: Janela) => { setF({ atual: "", nova: "", nova2: "", email: "", email2: "" }); setErro(null); setJanela(j); };
+  const fechar = () => setJanela(null);
 
   async function nomeSalvar() {
     setBusy("nome");
@@ -31,72 +56,87 @@ export function Conta({ name, email }: { name: string; email: string }) {
     setMsgNome(r.ok ? { ok: true, text: "Nome salvo." } : { ok: false, text: r.error });
     if (r.ok) router.refresh();
   }
-  async function senhaSalvar() {
-    if (senha.length < 8) return setMsgSenha({ ok: false, text: "A senha precisa ter pelo menos 8 caracteres." });
-    if (senha !== senha2) return setMsgSenha({ ok: false, text: "As duas senhas não são iguais." });
+  // confere a senha atual entrando de novo com ela (o Supabase não pede a senha atual no updateUser)
+  const conferir = (password: string) => createClient().auth.signInWithPassword({ email, password }).then((r) => !r.error);
+
+  async function trocarSenha() {
+    const v = validarSenha(f.nova, f.nova2);
+    if (v) return setErro(v);
     setBusy("senha");
-    const { error } = await createClient().auth.updateUser({ password: senha });
+    const sb = createClient();
+    if (!(await conferir(f.atual))) { setBusy(null); return setErro("Senha atual incorreta"); }
+    const { error } = await sb.auth.updateUser({ password: f.nova });
+    if (!error) await sb.auth.signOut({ scope: "others" });
     setBusy(null);
-    setSenha(""); setSenha2("");
-    setMsgSenha(error ? { ok: false, text: "Não foi possível trocar a senha. Entre de novo e tente outra vez." } : { ok: true, text: "Senha alterada." });
+    if (error) return setErro("Não foi possível alterar a senha. Tente novamente.");
+    fechar();
+    toast.success("Senha alterada com sucesso. Todas as outras sessões foram desconectadas.");
+  }
+  async function trocarEmail() {
+    const v = validarEmail(f.email, f.email2, email);
+    if (v) return setErro(v);
+    setBusy("email");
+    if (!(await conferir(f.atual))) { setBusy(null); return setErro("Não foi possível alterar o e-mail. Verifique a senha atual e tente novamente."); }
+    const { error } = await createClient().auth.updateUser({ email: f.email.trim() }, { emailRedirectTo: `${location.origin}/auth/confirm` });
+    setBusy(null);
+    if (error) return setErro(error.code === "email_exists" ? "Este e-mail já está em uso" : "Não foi possível alterar o e-mail. Verifique a senha atual e tente novamente.");
+    fechar();
+    toast.success("E-mail alterado com sucesso. Confirme o novo e-mail para continuar.");
   }
   async function sairOutros() {
     setBusy("sair");
     const { error } = await createClient().auth.signOut({ scope: "others" });
     setBusy(null);
-    setMsgSair(error ? { ok: false, text: "Não foi possível encerrar as outras sessões." } : { ok: true, text: "As outras sessões foram encerradas." });
+    if (error) return toast.error("Não foi possível encerrar as outras sessões. Tente novamente.");
+    fechar();
+    toast.success("Outras sessões encerradas com sucesso.");
   }
 
   return (
-    <div className="space-y-5">
-      <SettingsCard icon={User} title="Perfil" text="Seu nome aparece para a equipe e no histórico.">
+    <div className="space-y-6">
+      <SettingsCard icon={IconUser} title="Perfil" text="Atualize suas informações pessoais">
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="space-y-1.5 text-[14px] font-medium">Nome
-            <input className={input} value={nome} maxLength={80} onChange={(e) => { setNome(e.target.value); setMsgNome(null); }} />
-          </label>
-          <label className="space-y-1.5 text-[14px] font-medium">E-mail
-            <input className={cn(input, "text-muted-foreground")} value={email} readOnly disabled />
-          </label>
+          <Campo id="name" label="Nome" value={nome} maxLength={80} onChange={(e) => { setNome(e.target.value); setMsgNome(null); }} />
+          <Campo id="email" label="Email" type="email" value={email} disabled />
         </div>
-        <div className="mt-4 flex items-center gap-3">
-          <Button disabled={busy !== null || !nome.trim() || nome.trim() === name} onClick={() => void nomeSalvar()}>{busy === "nome" ? "Salvando..." : "Salvar alterações"}</Button>
+        <div className="flex items-center gap-3">
+          <Button className={btn} disabled={busy !== null || !nome.trim() || nome.trim() === name} onClick={() => void nomeSalvar()}>{busy === "nome" ? "Salvando..." : "Salvar Alterações"}</Button>
           <Msg m={msgNome} />
         </div>
       </SettingsCard>
 
-      <SettingsCard icon={ShieldCheck} title="Segurança" text="Senha e sessões abertas da sua conta.">
-        <div className="divide-y divide-border rounded-xl border border-border">
-          <div className="space-y-3 p-4">
-            <div>
-              <p className="flex items-center gap-2 text-[14px] font-semibold"><KeyRound className="size-4" /> Alterar senha</p>
-              <p className="text-[13px] text-muted-foreground">Use pelo menos 8 caracteres.</p>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="relative">
-                <span className="sr-only">Nova senha</span>
-                <input className={cn(input, "pr-9")} type={ver ? "text" : "password"} autoComplete="new-password" placeholder="Nova senha" value={senha} onChange={(e) => { setSenha(e.target.value); setMsgSenha(null); }} />
-                <button type="button" aria-label={ver ? "Esconder senha" : "Mostrar senha"} onClick={() => setVer(!ver)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">{ver ? <EyeOff className="size-4" /> : <Eye className="size-4" />}</button>
-              </label>
-              <label>
-                <span className="sr-only">Repita a nova senha</span>
-                <input className={input} type={ver ? "text" : "password"} autoComplete="new-password" placeholder="Repita a nova senha" value={senha2} onChange={(e) => { setSenha2(e.target.value); setMsgSenha(null); }} />
-              </label>
-            </div>
-            <div className="flex items-center gap-3">
-              <Button variant="outline" disabled={busy !== null || !senha} onClick={() => void senhaSalvar()}>{busy === "senha" ? "Alterando..." : "Alterar"}</Button>
-              <Msg m={msgSenha} />
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 p-4">
-            <div>
-              <p className="flex items-center gap-2 text-[14px] font-semibold"><LogOut className="size-4" /> Sair de todos os outros dispositivos</p>
-              <p className="text-[13px] text-muted-foreground">Encerra as sessões em outros navegadores; esta continua aberta.</p>
-              <Msg m={msgSair} />
-            </div>
-            <Button variant="outline" disabled={busy !== null} onClick={() => void sairOutros()}>{busy === "sair" ? "Encerrando..." : "Sair dos outros"}</Button>
-          </div>
-        </div>
+      <SettingsCard icon={IconShield} title="Segurança" text="Gerencie a segurança da sua conta">
+        <Linha titulo="Alterar Senha" texto="Atualize sua senha regularmente para maior segurança"><Button variant="outline" className={btn} onClick={() => abrir("senha")}>Alterar</Button></Linha>
+        <Sep />
+        <Linha titulo="Alterar E-mail" texto="Atualize o e-mail associado à sua conta"><Button variant="outline" className={btn} onClick={() => abrir("email")}>Alterar</Button></Linha>
+        <Sep />
+        <Linha titulo="Sair de Todos os Dispositivos" texto="Encerra todas as sessões ativas em outros dispositivos e navegadores. Sua sessão atual permanece ativa."><Button variant="outline" className={btn} onClick={() => abrir("sair")}>Sair de Todos os Dispositivos</Button></Linha>
+        <Sep />
+        {/* a referência mostra a linha apagada, com o botão desabilitado */}
+        <Linha apagada titulo="Sessões Ativas" texto="Gerencie os dispositivos conectados à sua conta"><Button variant="outline" className={btn} disabled>Ver Sessões</Button></Linha>
       </SettingsCard>
+
+      <Modal bare open={janela === "senha"} onClose={fechar} title="Alterar Senha" semCancelar className="sm:max-w-[425px]" finishLabel="Alterar" onFinish={() => void trocarSenha()} busy={busy === "senha"} error={erro}>
+        <p className="-mt-2 mb-4 text-sm text-muted-foreground">Todas as outras sessões ativas serão desconectadas após a alteração da senha.</p>
+        <div className="space-y-4">
+          <Campo id="current-password" label="Senha Atual" type="password" autoComplete="current-password" data-autofocus value={f.atual} onChange={set("atual")} />
+          <Campo id="new-password" label="Nova Senha" type="password" autoComplete="new-password" value={f.nova} onChange={set("nova")} />
+          <Campo id="confirm-password" label="Confirmar Nova Senha" type="password" autoComplete="new-password" value={f.nova2} onChange={set("nova2")} />
+        </div>
+      </Modal>
+
+      <Modal bare open={janela === "email"} onClose={fechar} title="Alterar E-mail" semCancelar className="sm:max-w-[425px]" finishLabel="Alterar" onFinish={() => void trocarEmail()} busy={busy === "email"} error={erro}>
+        <p className="-mt-2 mb-4 text-sm text-muted-foreground">Você precisará confirmar o novo e-mail antes de continuar usando a conta. Sua sessão atual permanece ativa.</p>
+        <div className="space-y-4">
+          <Campo id="new-email" label="Novo E-mail" type="email" autoComplete="email" data-autofocus value={f.email} onChange={set("email")} />
+          <Campo id="confirm-email" label="Confirmar Novo E-mail" type="email" autoComplete="email" value={f.email2} onChange={set("email2")} />
+          <Campo id="email-password" label="Senha Atual" type="password" autoComplete="current-password" value={f.atual} onChange={set("atual")} />
+        </div>
+      </Modal>
+
+      <Modal bare open={janela === "sair"} onClose={fechar} title="Encerrar todas as outras sessões?" alerta className="sm:max-w-lg" finishLabel="Encerrar Sessões" onFinish={() => void sairOutros()} busy={busy === "sair"}>
+        <p className="-mt-2 text-sm text-muted-foreground">Todos os dispositivos e navegadores conectados à sua conta serão desconectados. Sua sessão atual permanece ativa.</p>
+      </Modal>
     </div>
   );
 }

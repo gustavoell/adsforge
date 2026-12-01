@@ -1,22 +1,26 @@
 "use client";
-import { Eye, FileVideo, Folder, FolderOpen, FolderPlus, Images, Info, LayoutGrid, List, PanelLeft, Pencil, RefreshCw, Search, Trash2 } from "lucide-react";
+import { ContextMenu } from "@base-ui/react/context-menu";
+import { ChevronRight, Eye, FileVideo, Folder, FolderOpen, Images, LayoutGrid, List, PanelLeft, Pencil, RefreshCw, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef, useState, useTransition } from "react";
 import { Modal } from "@/components/app/modal";
 import { EmptyState } from "@/components/app/empty-state";
 import { selectClass } from "@/components/app/filter-bar";
 import { Button } from "@/components/ui/button";
 import type { Media, MediaFolder } from "@/lib/db-types";
-import { LIMITS, MB, tamanho, URL_VIDEO_LIMIT } from "@/lib/media-rules";
+import { alturaPasta, LIMITS, MAX_NIVEIS_PASTA, MB, nivelPasta, tamanho } from "@/lib/media-rules";
 import { PAGE_SIZES } from "@/lib/table";
 import { rangeSelect } from "@/lib/selection";
-import { criarPasta, excluirMidia, excluirPasta, moverMidia, moverPasta, renomearMidia, renomearPasta } from "./actions";
+import { criarPasta, excluirMidia, excluirPasta, midiasDaPasta, moverMidia, moverPasta, renomearMidia, renomearPasta } from "./actions";
 import { ConfirmButton } from "./confirm-button";
 import { Preview } from "./preview";
 import { Uploader } from "./uploader";
 import { Select } from "@/components/app/select";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { IconCheck, IconFolder, IconHome, IconInfoCircle, IconPhoto, IconTrash, IconX } from "@/components/icons/tabler";
+import { IconEdit, IconFolderPlus, IconFolderSymlink, IconFolderUp, IconPencil, IconRocket, IconSquare, IconVideo } from "@/components/icons/tabler-midia";
 
 export type MidiaProps = {
   pastas: MediaFolder[]; atual: string | null; sem: boolean; sub: boolean; itens: Media[]; thumbs: Record<string, string>;
@@ -30,6 +34,12 @@ const fmtDur = (s: number | null) => (s == null ? "" : `${Math.floor(s / 60)}:${
 const tipoLabel = (m: Media) => (m.kind === "video" ? "Vídeo" : "Imagem");
 const detalhes = (m: Media) => [tipoLabel(m), m.width && m.height ? `${m.width} × ${m.height}` : null, fmtDur(m.duration_sec) || null, tamanho(m.size_bytes), m.status === "error" ? "Erro" : m.status !== "ready" ? "Enviando…" : null].filter(Boolean).join(" · ");
 const pgBtn = "inline-flex h-8 w-[100px] items-center justify-center rounded-lg border border-border bg-secondary text-sm hover:bg-muted";
+// menu de contexto da pasta: mesma caixa e opção dos menus da Fila
+const caixa = "origin-[var(--transform-origin)] rounded-[8px] border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none transition-[opacity,scale] duration-150 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:scale-95 data-[ending-style]:opacity-0";
+const opcao = "flex cursor-pointer select-none items-center gap-2 rounded-[6px] px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 [&_svg]:size-4";
+const ARRASTO = "application/x-adsforge-midia"; // ids das mídias arrastadas para uma pasta
+const ASSISTENTE = "adsforge:criar-campanha"; // formulário do assistente guardado no navegador
+const LIMITE_NIVEIS = `Limite de ${MAX_NIVEIS_PASTA} níveis de pasta atingido`;
 const navItem = (ativo: boolean) => `flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors ${ativo ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`;
 
 export function MidiaView(p: MidiaProps) {
@@ -44,6 +54,24 @@ export function MidiaView(p: MidiaProps) {
   const [nome, setNome] = useState("");
   const [renBusy, setRenBusy] = useState(false);
   const [renErro, setRenErro] = useState<string | null>(null);
+  const [editando, setEditando] = useState<{ tipo: "sub" | "ren"; id: string } | null>(null); // nova subpasta / renomear, na própria árvore
+  const [campo, setCampo] = useState("");
+  const [apagar, setApagar] = useState<MediaFolder | null>(null);
+  const [destLote, setDestLote] = useState(""); // destino de "Mover para pasta" na barra de seleção
+  const [, startTransition] = useTransition();
+  // chama uma action de formulário (que redireciona de volta) sem um <form> na tela
+  const rodar = (acao: (fd: FormData) => Promise<void>, dados: Record<string, string | string[]>) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(dados)) for (const x of [v].flat()) fd.append(k, x);
+    startTransition(() => acao(fd));
+  };
+  // o assistente restaura o formulário guardado e abre na etapa Criativos: entra com estes arquivos já escolhidos
+  const abrirAssistente = (ids: string[]) => {
+    let s: { cfg?: Record<string, unknown> } | null = null;
+    try { s = JSON.parse(localStorage.getItem(ASSISTENTE) ?? "null"); } catch { /* guardado inválido: começa do zero */ }
+    localStorage.setItem(ASSISTENTE, JSON.stringify({ ...s, cfg: { ...s?.cfg, creatives: ids } }));
+    router.push("/criar-campanha");
+  };
   const salvarNome = async () => {
     if (!ren) return;
     setRenBusy(true); setRenErro(null);
@@ -56,8 +84,8 @@ export function MidiaView(p: MidiaProps) {
   const caminho = (fid: string) => { const o: string[] = []; for (let c = byId.get(fid); c && o.length < 50; c = c.parent_id ? byId.get(c.parent_id) : undefined) o.unshift(c.name); return o.join(" / "); };
   const opcoes = p.pastas.map((f) => ({ id: f.id, label: caminho(f.id) })).sort((a, b) => a.label.localeCompare(b.label));
   const atualF = p.atual ? byId.get(p.atual) : undefined;
-  const fora = new Set<string>();
-  if (atualF) { fora.add(atualF.id); for (let grew = true; grew; ) { grew = false; for (const f of p.pastas) if (f.parent_id && fora.has(f.parent_id) && !fora.has(f.id)) { fora.add(f.id); grew = true; } } }
+  // a pasta e as subpastas dela (não podem ser destino da própria pasta)
+  const fora = (fid: string) => { const s = new Set([fid]); for (let grew = true; grew; ) { grew = false; for (const f of p.pastas) if (f.parent_id && s.has(f.parent_id) && !s.has(f.id)) { s.add(f.id); grew = true; } } return s; };
   const aninhadas = p.pastas.some((f) => f.parent_id);
 
   const href = (extra: Record<string, string | number | null>) => {
@@ -68,16 +96,125 @@ export function MidiaView(p: MidiaProps) {
   };
   const ordem = p.itens.map((m) => m.id);
   const toggle = (id: string, shift: boolean) => { setSel((s) => rangeSelect(ordem, s, anchor.current, id, shift)); anchor.current = id; };
+  // arrastar um arquivo (ou a seleção, se ele estiver nela) sobre uma pasta do painel move para ela
+  const arrastavel = (id: string) => p.podeEditar ? {
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => { e.dataTransfer.setData(ARRASTO, JSON.stringify(sel.includes(id) ? sel : [id])); e.dataTransfer.effectAllowed = "move"; },
+  } : {};
+  // como na referência, soltar mídia não acende contorno; a seleção é limpa depois de mover
+  const soltavel = (destino: string | null) => p.podeEditar ? {
+    onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes(ARRASTO)) e.preventDefault(); },
+    onDrop: (e: React.DragEvent) => {
+      const ids = e.dataTransfer.getData(ARRASTO);
+      if (!ids) return;
+      e.preventDefault();
+      rodar(moverMidia, { id: JSON.parse(ids) as string[], destino: destino ?? "", pasta: p.atual ?? "" });
+      setSel([]);
+    },
+  } : {};
+  const prontos = p.itens.filter((m) => sel.includes(m.id) && m.status === "ready").map((m) => m.id);
+  const fecharEdicao = () => { setEditando(null); setCampo(""); };
+  const concluirEdicao = (f: MediaFolder) => {
+    const nome = campo.trim();
+    if (editando?.tipo === "sub" && nome) rodar(criarPasta, { nome, pai: f.id, pasta: p.atual ?? "" });
+    if (editando?.tipo === "ren" && nome && nome !== f.name) rodar(renomearPasta, { id: f.id, nome, pasta: p.atual ?? "" });
+    fecharEdicao();
+  };
+  const teclas = (f: MediaFolder) => (e: React.KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); concluirEdicao(f); } if (e.key === "Escape") fecharEdicao(); };
+  // pastas na ordem da árvore, com o nível (raiz = 1) para o recuo do submenu "Mover para"
+  const emOrdem = (parent: string | null = null, nivel = 1): { f: MediaFolder; nivel: number }[] =>
+    p.pastas.filter((f) => (f.parent_id ?? null) === parent).flatMap((f) => [{ f, nivel }, ...emOrdem(f.id, nivel + 1)]);
+  const criarComPasta = async (f: MediaFolder) => {
+    const { ids, total } = await midiasDaPasta(f.id, p.sub);
+    if (!ids.length) return void toast.error("Nenhuma mídia pronta nesta pasta");
+    if (total > ids.length) toast.warning(`A campanha começou com ${ids.length} de ${total} mídias prontas da pasta. Escolha o restante na etapa de criativos.`);
+    abrirAssistente(ids);
+  };
+  const botaoMini = "size-5 shrink-0 border-0 [&_svg]:size-3";
+  const editarNaArvore = useRef(false); // o menu não devolve o foco quando abre um campo na árvore
 
   const tree = (parent: string | null, depth = 0): React.ReactNode =>
-    p.pastas.filter((f) => (f.parent_id ?? null) === parent).map((f) => (
-      <li key={f.id}>
-        <Link href={href({ pasta: f.id, pagina: null })} style={{ marginLeft: depth * 14 }} aria-current={p.atual === f.id ? "page" : undefined} className={navItem(p.atual === f.id)}>
-          {p.atual === f.id ? <FolderOpen className="size-4 shrink-0" /> : <Folder className="size-4 shrink-0" />}<span className="truncate">{f.name}</span>
-        </Link>
-        {(() => { const kids = tree(f.id, depth + 1); return Array.isArray(kids) && kids.length ? <ul>{kids}</ul> : null; })()}
-      </li>
-    ));
+    p.pastas.filter((f) => (f.parent_id ?? null) === parent).map((f) => {
+      const cheia = nivelPasta(p.pastas, f.id) >= MAX_NIVEIS_PASTA;
+      const renomeando = editando?.tipo === "ren" && editando.id === f.id;
+      const abrirSub = () => { if (!cheia) { setCampo(""); setEditando({ tipo: "sub", id: f.id }); } };
+      const icone = p.atual === f.id ? <FolderOpen className="size-4 shrink-0" /> : <Folder className="size-4 shrink-0" />;
+      // a linha é a área de soltar; o link navega e os botões de passar o mouse (ou de foco) ficam ao lado dele
+      const linha = (
+        <div style={{ marginLeft: depth * 14 }} className={cn("group", navItem(p.atual === f.id))} {...soltavel(f.id)}>
+          {renomeando ? (
+            <span className="flex min-w-0 flex-1 items-center gap-1">
+              {icone}
+              <input autoFocus value={campo} onChange={(e) => setCampo(e.target.value)} onKeyDown={teclas(f)} maxLength={80} aria-label="Nome da pasta" className={cn(input, "h-6 min-w-0 flex-1 px-1 py-0 text-foreground")} />
+              <Button type="button" size="icon" variant="ghost" className={botaoMini} aria-label="Confirmar" onClick={() => concluirEdicao(f)}><IconCheck /></Button>
+              <Button type="button" size="icon" variant="ghost" className={botaoMini} aria-label="Cancelar" onClick={fecharEdicao}><IconX /></Button>
+            </span>
+          ) : (
+            <Link href={href({ pasta: f.id, pagina: null })} aria-current={p.atual === f.id ? "page" : undefined} className="flex min-w-0 flex-1 items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              {icone}<span className="truncate">{f.name}</span>
+            </Link>
+          )}
+          {p.podeEditar && !renomeando && (
+            <span className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+              <Button type="button" size="icon" variant="ghost" className={botaoMini} disabled={cheia} title={cheia ? LIMITE_NIVEIS : `Nova subpasta em ${f.name}`} aria-label={`Nova subpasta em ${f.name}`} onClick={abrirSub}><IconFolderPlus /></Button>
+              <Button type="button" size="icon" variant="ghost" className={cn(botaoMini, "text-red-500 hover:text-red-600")} title={`Excluir pasta ${f.name}`} aria-label={`Excluir pasta ${f.name}`} onClick={() => setApagar(f)}><IconTrash /></Button>
+            </span>
+          )}
+        </div>
+      );
+      const destinos = emOrdem().filter((d) => !fora(f.id).has(d.f.id) && d.f.id !== f.parent_id);
+      const altura = alturaPasta(p.pastas, f.id);
+      return (
+        <li key={f.id}>
+          {/* botão direito na pasta: o menu da referência */}
+          {p.podeEditar ? (
+            <ContextMenu.Root>
+              <ContextMenu.Trigger>{linha}</ContextMenu.Trigger>
+              <ContextMenu.Portal>
+                <ContextMenu.Positioner className="z-50 outline-none">
+                  <ContextMenu.Popup className={cn(caixa, "w-56")} finalFocus={() => { const volta = !editarNaArvore.current; editarNaArvore.current = false; return volta; }}>
+                    <ContextMenu.Item className={opcao} onClick={() => void criarComPasta(f)}><IconRocket />Criar campanha com mídias</ContextMenu.Item>
+                    <ContextMenu.Separator className="-mx-1 my-1 h-px bg-border" />
+                    <ContextMenu.Item className={opcao} disabled={cheia} title={cheia ? LIMITE_NIVEIS : undefined} onClick={() => { editarNaArvore.current = true; abrirSub(); }}><IconFolderPlus />Nova subpasta</ContextMenu.Item>
+                    <ContextMenu.Item className={opcao} onClick={() => { editarNaArvore.current = true; setCampo(f.name); setEditando({ tipo: "ren", id: f.id }); }}><IconEdit />Renomear</ContextMenu.Item>
+                    <ContextMenu.SubmenuRoot>
+                      <ContextMenu.SubmenuTrigger className={opcao}><IconFolderSymlink />Mover para<ChevronRight className="ml-auto" /></ContextMenu.SubmenuTrigger>
+                      <ContextMenu.Portal>
+                        <ContextMenu.Positioner className="z-50 outline-none">
+                          <ContextMenu.Popup className={cn(caixa, "max-h-64 min-w-48 overflow-y-auto")}>
+                            <ContextMenu.Item className={opcao} disabled={!f.parent_id} onClick={() => rodar(moverPasta, { id: f.id, destino: "", pasta: p.atual ?? "" })}><IconHome />Raiz</ContextMenu.Item>
+                            {destinos.length > 0 && <ContextMenu.Separator className="-mx-1 my-1 h-px bg-border" />}
+                            {destinos.map(({ f: d, nivel }) => {
+                              const passa = altura + nivel > MAX_NIVEIS_PASTA;
+                              return (
+                                <ContextMenu.Item key={d.id} className={opcao} disabled={passa} title={passa ? LIMITE_NIVEIS : undefined} onClick={() => rodar(moverPasta, { id: f.id, destino: d.id, pasta: p.atual ?? "" })}>
+                                  <Folder style={{ marginLeft: (nivel - 1) * 12 }} /><span className="truncate">{d.name}</span>
+                                </ContextMenu.Item>
+                              );
+                            })}
+                          </ContextMenu.Popup>
+                        </ContextMenu.Positioner>
+                      </ContextMenu.Portal>
+                    </ContextMenu.SubmenuRoot>
+                    <ContextMenu.Separator className="-mx-1 my-1 h-px bg-border" />
+                    <ContextMenu.Item className={cn(opcao, "text-red-600 data-[highlighted]:text-red-600")} onClick={() => setApagar(f)}><IconTrash />Excluir pasta</ContextMenu.Item>
+                  </ContextMenu.Popup>
+                </ContextMenu.Positioner>
+              </ContextMenu.Portal>
+            </ContextMenu.Root>
+          ) : linha}
+          {(() => { const kids = tree(f.id, depth + 1); return Array.isArray(kids) && kids.length ? <ul>{kids}</ul> : null; })()}
+          {editando?.tipo === "sub" && editando.id === f.id && (
+            <div className="flex items-center gap-1 px-2 py-1.5" style={{ marginLeft: (depth + 1) * 14 }}>
+              <Folder className="size-4 shrink-0 text-muted-foreground" />
+              <input autoFocus value={campo} onChange={(e) => setCampo(e.target.value)} onKeyDown={teclas(f)} maxLength={80} placeholder="Nome da pasta" aria-label="Nome da pasta" className={cn(input, "h-6 min-w-0 flex-1 px-1 py-0")} />
+              <Button type="button" size="icon" variant="ghost" className={botaoMini} aria-label="Criar pasta" disabled={!campo.trim()} onClick={() => concluirEdicao(f)}><IconCheck /></Button>
+              <Button type="button" size="icon" variant="ghost" className={botaoMini} aria-label="Cancelar criação da pasta" onClick={fecharEdicao}><IconX /></Button>
+            </div>
+          )}
+        </li>
+      );
+    });
 
   const de = p.total ? (p.pagina - 1) * p.por + 1 : 0;
   const ate = Math.min(p.total, p.pagina * p.por);
@@ -110,13 +247,13 @@ export function MidiaView(p: MidiaProps) {
           <aside className="flex min-w-0 flex-col border-b border-border lg:border-b-0 lg:border-r">
             <div className="flex items-center justify-between px-4 py-3">
               <h2 className="text-sm font-semibold">Pastas</h2>
-              {p.podeEditar && <Button type="button" variant="ghost" size="icon-sm" title="Nova pasta" aria-label="Nova pasta" onClick={() => setNova((v) => !v)}><FolderPlus /></Button>}
+              {p.podeEditar && <Button type="button" variant="ghost" size="icon-sm" title="Nova pasta na raiz" aria-label="Nova pasta na raiz" onClick={() => setNova((v) => !v)}><IconFolderUp /></Button>}
             </div>
             <div className="flex-1 space-y-3 px-3">
               <nav aria-label="Pastas">
                 <ul className="space-y-0.5">
-                  <li><Link href={href({ pasta: null, pagina: null })} aria-current={!p.atual && !p.sem ? "page" : undefined} className={navItem(!p.atual && !p.sem)}><Images className="size-4" /> Todas as mídias</Link></li>
-                  <li><Link href={href({ pasta: "sem", pagina: null })} aria-current={p.sem ? "page" : undefined} className={navItem(p.sem)}><Folder className="size-4" /> Sem pasta</Link></li>
+                  <li><Link href={href({ pasta: null, pagina: null })} aria-current={!p.atual && !p.sem ? "page" : undefined} className={navItem(!p.atual && !p.sem)} {...soltavel(null)}><Images className="size-4" /> Todas as mídias</Link></li>
+                  <li><Link href={href({ pasta: "sem", pagina: null })} aria-current={p.sem ? "page" : undefined} className={navItem(p.sem)} {...soltavel(null)}><Folder className="size-4" /> Sem pasta</Link></li>
                   {tree(null)}
                 </ul>
               </nav>
@@ -130,33 +267,9 @@ export function MidiaView(p: MidiaProps) {
               {p.podeEditar && nova && (
                 <form action={criarPasta} className="flex gap-1">
                   <input type="hidden" name="pasta" value={p.atual ?? ""} />
-                  <input name="nome" autoFocus placeholder={atualF ? `Nova pasta em ${atualF.name}` : "Nova pasta"} maxLength={80} required aria-label="Nome da nova pasta" className={`${input} min-w-0 flex-1`} />
+                  <input name="nome" autoFocus placeholder="Nova pasta" maxLength={80} required aria-label="Nome da nova pasta" className={`${input} min-w-0 flex-1`} />
                   <Button type="submit" size="sm" variant="outline">Criar</Button>
                 </form>
-              )}
-              {p.podeEditar && atualF && (
-                <details className="text-sm">
-                  <summary className="cursor-pointer text-xs text-muted-foreground">Gerenciar “{atualF.name}”</summary>
-                  <div className="space-y-2 pt-2">
-                    <form action={renomearPasta} className="flex gap-1">
-                      <input type="hidden" name="id" value={atualF.id} /><input type="hidden" name="pasta" value={atualF.id} />
-                      <input name="nome" defaultValue={atualF.name} maxLength={80} required aria-label="Novo nome da pasta" className={`${input} min-w-0 flex-1`} />
-                      <Button type="submit" size="sm" variant="outline">Renomear</Button>
-                    </form>
-                    <form action={moverPasta} className="flex gap-1">
-                      <input type="hidden" name="id" value={atualF.id} /><input type="hidden" name="pasta" value={atualF.id} />
-                      <Select name="destino" defaultValue={atualF.parent_id ?? ""} aria-label="Mover pasta para" className={`${input} min-w-0 flex-1`}>
-                        <option value="">Raiz</option>
-                        {opcoes.filter((o) => !fora.has(o.id)).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-                      </Select>
-                      <Button type="submit" size="sm" variant="outline">Mover</Button>
-                    </form>
-                    <form action={excluirPasta}>
-                      <input type="hidden" name="id" value={atualF.id} /><input type="hidden" name="pasta" value={atualF.parent_id ?? ""} />
-                      <ConfirmButton mensagem={`Excluir a pasta "${atualF.name}"? Só é possível se ela estiver vazia.`}>Excluir pasta</ConfirmButton>
-                    </form>
-                  </div>
-                </details>
               )}
             </div>
             <div className="flex items-center justify-between border-t border-border px-4 py-3 text-xs text-muted-foreground">
@@ -179,7 +292,7 @@ export function MidiaView(p: MidiaProps) {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" variant="ghost" size="icon-sm" className="size-8" title="Atualizar" aria-label="Atualizar" onClick={() => router.refresh()}><RefreshCw /></Button>
-              {p.podeEditar && <Uploader pasta={p.atual} compact />}
+              {p.podeEditar && <Uploader pasta={p.atual} pastas={opcoes} compact />}
             </div>
           </div>
 
@@ -200,40 +313,56 @@ export function MidiaView(p: MidiaProps) {
             </div>
           </form>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-y border-border py-1.5 text-xs text-muted-foreground">
-            <span>{plural(p.totais.arquivos, "arquivo", "arquivos")} · {plural(p.totais.imagens, "imagem", "imagens")} · {plural(p.totais.videos, "vídeo", "vídeos")}</span>
-            {p.podeEditar && <span>Clique na caixa para selecionar · Shift+clique para vários</span>}
-          </div>
+          {/* como na referência, com arquivos marcados a linha dos contadores vira a barra de seleção; vai de borda a borda (-mx-4) e mb-4 dá os 16px até o conteúdo (o space-y põe a margem embaixo) */}
+          {p.podeEditar && sel.length > 0 ? (
+            <div className="-mx-4 mb-4 flex flex-wrap items-center gap-2 border-y border-border bg-primary/5 px-3 py-2">
+              <span className="whitespace-nowrap text-sm font-medium text-primary">{sel.length} {sel.length === 1 ? "arquivo selecionado" : "arquivos selecionados"}</span>
+              <div className="hidden h-4 w-px bg-border sm:block" />
+              {sel.length < ordem.length
+                ? <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 border-0 text-xs sm:text-sm" title={`Selecionar todos (${ordem.length})`} onClick={() => setSel(ordem)}><IconCheck className="size-3.5" />Selecionar todos ({ordem.length})</Button>
+                : <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 border-0 text-xs sm:text-sm" title="Desmarcar todos" onClick={() => setSel([])}><IconSquare className="size-3.5" />Desmarcar todos</Button>}
+              <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 border-0 text-sm" title="Limpar seleção" onClick={() => setSel([])}><IconX className="size-3.5" />Limpar seleção</Button>
+              <div className="hidden flex-1 sm:block" />
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                {sel.length === 1 && (() => { const m = p.itens.find((x) => x.id === sel[0]); return m && (
+                  <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 border-0 text-sm" title="Renomear criativo" aria-label={`Renomear ${m.name}`} onClick={() => { setNome(m.name); setRenErro(null); setRen(m); }}><IconPencil className="size-3.5" />Renomear</Button>
+                ); })()}
+                <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 border-0 text-sm" title="Mover para pasta" onClick={() => { rodar(moverMidia, { id: sel, destino: destLote, pasta: p.atual ?? "" }); setSel([]); setDestLote(""); }}><IconFolder className="size-3.5" />Mover para pasta</Button>
+                <Select value={destLote} onChange={(e) => setDestLote(e.target.value)} aria-label="Pasta de destino" className={`${selectClass} h-8 w-[140px] sm:w-[220px]`}>
+                  <option value="">Sem pasta</option>
+                  {opcoes.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                </Select>
+                <Button type="button" size="sm" className="h-8 gap-1.5 border-0 text-sm" title="Criar campanha com mídias" aria-label="Criar campanha" disabled={!prontos.length} onClick={() => abrirAssistente(prontos)}><IconRocket className="size-3.5" />Criar campanha</Button>
+                <ConfirmButton form="lote" formAction={excluirMidia} className="h-8 gap-1.5 border-0 bg-destructive/60 text-sm text-white hover:bg-destructive/90 dark:bg-destructive/60 dark:hover:bg-destructive/90" title={`Excluir ${plural(sel.length, "arquivo", "arquivos")}`} mensagem="Excluir os arquivos selecionados? Isso também remove o arquivo do armazenamento e não pode ser desfeito."><IconTrash className="size-3.5" />Excluir {plural(sel.length, "arquivo", "arquivos")}</ConfirmButton>
+              </div>
+            </div>
+          ) : (
+            <div className="-mx-4 mb-4 flex flex-wrap items-center justify-between gap-2 border-y border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+              <div className="flex items-center gap-3 sm:gap-4">
+                <span>{plural(p.totais.arquivos, "arquivo", "arquivos")}</span>
+                <span className="flex items-center gap-1"><IconPhoto className="size-3" />{plural(p.totais.imagens, "Imagem", "Imagens")}</span>
+                <span className="flex items-center gap-1"><IconVideo className="size-3" />{plural(p.totais.videos, "Vídeo", "Vídeos")}</span>
+              </div>
+              {p.podeEditar && <span className="hidden sm:inline">Clique no checkbox para selecionar · <kbd className="rounded border bg-muted px-1 py-0.5 text-[10px]">Shift</kbd>+clique para selecionar em massa</span>}
+            </div>
+          )}
 
-          <p className="flex h-[42px] items-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-3 text-xs text-muted-foreground">
-            <Info className="size-4 shrink-0 text-primary" />
-            <span>Limites de envio: imagens JPG, PNG ou WEBP até {LIMITS.image / MB} MB; vídeos MP4 ou MOV até {LIMITS.video / MB / 1024} GB no envio direto e até {URL_VIDEO_LIMIT / MB} MB por link.</span>
-          </p>
+          <div className="mb-4 flex h-[42px] items-center gap-2 rounded-lg sm:gap-3 border border-blue-800 bg-blue-900/20 px-3">
+            <IconInfoCircle className="size-4 shrink-0 text-blue-400" />
+            <p className="text-xs"><span className="font-medium text-blue-200">Limites de envio:</span><span className="ml-1 text-blue-300">Imagens até {LIMITS.image / MB}MB, vídeos até {LIMITS.video / MB / 1024}GB.</span></p>
+          </div>
 
           {pager}
 
           <form id="lote" action={moverMidia} className="space-y-3">
             <input type="hidden" name="pasta" value={p.atual ?? ""} />
             {sel.map((id) => <input key={id} type="hidden" name="id" value={id} />)}
-            {p.podeEditar && sel.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/8 p-2 text-sm">
-                <span className="text-muted-foreground">{sel.length} {sel.length === 1 ? "selecionado" : "selecionados"}</span>
-                <Select name="destino" aria-label="Pasta de destino" className={input}>
-                  <option value="">Raiz</option>
-                  {opcoes.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-                </Select>
-                <Button type="submit" size="sm" variant="outline">Mover para a pasta</Button>
-                <ConfirmButton formAction={excluirMidia} mensagem="Excluir os arquivos selecionados? Isso também remove o arquivo do armazenamento e não pode ser desfeito.">Excluir selecionados</ConfirmButton>
-                <Button type="button" size="sm" variant="ghost" onClick={() => setSel([])}>Limpar</Button>
-              </div>
-            )}
-
             {!p.itens.length ? (
               <EmptyState icon={Images} title={p.q || p.tipo ? "Nada encontrado" : "Nenhum arquivo aqui"} text={p.q || p.tipo ? "Tente outra busca ou tipo." : "Use “Upload” ou “Google Drive” para adicionar arquivos."} />
             ) : modo === "grade" ? (
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
                 {p.itens.map((m) => (
-                  <li key={m.id} className={`overflow-hidden rounded-xl border bg-background/40 transition-colors ${sel.includes(m.id) ? "border-primary" : "border-white/8 hover:border-white/15"}`}>
+                  <li key={m.id} {...arrastavel(m.id)} className={`overflow-hidden rounded-xl border bg-background/40 transition-colors ${sel.includes(m.id) ? "border-primary" : "border-white/8 hover:border-white/15"}`}>
                     <div className="relative">
                       <Thumb m={m} thumb={p.thumbs[m.storage_path]} className="aspect-square w-full" />
                       {p.podeEditar && (
@@ -255,7 +384,7 @@ export function MidiaView(p: MidiaProps) {
             ) : (
               <ul className="space-y-1 rounded-xl bg-card p-3">
                 {p.itens.map((m) => (
-                  <li key={m.id} className={`flex items-center gap-3 rounded-lg px-3 py-2.5 ${sel.includes(m.id) ? "bg-primary/10" : "hover:bg-muted/40"}`}>
+                  <li key={m.id} {...arrastavel(m.id)} className={`flex items-center gap-3 rounded-lg px-3 py-2.5 ${sel.includes(m.id) ? "bg-primary/10" : "hover:bg-muted/40"}`}>
                     {p.podeEditar && <input type="checkbox" aria-label={`Selecionar ${m.name}`} checked={sel.includes(m.id)} onChange={() => {}} onClick={(e) => toggle(m.id, e.shiftKey)} className="size-4 shrink-0" />}
                     <Thumb m={m} thumb={p.thumbs[m.storage_path]} className="size-10 shrink-0 rounded-md" />
                     <div className="min-w-0 flex-1">
@@ -284,6 +413,12 @@ export function MidiaView(p: MidiaProps) {
       <Modal open={!!ren} onClose={() => setRen(null)} title="Renomear arquivo" className="max-w-md" finishLabel="Salvar" busy={renBusy} error={renErro} finishDisabled={!nome.trim()} onFinish={salvarNome}>
         <input data-autofocus value={nome} onChange={(e) => setNome(e.target.value)} maxLength={200} aria-label="Novo nome do arquivo" className={`${input} h-9 w-full`} />
       </Modal>
+      <Modal
+        bare open={!!apagar} onClose={() => setApagar(null)} className="max-w-lg" title={`Excluir a pasta ${apagar?.name ?? ""}?`} finishLabel="Excluir pasta"
+        onFinish={() => { if (apagar) rodar(excluirPasta, { id: apagar.id, pasta: (p.atual && fora(apagar.id).has(p.atual) ? apagar.parent_id : p.atual) ?? "" }); setApagar(null); }}
+      >
+        <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">Se ela tiver subpastas, elas também serão excluídas. As mídias dela não são excluídas: voltam para &quot;Sem pasta&quot;.</p>
+      </Modal>
       {ver && p.thumbs[ver.storage_path] && <Preview m={ver} url={p.thumbs[ver.storage_path]} onClose={() => setVer(null)} />}
     </div>
   );
@@ -294,7 +429,7 @@ function Thumb({ m, thumb, className }: { m: Media; thumb?: string; className: s
     <span className={`flex items-center justify-center overflow-hidden bg-muted ${className}`}>
       {thumb
         // eslint-disable-next-line @next/next/no-img-element
-        ? <img src={thumb} alt={m.name} loading="lazy" className="size-full object-cover" />
+        ? <img src={thumb} alt={m.name} loading="lazy" draggable={false} className="size-full object-cover" />
         : <FileVideo className="size-6 text-muted-foreground" aria-label={tipoLabel(m)} />}
     </span>
   );

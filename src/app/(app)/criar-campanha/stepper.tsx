@@ -23,7 +23,8 @@ export function Stepper({ step, onGo, visited }: { step: number; onGo: (i: numbe
           const done = i < step, current = i === step, seen = visited.has(i);
           return (
             <li key={name} className={cn("flex items-start", i < LAST && "flex-1")}>
-              <button type="button" disabled={!seen} onClick={() => onGo(i)} aria-current={current ? "step" : undefined} aria-label={`Ir para ${name}`} className={cn("flex flex-col items-center gap-1.5", seen ? "cursor-pointer" : "cursor-default")}>
+              {/* fora da ordem do Tab, como na referência (Voltar/Continuar já levam a cada passo pelo teclado) */}
+              <button type="button" tabIndex={-1} disabled={!seen} onClick={() => onGo(i)} aria-current={current ? "step" : undefined} aria-label={`Ir para ${name}`} className={cn("flex flex-col items-center gap-1.5 transition-all duration-300", seen ? "cursor-pointer" : "cursor-default")}>
                 {/* como na referência: o anel pulsa a partir de 40px por trás do círculo (irmão dele, não filho) */}
                 <span className="relative">
                   {current && <span aria-hidden className="absolute inset-0 animate-ping rounded-full border-2 border-primary/40" style={{ animationDuration: "2s" }} />}

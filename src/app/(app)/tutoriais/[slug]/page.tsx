@@ -2,10 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { ArrowLeft, PlayCircle } from "lucide-react";
+import { IconArrowLeft, IconClock, IconExternalLink } from "@/components/icons/tabler";
+import { IconPlayerTrackNext, IconPlayerTrackPrev } from "@/components/icons/tabler-tutoriais";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { artigos, artigosDoTema, temas } from "../../ajuda/conteudo";
 import Loading from "../../loading";
 import { CopiarLink } from "../copiar-link";
+import { duracao } from "../duracoes";
+import { AcoesVideo } from "../idioma";
+import { ListaRolada } from "../lista-rolada";
+import { blocosDoTexto } from "../blocos";
+import { voltar } from "../estilos";
 
 export const metadata: Metadata = { title: "Tutoriais" };
 
@@ -13,7 +21,7 @@ export function generateStaticParams() {
   return artigos.map((a) => ({ slug: a.slug }));
 }
 
-const btn = "inline-flex h-9 flex-1 items-center justify-center rounded-lg border border-border bg-secondary text-sm font-medium hover:bg-muted";
+const nav = cn(buttonVariants({ variant: "outline" }), "h-8 flex-1 gap-1.5 px-2.5");
 
 // partialPrefetching: o params é lido dentro do Suspense, para a navegação mostrar a casca na hora (aviso "encountered URL data")
 export default function AssistirPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -29,62 +37,92 @@ async function Assistir({ params }: { params: Promise<{ slug: string }> }) {
   const idx = lista.findIndex((a) => a.slug === slug);
   const ant = lista[idx - 1];
   const prox = lista[idx + 1];
-
-  // agrupa linhas "- " consecutivas numa lista
-  const blocos: ({ p: string } | { ul: string[] })[] = [];
-  for (const l of artigo.body) {
-    if (l.startsWith("- ")) {
-      const ult = blocos[blocos.length - 1];
-      if (ult && "ul" in ult) ult.ul.push(l.slice(2));
-      else blocos.push({ ul: [l.slice(2)] });
-    } else blocos.push({ p: l });
-  }
+  const dur = duracao(artigo);
+  const blocos = blocosDoTexto(artigo.body);
 
   return (
-    <div className="space-y-4">
-      <Link href="/tutoriais" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Voltar para Tutoriais</Link>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="min-w-0 space-y-4">
-          {artigo.video ? (
-            <video src={artigo.video} controls preload="metadata" className="aspect-video w-full rounded-2xl border border-border bg-black" />
-          ) : (
-            <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-black/60">
-              <tema.icon className="size-12 text-primary/50" />
-              <p className="text-sm text-muted-foreground">Vídeo em breve — leia o passo a passo abaixo</p>
+    <div className="@container/tutorial-watch flex w-full min-w-0 flex-col gap-4">
+      <Link href="/tutoriais" className={voltar}><IconArrowLeft className="size-4" />Voltar para Tutoriais</Link>
+      <div className="grid grid-cols-1 items-start gap-6 @4xl/tutorial-watch:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)] @4xl/tutorial-watch:grid-rows-[auto_1fr]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="relative aspect-video w-full overflow-hidden rounded-xl border bg-muted">
+            {artigo.video ? (
+              <video src={artigo.video} controls preload="metadata" className="absolute inset-0 size-full bg-black" />
+            ) : (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
+                <tema.icon className="size-12 text-primary/50" />
+                <p className="text-sm text-muted-foreground">Vídeo em breve — leia o passo a passo abaixo</p>
+              </div>
+            )}
+          </div>
+          <div className="flex flex-col gap-3">
+            <h2 className="text-xl leading-snug font-semibold break-words text-foreground">{artigo.titulo}</h2>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+              <span className="break-words">{tema.titulo}</span>
+              <span aria-hidden>·</span>
+              <span>{idx + 1} de {lista.length}</span>
+              {dur && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span className="inline-flex items-center gap-1 tabular-nums"><IconClock className="size-4" /><span className="sr-only">Duração</span>{dur}</span>
+                </>
+              )}
+            </p>
+            <AcoesVideo>
+              <CopiarLink />
+              {artigo.video && (
+                <a href={artigo.video} target="_blank" rel="noopener noreferrer" className={cn(buttonVariants({ variant: "outline" }), "h-8 gap-1.5 px-2.5")}>
+                  <IconExternalLink />Abrir em nova aba<span className="sr-only"> (abre em nova aba)</span>
+                </a>
+              )}
+            </AcoesVideo>
+          </div>
+        </div>
+        <aside className="flex max-h-[30rem] min-w-0 flex-col overflow-hidden rounded-xl border bg-card @4xl/tutorial-watch:col-start-2 @4xl/tutorial-watch:row-span-2 @4xl/tutorial-watch:row-start-1 @4xl/tutorial-watch:max-h-[min(46rem,calc(100dvh-9rem))]">
+          <div className="flex flex-col gap-3 border-b p-4">
+            <div className="flex flex-col gap-0.5">
+              <p className="text-xs font-semibold tracking-wide text-primary uppercase">Playlist</p>
+              <h3 className="text-base leading-snug font-semibold break-words">{tema.titulo}</h3>
+              <p className="text-xs text-muted-foreground">Vídeo {idx + 1} de {lista.length}</p>
             </div>
-          )}
-          <h2 className="text-xl font-bold">{artigo.titulo}</h2>
-          <p className="text-sm text-muted-foreground">{tema.titulo} · {idx + 1} de {lista.length}</p>
-          <div><CopiarLink /></div>
-          <section className="rounded-2xl border border-border bg-card p-5">
-            <h3 className="mb-3 font-semibold">Passo a passo do vídeo</h3>
-            <div className="space-y-3 text-sm leading-relaxed text-muted-foreground">
-              {blocos.map((b, i) => "p" in b ? <p key={i}>{b.p}</p> : <ul key={i} className="list-disc space-y-1.5 pl-5">{b.ul.map((x) => <li key={x}>{x}</li>)}</ul>)}
+            <div className="flex flex-wrap gap-2">
+              {ant ? <Link href={`/tutoriais/${ant.slug}`} className={nav}><IconPlayerTrackPrev />Anterior</Link> : <button type="button" disabled className={nav}><IconPlayerTrackPrev />Anterior</button>}
+              {prox ? <Link href={`/tutoriais/${prox.slug}`} className={nav}>Próximo vídeo<IconPlayerTrackNext /></Link> : <button type="button" disabled className={nav}>Próximo vídeo<IconPlayerTrackNext /></button>}
+            </div>
+          </div>
+          <ListaRolada aria-label={`Vídeos da playlist ${tema.titulo}`} className="relative min-h-0 flex-1 overflow-y-auto p-2">
+            {lista.map((a, i) => {
+              const atual = a.slug === slug;
+              return (
+                <li key={a.slug}>
+                  <Link href={`/tutoriais/${a.slug}`} aria-current={atual ? "true" : undefined} className={cn("flex items-start gap-2.5 rounded-lg p-2 outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50", atual ? "bg-accent" : "hover:bg-accent/60")}>
+                    <span className={cn("w-5 shrink-0 pt-0.5 text-center text-xs tabular-nums", atual ? "font-bold text-primary" : "text-muted-foreground")}>{i + 1}</span>
+                    <span className="relative flex aspect-video w-24 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted sm:w-28">
+                      <tema.icon className="size-5 text-primary/40" />
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className={cn("text-sm leading-snug break-words", atual ? "font-semibold text-foreground" : "font-medium")}>{a.titulo}</span>
+                      <span className="text-xs text-muted-foreground tabular-nums">{duracao(a) ?? "Em breve"}</span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ListaRolada>
+        </aside>
+        <div className="flex min-w-0 flex-col gap-6 @4xl/tutorial-watch:col-start-1 @4xl/tutorial-watch:row-start-2">
+          <section className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-4 text-card-foreground sm:p-6">
+            <h3 className="text-lg font-semibold text-foreground">Passo a passo do vídeo</h3>
+            <div className="text-sm text-foreground">
+              {blocos.length === 0 && <p className="text-muted-foreground">Este vídeo ainda não tem o passo a passo escrito.</p>}
+              {blocos.map((b, i) =>
+                "h" in b ? <h4 key={i} className="mt-3 mb-2 text-lg font-semibold">{b.h}</h4>
+                : "ul" in b ? <ul key={i} className="mb-4 ml-6 list-disc space-y-1">{b.ul.map((x) => <li key={x}>{x}</li>)}</ul>
+                : <p key={i} className="mb-3 leading-relaxed">{b.p}</p>,
+              )}
             </div>
           </section>
         </div>
-        <aside className="h-fit rounded-2xl border border-border bg-card p-4">
-          <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-subtle-foreground">Playlist</p>
-          <h3 className="mt-1 font-semibold">{tema.titulo}</h3>
-          <p className="text-xs text-muted-foreground">Vídeo {idx + 1} de {lista.length}</p>
-          <div className="mt-3 flex gap-2">
-            {ant ? <Link href={`/tutoriais/${ant.slug}`} className={btn}>« Anterior</Link> : <span className={`${btn} pointer-events-none opacity-50`}>« Anterior</span>}
-            {prox ? <Link href={`/tutoriais/${prox.slug}`} className={btn}>Próximo vídeo »</Link> : <span className={`${btn} pointer-events-none opacity-50`}>Próximo vídeo »</span>}
-          </div>
-          <ol className="mt-3 max-h-[60vh] space-y-1 overflow-y-auto">
-            {lista.map((a, i) => (
-              <li key={a.slug}>
-                <Link href={`/tutoriais/${a.slug}`} aria-current={a.slug === slug ? "true" : undefined} className={`flex items-center gap-3 rounded-lg p-2 text-sm hover:bg-secondary ${a.slug === slug ? "bg-primary/15 font-medium" : ""}`}>
-                  <span className="w-4 shrink-0 text-center text-xs text-subtle-foreground">{i + 1}</span>
-                  <span className="flex aspect-video w-24 shrink-0 items-center justify-center rounded-md border border-border bg-gradient-to-br from-muted to-background">
-                    {a.video ? <PlayCircle className="size-5 text-primary" /> : <tema.icon className="size-5 text-primary/40" />}
-                  </span>
-                  <span className="min-w-0">{a.titulo}</span>
-                </Link>
-              </li>
-            ))}
-          </ol>
-        </aside>
       </div>
     </div>
   );

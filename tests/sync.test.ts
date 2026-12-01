@@ -1,17 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import { encrypt } from "@/lib/crypto";
 import { MetaError } from "@/lib/meta/client";
-import { accountStatusLabel, syncConnection } from "@/lib/meta/sync";
+import { accountStatusLabel, AVISO_PARCIAL, syncConnection } from "@/lib/meta/sync";
 import type { Store } from "@/lib/meta/store";
 
 const acct = (id: string, extra = {}) => ({ id, name: id, currency: "BRL", timezone_name: "America/Sao_Paulo", account_status: 1, amount_spent: "1500", balance: "20", ...extra });
 
 function setup(lists: Record<string, unknown>, kind: "profile" | "system_user" = "profile") {
-  const saved = { accounts: [] as { fb_account_id: string; status: string; amount_spent: number }[], pixels: [] as unknown[], pages: [] as unknown[], missing: [] as string[] };
+  const saved = { accounts: [] as { fb_account_id: string; status: string; amount_spent: number }[], pixels: [] as unknown[], pages: [] as unknown[], missing: [] as string[], prune: [] as unknown[], businesses: [] as unknown[] };
   const db = {
     getConnection: vi.fn().mockResolvedValue({ id: "c1", kind, fb_business_id: "bm1", token_enc: encrypt("tok") }),
     patchConnection: vi.fn().mockResolvedValue(undefined),
-    saveBusinesses: vi.fn().mockResolvedValue(undefined),
+    saveBusinesses: vi.fn(async (_c: string, rows: unknown[]) => void saved.businesses.push(...rows)),
+    prune: vi.fn(async (_c: string, keep: unknown) => void saved.prune.push(keep)),
     saveAccounts: vi.fn(async (_c: string, rows: never[]) => void saved.accounts.push(...rows)),
     markMissing: vi.fn(async (_c: string, keep: string[]) => void saved.missing.push(...keep)),
     savePages: vi.fn(async (_c: string, rows: unknown[]) => void saved.pages.push(...rows)),
@@ -22,7 +23,15 @@ function setup(lists: Record<string, unknown>, kind: "profile" | "system_user" =
     if (v instanceof Error) throw v;
     return (v as unknown[]) ?? [];
   });
-  const graph = vi.fn(async () => ({ id: "bm1", name: "BM" }));
+  // leitura em lote (?ids=) dos pixels: caminho "" com params.ids; o resto devolve a BM
+  const graph = vi.fn(async (_t: string, path: string, o: { params?: Record<string, string> } = {}) => {
+    if (path !== "") return { id: "bm1", name: "BM" };
+    const v = lists["?ids"];
+    if (v instanceof Error) throw v;
+    const out: Record<string, unknown> = {};
+    for (const id of o.params!.ids.split(",")) out[id] = { adspixels: { data: (lists[`${id}/adspixels`] as unknown[]) ?? [] } };
+    return out;
+  });
   return { db, saved, deps: { db, graph: graph as never, graphPaged: graphPaged as never } };
 }
 
@@ -37,7 +46,7 @@ describe("syncConnection", () => {
       "me/accounts": [{ id: "p1", name: "Pag", tasks: ["ADVERTISE"], instagram_business_account: { id: "ig1", username: "iguser" }, picture: { data: { url: "u" } } }],
     });
     const r = await syncConnection("c1", deps);
-    expect(r).toEqual({ accounts: 3, pages: 1, pixels: 1 });
+    expect(r).toEqual({ accounts: 3, pages: 1, pixels: 1, incompleto: false });
     expect(saved.accounts.map((a) => a.fb_account_id).sort()).toEqual(["act_1", "act_2", "act_3"]);
     expect(saved.accounts[0]).toMatchObject({ status: "ativa", amount_spent: 1500 });
     expect(saved.pages[0]).toMatchObject({ ig_username: "iguser", can_advertise: true });
@@ -45,27 +54,53 @@ describe("syncConnection", () => {
     expect([...saved.missing].sort()).toEqual(["act_1", "act_2", "act_3"]);
   });
 
-  it("usuário do sistema lê tudo a partir da BM", async () => {
-    const { deps, saved } = setup({ "bm1/owned_ad_accounts": [acct("act_9")], "bm1/owned_pages": [{ id: "p2", name: "P" }] }, "system_user");
-    expect(await syncConnection("c1", deps)).toEqual({ accounts: 1, pages: 1, pixels: 0 });
+  it("usuário do sistema lê só o que foi liberado a ele; a BM vem de cada conta", async () => {
+    const { deps, saved } = setup({ "me/adaccounts": [acct("act_9", { business: { id: "b7", name: "BM Sete" } })], "me/accounts": [{ id: "p2", name: "P" }], "bm1/owned_ad_accounts": [acct("act_x")] }, "system_user");
+    expect(await syncConnection("c1", deps)).toEqual({ accounts: 1, pages: 1, pixels: 0, incompleto: false });
     expect(saved.pages[0]).toMatchObject({ can_advertise: true });
+    expect(saved.businesses).toEqual([{ fb_business_id: "b7", name: "BM Sete" }, { fb_business_id: "bm1", name: "BM" }]);
   });
 
-  it("erro auth marca a conexão como expired com mensagem legível", async () => {
-    const { deps, db } = setup({ "me/businesses": new MetaError("x", 190, "auth", "Sessão expirada. Reconecte.") });
+  it("lista recusada pela Meta: não marca contas como sumidas, não apaga nada e avisa", async () => {
+    const { deps, db, saved } = setup({
+      "me/businesses": [{ id: "b1", name: "B1" }],
+      "me/adaccounts": [acct("act_3")],
+      "b1/owned_ad_accounts": new MetaError("x", 200, "permission", "sem"),
+    });
+    const r = await syncConnection("c1", deps);
+    expect(r.incompleto).toBe(true);
+    expect(db.markMissing).not.toHaveBeenCalled();
+    expect(saved.prune).toEqual([]);
+    expect(db.patchConnection).toHaveBeenLastCalledWith("c1", expect.objectContaining({ status: "ok", last_error: AVISO_PARCIAL }));
+  });
+
+  it("leitura completa apaga o que não voltou (páginas, BMs, pixels)", async () => {
+    const { deps, saved } = setup({ "me/businesses": [{ id: "b1", name: "B1" }], "me/adaccounts": [acct("act_1")], "act_1/adspixels": [{ id: "px1" }], "me/accounts": [{ id: "p1" }] });
+    await syncConnection("c1", deps);
+    expect(saved.prune).toEqual([{ pages: ["p1"], businesses: ["b1"], accounts: ["act_1"], pixels: ["px1"] }]);
+  });
+
+  it("lote de pixels recusado cai para uma leitura por conta", async () => {
+    const { deps, saved } = setup({ "me/adaccounts": [acct("act_1")], "?ids": new MetaError("x", 100, "invalid", "x"), "act_1/adspixels": [{ id: "px9", name: "N" }] });
+    await syncConnection("c1", deps);
+    expect(saved.pixels).toEqual([{ fb_account_id: "act_1", fb_pixel_id: "px9", name: "N" }]);
+  });
+
+  it("erro auth marca a conexão como expired com mensagem em português", async () => {
+    const { deps, db } = setup({ "me/adaccounts": new MetaError("x", 190, "auth", "Invalid OAuth access token", undefined, undefined, "Invalid OAuth access token - Cannot parse access token") });
     await expect(syncConnection("c1", deps)).rejects.toBeInstanceOf(MetaError);
-    expect(db.patchConnection).toHaveBeenCalledWith("c1", { status: "expired", last_error: "Sessão expirada. Reconecte." });
+    expect(db.patchConnection).toHaveBeenCalledWith("c1", { status: "expired", last_error: expect.stringMatching(/^Token expirado ou inválido/) });
   });
 
   it("outro erro marca como error", async () => {
-    const { deps, db } = setup({ "me/businesses": new MetaError("x", 1, "temporary", "Instável.") });
+    const { deps, db } = setup({ "me/adaccounts": new MetaError("x", 1, "temporary", "Instável.", undefined, undefined, "Service temporarily unavailable") });
     await expect(syncConnection("c1", deps)).rejects.toThrow();
-    expect(db.patchConnection).toHaveBeenCalledWith("c1", { status: "error", last_error: "Instável." });
+    expect(db.patchConnection).toHaveBeenCalledWith("c1", { status: "error", last_error: "O Facebook não respondeu agora. Tente de novo em alguns minutos." });
   });
 });
 
 describe("accountStatusLabel", () => {
   it("mapeia códigos", () => {
-    expect([1, 2, 7, 8, 9, 101, 3].map(accountStatusLabel)).toEqual(["ativa", "desativada", "pendente", "pendente", "pendente", "encerrada", "3"]);
+    expect([1, 2, 3, 7, 8, 9, 100, 101, 42].map(accountStatusLabel)).toEqual(["ativa", "desativada", "pendente", "em análise de risco", "aguardando liquidação", "em carência", "pendente fechamento", "encerrada", "42"]);
   });
 });

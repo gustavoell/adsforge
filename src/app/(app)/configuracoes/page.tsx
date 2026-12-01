@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
-import { Bell, User, Users } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode, SVGProps } from "react";
 import { connection } from "next/server";
+import { IconUser, IconUsers } from "@/components/icons/tabler";
+import { IconBell, IconLink } from "@/components/icons/tabler-configuracoes";
 import { Button } from "@/components/ui/button";
 import { requireMember } from "@/lib/auth/require-member";
 import type { AdAccount, Member } from "@/lib/db-types";
@@ -23,10 +25,10 @@ export default async function ConfiguracoesPage({ searchParams }: { searchParams
   const me = await requireMember();
   const dono = me.role === "dono";
   const { erro, aba: pedida } = await searchParams;
-  const abas: { id: Aba; label: string; icon: typeof User }[] = [
-    { id: "conta", label: "Conta", icon: User },
-    ...(dono ? [{ id: "equipe" as const, label: "Equipe", icon: Users }] : []),
-    { id: "notificacoes", label: "Notificações", icon: Bell },
+  const abas: { id: Aba; label: string; icon: (p: SVGProps<SVGSVGElement>) => ReactNode }[] = [
+    { id: "conta", label: "Conta", icon: IconUser },
+    ...(dono ? [{ id: "equipe" as const, label: "Equipe", icon: IconUsers }] : []),
+    { id: "notificacoes", label: "Notificações", icon: IconBell },
   ];
   const aba: Aba = abas.some((a) => a.id === pedida) ? (pedida as Aba) : "conta";
   const sb = await createClient();
@@ -36,22 +38,42 @@ export default async function ConfiguracoesPage({ searchParams }: { searchParams
   ]);
 
   return (
-    <div className="-mt-4 lg:-mt-6">
-      <h1 className="sr-only">Configurações</h1>
-      <nav aria-label="Seções das configurações" className="-mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-border px-4 lg:-mx-6 lg:px-6">
-        <div className="mx-auto flex w-full max-w-[830px] gap-1">
-          {abas.map((a) => (
-            <Link key={a.id} href={`/configuracoes?aba=${a.id}`} aria-current={aba === a.id ? "page" : undefined}
-              className={cn("-mb-px flex h-11 items-center gap-1.5 border-b-2 px-3 text-[14px] whitespace-nowrap transition-colors", aba === a.id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
-              <a.icon className="size-4" /> {a.label}
-            </Link>
-          ))}
+    // -m cancela o padding do <main>: a faixa ocupa a largura toda e gruda no topo ao rolar, como na referência
+    <div className="-m-4 lg:-m-6">
+      <div className="sticky top-0 z-10 border-b border-border/50 bg-background">
+        <div className="mx-auto w-full max-w-5xl px-4 lg:px-8">
+          <nav aria-label="Seções das configurações" className="flex gap-6 overflow-x-auto">
+            {abas.map((a) => (
+              <Link key={a.id} href={`/configuracoes?aba=${a.id}`} aria-current={aba === a.id ? "page" : undefined}
+                className={cn("flex cursor-pointer items-center gap-2 border-b-2 py-3 text-sm font-medium whitespace-nowrap transition-colors", aba === a.id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:border-border hover:text-foreground")}>
+                <a.icon className="size-4" /> {a.label}
+              </Link>
+            ))}
+          </nav>
         </div>
-      </nav>
-      <div className="mx-auto max-w-[830px] space-y-5">
+      </div>
+      <div className={cn("mx-auto w-full space-y-6 px-4 py-6 lg:px-8", aba === "conta" ? "max-w-4xl" : "max-w-5xl")}>
+        {aba === "conta" && !dono && <ContaFilha />}
         {aba === "conta" && <Conta name={eu?.name ?? ""} email={user?.email ?? ""} />}
         {aba === "notificacoes" && <Notificacoes />}
         {aba === "equipe" && dono && <Equipe meId={me.userId} erro={erro} />}
+      </div>
+    </div>
+  );
+}
+
+// aviso da referência para conta filha; "principal" é o texto de reserva dela quando não há e-mail
+function ContaFilha() {
+  return (
+    <div className="flex flex-col gap-6 rounded-xl border border-sky-500/30 bg-gradient-to-r from-sky-500/5 to-sky-500/10 py-6 text-card-foreground shadow-sm">
+      <div className="p-4">
+        <div className="flex items-center gap-3">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-sky-500/10"><IconLink className="size-5 text-sky-500" /></div>
+          <div>
+            <p className="text-sm font-semibold">Esta é uma conta filha vinculada à conta <span className="text-sky-400">principal</span></p>
+            <p className="mt-0.5 text-xs text-muted-foreground">Equipe e contas liberadas são controladas pelo administrador da conta principal.</p>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -71,7 +93,7 @@ async function Equipe({ meId, erro }: { meId: string; erro?: string }) {
   return (
     <>
       {erro && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-[14px] text-destructive">{erro}</p>}
-      <SettingsCard icon={Users} title="Convidar membro" text="A pessoa recebe um e-mail para criar a senha e entrar.">
+      <SettingsCard icon={IconUsers} title="Convidar membro" text="A pessoa recebe um e-mail para criar a senha e entrar.">
         <form action={convidar} className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_160px_auto]">
           <label className="space-y-1.5 text-[14px] font-medium">Nome<input name="nome" required className={fieldClass} /></label>
           <label className="space-y-1.5 text-[14px] font-medium">E-mail<input name="email" type="email" required className={fieldClass} /></label>
@@ -84,7 +106,7 @@ async function Equipe({ meId, erro }: { meId: string; erro?: string }) {
         </form>
       </SettingsCard>
 
-      <SettingsCard icon={Users} title={`Equipe (${(membros ?? []).length})`} text="Papel de cada pessoa e contas de anúncio que ela pode ver e operar.">
+      <SettingsCard icon={IconUsers} title={`Equipe (${(membros ?? []).length})`} text="Papel de cada pessoa e contas de anúncio que ela pode ver e operar.">
         <ul className="space-y-3">
           {((membros ?? []) as Member[]).map((m) => {
             const eu = m.user_id === meId;

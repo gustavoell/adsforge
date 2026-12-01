@@ -6,10 +6,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { logActivity } from "@/lib/activity";
 import { requireMember } from "@/lib/auth/require-member";
-import { MetaError } from "@/lib/meta/client";
-import { addAppConnection, addSystemUser, buildLoginUrl, STATE_COOKIE } from "@/lib/meta/oauth";
+import { connectionAuth } from "@/lib/meta/catalogs";
+import { graph } from "@/lib/meta/client";
+import { mensagemMeta } from "@/lib/meta/erros";
+import { addAppConnection, addSystemUser, buildLoginUrl, refreshToken, STATE_COOKIE } from "@/lib/meta/oauth";
 import { syncAndLog } from "@/lib/meta/run-sync";
 import { admin } from "@/lib/supabase/admin";
+import type { CodigoErro } from "./erros";
 
 // toda ação reconfere no servidor que quem chama é dono
 async function requireDono() {
@@ -18,12 +21,11 @@ async function requireDono() {
   return m;
 }
 
-function fim(erro?: string): never {
+// a URL leva só um código (a tela traduz); o motivo de uma sincronização fica no cartão do perfil
+function fim(erro?: CodigoErro): never {
   revalidatePath("/conexoes");
-  redirect(erro ? `/conexoes?erro=${encodeURIComponent(erro)}` : "/conexoes");
+  redirect(erro ? `/conexoes?erro=${erro}` : "/conexoes");
 }
-
-const msg = (e: unknown, padrao: string) => (e instanceof MetaError ? e.userMessage : padrao);
 
 // também serve para reconectar um perfil (o callback reaproveita a conexão do mesmo usuário)
 export async function conectarPerfil() {
@@ -42,36 +44,66 @@ export async function conectarPerfil() {
 export type Resultado = { ok: true } | { ok: false; error: string };
 const falha = (error: string): Resultado => ({ ok: false, error });
 
-// também serve para reconectar: mesmo usuário + BM atualiza o token
-export async function adicionarUsuarioSistema(input: { token: string; businessId: string }): Promise<Resultado> {
+// só o token (a BM sai do próprio token) e um apelido opcional; o mesmo usuário do sistema atualiza o token
+export async function adicionarUsuarioSistema(input: { token: string; nome?: string }): Promise<Resultado> {
   const me = await requireDono();
-  const p = z.object({ token: z.string().trim().min(10), businessId: z.string().trim().regex(/^\d+$/) }).safeParse(input);
-  if (!p.success) return falha("Informe o token e o ID da BM (só números).");
+  const p = z.object({ token: z.string().trim().min(10), nome: z.string().trim().max(80).optional() }).safeParse(input);
+  if (!p.success) return falha("Cole o token do usuário do sistema.");
   let id: string;
   try {
-    id = (await addSystemUser(p.data.token, p.data.businessId, { createdBy: me.userId })).id;
+    id = (await addSystemUser(p.data.token, { nome: p.data.nome }, { createdBy: me.userId })).id;
   } catch (e) {
-    await logActivity({ action: "conexao.adicionar", targetType: "connection", result: "erro", detail: { tipo: "system_user", erro: msg(e, "falha") } });
-    return falha(msg(e, "Não foi possível validar o token e a BM."));
+    await logActivity({ action: "conexao.adicionar", targetType: "connection", result: "erro", detail: { tipo: "system_user", erro: mensagemMeta(e) } });
+    return falha(mensagemMeta(e, "Não deu para conectar com este token."));
   }
   await logActivity({ action: "conexao.adicionar", targetType: "connection", targetId: id, result: "ok", detail: { tipo: "system_user" } });
   return concluir(id);
 }
 
 // "App do Facebook": App ID + App Secret + token (Graph API Explorer); o segredo nunca volta ao navegador
-export async function adicionarApp(input: { appId: string; appSecret: string; token: string }): Promise<Resultado> {
+export async function adicionarApp(input: { appId: string; appSecret: string; token: string; nome?: string }): Promise<Resultado> {
   const me = await requireDono();
-  const p = z.object({ appId: z.string().trim().regex(/^\d{5,25}$/), appSecret: z.string().trim().min(10).max(200), token: z.string().trim().min(10) }).safeParse(input);
+  const p = z.object({ appId: z.string().trim().regex(/^\d{5,25}$/), appSecret: z.string().trim().min(10).max(200), token: z.string().trim().min(10), nome: z.string().trim().max(80).optional() }).safeParse(input);
   if (!p.success) return falha("Confira o App ID (só números), o App Secret e o token de acesso.");
   let id: string;
   try {
     id = (await addAppConnection(p.data, { createdBy: me.userId })).id;
   } catch (e) {
-    await logActivity({ action: "conexao.adicionar", targetType: "connection", result: "erro", detail: { tipo: "app", erro: msg(e, "falha") } });
-    return falha(msg(e, "Não foi possível validar o app e o token."));
+    await logActivity({ action: "conexao.adicionar", targetType: "connection", result: "erro", detail: { tipo: "app", erro: mensagemMeta(e) } });
+    return falha(mensagemMeta(e, "O Facebook recusou as credenciais."));
   }
   await logActivity({ action: "conexao.adicionar", targetType: "connection", targetId: id, result: "ok", detail: { tipo: "app" } });
   return concluir(id);
+}
+
+// Editar perfil › Apps › Atualizar token: troca o token da mesma conexão (validado antes de salvar)
+export async function atualizarToken(input: { id: string; token: string }): Promise<Resultado> {
+  await requireDono();
+  const p = z.object({ id: z.uuid(), token: z.string().trim().min(10) }).safeParse(input);
+  if (!p.success) return falha("Cole o novo token de acesso.");
+  try {
+    await refreshToken(p.data.id, p.data.token);
+  } catch (e) {
+    await logActivity({ action: "conexao.atualizar_token", targetType: "connection", targetId: p.data.id, result: "erro", detail: { erro: mensagemMeta(e) } });
+    return falha(mensagemMeta(e, "Não deu para atualizar o token."));
+  }
+  await logActivity({ action: "conexao.atualizar_token", targetType: "connection", targetId: p.data.id, result: "ok" });
+  return concluir(p.data.id);
+}
+
+// Editar perfil › Apps › Validar credenciais: só confere se o Facebook ainda aceita o token
+export async function validarCredenciais(input: { id: string }): Promise<Resultado> {
+  await requireDono();
+  const id = z.uuid().safeParse(input.id);
+  if (!id.success) return falha("Dados inválidos.");
+  const a = await connectionAuth(id.data);
+  if (!a) return falha("Perfil não encontrado.");
+  try {
+    await graph(a.token, "me", { params: { fields: "id" }, appSecret: a.appSecret });
+    return { ok: true };
+  } catch (e) {
+    return falha(mensagemMeta(e, "O Facebook recusou as credenciais."));
+  }
 }
 
 async function concluir(id: string): Promise<Resultado> {
@@ -94,16 +126,16 @@ export async function renomearConexao(input: { id: string; name: string }): Prom
 export async function sincronizar(fd: FormData) {
   await requireDono();
   const id = z.uuid().safeParse(fd.get("id"));
-  if (!id.success) fim("Dados inválidos.");
-  fim(await syncAndLog(id.data));
+  if (!id.success) fim("dados");
+  fim((await syncAndLog(id.data)) ? "sync" : undefined);
 }
 
 export async function removerConexao(fd: FormData) {
   await requireDono();
   const id = z.uuid().safeParse(fd.get("id"));
-  if (!id.success) fim("Dados inválidos.");
+  if (!id.success) fim("dados");
   // só a conexão: contas ficam (connection_id vira null) e o histórico é preservado
   const { error } = await admin().from("connections").delete().eq("id", id.data);
   await logActivity({ action: "conexao.remover", targetType: "connection", targetId: id.data, result: error ? "erro" : "ok" });
-  fim(error ? "Não foi possível remover o perfil." : undefined);
+  fim(error ? "remover" : undefined);
 }

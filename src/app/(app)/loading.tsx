@@ -1,8 +1,8 @@
-// aparece na hora do clique enquanto a próxima tela carrega: círculo azul girando no centro, como no painel de referência
+// aparece na hora do clique enquanto a próxima tela carrega: o topo já está desenhado e a área mostra linhas-esqueleto, como na referência
 export default function Loading() {
   return (
-    <div className="flex h-[60vh] items-center justify-center" role="status" aria-label="Carregando">
-      <span className="size-4 animate-spin rounded-full border-2 border-primary/25 border-t-primary" />
+    <div role="status" aria-label="Carregando" className="flex flex-col gap-2">
+      {Array.from({ length: 6 }, (_, i) => <div key={i} className="h-16 w-full animate-pulse rounded-lg bg-accent" />)}
     </div>
   );
 }

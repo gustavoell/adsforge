@@ -1,110 +1,201 @@
 "use client";
-import { ChevronUp, Clock, Pencil, Plus, RefreshCw, Target, Trash2, Users } from "lucide-react";
+import { AlertDialog } from "@base-ui/react/alert-dialog";
+import { Dialog } from "@base-ui/react/dialog";
+import { Menu } from "@base-ui/react/menu";
+import { ChevronUp, Target } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
-import { DataTable, type Column } from "@/components/app/data-table";
+import { useState, useTransition, type TransitionStartFunction } from "react";
+import { toast } from "sonner";
+import { Select } from "@/components/app/select";
+import { IconCalendar, IconCopy, IconDeviceFloppy, IconLoader2, IconMapPin, IconPlus, IconRefresh, IconTargetArrow, IconTrash, IconUsers, IconX } from "@/components/icons/tabler";
+import { IconDotsVertical, IconEdit } from "@/components/icons/tabler-publicos";
 import { Button } from "@/components/ui/button";
 import { defaultTForm, type Geo, type TForm } from "@/lib/bulk/plan";
-import { paraForm, parseGeoKey, PLATFORMS, resumo } from "@/lib/publicos";
+import { configuracao, paraForm, parseGeoKey, PLATFORMS } from "@/lib/publicos";
+import { cn } from "@/lib/utils";
 import { searchGeo, searchInterests, type Found } from "../criar-campanha/actions";
-import { excluirPublico, salvarPublico } from "./actions";
+import { duplicarPublico, excluirPublico, salvarPublico } from "./actions";
 
 export type PublicoRow = { id: string; name: string; data: Record<string, unknown>; createdAt: string | null };
+export type Conta = { id: string; name: string };
 
-const field = "h-9 w-full rounded-lg border border-white/8 bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
-const quando = (d: string | null) => (d ? new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }) : "—");
+// Input da referência (shadcn): raio 8, borda do token, fundo input/30 no escuro, sombra xs
+const field = "h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow] dark:bg-input/30 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 placeholder:text-muted-foreground";
+const dia = (d: string | null) => (d ? new Date(d).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" }) : "-");
+const cartao = "flex flex-col gap-6 rounded-[14px] border border-border bg-card py-6 shadow-sm";
+// item do DropdownMenu da referência: ícones sempre cinza (até a lixeira do Excluir), 16px até o texto (gap-2 + mr-2)
+const item = "relative flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground [&_svg]:text-muted-foreground";
+const th = "h-10 whitespace-nowrap px-2 text-left align-middle font-medium text-foreground";
 const Chip = ({ children, onRemove }: { children: React.ReactNode; onRemove: () => void }) => (
   <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-xs">{children}<button type="button" aria-label="Remover" onClick={onRemove} className="text-muted-foreground hover:text-foreground">×</button></span>
 );
 
-export function PublicosView({ rows, canWrite, buscaConta }: { rows: PublicoRow[]; canWrite: boolean; buscaConta: string | null }) {
+// carregando: a moldura do loading.tsx (a referência desenha a tela com o loader no lugar da lista)
+export function PublicosView({ rows, canWrite, contas, carregando }: { rows: PublicoRow[]; canWrite: boolean; contas: Conta[]; carregando?: boolean }) {
   const router = useRouter();
-  const [editing, setEditing] = useState<PublicoRow | "novo" | null>(null);
+  const [modal, setModal] = useState<{ open: boolean; row: PublicoRow | null; k: number }>({ open: false, row: null, k: 0 });
+  const abrir = (row: PublicoRow | null) => setModal((m) => ({ open: true, row, k: m.k + 1 }));
+  const fechar = () => setModal((m) => ({ ...m, open: false }));
+  const [atualizando, startAt] = useTransition();
   const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<string | null>(null);
+  const [excluir, setExcluir] = useState<PublicoRow | null>(null);
+  const [excluindo, startEx] = useTransition();
   const ultimo = rows.filter((r) => r.createdAt).sort((a, b) => b.createdAt!.localeCompare(a.createdAt!))[0];
+  const girando = carregando || atualizando;
 
-  const colunas: Column<PublicoRow>[] = [
-    { id: "nome", header: "Nome", sortable: true, sortValue: (r) => r.name, cell: (r) => <span className="font-medium">{r.name}</span> },
-    { id: "paises", header: "Países", sortable: true, sortValue: (r) => resumo(r.data).locais, cell: (r) => resumo(r.data).locais },
-    { id: "idade", header: "Idade", sortable: true, sortValue: (r) => paraForm(r.data).ageMin, cell: (r) => resumo(r.data).idade },
-    { id: "genero", header: "Gênero", sortable: true, sortValue: (r) => resumo(r.data).genero, cell: (r) => resumo(r.data).genero },
-    { id: "interesses", header: "Interesses", sortable: true, sortValue: (r) => resumo(r.data).interesses, cell: (r) => resumo(r.data).interesses },
-    { id: "posicionamentos", header: "Posicionamentos", defaultVisible: false, cell: (r) => resumo(r.data).posicionamentos },
-    { id: "advantage", header: "Advantage+", defaultVisible: false, cell: (r) => (resumo(r.data).advantage ? "Sim" : "Não") },
-    { id: "criado", header: "Criado em", sortable: true, sortValue: (r) => r.createdAt, cell: (r) => quando(r.createdAt) },
-    ...(canWrite ? [{
-      id: "acoes", header: "Ações",
-      cell: (r: PublicoRow) => (
-        <div className="flex gap-1">
-          <Button variant="ghost" size="icon-sm" aria-label={`Editar ${r.name}`} title="Editar" onClick={() => setEditing(r)}><Pencil /></Button>
-          <Button
-            variant="ghost" size="icon-sm" aria-label={`Excluir ${r.name}`} title="Excluir" disabled={pending}
-            onClick={() => {
-              if (!window.confirm(`Excluir o público “${r.name}”? Isso não pode ser desfeito.`)) return;
-              start(async () => { const x = await excluirPublico(r.id); setMsg(x.ok ? null : x.error); router.refresh(); });
-            }}
-          ><Trash2 /></Button>
-        </div>
-      ),
-    } satisfies Column<PublicoRow>] : []),
-  ];
+  const duplicar = (r: PublicoRow) => start(async () => {
+    const x = await duplicarPublico(r.id);
+    if (x.ok) { toast.success("Público duplicado com sucesso"); router.refresh(); } else toast.error("Erro ao duplicar público", { description: x.error });
+  });
+  const confirmarExclusao = (r: PublicoRow) => startEx(async () => {
+    const x = await excluirPublico(r.id);
+    if (!x.ok) { toast.error("Erro ao excluir público", { description: x.error }); return; }
+    toast.success("Público excluído com sucesso");
+    setExcluir(null);
+    router.refresh();
+  });
 
   const kpis = [
-    { label: "Total de públicos", value: String(rows.length), icon: Users, cor: "bg-primary/15 text-primary" },
-    { label: "Mais utilizado", value: ultimo?.name ?? "-", icon: Target, cor: "bg-emerald-500/15 text-emerald-400" }, // sem dado de uso: usa o mais recente
-    { label: "Último criado", value: ultimo?.name ?? "-", icon: Clock, cor: "bg-primary/15 text-primary" },
+    { label: "Total de Públicos", value: String(rows.length), icon: IconUsers, cor: "bg-primary/10 text-primary" },
+    { label: "Mais Utilizado", value: ultimo?.name ?? "-", icon: IconTargetArrow, cor: "bg-[#4ade80]/10 text-[#4ade80]", quebra: true }, // sem dado de uso: usa o mais recente
+    { label: "Último Criado", value: dia(ultimo?.createdAt ?? null), icon: IconCalendar, cor: "bg-blue-500/10 text-blue-600" },
   ];
   return (
-    <div className="space-y-4">
+    <div>
       <h1 className="sr-only">Públicos</h1>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">{rows.length} {rows.length === 1 ? "público salvo" : "públicos salvos"}</p>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">{rows.length} {rows.length <= 1 ? "público salvo" : "públicos salvos"}</p>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => router.refresh()}><RefreshCw /> Atualizar</Button>
-          {canWrite && <Button onClick={() => setEditing("novo")}><Plus /> Criar público</Button>}
+          <Button variant="outline" className="h-8 px-2.5" disabled={girando} onClick={() => startAt(() => router.refresh())}>
+            {girando ? <IconLoader2 className="mr-2 size-4 animate-spin" /> : <IconRefresh className="mr-2 size-4" />}Atualizar
+          </Button>
+          {(canWrite || carregando) && <Button className="h-8 px-2.5" onClick={() => abrir(null)}><IconPlus className="mr-2 size-4" />Criar Público</Button>}
         </div>
       </div>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="mb-6 grid gap-4 md:grid-cols-3">
         {kpis.map((k) => (
-          <div key={k.label} className="flex items-center gap-4 rounded-2xl border border-border bg-card p-5">
-            <span className={`flex size-11 shrink-0 items-center justify-center rounded-[10px] ${k.cor}`}><k.icon className="size-[18px]" /></span>
-            <div className="min-w-0">
-              <div className="text-[14px] text-muted-foreground">{k.label}</div>
-              <div className="truncate text-2xl leading-8 font-bold">{k.value}</div>
+          <div key={k.label} className={cartao}>
+            <div className="p-4">
+              <div className="flex items-center gap-3">
+                <span className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${k.cor}`}><k.icon className="size-5" /></span>
+                <div className="min-w-0">
+                  <p className="text-sm text-muted-foreground">{k.label}</p>
+                  <p className={cn("text-2xl font-bold", k.quebra && "leading-tight break-words")}>{k.value}</p>
+                </div>
+              </div>
             </div>
           </div>
         ))}
       </div>
-      <section className="rounded-2xl border border-border bg-card p-6">
-        <h2 className="font-semibold">Meus públicos</h2>
-        <p className="mb-4 text-sm text-muted-foreground">Públicos salvos para reutilizar nas campanhas.</p>
-        {msg && <p role="alert" className="mb-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{msg}</p>}
-        {rows.length ? (
-          <DataTable id="publicos" columns={colunas} rows={rows} rowKey={(r) => r.id} empty="Nenhum público encontrado." />
-        ) : (
-          <div className="flex flex-col items-center gap-2 px-6 py-20 text-center">
-            <Users className="mb-2 size-12 text-muted-foreground" strokeWidth={1.25} />
-            <p className="text-lg font-semibold">Nenhum público criado</p>
-            <p className="max-w-sm text-sm text-muted-foreground">Crie públicos salvos para reutilizar a segmentação nas suas campanhas.</p>
-            {canWrite && <Button className="mt-3" onClick={() => setEditing("novo")}><Plus /> Criar primeiro público</Button>}
-          </div>
-        )}
+      <section className={cartao}>
+        <div className="grid gap-2 px-6">
+          <h2 className="leading-none font-semibold">Meus Públicos</h2>
+          <p className="text-sm text-muted-foreground">Públicos salvos que podem ser reutilizados em campanhas</p>
+        </div>
+        <div className="px-6">
+          {carregando ? (
+            <div className="flex items-center justify-center py-12" role="status" aria-label="Carregando"><IconLoader2 className="size-8 animate-spin text-muted-foreground" /></div>
+          ) : rows.length ? (
+            <div className="overflow-x-auto">
+              <table className="w-full caption-bottom text-sm">
+                <thead>
+                  <tr className="border-b transition-colors hover:bg-muted/50">
+                    <th className={cn(th, "w-[180px] sm:w-[250px]")}>Nome</th>
+                    <th className={th}>Configuração</th>
+                    <th className={th}>Criado em</th>
+                    {canWrite && <th className={cn(th, "w-[50px]")}>Ações</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id} className="border-b transition-colors last:border-0 hover:bg-muted/50">
+                      <td className="p-2 align-middle"><p className="font-medium">{r.name}</p></td>
+                      <td className="p-2 align-middle">
+                        <div className="flex items-center gap-2"><IconMapPin className="size-4 shrink-0 text-muted-foreground" /><span className="text-sm break-words text-muted-foreground">{configuracao(r.data)}</span></div>
+                      </td>
+                      <td className="p-2 align-middle"><span className="text-sm text-muted-foreground">{dia(r.createdAt)}</span></td>
+                      {canWrite && (
+                        <td className="p-2 align-middle">
+                          <Menu.Root>
+                            <Menu.Trigger render={<Button variant="ghost" size="icon" className="aria-expanded:bg-transparent" aria-label={`Ações de ${r.name}`} disabled={pending} />}><IconDotsVertical className="size-4" /></Menu.Trigger>
+                            <Menu.Portal>
+                              <Menu.Positioner align="end" sideOffset={4} className="z-50 outline-none">
+                                <Menu.Popup className="min-w-[8rem] origin-[var(--transform-origin)] rounded-md border border-border bg-card p-1 text-card-foreground shadow-md outline-none transition-[opacity,scale,translate] duration-150 data-[ending-style]:-translate-y-2 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-2 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+                                  <Menu.Item className={item} onClick={() => abrir(r)}><IconEdit className="mr-2 size-4" />Editar</Menu.Item>
+                                  <Menu.Item className={item} onClick={() => duplicar(r)}><IconCopy className="mr-2 size-4" />Duplicar</Menu.Item>
+                                  <Menu.Separator className="-mx-1 my-1 h-px bg-border" />
+                                  <Menu.Item className={cn(item, "text-destructive")} onClick={() => setExcluir(r)}><IconTrash className="mr-2 size-4" />Excluir</Menu.Item>
+                                </Menu.Popup>
+                              </Menu.Positioner>
+                            </Menu.Portal>
+                          </Menu.Root>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+              <IconUsers className="mb-4 size-12 text-muted-foreground/50" />
+              <h3 className="mb-2 text-lg font-semibold">Nenhum público criado</h3>
+              <p className="mb-4 max-w-md text-sm text-muted-foreground">Crie públicos salvos para reutilizar configurações de segmentação em suas campanhas.</p>
+              {canWrite && <Button className="gap-2" onClick={() => abrir(null)}><IconPlus className="mr-2 size-4" />Criar Primeiro Público</Button>}
+            </div>
+          )}
+        </div>
       </section>
-      {editing && <PublicoModal key={editing === "novo" ? "novo" : editing.id} row={editing === "novo" ? null : editing} buscaConta={buscaConta} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); router.refresh(); }} />}
+
+      <AlertDialog.Root open={!!excluir} onOpenChange={(o) => { if (!o && !excluindo) setExcluir(null); }}>
+        <AlertDialog.Portal>
+          <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-200 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+          <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+            <div className="flex flex-col gap-2 text-center sm:text-left">
+              <AlertDialog.Title className="text-lg leading-none font-semibold">Excluir Público</AlertDialog.Title>
+              <AlertDialog.Description className="text-sm text-muted-foreground">Tem certeza que deseja excluir o público &quot;{excluir?.name}&quot;? Esta ação não pode ser desfeita.</AlertDialog.Description>
+            </div>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <AlertDialog.Close disabled={excluindo} render={<Button variant="outline" />}>Cancelar</AlertDialog.Close>
+              <Button className="bg-destructive text-white hover:bg-destructive/90" disabled={excluindo} onClick={() => excluir && confirmarExclusao(excluir)}>
+                {excluindo ? <><IconLoader2 className="mr-2 size-4 animate-spin" />Excluindo...</> : <><IconTrash className="mr-2 size-4" />Excluir</>}
+              </Button>
+            </div>
+          </AlertDialog.Popup>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
+
+      {modal.k > 0 && <PublicoModal open={modal.open} row={modal.row} formKey={modal.k} contas={contas} onClose={fechar} onSaved={() => { fechar(); router.refresh(); }} />}
     </div>
   );
 }
 
-function PublicoModal({ row, buscaConta, onClose, onSaved }: { row: PublicoRow | null; buscaConta: string | null; onClose: () => void; onSaved: () => void }) {
+// janela da referência (Dialog): fica montada para a animação de saída; o formulário recomeça a cada abertura (formKey)
+function PublicoModal({ open, row, formKey, contas, onClose, onSaved }: { open: boolean; row: PublicoRow | null; formKey: number; contas: Conta[]; onClose: () => void; onSaved: () => void }) {
+  const [busy, start] = useTransition();
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-200 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <Dialog.Popup className="fixed top-1/2 left-1/2 z-50 h-[90vh] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border border-border bg-background shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 sm:max-w-6xl">
+          <PublicoForm key={formKey} row={row} contas={contas} busy={busy} start={start} onClose={onClose} onSaved={onSaved} />
+          <Dialog.Close aria-label="Fechar" disabled={busy} className="absolute top-4 right-4 cursor-pointer rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none"><IconX className="size-4" /></Dialog.Close>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function PublicoForm({ row, contas, busy, start, onClose, onSaved }: { row: PublicoRow | null; contas: Conta[]; busy: boolean; start: TransitionStartFunction; onClose: () => void; onSaved: () => void }) {
   const [name, setName] = useState(row?.name ?? "");
+  const [buscaConta, setBuscaConta] = useState<string | null>(contas[0]?.id ?? null);
   const [f, setF] = useState<TForm>(row ? paraForm(row.data) : defaultTForm);
   const [manual, setManual] = useState(f.platforms.length > 0);
   const [qGeo, setQGeo] = useState("");
   const [qInt, setQInt] = useState("");
   const [achados, setAchados] = useState<{ de: "geo" | "int"; list: Found[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, start] = useTransition();
+  const [salvando, setSalvando] = useState(false); // busy também vale para as buscas; o "Criando..." é só do salvar
   const set = (p: Partial<TForm>) => setF({ ...f, ...p });
 
   const buscar = (de: "geo" | "int") => start(async () => {
@@ -123,12 +214,14 @@ function PublicoModal({ row, buscaConta, onClose, onSaved }: { row: PublicoRow |
   };
   const salvar = () => start(async () => {
     setError(null);
+    setSalvando(true);
     const r = await salvarPublico({ id: row?.id, name, form: { ...f, platforms: manual ? f.platforms : [] } });
-    if (r.ok) onSaved(); else setError(r.error);
+    setSalvando(false);
+    if (r.ok) { toast.success(row ? "Público atualizado com sucesso" : "Público criado com sucesso"); onSaved(); }
+    else { toast.error(row ? "Erro ao atualizar público" : "Erro ao criar público"); setError(r.error); }
   });
   const enter = (fn: () => void) => (e: React.KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); fn(); } };
 
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !busy) onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [busy, onClose]);
   const faixa = f.ageRange ?? [f.ageMin, f.ageMax];
   const sec = (title: string, children: React.ReactNode) => (
     <details open className="group rounded-xl border border-white/8 bg-muted/20">
@@ -139,118 +232,126 @@ function PublicoModal({ row, buscaConta, onClose, onSaved }: { row: PublicoRow |
   const box = "space-y-1.5 rounded-lg border border-white/8 bg-background/40 p-3 text-sm";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => !busy && onClose()} />
-      <div role="dialog" aria-modal="true" aria-label={row ? "Editar público" : "Criar público"} className="relative flex max-h-[90vh] w-full max-w-[1100px] overflow-hidden rounded-2xl border border-white/10 bg-card shadow-2xl max-md:flex-col max-md:overflow-y-auto">
-        <div className="flex shrink-0 flex-col gap-4 border-r border-white/8 bg-muted/20 p-6 md:w-[300px]">
-          <div>
-            <span className="mb-3 flex size-9 items-center justify-center rounded-lg bg-primary/15 text-primary"><Users className="size-[18px]" /></span>
-            <h2 className="text-lg font-semibold">{row ? "Editar público" : "Criar público"}</h2>
-            <p className="text-sm text-muted-foreground">Configure um público para reutilizar nas campanhas.</p>
+    <div className="flex h-full flex-col md:flex-row">
+      <div className="flex min-h-0 w-full shrink-0 flex-col border-b border-border bg-muted/30 p-6 md:w-80 md:border-r md:border-b-0">
+        <div className="flex shrink-0 flex-col gap-2 pb-4 text-center sm:text-left">
+          <Dialog.Title className="flex items-center gap-2 text-lg leading-none font-semibold">{row ? <IconEdit className="size-5 text-primary" /> : <IconUsers className="size-5 text-primary" />}{row ? "Editar Público" : "Criar Público"}</Dialog.Title>
+          <Dialog.Description className="text-sm text-muted-foreground">{row ? "Atualize as configurações do público" : "Configure um público para reutilizar em campanhas"}</Dialog.Description>
+        </div>
+        <div className="flex-1 space-y-4 overflow-y-auto">
+          <div className="space-y-2">
+            <label htmlFor="publico-nome" className="flex items-center gap-2 text-sm leading-none font-medium select-none">Nome *</label>
+            <input id="publico-nome" className={field} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder="Digite aqui" />
           </div>
-          <label className="block space-y-1.5 text-sm">
-            <span className="font-medium">Nome *</span>
-            <input data-autofocus autoFocus className={field} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder="Digite aqui" />
-          </label>
+          {/* sem conta, a referência ainda mostra o campo com "Selecione" */}
+          <div className="space-y-2">
+            <label htmlFor="publico-conta" className="flex items-center gap-2 text-sm leading-none font-medium select-none">Conta de Anúncio</label>
+            <Select id="publico-conta" className={cn(field, "w-fit")} value={buscaConta ?? ""} onChange={(e) => { setBuscaConta(e.target.value); setAchados(null); }}>
+              {contas.length ? contas.map((c) => <option key={c.id} value={c.id}>{c.name}</option>) : <option value="" className="text-muted-foreground">Selecione</option>}
+            </Select>
+            <p className="text-xs text-muted-foreground">Para buscar opções de segmentação</p>
+          </div>
           {error && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
-          <div className="mt-auto space-y-2 pt-4">
-            <Button className="w-full" onClick={salvar} disabled={busy}>{busy ? "Aguarde..." : row ? "Salvar público" : "Criar público"}</Button>
-            <Button variant="outline" className="w-full" onClick={onClose} disabled={busy}>Cancelar</Button>
+        </div>
+        <div className="mt-4 flex shrink-0 flex-col gap-2 pt-4">
+          <Button className="w-full" onClick={salvar} disabled={busy || !name.trim()}>
+            {salvando ? <><IconLoader2 className="mr-2 size-4 animate-spin" />{row ? "Salvando..." : "Criando..."}</> : <><IconDeviceFloppy className="mr-2 size-4" />{row ? "Salvar Alterações" : "Criar Público"}</>}
+          </Button>
+          <Button variant="outline" className="w-full" onClick={onClose} disabled={busy}>Cancelar</Button>
+        </div>
+      </div>
+
+      <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 font-semibold"><Target className="size-4 text-primary" /> Público-alvo</h3>
+            <p className="text-xs text-muted-foreground">Com Advantage+, a Meta amplia a segmentação quando achar vantajoso.</p>
           </div>
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+            <input type="checkbox" role="switch" className="peer sr-only" checked={f.advantage} onChange={(e) => set({ advantage: e.target.checked })} />
+            <span className="relative h-5 w-9 rounded-full bg-white/15 transition-colors after:absolute after:top-0.5 after:left-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-primary peer-checked:after:translate-x-4 peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50" />
+            Advantage+
+          </label>
         </div>
 
-        <div className="min-w-0 flex-1 space-y-4 overflow-y-auto p-6">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h3 className="flex items-center gap-2 font-semibold"><Target className="size-4 text-primary" /> Público-alvo</h3>
-              <p className="text-xs text-muted-foreground">Com Advantage+, a Meta amplia a segmentação quando achar vantajoso.</p>
+        {sec("Controles", <>
+          <div className={box}>
+            <span className="font-medium">Localizações</span>
+            <div className="flex gap-2">
+              <input aria-label="Buscar local" className={field} value={qGeo} onChange={(e) => setQGeo(e.target.value)} onKeyDown={enter(() => (buscaConta ? buscar("geo") : addCodigos()))} placeholder={buscaConta ? "Buscar país, região ou cidade" : "Códigos de país: BR, US"} />
+              <Button type="button" variant="outline" disabled={busy} onClick={() => (buscaConta ? buscar("geo") : addCodigos())}>{buscaConta ? "Buscar" : "Adicionar"}</Button>
             </div>
-            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-              <input type="checkbox" role="switch" className="peer sr-only" checked={f.advantage} onChange={(e) => set({ advantage: e.target.checked })} />
-              <span className="relative h-5 w-9 rounded-full bg-white/15 transition-colors after:absolute after:top-0.5 after:left-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-primary peer-checked:after:translate-x-4 peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50" />
-              Advantage+
-            </label>
+            {buscaConta && achados?.de === "geo" && (
+              <ul className="max-h-36 overflow-y-auto rounded-lg border border-white/8">
+                {achados.list.map((g) => { const k = parseGeoKey(g.key); return k && (
+                  <li key={g.key}><button type="button" className="w-full px-3 py-1.5 text-left hover:bg-muted" onClick={() => addGeo({ ...k, name: g.name, ...(g.country ? { country: g.country } : {}) })}>{g.name} <span className="text-xs text-muted-foreground">{g.detail}</span></button></li>
+                ); })}
+                {!achados.list.length && <li className="px-3 py-1.5 text-muted-foreground">Nada encontrado.</li>}
+              </ul>
+            )}
+            <div className="flex flex-wrap gap-1.5">{f.geo.map((g) => <Chip key={`${g.type}:${g.key}`} onRemove={() => set({ geo: f.geo.filter((x) => x !== g) })}>{g.name}</Chip>)}</div>
           </div>
-
-          {sec("Controles", <>
-            <div className={box}>
-              <span className="font-medium">Localizações</span>
-              <div className="flex gap-2">
-                <input aria-label="Buscar local" className={field} value={qGeo} onChange={(e) => setQGeo(e.target.value)} onKeyDown={enter(() => (buscaConta ? buscar("geo") : addCodigos()))} placeholder={buscaConta ? "Buscar país, região ou cidade" : "Códigos de país: BR, US"} />
-                <Button type="button" variant="outline" disabled={busy} onClick={() => (buscaConta ? buscar("geo") : addCodigos())}>{buscaConta ? "Buscar" : "Adicionar"}</Button>
-              </div>
-              {buscaConta && achados?.de === "geo" && (
-                <ul className="max-h-36 overflow-y-auto rounded-lg border border-white/8">
-                  {achados.list.map((g) => { const k = parseGeoKey(g.key); return k && (
-                    <li key={g.key}><button type="button" className="w-full px-3 py-1.5 text-left hover:bg-muted" onClick={() => addGeo({ ...k, name: g.name, ...(g.country ? { country: g.country } : {}) })}>{g.name} <span className="text-xs text-muted-foreground">{g.detail}</span></button></li>
-                  ); })}
-                  {!achados.list.length && <li className="px-3 py-1.5 text-muted-foreground">Nada encontrado.</li>}
-                </ul>
-              )}
-              <div className="flex flex-wrap gap-1.5">{f.geo.map((g) => <Chip key={`${g.type}:${g.key}`} onRemove={() => set({ geo: f.geo.filter((x) => x !== g) })}>{g.name}</Chip>)}</div>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className={box}><span className="font-medium">Idade mínima</span>
-                <input type="number" min={13} max={65} className={field} value={f.ageMin} onChange={(e) => set({ ageMin: Number(e.target.value) })} /></label>
-              <label className={box}><span className="font-medium">Idade máxima</span>
-                <input type="number" min={13} max={65} className={field} value={f.ageMax} onChange={(e) => set({ ageMax: Number(e.target.value) })} /></label>
-            </div>
-            <fieldset className={box}>
-              <legend className="px-1 font-medium">Posicionamentos</legend>
-              <label className="flex items-center gap-2"><input type="radio" name="pos" checked={!manual} onChange={() => setManual(false)} /> Automáticos (recomendado)</label>
-              <label className="flex items-center gap-2"><input type="radio" name="pos" checked={manual} onChange={() => { setManual(true); if (!f.platforms.length) set({ platforms: ["facebook", "instagram"] }); }} /> Escolher manualmente</label>
-              {manual && (
-                <div className="flex flex-wrap gap-3 pl-6">
-                  {Object.entries(PLATFORMS).map(([k, label]) => (
-                    <label key={k} className="flex items-center gap-1.5">
-                      <input type="checkbox" checked={f.platforms.includes(k)} onChange={() => set({ platforms: f.platforms.includes(k) ? f.platforms.filter((p) => p !== k) : [...f.platforms, k] })} /> {label}
-                    </label>
-                  ))}
-                </div>
-              )}
-            </fieldset>
-          </>)}
-
-          {sec("Sugestões de público", <>
-            <div className={box}>
-              <span className="font-medium">Faixa etária sugerida</span>
-              <div className="flex items-center gap-2">
-                <input type="number" aria-label="Idade sugerida mínima" min={13} max={65} disabled={!f.advantage} className={field} value={faixa[0]} onChange={(e) => set({ ageRange: [Number(e.target.value), faixa[1]] })} />
-                <span>–</span>
-                <input type="number" aria-label="Idade sugerida máxima" min={13} max={65} disabled={!f.advantage} className={field} value={faixa[1]} onChange={(e) => set({ ageRange: [faixa[0], Number(e.target.value)] })} />
-              </div>
-              {!f.advantage && <p className="text-xs text-muted-foreground">Ative o Advantage+ para usar a faixa sugerida.</p>}
-            </div>
-            <div className={box}>
-              <span className="font-medium">Gênero</span>
-              <div className="grid grid-cols-3 gap-1 rounded-lg bg-secondary p-1">
-                {([["all", "Todos"], ["1", "Masculino"], ["2", "Feminino"]] as const).map(([v, l]) => (
-                  <button key={v} type="button" aria-pressed={f.gender === v} onClick={() => set({ gender: v })} className={`h-8 rounded-md text-sm transition-colors ${f.gender === v ? "bg-primary font-medium text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>{l}</button>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className={box}><span className="font-medium">Idade mínima</span>
+              <input type="number" min={13} max={65} className={field} value={f.ageMin} onChange={(e) => set({ ageMin: Number(e.target.value) })} /></label>
+            <label className={box}><span className="font-medium">Idade máxima</span>
+              <input type="number" min={13} max={65} className={field} value={f.ageMax} onChange={(e) => set({ ageMax: Number(e.target.value) })} /></label>
+          </div>
+          <fieldset className={box}>
+            <legend className="px-1 font-medium">Posicionamentos</legend>
+            <label className="flex items-center gap-2"><input type="radio" name="pos" checked={!manual} onChange={() => setManual(false)} /> Automáticos (recomendado)</label>
+            <label className="flex items-center gap-2"><input type="radio" name="pos" checked={manual} onChange={() => { setManual(true); if (!f.platforms.length) set({ platforms: ["facebook", "instagram"] }); }} /> Escolher manualmente</label>
+            {manual && (
+              <div className="flex flex-wrap gap-3 pl-6">
+                {Object.entries(PLATFORMS).map(([k, label]) => (
+                  <label key={k} className="flex items-center gap-1.5">
+                    <input type="checkbox" checked={f.platforms.includes(k)} onChange={() => set({ platforms: f.platforms.includes(k) ? f.platforms.filter((p) => p !== k) : [...f.platforms, k] })} /> {label}
+                  </label>
                 ))}
               </div>
+            )}
+          </fieldset>
+        </>)}
+
+        {sec("Sugestões de público", <>
+          <div className={box}>
+            <span className="font-medium">Faixa etária sugerida</span>
+            <div className="flex items-center gap-2">
+              <input type="number" aria-label="Idade sugerida mínima" min={13} max={65} disabled={!f.advantage} className={field} value={faixa[0]} onChange={(e) => set({ ageRange: [Number(e.target.value), faixa[1]] })} />
+              <span>–</span>
+              <input type="number" aria-label="Idade sugerida máxima" min={13} max={65} disabled={!f.advantage} className={field} value={faixa[1]} onChange={(e) => set({ ageRange: [faixa[0], Number(e.target.value)] })} />
             </div>
-            <div className={box}>
-              <span className="font-medium">Interesses</span>
-              {buscaConta ? (
-                <>
-                  <div className="flex gap-2">
-                    <input aria-label="Buscar interesse" className={field} value={qInt} onChange={(e) => setQInt(e.target.value)} onKeyDown={enter(() => buscar("int"))} placeholder="Buscar interesse" />
-                    <Button type="button" variant="outline" disabled={busy} onClick={() => buscar("int")}>Buscar</Button>
-                  </div>
-                  {achados?.de === "int" && (
-                    <ul className="max-h-36 overflow-y-auto rounded-lg border border-white/8">
-                      {achados.list.map((i) => (
-                        <li key={i.key}><button type="button" className="w-full px-3 py-1.5 text-left hover:bg-muted" onClick={() => !f.interests.some((x) => x.id === i.key) && set({ interests: [...f.interests, { id: i.key, name: i.name }] })}>{i.name} <span className="text-xs text-muted-foreground">{i.detail}</span></button></li>
-                      ))}
-                      {!achados.list.length && <li className="px-3 py-1.5 text-muted-foreground">Nada encontrado.</li>}
-                    </ul>
-                  )}
-                </>
-              ) : <p className="text-xs text-muted-foreground">Para buscar interesses é preciso ter uma conta conectada em que você possa agir.</p>}
-              <div className="flex flex-wrap gap-1.5">{f.interests.map((i) => <Chip key={i.id} onRemove={() => set({ interests: f.interests.filter((x) => x !== i) })}>{i.name}</Chip>)}</div>
+            {!f.advantage && <p className="text-xs text-muted-foreground">Ative o Advantage+ para usar a faixa sugerida.</p>}
+          </div>
+          <div className={box}>
+            <span className="font-medium">Gênero</span>
+            <div className="grid grid-cols-3 gap-1 rounded-lg bg-secondary p-1">
+              {([["all", "Todos"], ["1", "Masculino"], ["2", "Feminino"]] as const).map(([v, l]) => (
+                <button key={v} type="button" aria-pressed={f.gender === v} onClick={() => set({ gender: v })} className={`h-8 rounded-md text-sm transition-colors ${f.gender === v ? "bg-primary font-medium text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>{l}</button>
+              ))}
             </div>
-          </>)}
-        </div>
+          </div>
+          <div className={box}>
+            <span className="font-medium">Interesses</span>
+            {buscaConta ? (
+              <>
+                <div className="flex gap-2">
+                  <input aria-label="Buscar interesse" className={field} value={qInt} onChange={(e) => setQInt(e.target.value)} onKeyDown={enter(() => buscar("int"))} placeholder="Buscar interesse" />
+                  <Button type="button" variant="outline" disabled={busy} onClick={() => buscar("int")}>Buscar</Button>
+                </div>
+                {achados?.de === "int" && (
+                  <ul className="max-h-36 overflow-y-auto rounded-lg border border-white/8">
+                    {achados.list.map((i) => (
+                      <li key={i.key}><button type="button" className="w-full px-3 py-1.5 text-left hover:bg-muted" onClick={() => !f.interests.some((x) => x.id === i.key) && set({ interests: [...f.interests, { id: i.key, name: i.name }] })}>{i.name} <span className="text-xs text-muted-foreground">{i.detail}</span></button></li>
+                    ))}
+                    {!achados.list.length && <li className="px-3 py-1.5 text-muted-foreground">Nada encontrado.</li>}
+                  </ul>
+                )}
+              </>
+            ) : <p className="text-xs text-muted-foreground">Para buscar interesses é preciso ter uma conta conectada em que você possa agir.</p>}
+            <div className="flex flex-wrap gap-1.5">{f.interests.map((i) => <Chip key={i.id} onRemove={() => set({ interests: f.interests.filter((x) => x !== i) })}>{i.name}</Chip>)}</div>
+          </div>
+        </>)}
       </div>
     </div>
   );

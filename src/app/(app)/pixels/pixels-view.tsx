@@ -1,235 +1,511 @@
 "use client";
-import { ChevronDown, ChevronRight, Radar, RefreshCw, Search, Share2, TriangleAlert, UserRound, X } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { Menu } from "@base-ui/react/menu";
+import { Radar, TriangleAlert, X } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { EmptyState } from "@/components/app/empty-state";
 import { selectClass } from "@/components/app/filter-bar";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { AtualizadoHa } from "./atualizado-ha";
-import { filtrarContas, SEM_BM, SITUACAO_LABEL, type ContaAlvo, type Situacao } from "./pixel-rules";
-import { CompartilharPixel, FiltroBm, type Alvo, type Tipo } from "./compartilhar";
 import { Select } from "@/components/app/select";
+import { Dica } from "@/components/dica";
+import { IconCheck, IconChevronDown, IconChevronRight, IconHelpCircle, IconRefresh, IconSearch, IconUsers, IconX } from "@/components/icons/tabler";
+import { IconShare } from "@/components/icons/tabler-pixels";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { caixa } from "../catalogo/coluna-filtro";
+import { ha } from "../catalogo/logica";
+import { AtualizadoHa } from "./atualizado-ha";
+import { CompartilharPixel, type Alvo, type Tipo } from "./compartilhar";
+import { Avatar, CopiarId, Escolha } from "./escolha";
+import { casaSituacaoConta, emUso, filtrarContas, SEM_BM, SEM_INFO, SITUACAO_LABEL, type ContaAlvo, type Situacao, type SituacaoConta } from "./pixel-rules";
 
-export type PixelRow = { key: string; id: string; name: string; account: string; accountId: string; bm: string | null; ativa: boolean };
-type Pixel = { id: string; name: string; bms: string[]; ativa: boolean; contas: { name: string; id: string }[] };
-const PESO: Record<Situacao, number> = { nunca: 0, parado: 1, recebendo: 2 }; // "Problemas" primeiro
+export type PixelRow = { key: string; id: string; name: string; account: string; accountId: string; bm: string | null; bmId?: string | null; ativa: boolean; perfil?: string | null };
+// lido na Meta junto com a situação: BM dona e último evento
+export type PixelMeta = { dona: { id: string; name: string } | null; ultimoEvento: number | null };
+type Bm = { id: string; name: string };
+type Pixel = { id: string; name: string; bms: Bm[]; dona: Bm | null; contas: { name: string; id: string; ativa: boolean; bm: string | null }[] };
+type Ordem = "problemas" | "recente" | "contas" | "nome";
+const PESO: Record<Situacao, number> = { indisponivel: 0, nunca: 1, parado: 2, recebendo: 3 }; // "Problemas primeiro"
 
-const SELO: Record<Situacao, string> = { recebendo: "bg-emerald-500/15 text-emerald-400", parado: "bg-amber-500/15 text-amber-400", nunca: "bg-muted text-muted-foreground" };
-const COLS = "grid-cols-[minmax(0,1fr)_170px_220px_150px]";
+const CINZA = "border-border/60 bg-muted text-muted-foreground";
+const SELO: Record<Situacao, string> = { recebendo: "border-[#4dd980]/20 bg-[#4dd980]/8 text-[#4ade80]", parado: "border-[#fabe23]/20 bg-[#ffbf26]/8 text-[#fbbf24]", nunca: CINZA, indisponivel: CINZA };
+// colunas da referência, inclusive as quebras abaixo de @4xl
+const COLS = "grid-cols-[fit-content(50%)_minmax(0,1fr)] @xl:grid-cols-[fit-content(50%)_minmax(0,1fr)_10rem] @4xl:grid-cols-[minmax(0,1fr)_10rem_14rem_10rem] @4xl:gap-x-3 @5xl:grid-cols-[minmax(0,1fr)_10rem_15rem_10rem] @5xl:gap-x-4";
+const COLS_C = "grid-cols-1 @xl:grid-cols-[auto_auto_minmax(0,1fr)_9rem] @4xl:grid-cols-[minmax(0,2.5fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_9rem]";
+const cabecalho = "hidden gap-x-4 border-b px-3 pb-1.5 text-xs font-medium text-muted-foreground @4xl:grid";
+const celula = "relative z-10 flex min-w-0 flex-wrap items-center gap-1.5 @4xl:min-h-8";
+const linha = "relative grid items-start gap-x-4 gap-y-1 px-3 py-2";
+const lista = "flex flex-col divide-y text-sm";
+const coluna = "contents lg:flex lg:min-w-0 lg:flex-col lg:gap-3";
+const itemLista = "flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5";
+const SELO_BASE = "inline-flex w-fit max-w-full shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-left text-xs font-medium whitespace-normal";
+// toggle colado da referência (Em uso/Todos, Ativas/Todas): sem espaço entre os botões e sem sombra
+const colado = "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 border border-input bg-transparent px-3 text-sm font-medium whitespace-nowrap outline-none transition-[color,box-shadow] first:rounded-l-md last:rounded-r-md not-first:border-l-0 hover:bg-accent hover:text-accent-foreground focus:z-10 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-checked:bg-accent aria-checked:text-accent-foreground";
+const vazio = "flex flex-wrap items-center gap-3 rounded-lg border p-4 text-sm text-muted-foreground";
+const campo = "h-9 w-full rounded-[8px] border border-input bg-input/30 px-3 py-1 pl-8 text-sm shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50";
+const chave = "h-9 min-w-9 cursor-default gap-2 bg-transparent px-2 hover:bg-accent hover:text-accent-foreground aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:bg-transparent dark:hover:bg-accent";
+const nomeBtn = "flex min-h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-sm text-left text-sm font-medium break-words after:absolute after:inset-0 hover:text-primary focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring/50";
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+
+// partes separadas por "·" como na referência
+function Partes({ children, className }: { children: ReactNode[]; className?: string }) {
+  return (
+    <span className={cn("flex min-w-0 flex-wrap items-center", className)}>
+      {children.filter(Boolean).map((c, i) => (
+        <span key={i} className={cn("relative inline-flex max-w-full min-w-0 items-center break-words", i > 0 && "pl-2.5")}>
+          {i > 0 && <span aria-hidden className="absolute left-0 w-2.5 text-center">·</span>}{c}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function Selo({ s }: { s: Situacao | undefined }) {
+  return (
+    <span className={cn(SELO_BASE, s ? SELO[s] : CINZA)}>
+      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", !s || SELO[s] === CINZA ? "bg-muted-foreground/50" : "bg-current")} />
+      {s ? SITUACAO_LABEL[s] : SEM_INFO}
+    </span>
+  );
+}
+
+const SemPixel = () => (
+  <span className={cn(SELO_BASE, SELO.parado)}><span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />Sem pixel</span>
+);
 
 // um pixel pode estar em várias contas: a lista agrupa por pixel e mostra "onde está"
-export function PixelsView({ rows, contas, situacao, dono, perfis, lidoEm, falhou }: { rows: PixelRow[]; contas: ContaAlvo[]; situacao: Record<string, Situacao>; dono: boolean; perfis: string[]; lidoEm: string; falhou?: boolean }) {
+export function PixelsView({ rows, contas, situacao, meta = {}, filas = {}, dono, perfis, lidoEm, falhou }: {
+  rows: PixelRow[]; contas: ContaAlvo[]; situacao: Record<string, Situacao>; meta?: Record<string, PixelMeta>; filas?: Record<string, { n: number; ultima: string }>;
+  dono: boolean; perfis: Bm[]; lidoEm: string; falhou?: boolean;
+}) {
   const router = useRouter();
-  const [aba, setAba] = useState<"pixels" | "contas">("pixels");
-  const [q, setQ] = useState("");
-  const [uso, setUso] = useState<"uso" | "todos">(rows.some((r) => r.ativa) ? "uso" : "todos");
-  const [sit, setSit] = useState<"" | Situacao>("");
+  const sp = useSearchParams();
+  const [pending, start] = useTransition();
+  // aba, busca, linha aberta e chaves na URL como na referência (?tab=accounts, ?q=, ?open=, ?withoutPixel=1, ?group=bm); sem pedir a página de novo ao servidor
+  const aba = sp.get("tab") === "accounts" ? "contas" : "pixels";
+  const aberto = sp.get("open");
+  const semPixel = sp.get("withoutPixel") === "1";
+  const agrupar = sp.get("group") === "bm";
+  const perfilUrl = sp.get("perfil");
+  const perfil = perfilUrl === "todos" ? "" : perfilUrl ?? (perfis.length === 1 ? perfis[0].id : "");
+  const mudar = (m: Record<string, string | null>, push = true) => {
+    const p = new URLSearchParams(window.location.search);
+    for (const [k, v] of Object.entries(m)) if (v) p.set(k, v); else p.delete(k);
+    window.history[push ? "pushState" : "replaceState"](null, "", p.size ? `?${p}` : window.location.pathname);
+  };
+  const [q, setQ] = useState(sp.get("q") ?? "");
+  const buscar = (v: string) => { setQ(v); mudar({ q: v.trim() ? v : null }, false); };
+  const [sit, setSit] = useState<"" | Situacao | "sem">("");
+  const [sitConta, setSitConta] = useState<SituacaoConta>("ativas");
   const [aviso, setAviso] = useState(true);
-  const [ordem, setOrdem] = useState<"problemas" | "nome">("problemas");
-  const [aberto, setAberto] = useState<string | null>(null);
+  const [leitura, setLeitura] = useState(true);
+  const [ordem, setOrdem] = useState<Ordem>("problemas");
   const [bm, setBm] = useState("");
-  const [soAtivas, setSoAtivas] = useState(false);
   const [alvo, setAlvo] = useState<Alvo | null>(null);
+  const agora = Date.parse(lidoEm); // instante da leitura no servidor: render puro
+  const ler = () => start(() => router.refresh());
 
+  const rowsP = useMemo(() => (perfil ? rows.filter((r) => r.perfil === perfil) : rows), [rows, perfil]);
+  const contasP = useMemo(() => (perfil ? contas.filter((c) => c.perfil === perfil) : contas), [contas, perfil]);
+  const ativaDe = useMemo(() => new Map(contas.map((c) => [c.fb, c.ativa])), [contas]);
   const todos = useMemo(() => {
     const m = new Map<string, Pixel>();
-    for (const r of rows) {
-      const p = m.get(r.id) ?? { id: r.id, name: r.name, bms: [], ativa: false, contas: [] };
-      p.contas.push({ name: r.account, id: r.accountId });
-      p.ativa ||= r.ativa;
-      if (r.bm && !p.bms.includes(r.bm)) p.bms.push(r.bm);
+    const bmsDe = new Map<string, Map<string, string>>();
+    for (const r of rowsP) {
+      const p = m.get(r.id) ?? { id: r.id, name: r.name, bms: [], dona: meta[r.id]?.dona ?? null, contas: [] };
+      p.contas.push({ name: r.account, id: r.accountId, ativa: ativaDe.get(r.accountId) ?? r.ativa, bm: r.bm });
+      const b = bmsDe.get(r.id) ?? new Map<string, string>();
+      if (r.bm) b.set(r.bmId ?? r.bm, r.bm);
+      bmsDe.set(r.id, b);
       m.set(r.id, p);
     }
-    return [...m.values()];
-  }, [rows]);
-  const bmDaConta = useMemo(() => new Map(contas.map((c) => [c.fb, c.bmId])), [contas]);
-  const emUso = todos.filter((p) => p.ativa).length;
-  const pixels = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    return todos
-      .filter((p) => (uso === "todos" || p.ativa) && (!sit || situacao[p.id] === sit)
-        && (!bm || p.contas.some((c) => (bm === SEM_BM ? !bmDaConta.get(c.id) : bmDaConta.get(c.id) === bm)))
-        && (!t || p.name.toLowerCase().includes(t) || p.id.includes(t) || p.bms.some((b) => b.toLowerCase().includes(t)) || p.contas.some((c) => c.name.toLowerCase().includes(t))))
-      .sort((a, b) => (ordem === "nome" ? a.name.localeCompare(b.name) : (PESO[situacao[a.id] ?? "nunca"] - PESO[situacao[b.id] ?? "nunca"]) || a.name.localeCompare(b.name)));
-  }, [todos, q, uso, sit, bm, ordem, situacao, bmDaConta]);
+    // BM do pixel: a dona lida na Meta; sem ela, as BMs das contas onde ele está
+    return [...m.values()].map((p) => ({ ...p, bms: p.dona ? [p.dona] : [...bmsDe.get(p.id)!].map(([id, name]) => ({ id, name })) }));
+  }, [rowsP, meta, ativaDe]);
+  const usoDe = (p: Pixel) => emUso(situacao[p.id], filas[p.id]?.ultima, agora);
+  const [uso, setUso] = useState<"uso" | "todos">(() => (todos.some(usoDe) ? "uso" : "todos"));
 
-  // pixels de cada conta (id sem act_) e contas de cada pixel
+  const t = q.trim().toLowerCase();
+  const tc = t.replace(/^act_/, "");
+  const buscados = todos.filter((p) => !t || p.name.toLowerCase().includes(t) || p.id.includes(t)
+    || p.bms.some((b) => b.name.toLowerCase().includes(t) || b.id.includes(t)) || p.contas.some((c) => c.name.toLowerCase().includes(t) || c.id.includes(tc)));
+  const nUso = buscados.filter(usoDe).length;
+  // o estado inicial vale só na montagem: depois de Ler de novo, Perfil ou outra leitura sem nenhum em uso, mostra Todos
+  const usoEf = uso === "uso" && !t && nUso === 0 ? "todos" : uso;
+  const pixels = buscados
+    .filter((p) => (usoEf === "todos" || usoDe(p)) && (!sit || (sit === "sem" ? !situacao[p.id] : situacao[p.id] === sit))
+      && (!bm || (bm === SEM_BM ? !p.bms.length : p.bms.some((b) => b.id === bm))))
+    .sort((a, b) => (ordem === "nome" ? 0
+      : ordem === "contas" ? b.contas.length - a.contas.length
+        : ordem === "recente" ? (meta[b.id]?.ultimoEvento ?? 0) - (meta[a.id]?.ultimoEvento ?? 0)
+          : PESO[situacao[a.id] ?? "nunca"] - PESO[situacao[b.id] ?? "nunca"]) || a.name.localeCompare(b.name));
+
+  // pixels de cada conta (id sem act_)
   const pixelsDaConta = useMemo(() => {
     const m = new Map<string, { id: string; name: string }[]>();
-    for (const r of rows) m.set(r.accountId, [...(m.get(r.accountId) ?? []), { id: r.id, name: r.name }]);
+    for (const r of rowsP) m.set(r.accountId, [...(m.get(r.accountId) ?? []), { id: r.id, name: r.name }]);
     return m;
-  }, [rows]);
-  const bms = useMemo(() => [...new Map(contas.filter((c) => c.bmId).map((c) => [c.bmId!, c.bmName ?? c.bmId!])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [contas]);
-  const contasVisiveis = useMemo(() => filtrarContas(contas, { q, bm, soAtivas, esconder: false, jaTem: new Set() }), [contas, q, bm, soAtivas]);
+  }, [rowsP]);
+  const bmsContas = useMemo(() => {
+    const m = new Map<string, [string, number]>();
+    for (const c of contasP) if (c.bmId) m.set(c.bmId, [c.bmName ?? c.bmId, (m.get(c.bmId)?.[1] ?? 0) + 1]);
+    return [...m].sort((a, b) => a[1][0].localeCompare(b[1][0]));
+  }, [contasP]);
+  const bmsPixels = useMemo(() => {
+    const m = new Map<string, [string, number]>();
+    for (const p of todos) for (const b of p.bms) m.set(b.id, [b.name, (m.get(b.id)?.[1] ?? 0) + 1]);
+    return [...m].sort((a, b) => a[1][0].localeCompare(b[1][0]));
+  }, [todos]);
+  const contasVisiveis = filtrarContas(contasP, { q, bm, soAtivas: false, esconder: false, jaTem: new Set(), pixels: pixelsDaConta })
+    .filter((c) => casaSituacaoConta(c.status ?? (c.ativa ? "ativa" : null), sitConta) && (!semPixel || !pixelsDaConta.get(c.fb)?.length));
+  const grupos = useMemo(() => {
+    const m = new Map<string, [string, ContaAlvo[]]>();
+    for (const c of contasVisiveis) m.set(c.bmId ?? "", [c.bmName ?? "Sem BM", [...(m.get(c.bmId ?? "")?.[1] ?? []), c]]);
+    return [...m].sort((a, b) => (a[0] ? 1 : 0) - (b[0] ? 1 : 0) || a[1][0].localeCompare(b[1][0])); // "Sem BM" primeiro
+  }, [contasVisiveis]);
 
   const abrir = (tipo: Tipo, pixelId: string | null, marcadas: string[] = []) => setAlvo({ tipo, pixelId, marcadas });
+  const trocarAba = (a: "pixels" | "contas") => { setQ(""); mudar({ tab: a === "contas" ? "accounts" : null, q: null, open: null }); };
+  const alternar = (id: string) => mudar({ open: aberto === id ? null : id });
 
-  const semBm = contas.filter((c) => !c.bmId).length;
-  const filtroBtn = "h-8 text-[13px]";
+  const semBm = contasP.filter((c) => !c.bmId).length;
+  const perfilAtual = perfis.find((p) => p.id === perfil);
+  const opcoesBm = (lista: [string, [string, number]][], sem: boolean) => [
+    { id: "", busca: "Todas as BMs", conteudo: "Todas as BMs" },
+    ...lista.map(([id, [nome, n]]) => ({ id, busca: `${nome} ${id}`, conteudo: <span className="min-w-0 break-words">{nome} ({n})</span> })),
+    ...(sem ? [{ id: SEM_BM, busca: "Sem BM", conteudo: "Sem BM" }] : []),
+  ];
+  const nomeBm = bm === SEM_BM ? "Sem BM" : (aba === "pixels" ? bmsPixels : bmsContas).find(([id]) => id === bm)?.[1][0] ?? "Todas as BMs";
+
+  const linhaConta = (c: ContaAlvo) => {
+    const px = pixelsDaConta.get(c.fb) ?? [];
+    const on = aberto === `act_${c.fb}`;
+    return (
+      <li key={c.fb} className={cn(on && "bg-muted/30")}>
+        <div className={cn(linha, COLS_C)}>
+          <div className="flex min-w-0 flex-col @xl:col-span-3 @4xl:col-span-1">
+            <button type="button" aria-expanded={on} onClick={() => alternar(`act_${c.fb}`)} className={nomeBtn}>
+              <IconChevronRight className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200", on && "rotate-90")} />
+              <span className="min-w-0 break-words">{c.name}</span>
+            </button>
+            <div className="relative z-10 pl-5.5"><CopiarId id={`act_${c.fb}`} /></div>
+          </div>
+          <div className={cn(celula, "text-xs @max-4xl:self-center @xl:@max-4xl:pl-5.5")}>{c.bmName ? <span className="break-words">{c.bmName}</span> : <span className="text-muted-foreground">Sem BM</span>}</div>
+          <div className={cn(celula, "@max-4xl:self-center")}>{px.length ? <span className="text-xs tabular-nums">{plural(px.length, "pixel", "pixels")}</span> : <SemPixel />}</div>
+          <div className={cn(celula, "w-full @xl:col-start-4 @xl:row-start-1 @4xl:col-start-auto @4xl:row-start-auto")}>
+            {dono && !!todos.length && (
+              <Button variant="outline" className="h-8 w-full gap-1.5 px-2.5 text-sm" aria-label={`Compartilhar um pixel com a conta ${c.name}`} onClick={() => abrir("contas", null, [c.fb])}>
+                <IconShare /> Compartilhar
+              </Button>
+            )}
+          </div>
+        </div>
+        {on && (
+          <div role="region" aria-label={c.name} className="border-t p-3 motion-safe:animate-in motion-safe:fade-in-0">
+            {!px.length ? <p className="text-sm text-muted-foreground">Nenhum pixel</p> : (
+              <ul className="flex flex-col gap-2">
+                {px.map((p) => (
+                  <li key={p.id} className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium break-words">{p.name}</span>
+                    <CopiarId id={p.id} />
+                    <Selo s={situacao[p.id]} />
+                    {meta[p.id]?.dona && <span className="text-xs text-muted-foreground">BM do pixel: {meta[p.id]!.dona!.name}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </li>
+    );
+  };
+
   return (
-    <div className="space-y-3">
-      {aviso && semBm > 0 && bms.length > 0 && (
+    <div className="flex flex-col gap-3">
+      {aviso && semBm > 0 && bmsContas.length > 0 && (
         <div role="status" className="flex h-10 items-center gap-2 rounded-[10px] border border-amber-500/30 bg-amber-500/10 px-3 text-[13px] text-amber-200">
           <TriangleAlert className="size-4 shrink-0" />
           <span>{semBm} {semBm === 1 ? "conta sem BM" : "contas sem BM"}</span>
-          <button type="button" className="font-medium text-primary hover:underline" onClick={() => { setAba("contas"); setBm(SEM_BM); }}>Ver contas</button>
+          <button type="button" className="font-medium text-primary hover:underline" onClick={() => { setQ(""); mudar({ tab: "accounts", q: null, open: null }); setBm(SEM_BM); }}>Ver contas</button>
           <button type="button" aria-label="Fechar aviso" className="ml-auto text-amber-200/70 hover:text-amber-200" onClick={() => setAviso(false)}><X className="size-4" /></button>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex h-8 items-center gap-2 rounded-[8px] border border-input bg-secondary px-2.5 text-[14px]">
-          <UserRound className="size-4 text-muted-foreground" />
-          <span className="text-muted-foreground">Perfil:</span>
-          <span className="max-w-56 truncate font-medium">{perfis.length === 1 ? perfis[0] : `Todos (${perfis.length})`}</span>
-        </span>
-        <div role="tablist" className="inline-flex gap-0.5 rounded-[10px] bg-muted p-[3px]">
+        <Escolha
+          aria={`Perfil: ${perfilAtual?.name ?? "Todos os perfis"}`} className="sm:w-auto sm:max-w-xs" placeholder="Nome do perfil" buscaAria="Buscar perfil" semResultado="Nenhum perfil"
+          conteudo={<span className="flex min-w-0 items-center gap-2">{perfilAtual ? <Avatar nome={perfilAtual.name} /> : <IconUsers className="size-4 shrink-0 text-muted-foreground" />}<span className="min-w-0 font-medium break-words">Perfil: {perfilAtual?.name ?? "Todos os perfis"}</span></span>}
+          opcoes={[
+            { id: "", busca: "Todos os perfis", conteudo: <><IconUsers className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 break-words">Todos os perfis</span>{!perfilAtual && <IconCheck className="size-3.5 shrink-0 text-primary" />}</> },
+            ...perfis.map((p) => ({ id: p.id, busca: p.name, conteudo: <><Avatar nome={p.name} /><span className="min-w-0 flex-1 break-words">{p.name}</span>{p.id === perfil && <IconCheck className="size-3.5 shrink-0 text-primary" />}</> })),
+          ]}
+          // "Todos os perfis" vira ?perfil=todos quando há um perfil só (o padrão seria ele)
+          onEscolher={(id) => { setBm(""); mudar({ perfil: id || (perfis.length === 1 ? "todos" : null), open: null }); }}
+        />
+        <div role="tablist" className="inline-flex h-9 w-fit items-center rounded-lg bg-muted p-[3px] text-muted-foreground">
           {([["pixels", "Pixels"], ["contas", "Contas"]] as const).map(([id, label]) => (
-            <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => setAba(id)} className={cn("flex h-[26px] items-center rounded-[8px] px-3 text-[14px] font-medium transition-colors", aba === id ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground")}>{label}</button>
+            <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => trocarAba(id)} className="inline-flex h-[calc(100%-1px)] cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap outline-none transition-[color,box-shadow] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-selected:border-input aria-selected:bg-input/30 aria-selected:text-foreground aria-selected:shadow-sm">{label}</button>
           ))}
         </div>
         <span className="ml-auto flex items-center gap-2">
           <AtualizadoHa iso={lidoEm} />
-          <Button variant="outline" size="icon" className="size-8" aria-label="Atualizar" title="Atualizar" onClick={() => router.refresh()}><RefreshCw /></Button>
+          <Button variant="outline" size="icon" aria-label="Atualizar" title="Atualizar" disabled={pending} onClick={ler}><IconRefresh className={cn(pending && "animate-spin")} /></Button>
         </span>
       </div>
-      <div className="flex items-center justify-between gap-2 text-[13px]">
-        <span suppressHydrationWarning>{contas.length} {contas.length === 1 ? "conta lida" : "contas lidas"} · Lido às {new Date(lidoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}{falhou && <span className="text-[#fbbf24]"> · A Meta não respondeu para algum perfil; confira o token em Perfis Facebook</span>}</span>
-        <Button variant="outline" className={filtroBtn} onClick={() => router.refresh()}><RefreshCw /> Ler de novo</Button>
-      </div>
+
+      {leitura && (
+        <div className="flex min-h-9 flex-col gap-2 rounded-md border bg-muted/40 text-sm">
+          <div className="flex items-start gap-2 py-[3px] pr-[3px] pl-3">
+            <div role="status" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+            <Partes className="min-h-7">
+              {[
+                <Dica key="n" text="Os pixels vêm da sincronização de cada perfil; a situação e a BM são lidas na Meta ao abrir esta tela." className="leading-relaxed">
+                  <button type="button" className="min-h-6 cursor-help rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">{plural(contasP.length, "conta lida", "contas lidas")}</button>
+                </Dica>,
+                <span key="t" suppressHydrationWarning>Lido às {new Date(lidoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>,
+                falhou && <span key="f" className="text-[#fbbf24]">A Meta não respondeu para algum perfil; confira o token em Perfis Facebook</span>,
+              ]}
+            </Partes>
+            </div>
+            <span className="flex min-h-7 shrink-0 items-center gap-1">
+              <Button variant="outline" className="h-7 gap-1.5 px-2.5 text-sm" disabled={pending} onClick={ler}><IconRefresh className={cn(pending && "animate-spin")} /> Ler de novo</Button>
+              <button type="button" aria-label="Fechar" onClick={() => setLeitura(false)} className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"><IconX className="size-4" /></button>
+            </span>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
         {aba === "pixels" && (
-          <div role="group" aria-label="Filtro de uso" className="inline-flex gap-0.5 rounded-[10px] bg-muted p-[3px]">
-            {([["uso", "Em uso", emUso], ["todos", "Todos", todos.length]] as const).map(([id, label, n]) => (
-              <button key={id} type="button" aria-pressed={uso === id} onClick={() => setUso(id)} className={cn("flex h-[26px] items-center rounded-[8px] px-2.5 text-[13px] font-medium transition-colors", uso === id ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground")}>{label} {n}</button>
-            ))}
-          </div>
+          <>
+            <div role="group" aria-label="Quais pixels" className="flex w-fit items-center rounded-md">
+              {([["uso", "Em uso", nUso], ["todos", "Todos", buscados.length]] as const).map(([id, label, n]) => (
+                <button key={id} type="button" role="radio" aria-checked={usoEf === id} onClick={() => setUso(id)} className={cn(colado, "h-9")}>{label} {n}</button>
+              ))}
+            </div>
+            <Dica text="Usado em fila nos últimos 30 dias ou com evento nos últimos 7." className="leading-relaxed">
+              <button type="button" aria-label="O que é em uso" className="-my-1 -mr-1 ml-1 grid size-6 cursor-pointer place-items-center rounded-full text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"><IconHelpCircle className="size-3.5" /></button>
+            </Dica>
+          </>
         )}
-        <label className="relative min-w-60 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={aba === "pixels" ? "Pixel, BM ou conta" : "Conta, BM ou ID"} aria-label="Buscar" className={cn(selectClass, "h-8 w-full pl-9")} />
+        <label className={aba === "pixels" ? "relative w-full sm:w-auto sm:min-w-56 sm:flex-1" : "relative w-full sm:w-64"}>
+          <IconSearch className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="search" value={q} maxLength={200} onChange={(e) => buscar(e.target.value)} className={campo}
+            placeholder={aba === "pixels" ? "Pixel, BM ou conta" : "Conta, BM ou pixel"}
+            aria-label={aba === "pixels" ? "Buscar pixel, BM ou conta pelo nome ou ID" : "Buscar conta, BM ou pixel pelo nome ou ID"}
+          />
         </label>
         {aba === "pixels" ? (
           <>
-            <Select aria-label="Situação" className={cn(selectClass, "h-8")} value={sit} onChange={(e) => setSit(e.target.value as "" | Situacao)}>
+            <Select aria-label="Situação" className={cn(selectClass, "h-9 w-44")} value={sit} onChange={(e) => setSit(e.target.value as "" | Situacao | "sem")}>
               <option value="">Situação: todas</option>
-              {(Object.keys(SITUACAO_LABEL) as Situacao[]).map((k) => <option key={k} value={k}>{SITUACAO_LABEL[k]}</option>)}
+              {(["recebendo", "parado", "nunca", "indisponivel"] as const).map((k) => <option key={k} value={k}>{SITUACAO_LABEL[k]}</option>)}
+              <option value="sem">{SEM_INFO}</option>
             </Select>
-            <FiltroBm bms={bms} value={bm} onChange={setBm} />
-            <Select aria-label="Ordem" className={cn(selectClass, "h-8")} value={ordem} onChange={(e) => setOrdem(e.target.value as "problemas" | "nome")}>
-              <option value="problemas">Ordem: Problemas</option>
-              <option value="nome">Ordem: Nome</option>
+            <Escolha
+              aria={`BM do pixel: ${nomeBm}`} className="sm:w-48" placeholder="Nome ou ID da BM" buscaAria="Buscar BM pelo nome ou ID" semResultado="Nenhuma BM"
+              conteudo={<span className="min-w-0 truncate">{nomeBm}</span>} opcoes={opcoesBm(bmsPixels, todos.some((p) => !p.bms.length))} onEscolher={setBm}
+            />
+            {/* como na referência: a lista diz "Problemas primeiro" etc. e o gatilho, "Ordem: …" */}
+            <Select aria-label="Ordem" className={cn(selectClass, "h-9")} value={ordem} onChange={(e) => setOrdem(e.target.value as Ordem)}
+              valor={(v: string) => `Ordem: ${({ problemas: "Problemas", recente: "Evento mais recente", contas: "Mais contas", nome: "Nome" } as Record<string, string>)[v]}`}>
+              <option value="problemas">Problemas primeiro</option>
+              <option value="recente">Evento mais recente</option>
+              <option value="contas">Mais contas</option>
+              <option value="nome">Nome</option>
             </Select>
           </>
         ) : (
           <>
-            <Select aria-label="Situação da conta" className={cn(selectClass, "h-8")} value={soAtivas ? "ativas" : ""} onChange={(e) => setSoAtivas(e.target.value === "ativas")}>
-              <option value="">Situação: todas</option>
+            <Select aria-label="Situação" className={cn(selectClass, "h-9 w-40")} value={sitConta} onChange={(e) => setSitConta(e.target.value as SituacaoConta)}>
               <option value="ativas">Ativas</option>
+              <option value="desativadas">Desativadas</option>
+              <option value="pendencia">Com pendência</option>
+              <option value="todas">Todas</option>
             </Select>
-            <FiltroBm bms={bms} value={bm} onChange={setBm} />
+            {!agrupar && <Escolha
+              aria={`BM: ${nomeBm}`} className="sm:w-48" placeholder="Nome ou ID da BM" buscaAria="Buscar BM pelo nome ou ID" semResultado="Nenhuma BM"
+              conteudo={<span className="min-w-0 truncate">{nomeBm}</span>} opcoes={opcoesBm(bmsContas, semBm > 0)} onEscolher={setBm}
+            />}
+            <Button variant="outline" className={chave} aria-pressed={semPixel} onClick={() => mudar({ withoutPixel: semPixel ? null : "1" })}>Sem pixel</Button>
+            <Button variant="outline" className={chave} aria-pressed={agrupar} onClick={() => { if (!agrupar) setBm(""); mudar({ group: agrupar ? null : "bm", open: null }); }}>Agrupar por BM</Button>
+            <span className="ml-auto text-xs leading-4 text-muted-foreground tabular-nums">{agrupar ? plural(grupos.length, "BM", "BMs") : plural(contasVisiveis.length, "conta", "contas")}</span>
           </>
         )}
       </div>
 
-      <section>
+      <section className="@container flex flex-col">
         <h1 className="sr-only">Pixels</h1>
         {aba === "pixels" ? (
-          <>
-            <div className={cn("grid border-b border-border px-3 py-2.5 text-[12px] font-medium text-muted-foreground", COLS)}>
-              <span>Pixel</span><span>Situação</span><span>Onde está</span><span />
-            </div>
-            {pixels.map((p) => (
-              <div key={p.id} className="border-b border-border">
-                <div className={cn("grid items-center px-3 py-3 transition-colors hover:bg-secondary", COLS)}>
-                  <button type="button" aria-expanded={aberto === p.id} onClick={() => setAberto(aberto === p.id ? null : p.id)} className="flex min-w-0 items-center gap-2 text-left">
-                    <ChevronRight className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-150", aberto === p.id && "rotate-90")} />
-                    <span className="min-w-0">
-                      <span className="block truncate text-[14px] font-semibold">{p.name}</span>
-                      <span className="block truncate text-[12px] text-muted-foreground">{p.bms.length ? p.bms.join(", ") : "Sem BM"}</span>
-                    </span>
-                  </button>
-                  <span>{situacao[p.id] ? <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[12px]", SELO[situacao[p.id]])}><span className="size-1.5 rounded-full bg-current" />{SITUACAO_LABEL[situacao[p.id]]}</span> : <span className="text-[12px] text-muted-foreground" title="A Meta não respondeu; confira o token do perfil em Perfis Facebook">Não lido</span>}</span>
-                  <span className="text-[13px] text-muted-foreground">{p.contas.length} {p.contas.length === 1 ? "conta" : "contas"} · {p.bms.length} BM</span>
-                  <span className="flex justify-end">{dono && <MenuCompartilhar onPick={(t) => abrir(t, p.id)} />}</span>
-                </div>
-                {aberto === p.id && (
-                  <ul className="animate-in fade-in-0 slide-in-from-top-1 space-y-1 bg-background/50 px-9 py-3 duration-150">
-                    <li className="font-mono text-[11px] text-subtle-foreground">ID {p.id}</li>
-                    {p.contas.map((c) => (
-                      <li key={c.id} className="flex items-center justify-between text-[13px]"><span>{c.name}</span><span className="font-mono text-[11px] text-subtle-foreground">act_{c.id}</span></li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            ))}
-            {!pixels.length && (
+          !pixels.length ? (
+            t ? (
+              <div className={vazio}><span>Nenhum pixel para essa busca</span><Button variant="outline" className="h-8" onClick={() => buscar("")}>Limpar busca</Button></div>
+            ) : (
               <div className="p-6">
-                <EmptyState icon={Radar} title={rows.length ? "Nada encontrado" : "Nenhum pixel ainda"} text={rows.length ? "Ajuste a busca ou os filtros." : "Os pixels aparecem aqui depois de sincronizar os perfis."} />
+                <EmptyState icon={Radar} title={rowsP.length ? "Nada encontrado" : "Nenhum pixel ainda"} text={rowsP.length ? "Ajuste os filtros." : "Os pixels aparecem aqui depois de sincronizar os perfis."} />
               </div>
-            )}
+            )
+          ) : (
+            <>
+              <div className={cn(cabecalho, COLS)}><span className="pl-5.5">Pixel</span><span>Situação</span><span>Onde está</span><span className="sr-only">Compartilhar</span></div>
+              <ul className="divide-y rounded-lg border">
+                {pixels.map((p) => {
+                  const on = aberto === p.id;
+                  return (
+                    <li key={p.id} className={cn(on && "bg-muted/30")}>
+                      <div className={cn(linha, "@4xl:min-h-16", COLS)}>
+                        <div className="flex min-w-0 flex-col col-span-2 @4xl:col-span-1">
+                          <button type="button" aria-expanded={on} onClick={() => alternar(p.id)} className={nomeBtn}>
+                            <IconChevronRight className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200", on && "rotate-90")} />
+                            <span className="min-w-0 break-words">{p.name}</span>
+                          </button>
+                          <div className="relative z-10 pl-5.5"><span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground"><span className="break-words">{p.bms.length ? p.bms.map((b) => b.name).join(", ") : "Sem BM"}</span></span></div>
+                        </div>
+                        <div className={cn(celula, "@xl:@max-4xl:pl-5.5 @max-4xl:self-center")}><Selo s={situacao[p.id]} /></div>
+                        <div className={cn(celula, "text-xs text-muted-foreground tabular-nums @max-4xl:self-center")}>
+                          <Partes>{[plural(p.contas.length, "conta", "contas"), p.bms.length ? plural(p.bms.length, "BM", "BMs") : "nenhuma BM"]}</Partes>
+                        </div>
+                        <div className={cn(celula, "w-full col-span-2 @xl:col-span-1 @xl:col-start-3 @xl:row-start-1 @4xl:col-start-auto @4xl:row-start-auto")}>{dono && <MenuCompartilhar nome={p.name} onPick={(tp) => abrir(tp, p.id)} />}</div>
+                      </div>
+                      {on && <PixelAberto p={p} fila={filas[p.id]} ultimo={meta[p.id]?.ultimoEvento ?? null} agora={agora} />}
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )
+        ) : !contasVisiveis.length ? (
+          <div className={vazio}>Nenhuma conta</div>
+        ) : !agrupar ? (
+          <>
+            <div className={cn(cabecalho, COLS_C)}><span className="pl-5.5">Conta</span><span>BM</span><span>Pixels</span><span className="sr-only">Compartilhar</span></div>
+            <ul className="divide-y rounded-lg border">{contasVisiveis.map(linhaConta)}</ul>
           </>
         ) : (
-          <>
-            <div className="grid grid-cols-[minmax(0,1fr)_220px_200px_140px] border-b border-border px-3 py-2.5 text-[12px] font-medium text-muted-foreground">
-              <span>Conta</span><span>BM</span><span>Pixels</span><span />
-            </div>
-            {contasVisiveis.map((c) => {
-              const px = pixelsDaConta.get(c.fb) ?? [];
+          <ul className="divide-y rounded-lg border">
+            {grupos.map(([bmId, [nome, itens]]) => {
+              const on = aberto === `bm_${bmId}`;
+              const sem = itens.filter((c) => !pixelsDaConta.get(c.fb)?.length).length;
               return (
-                <div key={c.fb} className="grid grid-cols-[minmax(0,1fr)_220px_200px_140px] items-center border-b border-border px-3 py-3 hover:bg-secondary">
-                  <span className="min-w-0">
-                    <span className="block truncate text-[14px] font-semibold">{c.name}</span>
-                    <span className="block font-mono text-[11px] text-subtle-foreground">act_{c.fb}</span>
-                  </span>
-                  <span className="truncate text-[13px] text-muted-foreground">{c.bmName ?? "Sem BM"}</span>
-                  <span className="truncate text-[13px]" title={px.map((p) => p.name).join(", ")}>
-                    {px.length ? `${px.length} ${px.length === 1 ? "pixel" : "pixels"}` : <span className="rounded-full bg-muted px-2 py-0.5 text-[12px] text-muted-foreground">Sem pixel</span>}
-                  </span>
-                  <span className="flex justify-end">
-                    {dono && !!todos.length && <Button variant="outline" size="sm" onClick={() => abrir("contas", null, [c.fb])}><Share2 /> Compartilhar</Button>}
-                  </span>
-                </div>
+                <li key={bmId} className={cn(on && "bg-muted/30")}>
+                  <div className={cn(linha, "grid-cols-1 sm:grid-cols-[minmax(0,2.4fr)_minmax(0,1.4fr)_minmax(0,1.2fr)]")}>
+                    <div className="flex min-w-0 flex-col">
+                      <button type="button" aria-expanded={on} onClick={() => alternar(`bm_${bmId}`)} className={nomeBtn}>
+                        <IconChevronRight className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200", on && "rotate-90")} />
+                        <span className="min-w-0 break-words">{nome}</span>
+                      </button>
+                      {bmId && <div className="relative z-10 pl-5.5"><CopiarId id={bmId} /></div>}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs sm:min-h-8">
+                      <span className="tabular-nums">{plural(itens.length, "conta", "contas")}</span>
+                      {sem > 0 && <span className={cn(SELO_BASE, SELO.parado)}><span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />{sem} sem pixel</span>}
+                    </div>
+                    <div className={cn(celula, "sm:min-h-8")} />
+                  </div>
+                  {on && (
+                    <div role="region" aria-label={nome} className="border-t px-3 py-3 motion-safe:animate-in motion-safe:fade-in-0">
+                      <ul className="divide-y rounded-lg border">{itens.map(linhaConta)}</ul>
+                    </div>
+                  )}
+                </li>
               );
             })}
-            {!contasVisiveis.length && <div className="p-6"><EmptyState icon={Radar} title="Nenhuma conta encontrada" text="Ajuste a busca ou os filtros." /></div>}
-          </>
+          </ul>
         )}
       </section>
 
-      {alvo && <CompartilharPixel alvo={alvo} onClose={() => setAlvo(null)} pixels={todos} contas={contas} bms={bms} />}
+      {alvo && <CompartilharPixel alvo={alvo} onClose={() => setAlvo(null)} pixels={todos} contas={contasP} bms={bmsContas.map(([id, [nome]]) => [id, nome])} />}
     </div>
   );
 }
 
-const ITENS: [Tipo, string][] = [["contas", "Com contas de anúncio"], ["bm", "Com outra BM"], ["catalogos", "Com catálogos"]];
-
-function MenuCompartilhar({ onPick }: { onPick: (t: Tipo) => void }) {
-  const btn = useRef<HTMLButtonElement>(null);
-  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
-  useEffect(() => {
-    if (!pos) return;
-    const close = () => setPos(null);
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { close(); btn.current?.focus(); } };
-    const click = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest("[data-px-menu]") && !btn.current?.contains(e.target as Node)) close(); };
-    document.addEventListener("keydown", key); document.addEventListener("mousedown", click); window.addEventListener("scroll", close, true);
-    return () => { document.removeEventListener("keydown", key); document.removeEventListener("mousedown", click); window.removeEventListener("scroll", close, true); };
-  }, [pos]);
+// região da linha aberta: ID, uso em filas e os cartões Contas / BMs com o pixel
+function PixelAberto({ p, fila, ultimo, agora }: { p: Pixel; fila?: { n: number; ultima: string }; ultimo: number | null; agora: number }) {
+  const [q, setQ] = useState("");
+  const [soAtivas, setSoAtivas] = useState(true);
+  const t = q.trim().toLowerCase().replace(/^act_/, "");
+  const contas = p.contas.filter((c) => (!soAtivas || c.ativa) && (!t || c.name.toLowerCase().includes(t) || c.id.includes(t) || !!c.bm?.toLowerCase().includes(t)));
+  const cartao = (titulo: string, corpo: ReactNode) => (
+    <section className="flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-xs font-medium text-muted-foreground">{titulo}</h3></div>
+      {corpo}
+    </section>
+  );
   return (
-    <>
-      <Button
-        ref={btn} variant="outline" size="sm" aria-haspopup="menu" aria-expanded={!!pos}
-        onClick={() => { if (pos) return setPos(null); const r = btn.current!.getBoundingClientRect(); setPos({ top: r.bottom + 4, right: window.innerWidth - r.right }); }}
-      ><Share2 /> Compartilhar <ChevronDown /></Button>
-      {pos && createPortal(
-        <div data-px-menu role="menu" style={{ top: pos.top, right: pos.right }} className="animate-in fade-in-0 slide-in-from-top-1 fixed z-50 w-56 rounded-xl border border-white/10 bg-card p-1 shadow-2xl duration-150">
-          {ITENS.map(([t, label]) => (
-            <button key={t} role="menuitem" type="button" className="block w-full rounded-lg px-2.5 py-2 text-left text-sm hover:bg-secondary" onClick={() => { setPos(null); onPick(t); }}>{label}</button>
-          ))}
-        </div>,
-        document.body,
-      )}
-    </>
+    <div role="region" aria-label={p.name} className="border-t px-3 py-3 motion-safe:animate-in motion-safe:fade-in-0">
+      <div className="flex flex-col gap-3">
+        <div className="text-xs text-muted-foreground">
+          <Partes>
+            {[
+              <CopiarId key="id" id={p.id} />,
+              fila && <span key="n" className="tabular-nums">Usado em {plural(fila.n, "fila", "filas")} (30 dias)</span>,
+              fila && <span key="u">Última fila {ha(agora - Date.parse(fila.ultima))}</span>,
+              ultimo && <span key="e">Último evento {ha(agora - ultimo)}</span>,
+            ]}
+          </Partes>
+        </div>
+        <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:items-start">
+          {/* colunas da referência: Contas (e Catálogos) à esquerda, BMs (e Eventos) à direita; abaixo de lg, a ordem intercala */}
+          <div className={coluna}><div className="order-1 min-w-0 lg:order-none">{cartao(`Contas ${p.contas.length}`, (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="relative w-full sm:w-56">
+                  <IconSearch className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <input type="search" value={q} maxLength={200} onChange={(e) => setQ(e.target.value)} placeholder="Conta ou BM" aria-label="Buscar conta ou BM pelo nome ou ID" className={campo} />
+                </label>
+                <div role="group" aria-label="Situação" className="flex w-fit items-center rounded-md">
+                  {([[true, "Ativas"], [false, "Todas"]] as const).map(([v, label]) => (
+                    <button key={label} type="button" role="radio" aria-checked={soAtivas === v} onClick={() => setSoAtivas(v)} className={cn(colado, "h-8")}>{label}</button>
+                  ))}
+                </div>
+              </div>
+              {!contas.length ? <p className="text-xs text-muted-foreground">Nenhuma conta</p> : (
+                <ul className={lista}>
+                  {contas.map((c) => (
+                    <li key={c.id} className={itemLista}>
+                      <span className="flex min-w-0 flex-col">
+                        <span className="break-words">{c.name}</span>
+                        <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><CopiarId id={`act_${c.id}`} /><span className="break-words">{c.bm ?? "Sem BM"}</span></span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ))}</div></div>
+          <div className={coluna}><div className="order-2 min-w-0 lg:order-none">{cartao("BMs com o pixel", p.dona ? (
+            <ul className="flex flex-col divide-y">
+              <li className="flex flex-col gap-1 py-1.5">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-sm break-words">{p.dona.name}</span>
+                  <span className={cn(SELO_BASE, SELO.recebendo)}><span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />Dona</span>
+                </span>
+                <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><CopiarId id={p.dona.id} /></span>
+              </li>
+            </ul>
+          ) : <p className="text-xs text-muted-foreground">{SEM_INFO}</p>)}</div></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const ITENS: [Tipo, string][] = [["contas", "Contas"], ["bm", "Outra BM"], ["catalogos", "Catálogos"]];
+
+function MenuCompartilhar({ nome, onPick }: { nome: string; onPick: (t: Tipo) => void }) {
+  return (
+    <Menu.Root>
+      <Menu.Trigger aria-label={`Compartilhar o pixel ${nome}`} className={cn(buttonVariants({ variant: "outline" }), "h-8 w-full gap-1.5 px-2.5 text-sm")}>
+        <IconShare /> Compartilhar <IconChevronDown className="size-3.5 opacity-60" />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner align="end" sideOffset={4} className="z-50 outline-none">
+          <Menu.Popup className={cn(caixa, "min-w-44 rounded-[8px] p-1")}>
+            {ITENS.map(([tp, label]) => (
+              <Menu.Item key={tp} onClick={() => onPick(tp)} className="flex cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1.5 text-sm outline-none select-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground">{label}</Menu.Item>
+            ))}
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }

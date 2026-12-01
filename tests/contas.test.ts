@@ -15,3 +15,22 @@ describe("contas", () => {
     expect(noPayment(null, null)).toBe(false); // nunca sincronizada
   });
 });
+
+describe("status e fuso da conta", () => {
+  it("rótulo por código e valores antigos normalizados", async () => {
+    const { STATUS_CONTA, normStatus } = await import("@/lib/contas");
+    expect(STATUS_CONTA[normStatus("3")!].label).toBe("Pendente");
+    expect(STATUS_CONTA[normStatus("100")!].label).toBe("Pendente fechamento");
+    expect(STATUS_CONTA.desativada.label).toBe("Bloqueada");
+    expect(STATUS_CONTA.sumiu.label).toBe("Não atualizada");
+  });
+  it("fuso IANA vira UTC±N", async () => {
+    const { utcOffsetLabel } = await import("@/lib/contas");
+    const jan = new Date("2026-01-15T12:00:00Z");
+    expect(utcOffsetLabel("America/Sao_Paulo", jan)).toBe("UTC-3");
+    expect(utcOffsetLabel("America/New_York", jan)).toBe("UTC-5");
+    expect(utcOffsetLabel("Etc/UTC", jan)).toBe("UTC+0");
+    expect(utcOffsetLabel("Fuso/Invalido", jan)).toBe("Fuso/Invalido");
+    expect(utcOffsetLabel(null)).toBeNull();
+  });
+});

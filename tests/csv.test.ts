@@ -38,3 +38,10 @@ describe("toCsv", () => {
     expect(toCsv([["a;b", 'c"d', "=1+1", 5, null]])).toBe("﻿\"a;b\";\"c\"\"d\";'=1+1;5;");
   });
 });
+
+describe("toCsv separador", () => {
+  it("vírgula e tabulação: junta e põe aspas só quando a célula tem o separador", () => {
+    expect(toCsv([["a,b", "c;d"]], ",")).toBe('﻿"a,b",c;d');
+    expect(toCsv([["a\tb", "c,d"]], "\t")).toBe('﻿"a\tb"\tc,d');
+  });
+});

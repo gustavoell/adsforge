@@ -1,26 +1,46 @@
 // Regras puras da tela Pixels (sem rede): situação, filtro de contas, tradução de erro e resumo.
-export type Situacao = "recebendo" | "parado" | "nunca";
-export const SITUACAO_LABEL: Record<Situacao, string> = { recebendo: "Recebendo eventos", parado: "Sem eventos recentes", nunca: "Sem eventos ainda" };
+export type Situacao = "recebendo" | "parado" | "nunca" | "indisponivel";
+// rótulos da referência; pixel sem leitura da Meta = "Sem informação" (fora do Record)
+export const SITUACAO_LABEL: Record<Situacao, string> = { recebendo: "Com eventos", parado: "Parado", nunca: "Sem eventos ainda", indisponivel: "Indisponível" };
+export const SEM_INFO = "Sem informação";
 const SETE_DIAS_MS = 7 * 86_400_000;
+const TRINTA_DIAS_MS = 30 * 86_400_000;
 
-// last_fired_time da Meta vem como "2026-11-20T10:00:00+0000"; ausente = nunca disparou
-export function situacaoPixel(last: string | null | undefined, now = Date.now()): Situacao {
+// last_fired_time da Meta vem como "2026-11-20T10:00:00+0000"
+export const dataMeta = (s: string | null | undefined): number | null => {
+  const t = s ? Date.parse(s.replace(/([+-]\d{2})(\d{2})$/, "$1:$2")) : NaN;
+  return Number.isNaN(t) ? null : t;
+};
+
+// ausente = nunca disparou; is_unavailable da Meta vence o resto
+export function situacaoPixel(last: string | null | undefined, now = Date.now(), indisponivel = false): Situacao {
+  if (indisponivel) return "indisponivel";
   if (!last) return "nunca";
-  const t = Date.parse(last.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
-  return !Number.isNaN(t) && now - t < SETE_DIAS_MS ? "recebendo" : "parado";
+  const t = dataMeta(last);
+  return t !== null && now - t < SETE_DIAS_MS ? "recebendo" : "parado";
 }
 
-export type ContaAlvo = { fb: string; name: string; bmId: string | null; bmName: string | null; ativa: boolean };
+// "em uso" da referência: usado em fila nos últimos 30 dias ou com evento nos últimos 7
+export const emUso = (situacao: Situacao | undefined, ultimaFila: string | null | undefined, now = Date.now()) =>
+  situacao === "recebendo" || (!!ultimaFila && now - Date.parse(ultimaFila) < TRINTA_DIAS_MS);
+
+// situação da conta no filtro da aba Contas: ativa, desativada, ou pendência (qualquer outro status da Meta)
+export type SituacaoConta = "ativas" | "desativadas" | "pendencia" | "todas";
+export const casaSituacaoConta = (status: string | null | undefined, f: SituacaoConta) =>
+  f === "todas" || (f === "ativas" ? status === "ativa" : f === "desativadas" ? status === "desativada" : !!status && status !== "ativa" && status !== "desativada");
+
+export type ContaAlvo = { fb: string; name: string; bmId: string | null; bmName: string | null; ativa: boolean; status?: string | null; perfil?: string | null };
 export const SEM_BM = "__sem_bm";
 
-// fb = id sem "act_"; bm "" = todas, SEM_BM = contas sem BM conhecida
-export function filtrarContas(contas: ContaAlvo[], f: { q: string; bm: string; soAtivas: boolean; esconder: boolean; jaTem: Set<string> }): ContaAlvo[] {
+// fb = id sem "act_"; bm "" = todas, SEM_BM = contas sem BM conhecida; pixels (opcional) = a busca casa também nome/ID do pixel da conta
+export function filtrarContas(contas: ContaAlvo[], f: { q: string; bm: string; soAtivas: boolean; esconder: boolean; jaTem: Set<string>; pixels?: Map<string, { id: string; name: string }[]> }): ContaAlvo[] {
   const t = f.q.trim().toLowerCase().replace(/^act_/, "");
   return contas.filter((c) =>
     (!f.bm || (f.bm === SEM_BM ? !c.bmId : c.bmId === f.bm))
     && (!f.soAtivas || c.ativa)
     && (!f.esconder || !f.jaTem.has(c.fb))
-    && (!t || c.name.toLowerCase().includes(t) || c.fb.includes(t) || !!c.bmName?.toLowerCase().includes(t)));
+    && (!t || c.name.toLowerCase().includes(t) || c.fb.includes(t) || !!c.bmName?.toLowerCase().includes(t)
+      || !!f.pixels?.get(c.fb)?.some((p) => p.id.includes(t) || p.name.toLowerCase().includes(t))));
 }
 
 // ID numérico de BM digitado pelo usuário; null = inválido

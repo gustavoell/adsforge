@@ -55,11 +55,13 @@ export function DataBotao({ value, onChange, vazio, min, hoje, disabled, label }
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={4} className="z-[70]">
-          <Popover.Popup className="w-[250px] origin-[var(--transform-origin)] rounded-[8px] border border-border bg-card p-3 text-card-foreground shadow-md outline-none transition-[opacity,scale] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          <Popover.Popup className="w-[250px] origin-[var(--transform-origin)] rounded-[8px] border border-border bg-card p-3 text-card-foreground shadow-md outline-none transition-[opacity,scale] duration-150 ease-[ease] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
             {/* linha de 32px como a da referência: as caixas de mês/ano (34px) vazam 1px para cada lado */}
             <div className="flex h-8 items-center justify-between gap-1">
               <button type="button" aria-label="Mês anterior" onClick={() => anda(-1)} className={btn}><ChevronLeft className="size-4" /></button>
               <div className="flex items-center gap-1.5 text-sm font-medium">
+                {/* como na referência: o mês visto é anunciado ao leitor de tela quando muda */}
+                <span role="status" aria-live="polite" className="sr-only">{new Date(mes.y, mes.m, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" }).replace(" de ", " ")}</span>
                 {/* select nativo invisível sobre o rótulo, numa caixa com borda (anel com o select focado), como o calendário da referência */}
                 <span className={caixaSel}><span className={rotuloSel}>{MESES[mes.m]}<ChevronDown className="size-3.5 text-muted-foreground" /></span>
                   <select aria-label="Mês" value={mes.m} onChange={(e) => setMes({ ...mes, m: Number(e.target.value) })} className="absolute inset-0 cursor-pointer opacity-0">{MESES.map((n, i) => <option key={n} value={i}>{n}</option>)}</select>

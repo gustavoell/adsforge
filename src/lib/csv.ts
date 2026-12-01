@@ -49,12 +49,12 @@ export function parseApelidosCsv(text: string): { rows: ApelidoRow[]; errors: st
   return { rows: rows.slice(0, MAX_APELIDOS), errors };
 }
 
-// separador ; e BOM para abrir direto no Excel pt-BR; texto que começa com = + - @ ganha ' (evita fórmula)
-export function toCsv(rows: (string | number | null | undefined)[][]): string {
+// separador ; (padrão) e BOM para abrir direto no Excel pt-BR; texto que começa com = + - @ ganha ' (evita fórmula)
+export function toCsv(rows: (string | number | null | undefined)[][], sep: ";" | "," | "\t" = ";"): string {
   const cell = (v: string | number | null | undefined) => {
     let s = v == null ? "" : String(v);
     if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-    return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    return /["\r\n]/.test(s) || s.includes(sep) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  return "﻿" + rows.map((r) => r.map(cell).join(";")).join("\r\n");
+  return "﻿" + rows.map((r) => r.map(cell).join(sep)).join("\r\n");
 }

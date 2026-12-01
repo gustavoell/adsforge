@@ -42,3 +42,19 @@ export function safeFileName(name: string): string {
     .replace(/^\.+/, "");
   return s || "arquivo";
 }
+
+// pastas: até 10 níveis de pasta dentro de pasta (limite da referência)
+export const MAX_NIVEIS_PASTA = 10;
+type No = { id: string; parent_id: string | null };
+// nível da pasta (raiz = 1; sem pasta = 0), subindo pelos pais; o teto de 50 evita laço se houver ciclo
+export function nivelPasta(pastas: No[], id: string | null): number {
+  const pai = new Map(pastas.map((f) => [f.id, f.parent_id]));
+  let n = 0;
+  for (let c = id; c && pai.has(c) && n < 50; c = pai.get(c) ?? null) n++;
+  return n;
+}
+// quantos níveis a pasta ocupa com as subpastas (ela sozinha = 1)
+export function alturaPasta(pastas: No[], id: string, guarda = 0): number {
+  if (guarda > 50) return guarda;
+  return 1 + Math.max(0, ...pastas.filter((f) => f.parent_id === id).map((f) => alturaPasta(pastas, f.id, guarda + 1)));
+}

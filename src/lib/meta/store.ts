@@ -34,11 +34,11 @@ export type NewConnection = {
   app_secret_enc?: string | null;
 };
 export type ConnectionPatch = Partial<
-  Pick<Connection, "status" | "last_error" | "last_sync_at" | "name" | "token_expires_at" | "permissions"> & { token_enc: string; app_secret_enc: string | null }
+  Pick<Connection, "status" | "last_error" | "last_sync_at" | "name" | "token_expires_at" | "permissions"> & { token_enc: string; app_secret_enc: string | null; app_id: string | null }
 >;
 
 export interface Store {
-  getConnection(id: string): Promise<{ id: string; kind: Connection["kind"]; fb_business_id: string | null; token_enc: string; app_secret_enc?: string | null } | null>;
+  getConnection(id: string): Promise<{ id: string; kind: Connection["kind"]; fb_business_id: string | null; token_enc: string; app_secret_enc?: string | null; app_id?: string | null; fb_user_id?: string | null } | null>;
   findConnection(kind: Connection["kind"], fbUserId: string, fbBusinessId: string | null, appId?: string | null): Promise<Connection | null>;
   insertConnection(row: NewConnection): Promise<Connection>;
   patchConnection(id: string, patch: ConnectionPatch): Promise<void>;
@@ -47,9 +47,14 @@ export interface Store {
   markMissing(connId: string, keepFbIds: string[]): Promise<void>;
   savePages(connId: string, rows: PageRow[]): Promise<void>;
   savePixels(rows: { fb_account_id: string; fb_pixel_id: string; name: string }[]): Promise<void>;
+  // depois de uma leitura completa: apaga páginas, BMs e pixels (das contas lidas) que não voltaram
+  prune(connId: string, keep: { pages: string[]; businesses: string[]; accounts: string[]; pixels: string[] }): Promise<void>;
 }
 
 const COLS = "id,kind,name,fb_user_id,fb_business_id,token_expires_at,status,last_error,last_sync_at,created_by,app_id,permissions";
+// filtros in(...) vão na URL: fatia para não passar de ~8 KB com centenas de contas
+const CHUNK = 150;
+const fatias = <T>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / CHUNK) }, (_, i) => xs.slice(i * CHUNK, (i + 1) * CHUNK));
 const ok = <T>(r: { data: T; error: { message: string } | null }): T => {
   if (r.error) throw new Error(r.error.message);
   return r.data;
@@ -59,7 +64,7 @@ export function supabaseStore(): Store {
   const sb = admin();
   return {
     async getConnection(id) {
-      return ok(await sb.from("connections").select("id,kind,fb_business_id,token_enc,app_secret_enc").eq("id", id).maybeSingle());
+      return ok(await sb.from("connections").select("id,kind,fb_business_id,token_enc,app_secret_enc,app_id,fb_user_id").eq("id", id).maybeSingle());
     },
     async findConnection(kind, fbUserId, fbBusinessId, appId) {
       let q = sb.from("connections").select(COLS).eq("kind", kind).eq("fb_user_id", fbUserId);
@@ -81,19 +86,36 @@ export function supabaseStore(): Store {
       if (rows.length) ok(await sb.from("ad_accounts").upsert(rows.map((r) => ({ ...r, connection_id: connId })), { onConflict: "fb_account_id" }));
     },
     async markMissing(connId, keep) {
-      let q = sb.from("ad_accounts").update({ status: "sumiu" }).eq("connection_id", connId);
-      if (keep.length) q = q.not("fb_account_id", "in", `(${keep.join(",")})`);
-      ok(await q);
+      const k = new Set(keep);
+      const atuais = ok(await sb.from("ad_accounts").select("id,fb_account_id").eq("connection_id", connId)) ?? [];
+      const sumiram = atuais.filter((a) => !k.has(a.fb_account_id as string)).map((a) => a.id as string);
+      for (const f of fatias(sumiram)) ok(await sb.from("ad_accounts").update({ status: "sumiu" }).in("id", f));
     },
     async savePages(connId, rows) {
       if (rows.length) ok(await sb.from("pages").upsert(rows.map((r) => ({ ...r, connection_id: connId })), { onConflict: "connection_id,fb_page_id" }));
     },
     async savePixels(rows) {
       if (!rows.length) return;
-      const ids = ok(await sb.from("ad_accounts").select("id,fb_account_id").in("fb_account_id", [...new Set(rows.map((r) => r.fb_account_id))]));
-      const byFb = new Map((ids ?? []).map((a) => [a.fb_account_id as string, a.id as string]));
+      const ids = (await Promise.all(fatias([...new Set(rows.map((r) => r.fb_account_id))]).map(async (f) => ok(await sb.from("ad_accounts").select("id,fb_account_id").in("fb_account_id", f)) ?? []))).flat();
+      const byFb = new Map(ids.map((a) => [a.fb_account_id as string, a.id as string]));
       const out = rows.flatMap((r) => (byFb.has(r.fb_account_id) ? [{ ad_account_id: byFb.get(r.fb_account_id)!, fb_pixel_id: r.fb_pixel_id, name: r.name }] : []));
       if (out.length) ok(await sb.from("pixels").upsert(out, { onConflict: "ad_account_id,fb_pixel_id" }));
+    },
+    async prune(connId, keep) {
+      const fora = <R extends Record<string, unknown>>(rows: R[] | null, campo: keyof R, manter: string[]) => {
+        const k = new Set(manter);
+        return (rows ?? []).filter((r) => !k.has(r[campo] as string)).map((r) => r.id as string);
+      };
+      const pags = fora(ok(await sb.from("pages").select("id,fb_page_id").eq("connection_id", connId)), "fb_page_id", keep.pages);
+      for (const f of fatias(pags)) ok(await sb.from("pages").delete().in("id", f));
+      const bms = fora(ok(await sb.from("businesses").select("id,fb_business_id").eq("connection_id", connId)), "fb_business_id", keep.businesses);
+      for (const f of fatias(bms)) ok(await sb.from("businesses").delete().in("id", f));
+      for (const contas of fatias(keep.accounts)) {
+        const ids = (ok(await sb.from("ad_accounts").select("id").eq("connection_id", connId).in("fb_account_id", contas)) ?? []).map((a) => a.id as string);
+        if (!ids.length) continue;
+        const pxs = fora(ok(await sb.from("pixels").select("id,fb_pixel_id").in("ad_account_id", ids)), "fb_pixel_id", keep.pixels);
+        for (const f of fatias(pxs)) ok(await sb.from("pixels").delete().in("id", f));
+      }
     },
   };
 }

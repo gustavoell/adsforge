@@ -11,12 +11,18 @@ import { IconCreditCardOff } from "@/components/icons/tabler";
 const MAX = 100;
 // selo da referência: pílula de 16px, 10/500
 export const pill = "inline-flex h-4 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-1.5 text-[10px] font-medium leading-none";
+// mesmos nomes de STATUS_CONTA (lib/contas), no selo de borda do seletor
+const AMARELO = "border-amber-500/20 bg-amber-500/10 text-amber-500", VERMELHO = "border-red-500/20 bg-red-500/10 text-red-500";
 const STATUS_LABEL: Record<string, { text: string; cls: string }> = {
   ativa: { text: "Ativa", cls: "border-emerald-500/20 bg-emerald-500/10 text-emerald-500" },
-  pendente: { text: "Pendente", cls: "border-amber-500/20 bg-amber-500/10 text-amber-500" },
-  desativada: { text: "Desativada", cls: "border-red-500/20 bg-red-500/10 text-red-500" },
-  encerrada: { text: "Encerrada", cls: "border-red-500/20 bg-red-500/10 text-red-500" },
-  sumiu: { text: "Não encontrada", cls: "border-border bg-muted text-muted-foreground" },
+  pendente: { text: "Pendente", cls: AMARELO },
+  "em análise de risco": { text: "Em análise de risco", cls: AMARELO },
+  "aguardando liquidação": { text: "Aguardando liquidação", cls: AMARELO },
+  "em carência": { text: "Em carência", cls: AMARELO },
+  "pendente fechamento": { text: "Pendente fechamento", cls: AMARELO },
+  desativada: { text: "Bloqueada", cls: VERMELHO },
+  encerrada: { text: "Fechada", cls: VERMELHO },
+  sumiu: { text: "Não atualizada", cls: "border-border bg-muted text-muted-foreground" },
 };
 // gatilho e caixa flutuante das listas do passo (contas, campanha existente, categoria, país), como os popovers da referência;
 // o fundo do hover troca na hora e o foco só ganha o anel (a borda continua a do campo)
@@ -42,7 +48,8 @@ export function Busca({ ref, value, onChange, placeholder }: { ref?: React.Ref<H
   );
 }
 
-export function AccountPicker({ id, accounts, selected, onChange }: { id?: string; accounts: AccountOpt[]; selected: string[]; onChange: (ids: string[]) => void }) {
+// `placeholder` e `hideSelectAll`: o seletor de Campanhas da referência diz "Selecionar contas" e não tem "Selecionar todas"
+export function AccountPicker({ id, accounts, selected, onChange, placeholder = "Selecione uma ou mais contas", hideSelectAll }: { id?: string; accounts: AccountOpt[]; selected: string[]; onChange: (ids: string[]) => void; placeholder?: string; hideSelectAll?: boolean }) {
   const [q, setQ] = useState("");
   const [onlyActive, setOnlyActive] = useState(true);
   const [limpar, setLimpar] = useState(false);
@@ -63,7 +70,7 @@ export function AccountPicker({ id, accounts, selected, onChange }: { id?: strin
       <Popover.Trigger id={id} role="combobox" aria-label="Contas de anúncio" className={gatilho}>
         {/* como na referência, cada conta (e a vírgula) é um item com 6px entre eles: "● A , ● B" */}
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-          {picked.length === 0 && <span className="text-muted-foreground">Selecione uma ou mais contas</span>}
+          {picked.length === 0 && <span className="text-muted-foreground">{placeholder}</span>}
           {/* a partir de 4 contas o gatilho mostra só o selo com a contagem, como na referência */}
           {picked.length > 3 && <><span className="inline-flex items-center rounded-full bg-[rgb(234,81,83)] px-2 py-0.5 text-xs font-medium text-white">{picked.length} contas</span> selecionadas</>}
           {picked.length <= 3 && picked.map((a, i) => (
@@ -94,7 +101,7 @@ export function AccountPicker({ id, accounts, selected, onChange }: { id?: strin
               <div className="flex items-center gap-3 text-[10px]">
                 <span className="tabular-nums text-muted-foreground">{pool.length} de {accounts.length}</span>
                 {/* como na referência, só o limite apaga o botão (busca sem resultado não) */}
-                <button type="button" onClick={selectAll} disabled={selected.length >= MAX} className="cursor-pointer text-muted-foreground/50 transition-colors hover:text-muted-foreground disabled:pointer-events-none disabled:opacity-30">Selecionar todas</button>
+                {!hideSelectAll && <button type="button" onClick={selectAll} disabled={selected.length >= MAX} className="cursor-pointer text-muted-foreground/50 transition-colors hover:text-muted-foreground disabled:pointer-events-none disabled:opacity-30">Selecionar todas</button>}
               </div>
             </div>
             {/* cada conta ocupa 44px (linha de 38px + folga, inclusive após a última), como a lista virtualizada da referência */}

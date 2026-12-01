@@ -1,30 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Logo } from "@/components/logo";
+import { Cartao as Secao, Moldura, lista, linkTexto } from "./moldura-legal";
 
 export const metadata: Metadata = { title: "Política de privacidade" };
-
-function Secao({ titulo, children }: { titulo: string; children: React.ReactNode }) {
-  return (
-    <section className="space-y-2">
-      <h2 className="text-base font-semibold text-foreground">{titulo}</h2>
-      {children}
-    </section>
-  );
-}
-
-const lista = "list-disc space-y-1 pl-5";
 
 // Pública (lista PUBLIC do proxy): a Meta exige a URL acessível sem login. Descreve o que o código faz de fato.
 export default function PrivacidadePage() {
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-8 px-6 py-10 text-sm leading-relaxed text-muted-foreground">
-      <Logo />
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold text-foreground">Política de privacidade</h1>
-        <p>Última atualização: 27 de novembro de 2026</p>
-      </header>
-
+    <Moldura titulo="Política de Privacidade" subtitulo="Como o AdsForge coleta, usa e protege os seus dados" atualizacao="27 de novembro de 2026">
       <Secao titulo="1. O que é o AdsForge">
         <p>
           O AdsForge é uma ferramenta interna, usada pela equipe da empresa para criar e gerenciar em massa as campanhas de anúncios da própria empresa no
@@ -107,13 +90,13 @@ export default function PrivacidadePage() {
       <Secao titulo="7. Seus direitos e a exclusão dos dados">
         <p>
           Você pode pedir a qualquer momento acesso, correção ou exclusão dos seus dados. Veja como apagar os dados do seu perfil do Facebook na página{" "}
-          <Link href="/exclusao-de-dados" className="text-primary hover:underline">Exclusão de dados</Link>.
+          <Link href="/exclusao-de-dados" className={linkTexto}>Exclusão de dados</Link>.
         </p>
       </Secao>
 
       <Secao titulo="8. Contato">
         <p>Dúvidas sobre esta política ou sobre os seus dados: fale com o administrador da sua equipe.</p>
       </Secao>
-    </main>
+    </Moldura>
   );
 }

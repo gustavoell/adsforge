@@ -33,7 +33,6 @@ export const exportRows = (items: ExportItem[]) => [
 export const BID_LABEL: Record<string, string> = {
   LOWEST_COST_WITH_BID_CAP: "Limite de lance (bid cap)", COST_CAP: "Meta de custo por resultado", LOWEST_COST_WITH_MIN_ROAS: "ROAS mínimo", LOWEST_COST_WITHOUT_CAP: "Volume mais alto",
 };
-export const CONN_KIND_LABEL: Record<string, string> = { profile: "Perfil", system_user: "Usuário do sistema", app: "App" };
 
 // cor da borda lateral do cartão
 export const accentOf = (status: string): string =>
@@ -58,17 +57,57 @@ export function summarizeItems(rows: ItemRow[]) {
     if (r.error_kind) kinds.add(normalizeKind(r.error_kind)!); // "invalido" antigo entra no filtro Unknown
     if (r.started_at) { const t = Date.parse(r.started_at); first = Math.min(first, t); last = Math.max(last, t); }
   }
-  return { levels, accountIds: [...accountIds], kinds: [...kinds], pages: pages.size, durationMs: last >= first ? last - first : null };
+  return { levels, accountIds: [...accountIds], kinds: [...kinds], pages: pages.size, durationMs: last >= first ? last - first : null, endedAt: last >= first ? new Date(last).toISOString() : null };
 }
 
+// formato da referência: "19s", "2m 0s" (sempre com segundos), "1h 0m" (sempre com minutos)
 export function formatDuration(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return `${s}s`;
   const m = Math.floor(s / 60);
-  if (m < 60) return s % 60 ? `${m}min ${s % 60}s` : `${m}min`;
-  const h = Math.floor(m / 60);
-  return m % 60 ? `${h}h ${m % 60}min` : `${h}h`;
+  if (m < 60) return `${m}m ${s % 60}s`;
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
+
+// "Falha Total" da referência: lote terminado com anúncios planejados e nenhum criado, mesmo que campanhas tenham sido criadas
+export const falhaTotal = (status: string, ad: { done: number; total: number }) => ["done", "partial", "failed"].includes(status) && ad.total > 0 && ad.done === 0;
+
+export const norm = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
+// janela "Exportar filas": códigos de status da referência; Parcial e Falha Total contam como COMPLETED (como no painel de lá)
+export const STATUS_EXPORT = ["DRAFT", "SUBMITTING", "PENDING", "QUEUED", "PROCESSING", "PAUSED_RATE_LIMIT", "COMPLETED", "FAILED", "CANCELLED"] as const;
+const STATUS_REF: Record<string, string> = { draft: "DRAFT", publishing: "SUBMITTING", queued: "QUEUED", running: "PROCESSING", done: "COMPLETED", partial: "COMPLETED", failed: "COMPLETED", canceled: "CANCELLED" };
+export type FiltroExport = {
+  de: string; ate: string; data: "criacao" | "inicio" | "conclusao"; perfil: string; conta: string; nome: string; id: string; status: string[];
+  resultado: "todos" | "com_falhas" | "sem_falhas" | "sucesso_total" | "falha_total"; lixeira: boolean;
+};
+export type LoteExport = {
+  id: string; name: string; status: string; total: number; done: number; failed: number; createdAt: string; publishedAt?: string | null; endedAt?: string | null;
+  deleted: boolean; connectionName: string | null; accounts: string; accountIds: string[]; levels: { ad: { done: number; total: number } };
+};
+// filtros da janela aplicados aos lotes da tela; De/Até são dias locais (yyyy-mm-dd), Até inclusive
+export function filtrarExport<T extends LoteExport>(lotes: T[], f: FiltroExport): T[] {
+  const de = f.de ? new Date(`${f.de}T00:00`).getTime() : -Infinity;
+  const ate = f.ate ? new Date(`${f.ate}T00:00`).getTime() + 86_400_000 : Infinity;
+  const tem = (texto: string, q: string) => norm(texto).includes(norm(q.trim()));
+  return lotes.filter((j) => {
+    const fim = ["done", "partial", "failed"].includes(j.status) ? j.endedAt : null;
+    const t = Date.parse((f.data === "criacao" ? j.createdAt : f.data === "inicio" ? j.publishedAt : fim) ?? "");
+    const resultado = { todos: true, com_falhas: j.failed > 0, sem_falhas: j.failed === 0, sucesso_total: j.total > 0 && j.done === j.total, falha_total: falhaTotal(j.status, j.levels.ad) }[f.resultado];
+    return (f.lixeira || !j.deleted) && resultado
+      && (!(f.de || f.ate) || (t >= de && t < ate))
+      && (!f.perfil.trim() || tem(j.connectionName ?? "", f.perfil))
+      && (!f.conta.trim() || tem(j.accounts, f.conta))
+      && (!f.nome.trim() || tem(j.name, f.nome))
+      && (!f.id.trim() || j.id.startsWith(f.id.trim().toLowerCase()))
+      && (!f.status.length || f.status.includes(STATUS_REF[j.status] ?? ""));
+  });
+}
+// Modo B ("Resumo por fila"): 1 linha por lote
+export const resumoRows = (lotes: LoteExport[]) => [
+  ["Fila", "ID", "Status", "Perfil", "Contas", "Total", "Criados", "Falhas", "Criada em", "Iniciada em", "Concluída em"],
+  ...lotes.map((j) => [j.name, j.id, STATUS_REF[j.status] ?? j.status, j.connectionName ?? "", j.accountIds.length, j.total, j.done, j.failed, j.createdAt, j.publishedAt ?? "", (["done", "partial", "failed"].includes(j.status) && j.endedAt) || ""]),
+];
 
 export function relativeTime(iso: string, now = Date.now()): string {
   // mesmas faixas e palavras da referência ("há 12 minutos", "há cerca de 10 horas")

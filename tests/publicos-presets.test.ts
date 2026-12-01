@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildTargeting, defaultTForm } from "@/lib/bulk/plan";
 import { targetsEU } from "@/lib/bulk/schema";
 import { presetSchemas } from "@/lib/presets";
-import { mesclar, paraForm, publicoSchema, resumo } from "@/lib/publicos";
+import { configuracao, mesclar, paraForm, publicoSchema } from "@/lib/publicos";
 
 // público gravado pelo "Salvar preset" do passo Público do assistente
 const doAssistente = buildTargeting({
@@ -19,7 +19,7 @@ describe("editar em /publicos um público do assistente", () => {
     const f = paraForm(doAssistente);
     expect(f.geo).toEqual([{ type: "country_group", key: "europe", name: "europe" }, { type: "neighborhood", key: "123", name: "Copacabana", country: "BR" }]);
     expect(f.behaviors).toEqual([{ id: "7", name: "Viajantes" }]);
-    expect(resumo(doAssistente).locais).toBe("europe, +1 região/cidade");
+    expect(configuracao(doAssistente)).toBe("Europa • 18+ anos"); // grupo pelo nome; bairros ficam fora do resumo, como na referência
   });
   it("mudar a idade e tirar o Instagram mantém comportamentos e locais e tira as posições do Instagram", () => {
     const t = editar({ ageMin: 25, platforms: ["facebook"] });

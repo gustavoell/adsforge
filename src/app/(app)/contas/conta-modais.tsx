@@ -1,10 +1,12 @@
 "use client";
-import { useState, useTransition } from "react";
+import { Loader2 } from "lucide-react";
+import { useEffect, useState, useTransition } from "react";
 import { Modal } from "@/components/app/modal";
-import { OWNERSHIP_LABEL } from "@/lib/contas";
+import { OWNERSHIP_LABEL, STATUS_CONTA } from "@/lib/contas";
 import { formatMinor } from "@/lib/naming";
 import { cn } from "@/lib/utils";
 import { editarConta } from "./actions";
+import { metricasConta } from "./ferramentas-actions";
 import type { ContaRow } from "./contas-view";
 
 const quando = (d: string | null) => (d ? new Date(d).toLocaleString("pt-BR") : "nunca");
@@ -28,10 +30,21 @@ export function EditarApelido({ conta, onClose }: { conta: ContaRow | null; onCl
 
 export function DetalhesConta({ conta, onClose }: { conta: ContaRow | null; onClose: () => void }) {
   const [tab, setTab] = useState<"m" | "d">("m");
+  const [m, setM] = useState<{ id: string; r: Awaited<ReturnType<typeof metricasConta>> } | null>(null);
   const c = conta;
+  // lê as métricas ao abrir (uma chamada de insights); trocar de conta descarta a leitura anterior
+  useEffect(() => {
+    if (!c) return;
+    let vivo = true;
+    void metricasConta(c.id).then((r) => { if (vivo) setM({ id: c.id, r }); });
+    return () => { vivo = false; };
+  }, [c]);
+  const atual = m && m.id === c?.id ? m.r : null;
   const box = (label: string, value: string) => (
-    <div className="rounded-xl border border-white/8 bg-muted/30 p-4"><div className="text-xs text-muted-foreground">{label}</div><div className="mt-1 text-lg font-semibold">{value}</div></div>
+    <div className="rounded-xl border border-white/8 bg-muted/30 p-4"><div className="text-xs text-muted-foreground">{label}</div><div className="mt-1 text-lg font-semibold tabular-nums">{value}</div></div>
   );
+  const nf = (n: number, d = 0) => n.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const moeda = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: c?.currency ?? "BRL" });
   return (
     <Modal open={!!c} onClose={onClose} title="Detalhes da conta" className="max-w-xl" finishLabel="Fechar" onFinish={onClose}>
       <div className="space-y-4">
@@ -43,13 +56,25 @@ export function DetalhesConta({ conta, onClose }: { conta: ContaRow | null; onCl
           ))}
         </div>
         {c && (tab === "m" ? (
-          <div className="grid grid-cols-2 gap-3">
-            {box("Gasto total", formatMinor(c.spent, c.currency))}{box("Saldo", formatMinor(c.balance, c.currency))}
-            {box("Moeda", c.currency ?? "—")}{box("Fuso", c.timezone ?? "—")}
+          <div className="space-y-3">
+            {!atual ? (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Carregando métricas...</p>
+            ) : !atual.ok ? (
+              <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{atual.error}</p>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {box("Impressões", nf(atual.m.impressoes))}{box("Alcance", nf(atual.m.alcance))}{box("Cliques", nf(atual.m.cliques))}
+                {box("Investimento", moeda(atual.m.investimento))}{box("CTR", `${nf(atual.m.ctr, 2)}%`)}{box("CPC Médio", moeda(atual.m.cpc))}
+              </div>
+            )}
+            <div className="flex items-center justify-between rounded-xl border border-white/8 bg-muted/30 p-4">
+              <span className="text-sm font-medium">Performance ao Longo do Tempo</span>
+              <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-medium text-primary">Em breve</span>
+            </div>
           </div>
         ) : (
           <dl className="divide-y divide-white/8 text-sm">
-            {[["ID", c.fbId], ["Perfil de origem", c.bm || "Sem BM"], ["Status", c.status ?? "—"], ["Origem", OWNERSHIP_LABEL[c.ownership]], ["Última sincronização", quando(c.lastSyncAt)]].map(([k, v]) => (
+            {[["ID", c.fbId.replace(/^act_/, "")], ["Perfil de origem", c.bm || "Sem BM"], ["Status", (c.status && STATUS_CONTA[c.status]?.label) ?? c.status ?? "—"], ["Gasto total", formatMinor(c.spent, c.currency)], ["Saldo", formatMinor(c.balance, c.currency)], ["Moeda", c.currency ?? "—"], ["Fuso", c.fuso ?? c.timezone ?? "—"], ["Origem", OWNERSHIP_LABEL[c.ownership]], ["Última sincronização", quando(c.lastSyncAt)]].map(([k, v]) => (
               <div key={k} className="flex justify-between gap-4 py-2.5"><dt className="text-muted-foreground">{k}</dt><dd className="text-right font-medium">{v}</dd></div>
             ))}
           </dl>

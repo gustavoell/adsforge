@@ -1,18 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { Check, Link2 } from "lucide-react";
+import { IconLink } from "@/components/icons/tabler-configuracoes";
+import { buttonVariants } from "@/components/ui/button";
 import { copyText } from "@/lib/copy";
+import { cn } from "@/lib/utils";
 
+// rótulo fixo; o aviso no canto confirma a cópia, como na referência
 export function CopiarLink() {
-  const [ok, setOk] = useState(false);
   return (
-    <button
-      type="button"
-      onClick={() => { void copyText(window.location.href).then((ok) => { if (!ok) return; setOk(true); setTimeout(() => setOk(false), 2000); }); }}
-      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-secondary px-3 text-xs font-medium hover:bg-muted"
-    >
-      {ok ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}{ok ? "Link copiado" : "Copiar link"}
+    <button type="button" onClick={() => void copyText(window.location.href, "Link copiado", undefined, "Não foi possível copiar. Copie o endereço pela barra do navegador.")} className={cn(buttonVariants({ variant: "outline" }), "h-8 gap-1.5 px-2.5")}>
+      <IconLink />Copiar link
     </button>
   );
 }

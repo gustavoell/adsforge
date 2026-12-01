@@ -248,8 +248,8 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
           Sem "Enviado em" e "Uso": a mídia não guarda a data de envio nem quantas vezes foi usada. 50vw: centro da tela mesmo com a barra reservada */}
       <Dialog.Root open={!!detalhes} onOpenChange={(o) => !o && setDetalhes(null)}>
         <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-          <Dialog.Popup className="fixed left-[50vw] top-1/2 z-50 grid max-h-[90vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50 transition-opacity duration-150 ease-[ease] data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+          <Dialog.Popup className="fixed left-[50vw] top-1/2 z-50 grid max-h-[90vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 ease-[ease] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
             {detalhes && (
               <>
                 <Dialog.Title className="flex items-center gap-2 pr-6 text-lg leading-none font-semibold">{detalhes.kind === "video" ? <Film className="size-5 shrink-0" /> : <IconPhoto className="size-5 shrink-0" />}<span className="min-w-0 break-words">{detalhes.name}</span></Dialog.Title>

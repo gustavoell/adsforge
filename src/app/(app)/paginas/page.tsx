@@ -24,5 +24,6 @@ export default async function PaginasPage() {
       connectionId: p.connection_id, connection: (c?.name as string) ?? "—", access: c?.kind === "system_user" ? "BM" : "Perfil",
     };
   });
-  return <PaginasView rows={rows} dono={me.role === "dono"} />;
+  const perfis = (conns ?? []).map((c) => ({ id: c.id as string, name: c.name as string }));
+  return <PaginasView rows={rows} perfis={perfis} dono={me.role === "dono"} />;
 }

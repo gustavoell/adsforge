@@ -1,5 +1,7 @@
 // lógica pura da DataTable (testada em tests/table.test.ts)
 export const PAGE_SIZES = [25, 50, 100] as const;
+// "Por página" das tabelas da referência; 0 = Todas
+export const POR_PAGINA = [50, 250, 1000, 0] as const;
 
 export function paginate(total: number, page: number, perPage: number) {
   const pages = Math.max(1, Math.ceil(total / perPage));

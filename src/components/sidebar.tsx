@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, use, useEffect, useState } from "react";
-import { ChevronDown, CirclePlus, PanelLeft, X } from "lucide-react";
+import { ChevronDown, PanelLeft, X } from "lucide-react";
+import { IconCirclePlusFilled } from "@/components/icons/tabler";
 import { Logo } from "@/components/logo";
 import { MENU_GROUPS, menuItems, type MenuItem } from "@/lib/menu";
 import { cn } from "@/lib/utils";
@@ -31,7 +32,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 function Toggle({ className }: { className?: string }) {
   const [collapsed, setCollapsed] = use(MenuCtx);
   return (
-    <button type="button" onClick={() => setCollapsed(!collapsed)} aria-label="Abrir ou fechar a barra lateral" className={cn("flex size-7 shrink-0 items-center justify-center rounded-[8px] text-muted-foreground outline-none transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-[#00a6e2]/50", className)}>
+    <button type="button" onClick={() => setCollapsed(!collapsed)} aria-label="Abrir ou fechar a barra lateral" className={cn("flex size-7 shrink-0 items-center justify-center rounded-[8px] text-muted-foreground outline-none transition-[color,box-shadow] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-[3px] focus-visible:ring-[#00a6e2]/50", className)}>
       <PanelLeft className="size-4" />
     </button>
   );
@@ -44,7 +45,7 @@ export function SidebarToggle() {
   return (
     <>
       <button type="button" onClick={() => setGaveta(true)} aria-label="Abrir menu" className="-ml-2 mr-1 flex size-11 shrink-0 items-center justify-center rounded-[8px] text-muted-foreground outline-none transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-[#00a6e2]/50 md:hidden"><PanelLeft className="size-4" /></button>
-      {collapsed && <Toggle className="-ml-1 mr-2 hidden md:flex" />}
+      {collapsed && <Toggle className="-ml-1 mr-2 hidden text-foreground hover:bg-accent hover:text-accent-foreground md:flex" />}
     </>
   );
 }
@@ -63,6 +64,7 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
   }, []);
   const setClosed = (g: string, v: boolean) => { setClosedState((c) => ({ ...c, [g]: v })); localStorage.setItem(`menu-grupo-${g}`, v ? "fechado" : "aberto"); };
   const path = usePathname();
+  const [fechadoAqui, setFechadoAqui] = useState<Record<string, string>>({}); // grupo fechado pela pessoa numa tela dele: guarda qual tela
   const noAssistente = path.startsWith("/criar-campanha");
   // como na referência: no assistente o botão de criar some e "Campanhas" fica ativo
   const items = menuItems.filter((i) => !i.hidden && (isDono || !i.donoOnly) && !(i.primary && noAssistente));
@@ -75,9 +77,9 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
         key={href} href={href} aria-current={active ? "page" : undefined}
         className={cn(
           "relative flex shrink-0 items-center gap-2 overflow-hidden rounded-[8px] px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#00a6e2]",
-          nested ? "h-7" : "h-8",
+          nested ? "h-7 -translate-x-px" : "h-8",
           primary
-            ? "bg-brand mb-1 font-bold text-white hover:opacity-90 active:opacity-85"
+            ? "mb-1 bg-gradient-to-r from-primary via-primary to-[#ea5153] font-bold text-white hover:opacity-90 active:opacity-85"
             : active
               ? cn("bg-sidebar-accent", nested ? "text-primary" : "font-medium text-white")
               : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
@@ -85,7 +87,7 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
       >
         {/* barrinha do ativo: sempre no DOM, aparece com fade de 150 ms */}
         {!primary && !nested && <span aria-hidden className={cn("absolute top-1/2 left-0 h-5 w-[3px] -translate-y-1/2 rounded-full bg-[#00a6e2] transition-opacity duration-150", active ? "opacity-100" : "opacity-0")} />}
-        {primary ? <CirclePlus className="size-4 shrink-0 fill-white text-[#8b5cf6]" /> : <Icon className="size-4 shrink-0" />}
+        {primary ? <IconCirclePlusFilled className="size-4 shrink-0 text-white" /> : <Icon className="size-4 shrink-0" />}
         <span className="truncate">{label}</span>
         {badge && <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded bg-amber-900/30 px-1 text-[10px] leading-4 font-semibold text-amber-400">{badge}</span>}
       </Link>
@@ -106,13 +108,14 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
     while (i < items.length && items[i].group === g) kids.push(items[i++]);
     i--;
     const GIcon = MENU_GROUPS[g];
-    // como na referência: o grupo começa fechado e só abre sozinho quando uma tela dele está aberta
+    // como na referência: numa tela do grupo ele sempre abre sozinho (fechar ali vale só para aquela tela e não é guardado);
+    // fora dele vale o aberto/fechado guardado, que começa fechado
     const filhoAtivo = kids.some((k) => path.startsWith(k.href));
-    const isOpen = closed[g] === undefined ? filhoAtivo : !closed[g];
+    const isOpen = filhoAtivo ? fechadoAqui[g] !== path : closed[g] === false;
     nodes.push(
       <div key={`g-${g}`} className={cn("rounded-[8px]", isOpen && "bg-sidebar-accent/40")}>
         <button
-          type="button" aria-expanded={isOpen} onClick={() => setClosed(g, isOpen)}
+          type="button" aria-expanded={isOpen} onClick={() => (filhoAtivo ? setFechadoAqui((f) => ({ ...f, [g]: isOpen ? path : "" })) : setClosed(g, isOpen))}
           className={cn("relative flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-sm text-sidebar-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-[#00a6e2]", !isOpen && filhoAtivo && "bg-sidebar-accent font-medium")}
         >
           {!isOpen && filhoAtivo && <span aria-hidden className="absolute top-1/2 left-0 h-5 w-[3px] -translate-y-1/2 rounded-full bg-[#00a6e2]" />}
@@ -120,10 +123,10 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
           <span className="flex-1 truncate text-left">{g}</span>
           <ChevronDown className={cn("size-4 transition-transform duration-200", !isOpen && "-rotate-90")} />
         </button>
-        <div inert={!isOpen} className={cn("grid transition-[grid-template-rows] duration-200", isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
+        <div inert={!isOpen} className={cn("grid transition-[grid-template-rows] duration-200 ease-out", isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
           {/* a linha e o espaço ficam dentro da parte que some, para não sobrar nada com o grupo fechado */}
           <div className="min-h-0 overflow-hidden">
-            <div className="mx-3.5 mt-1 flex flex-col gap-1 border-l border-sidebar-border px-2.5 py-0.5">
+            <div className="mx-3.5 flex translate-x-px flex-col gap-1 border-l border-sidebar-border px-2.5 py-0.5">
               {kids.map((k) => link(k, true))}
             </div>
           </div>
@@ -135,7 +138,7 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
   const corpo = (celular: boolean) => (
     <>
         <div className="mx-4 mt-4 mb-2 flex h-8 items-center justify-between">
-          <Link href="/dashboard" className="flex h-8 flex-1 items-center gap-2.5 rounded-[8px] p-1.5 transition-colors hover:bg-sidebar-accent">
+          <Link href="/dashboard" className="flex h-8 flex-1 items-center gap-2.5 rounded-[8px] p-1.5 hover:bg-sidebar-accent">
             <Logo />
           </Link>
           {celular
@@ -146,7 +149,7 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
           {blocks.map((b, n) => (
             <div key={b.section ?? `top-${n}`} className={cn("flex flex-col gap-1", b.section && (n === 1 ? "mt-4 px-2" : "mt-6 px-2"))}>
               {/* -mb-1: o título fica colado no 1º item, como na referência */}
-              {b.section && <p className="-mb-1 flex h-8 items-center px-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{b.section}</p>}
+              {b.section && <p className="-mb-1 flex h-8 items-center px-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{b.section}</p>}
               {b.nodes}
             </div>
           ))}
