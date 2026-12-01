@@ -3,10 +3,24 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, use, useEffect, useState } from "react";
 import { ChevronDown, PanelLeft, X } from "lucide-react";
-import { IconCirclePlusFilled } from "@/components/icons/tabler";
+import { IconArrowRight, IconBuildingStore, IconChevronDown, IconCirclePlusFilled, IconCurrencyDollar } from "@/components/icons/tabler";
+import { IconKey } from "@/components/icons/tabler-dashboard";
+import { IconActivityHeartbeat, IconBrandWhatsapp, IconCalendarEvent } from "@/components/icons/tabler-moldura";
+import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
 import { Logo } from "@/components/logo";
+import { Novidades } from "@/components/novidades";
 import { MENU_GROUPS, menuItems, type MenuItem } from "@/lib/menu";
 import { cn } from "@/lib/utils";
+
+// Links rápidos do rodapé, só visuais: parceiros, programa de indicação e canais externos não se aplicam ao AdsForge
+const CARTOES = [
+  { titulo: "Contas de Agência", sub: "Parceiro externo", acao: "Conhecer parceiro", icon: IconBuildingStore, caixa: "bg-white/10", cor: "from-[#1c1c1c] to-[#0a0a0a] shadow-[0_4px_16px_rgba(0,0,0,0.45)]" },
+  { titulo: "Indique e Ganhe", sub: "Programa de indicação", acao: "Abrir painel", icon: IconCurrencyDollar, caixa: "bg-white/20", cor: "from-[#f59e0b] to-[#d97706] shadow-[0_4px_16px_rgba(245,158,11,0.35)]" },
+];
+const LINHAS = [
+  { label: "Agendar Onboarding", icon: IconCalendarEvent, cor: "text-primary" },
+  { label: "Comunidade WhatsApp", icon: IconBrandWhatsapp, cor: "text-[#25d366]" },
+];
 
 // menu aberto/fechado, dividido entre o menu lateral e o topo (o botão vai para o topo quando o menu sai da tela)
 const MenuCtx = createContext<[boolean, (v: boolean) => void]>([false, () => {}]);
@@ -145,7 +159,7 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
             ? <button type="button" aria-label="Fechar menu" onClick={() => setGaveta(false)} className="flex size-8 shrink-0 items-center justify-center rounded-[8px] text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"><X className="size-4" /></button>
             : <Toggle />}
         </div>
-        <nav className={cn("flex flex-1 flex-col overflow-y-auto px-2 pb-4", celular && "[&_a]:h-11")}>
+        <nav className={cn("flex flex-1 flex-col overflow-y-auto px-2 pb-2", celular && "[&_a]:h-11")}>
           {blocks.map((b, n) => (
             <div key={b.section ?? `top-${n}`} className={cn("flex flex-col gap-1", b.section && (n === 1 ? "mt-4 px-2" : "mt-6 px-2"))}>
               {/* -mb-1: o título fica colado no 1º item, como na referência */}
@@ -153,6 +167,42 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
               {b.nodes}
             </div>
           ))}
+          {/* Extensão de Slots: só visual, não abre o painel de pareamento */}
+          <div className="mt-6 flex flex-col gap-1 px-2">
+            <p className="-mb-1 flex h-8 items-center gap-2 px-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">Extensão de Slots<SeloIndisponivel className="ml-auto" /></p>
+            <button type="button" aria-disabled="true" title={INDISPONIVEL} className="flex h-8 w-full cursor-not-allowed items-center gap-2 rounded-[8px] px-2 py-1.5 text-sm text-sidebar-foreground opacity-60">
+              <IconKey className="size-4 shrink-0" /><span className="flex-1 truncate text-left">Pareamento com Extensão</span><IconChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+            </button>
+          </div>
+          <div className="mt-auto flex flex-col px-3 pt-6">
+            <p className="mb-2 flex h-8 items-center gap-2 px-2 text-[11px] font-semibold tracking-wider text-muted-foreground/70 uppercase">Links Rápidos<SeloIndisponivel className="ml-auto" /></p>
+            <div className="flex flex-col gap-2">
+              {CARTOES.map((c) => (
+                <div key={c.titulo} title={INDISPONIVEL} className="cursor-not-allowed">
+                  <div aria-disabled="true" className={cn("flex w-full flex-col gap-2 rounded-xl bg-gradient-to-br px-3.5 py-3 text-left opacity-60", c.cor)}>
+                    <div className="flex items-center gap-3">
+                      <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", c.caixa)}><c.icon className="size-5 text-white" /></span>
+                      <div className="flex min-w-0 flex-col items-start leading-tight"><span className="text-[14px] font-extrabold text-white">{c.titulo}</span><span className="text-[11px] font-medium text-white/85">{c.sub}</span></div>
+                    </div>
+                    <div className="flex items-center justify-between rounded-lg bg-white/15 px-2.5 py-1.5"><span className="text-[11px] font-semibold text-white">{c.acao}</span><IconArrowRight className="size-3.5 text-white" /></div>
+                  </div>
+                </div>
+              ))}
+              <div className="flex flex-col gap-0.5 pt-1">
+                {LINHAS.map((l) => (
+                  <button key={l.label} type="button" aria-disabled="true" title={INDISPONIVEL} className="flex w-full cursor-not-allowed items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium text-muted-foreground/60">
+                    <l.icon className={cn("size-4 shrink-0 opacity-60", l.cor)} /><span className="min-w-0 flex-1 truncate text-left">{l.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="mt-3 px-3"><Novidades /></div>
+          {/* Status do Serviço: sem o selo externo (nenhuma chamada de rede) */}
+          <div title={INDISPONIVEL} aria-disabled="true" className="mt-5 cursor-not-allowed px-3 opacity-60">
+            <div className="mb-1 flex items-center gap-2 text-xs text-foreground"><IconActivityHeartbeat className="size-3.5" /><span>Status do Serviço</span><SeloIndisponivel className="ml-auto py-0" /></div>
+            <div className="flex h-[30px] items-center gap-2 rounded-md border border-border px-2 text-xs text-muted-foreground"><span className="size-2 rounded-full bg-muted-foreground/40" />{INDISPONIVEL}</div>
+          </div>
         </nav>
     </>
   );

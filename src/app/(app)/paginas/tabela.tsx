@@ -21,6 +21,7 @@ export type Coluna<T> = {
   /** largura mínima inicial (px) e limites do redimensionamento */ size?: number; min?: number; max?: number;
   defaultVisible?: boolean;
   /** fora do menu Colunas e sempre visível (ações da linha) */ fixa?: boolean;
+  /** depois do título no cabeçalho (ícone de dica, selo) */ extra?: ReactNode;
 };
 
 const caixa = "flex size-4 shrink-0 items-center justify-center rounded-[6px] border border-input bg-input/30 shadow-xs";
@@ -85,7 +86,7 @@ export function Tabela<T>({ id, columns, rows, rowKey, selected, onSelectedChang
   const pager = (top: boolean) => (
     <div className={`flex items-center justify-between gap-2 px-4 text-xs text-muted-foreground ${top ? "border-b border-border bg-card py-2" : "border-t border-border bg-muted/10 py-3"}`}>
       <div className="flex items-center gap-3">
-        <span className="tabular-nums">{sorted.length ? `${pg.from} - ${pg.to} de ${sorted.length}` : "0 registros"}</span>
+        <span className="tabular-nums">{sorted.length ? `${pg.from}-${pg.to} de ${sorted.length}` : "0 registros"}</span>
         <span className="h-4 w-px bg-border" />
         <label className="flex items-center gap-1.5">
           Por página:
@@ -173,7 +174,7 @@ export function Tabela<T>({ id, columns, rows, rowKey, selected, onSelectedChang
                           {ativo === "asc" ? <IconArrowUp className="size-4" /> : ativo === "desc" ? <IconArrowDown className="size-4" /> : <IconArrowsUpDown className="size-4 text-muted-foreground opacity-50" />}
                         </button>
                       </div>
-                    ) : c.header}
+                    ) : c.extra ? <div className="flex items-center gap-1.5">{c.header}{c.extra}</div> : c.header}
                     {c.min !== undefined && (
                       <div aria-hidden onPointerDown={(e) => arrastar(c, e)} className="absolute top-0 right-0 flex h-full w-6 cursor-col-resize touch-none justify-center opacity-0 transition-opacity group-hover/cab:opacity-100">
                         <div className="h-full w-1 bg-border" />

@@ -1,7 +1,7 @@
 "use client";
 import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
-import { Bell, Check, ChevronRight, Settings, Users, X } from "lucide-react";
+import { Check, ChevronRight, X } from "lucide-react";
 import type { ComponentType } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -9,9 +9,12 @@ import { useEffect, useState } from "react";
 import { Modal } from "@/components/app/modal";
 import { Dica } from "@/components/dica";
 import {
-  IconAlertTriangle, IconBell, IconBellOff, IconChartPie, IconCheck, IconDeviceDesktop, IconHeadsetChat, IconLanguage, IconLogout, IconMoon, IconSun,
-  IconUserCircle,
+  IconAlertTriangle, IconBell, IconBellOff, IconChartPie, IconCheck, IconCreditCard, IconDeviceDesktop, IconHeadsetChat, IconLanguage, IconLogout, IconMoon,
+  IconSun, IconUserCircle,
 } from "@/components/icons/tabler";
+import { IconPlugConnected } from "@/components/icons/tabler-ajuda";
+import { IconShieldCheck } from "@/components/icons/tabler-conexoes";
+import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
 import { relativeTime } from "@/lib/fila";
 import { createClient } from "@/lib/supabase/browser";
 import { cn } from "@/lib/utils";
@@ -108,32 +111,20 @@ export function TokensExpirados({ n }: { n: number }) {
   );
 }
 
-// pílula de uso do mês (no lugar do medidor de plano da referência; o AdsForge não tem limite de plano)
-export function UsagePill({ count }: { count: number }) {
-  const hoje = new Date();
-  const diasNoMes = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate();
-  const resta = diasNoMes - hoje.getDate();
-  const dica = (
-    <div className="space-y-0.5">
-      <p>{count.toLocaleString("pt-BR")} anúncios criados neste mês</p>
-      <p className="text-muted-foreground">{resta === 1 ? "1 dia restante" : `${resta} dias restantes`} no mês</p>
-    </div>
-  );
+// pílula do plano da referência: só visual (plano e cobrança não se aplicam ao AdsForge)
+export function UsagePill() {
   return (
-    <Dica side="bottom" text={dica}>
-      <Link href="/fila" className="flex h-[27px] items-center gap-2 rounded-[10px] border border-border bg-muted/40 px-2.5 transition-colors hover:bg-muted/70">
-        <IconChartPie className="size-3.5 text-primary" />
-        {/* miolo do medidor de plano da referência; a barra é a parte do mês que já passou */}
-        <div className="hidden items-center gap-1.5 sm:flex">
-          <div className="flex flex-col gap-0.5">
-            <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted-foreground/20">
-              <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${(hoje.getDate() / diasNoMes) * 100}%`, minWidth: "0.375rem" }} />
-            </div>
-            <span className="text-center text-[9px] leading-none text-muted-foreground">{resta}d restantes</span>
-          </div>
-          <span className="text-[11px] font-medium whitespace-nowrap tabular-nums">{count.toLocaleString("pt-BR")} anúncios</span>
-        </div>
-      </Link>
+    <Dica side="bottom" text={<div className="space-y-0.5"><p>{INDISPONIVEL}</p><p className="text-muted-foreground">Plano e cobrança não se aplicam ao AdsForge</p></div>}>
+      <span role="link" aria-disabled="true" tabIndex={0} className="flex h-[27px] cursor-not-allowed items-center gap-2 rounded-[10px] border border-border bg-muted/40 px-2.5 opacity-60">
+        <IconChartPie className="size-3.5 shrink-0 text-primary" />
+        <span className="hidden items-center gap-1.5 sm:flex">
+          <span className="flex flex-col gap-0.5">
+            <span className="block h-1.5 w-16 overflow-hidden rounded-full bg-muted-foreground/20" />
+            <span className="text-center text-[9px] leading-none text-muted-foreground">Plano</span>
+          </span>
+          <SeloIndisponivel />
+        </span>
+      </span>
     </Dica>
   );
 }
@@ -172,7 +163,7 @@ function Submenu({ label, icon: Icon, children }: { label: string; icon: Icone; 
   );
 }
 
-export function UserMenu({ name, email, role, adsNoMes }: { name: string; email: string; role: string; adsNoMes: number }) {
+export function UserMenu({ name, email, role }: { name: string; email: string; role: string }) {
   const initials = (name || "?").split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   // só aparece com o menu aberto (no navegador), então ler o localStorage aqui não muda o HTML do servidor
   const [tema, setTema] = useState<Tema>(() => { try { return (localStorage.getItem("tema") as Tema | null) ?? "escuro"; } catch { return "escuro"; } });
@@ -197,6 +188,10 @@ export function UserMenu({ name, email, role, adsNoMes }: { name: string; email:
   const resolvido: Tema = escuro ? "escuro" : "claro";
   const link = (href: string, Icon: Icone, label: string) => (
     <Menu.LinkItem closeOnClick render={<Link href={href} />} className={item}><Icon className={icone} />{label}</Menu.LinkItem>
+  );
+  // itens da referência sem par no AdsForge: aparecem desligados, com o selo
+  const itemOff = (Icon: Icone, label: string) => (
+    <Menu.Item disabled title={INDISPONIVEL} className={cn(item, "cursor-not-allowed opacity-60")}><Icon className={icone} />{label}<SeloIndisponivel className="ml-auto" /></Menu.Item>
   );
   return (
     <Menu.Root>
@@ -226,15 +221,21 @@ export function UserMenu({ name, email, role, adsNoMes }: { name: string; email:
               ))}
             </Submenu>
             <Menu.Separator className={sep} />
-            {link("/configuracoes?aba=conta", IconUserCircle, "Conta")}
-            {role === "dono" && link("/configuracoes?aba=equipe", Users, "Equipe")}
-            {link("/configuracoes?aba=notificacoes", Bell, "Notificações")}
-            {link("/conexoes", Settings, "Perfis Facebook")}
+            {/* Equipe e Notificações seguem nas abas de Configurações */}
+            <Menu.Group>{itemOff(IconCreditCard, "Pagamento")}{link("/configuracoes?aba=conta", IconUserCircle, "Conta")}{itemOff(IconPlugConnected, "Integrações/MCP")}{itemOff(IconShieldCheck, "Automação")}</Menu.Group>
             <Menu.Separator className={sep} />
-            {/* bloco fixo, como o "Uso do plano" da referência (o AdsForge não tem limite de plano) */}
-            <div className="flex items-center gap-2 px-3 py-2.5">
-              <IconChartPie className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1"><span className="block text-sm">Uso do mês</span><span className="block text-xs text-muted-foreground tabular-nums">{adsNoMes.toLocaleString("pt-BR")} anúncios criados</span></span>
+            {/* "Uso do plano" da referência: só visual, anel vazio */}
+            <div title={INDISPONIVEL} aria-disabled="true" className="cursor-not-allowed px-3 py-2.5 opacity-60">
+              <div className="flex items-center justify-between">
+                <div className="flex min-w-0 items-center gap-2">
+                  <IconChartPie className="size-4 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0"><span className="block text-sm text-foreground">Uso do plano</span><SeloIndisponivel className="mt-0.5" /></div>
+                </div>
+                <div className="relative ml-2 size-10 shrink-0">
+                  <svg viewBox="0 0 36 36" className="size-10 -rotate-90" aria-hidden><circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-muted/20" /></svg>
+                  <span className="absolute inset-0 flex items-center justify-center text-[9px] font-bold">—</span>
+                </div>
+              </div>
             </div>
             <Menu.Separator className={sep} />
             <Menu.Item onClick={() => void sair()} className={cn(item, "text-[oklch(0.637_0.237_25.331)] data-[highlighted]:bg-red-500/10")}><IconLogout className={icone} />Sair</Menu.Item>

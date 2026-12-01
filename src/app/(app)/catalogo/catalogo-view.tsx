@@ -1,5 +1,4 @@
 "use client";
-import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
 import { ShoppingBag } from "lucide-react";
 import Link from "next/link";
@@ -8,13 +7,15 @@ import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } f
 import { toast } from "sonner";
 import { EmptyState } from "@/components/app/empty-state";
 import { Dica } from "@/components/dica";
-import { IconCheck, IconChevronDown, IconChevronRight, IconCopy, IconExternalLink, IconInfoCircle, IconPlus, IconRefresh, IconSearch } from "@/components/icons/tabler";
-import { IconDots } from "@/components/icons/tabler-catalogo";
+import { IconCheck, IconChevronDown, IconChevronRight, IconCopy, IconInfoCircle, IconPlus, IconRefresh, IconSearch } from "@/components/icons/tabler";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { filtrarCatalogos, type Catalogo } from "@/lib/meta/catalog-rules";
 import { cn } from "@/lib/utils";
 import { caixa, ColunaFiltro } from "./coluna-filtro";
 import { aplicarColunas, contador, filtroAtivo, ha, type Coluna, type FiltroColuna, type Ordem } from "./logica";
+import { CompartilharPixel } from "../pixels/compartilhar";
+import type { PixelApp } from "./detalhe-view";
+import { ExcluirCatalogo, MenuCatalogo, RenomearCatalogo, type AcaoCatalogo } from "./dialogos";
 import { NovoCatalogo } from "./novo-catalogo";
 
 type Perfil = { id: string; name: string };
@@ -27,7 +28,6 @@ const chave = "h-9 min-w-9 cursor-default gap-2 bg-transparent px-2 hover:bg-acc
 const vazio = "mt-2 flex flex-wrap items-center gap-3 rounded-lg border p-4 text-sm text-muted-foreground";
 const COLUNAS: [Coluna, string][] = [["nome", "Catálogo"], ["bm", "BM"], ["produtos", "Produtos"], ["pixels", "Pixels"]];
 const iniciais = (n: string) => n.replace(/[^\p{L}\p{N} ]/gu, "").split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join("").toUpperCase() || "?";
-const gerenciador = (c: Catalogo) => `https://business.facebook.com/commerce/catalogs/${c.id}?business_id=${c.bmId}`;
 
 export function CopiarId({ id }: { id: string }) {
   return (
@@ -44,14 +44,14 @@ export function CopiarId({ id }: { id: string }) {
 }
 
 // "Atualizado há …" no formato da referência a partir da leitura no servidor; reavalia a cada 30 s
-function Atualizado({ iso }: { iso: string }) {
+export function Atualizado({ iso }: { iso: string }) {
   const [now, setNow] = useState(() => Date.parse(iso));
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
   return <span className="text-xs leading-4 text-muted-foreground">Atualizado {ha(now - Date.parse(iso))}</span>;
 }
 
 // gatilho + popover w-72 com busca no topo (Perfil e BM da referência)
-function Escolha({ aria, className, conteudo, placeholder, buscaAria, semResultado, opcoes, onEscolher }: {
+export function Escolha({ aria, className, conteudo, placeholder, buscaAria, semResultado, opcoes, onEscolher }: {
   aria: string; className: string; conteudo: ReactNode; placeholder: string; buscaAria: string; semResultado: string;
   opcoes: { id: string; busca: string; conteudo: ReactNode }[]; onEscolher: (id: string) => void;
 }) {
@@ -94,17 +94,16 @@ function Escolha({ aria, className, conteudo, placeholder, buscaAria, semResulta
   );
 }
 
-const Avatar = ({ nome }: { nome: string }) => <span className="grid size-5 shrink-0 place-items-center rounded-full border border-primary/20 bg-muted text-[10px] font-medium">{iniciais(nome)}</span>;
+export const Avatar = ({ nome }: { nome: string }) => <span className="grid size-5 shrink-0 place-items-center rounded-full border border-primary/20 bg-muted text-[10px] font-medium">{iniciais(nome)}</span>;
 
-function Linha({ c }: { c: Catalogo }) {
+function Linha({ c, dono, onAbrir, onAcao }: { c: Catalogo; dono: boolean; onAbrir: () => void; onAcao: (a: AcaoCatalogo) => void }) {
   return (
     <li>
       <div className={cn("relative grid cursor-pointer items-start gap-x-4 gap-y-1 px-3 py-2 hover:bg-muted/30", cols)}>
         <div className="flex min-w-0 flex-col">
-          {/* o detalhe do catálogo ainda não existe: a linha abre o catálogo no Gerenciador de Comércio */}
-          <a href={gerenciador(c)} target="_blank" rel="noreferrer" className="flex min-h-8 min-w-0 cursor-pointer items-center rounded-sm text-left text-sm font-medium break-words after:absolute after:inset-0 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
+          <button type="button" onClick={onAbrir} className="flex min-h-8 min-w-0 cursor-pointer items-center rounded-sm text-left text-sm font-medium break-words after:absolute after:inset-0 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
             <span className="min-w-0 break-words">{c.name}</span>
-          </a>
+          </button>
           <div className="relative z-10"><CopiarId id={c.id} /></div>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs @4xl:min-h-8"><span className="break-words">{c.bmName}</span></div>
@@ -128,20 +127,10 @@ function Linha({ c }: { c: Catalogo }) {
             )}
         </div>
         <div className="relative z-10 flex items-center justify-end gap-1.5 @4xl:min-h-8">
-          <Menu.Root>
-            <Menu.Trigger aria-label={`Mais ações de ${c.name}`} className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md outline-none transition-[color,box-shadow] hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:hover:bg-accent/50">
-              <IconDots className="size-4" />
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Positioner align="end" sideOffset={4} className="z-50 outline-none">
-                <Menu.Popup className={cn(caixa, "w-60 rounded-[8px] p-1")}>
-                  <Menu.LinkItem closeOnClick href={gerenciador(c)} target="_blank" rel="noreferrer" className="flex cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1.5 text-sm outline-none select-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground">
-                    <IconExternalLink className="size-4 shrink-0 text-muted-foreground" />Abrir no Gerenciador de Comércio
-                  </Menu.LinkItem>
-                </Menu.Popup>
-              </Menu.Positioner>
-            </Menu.Portal>
-          </Menu.Root>
+          <MenuCatalogo
+            nome={c.name} id={c.id} bmId={c.bmId} dono={dono} onAbrir={onAbrir} onAcao={onAcao}
+            className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md outline-none transition-[color,box-shadow] hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:hover:bg-accent/50"
+          />
           <IconChevronRight className="hidden size-4 text-muted-foreground @4xl:block" />
         </div>
       </div>
@@ -149,8 +138,8 @@ function Linha({ c }: { c: Catalogo }) {
   );
 }
 
-export function CatalogoView({ perfis, perfilId, bms, rows, avisos, atualizadoEm, podeCriar }: {
-  perfis: Perfil[]; perfilId: string | null; bms: { id: string; name: string }[]; rows: Catalogo[]; avisos: string[]; atualizadoEm: string; podeCriar: boolean;
+export function CatalogoView({ perfis, perfilId, bms, rows, avisos, atualizadoEm, podeCriar, pixels = [] }: {
+  perfis: Perfil[]; perfilId: string | null; bms: { id: string; name: string }[]; rows: Catalogo[]; avisos: string[]; atualizadoEm: string; podeCriar: boolean; pixels?: PixelApp[];
 }) {
   const router = useRouter();
   const sp = useSearchParams();
@@ -170,6 +159,7 @@ export function CatalogoView({ perfis, perfilId, bms, rows, avisos, atualizadoEm
   const [colunas, setColunas] = useState<Partial<Record<Coluna, FiltroColuna>>>({});
   const [ordem, setOrdem] = useState<Ordem>(null);
   const [novo, setNovo] = useState(false);
+  const [acao, setAcao] = useState<{ a: AcaoCatalogo; c: Catalogo } | null>(null);
   const comPixels = rows.some((r) => r.pixels);
   // "Sem pixel" só vale quando a Meta devolveu os pixels (pixels vazio = nenhum conectado); sem leitura não esconde nada
   const lista = useMemo(
@@ -277,7 +267,7 @@ export function CatalogoView({ perfis, perfilId, bms, rows, avisos, atualizadoEm
         ) : !lista.length ? (
           <div className={vazio}><span>{soBusca ? "Nenhum catálogo com esse nome ou ID." : "Nenhum catálogo com esses filtros."}</span>{botaoLimpar}</div>
         ) : !agrupar ? (
-          <ul className="divide-y rounded-lg border">{lista.map((c) => <Linha key={c.id} c={c} />)}</ul>
+          <ul className="divide-y rounded-lg border">{lista.map((c) => <Linha key={c.id} c={c} dono={podeCriar} onAbrir={() => router.push(`/catalogo?perfil=${perfil.id}&catalogo=${c.id}`)} onAcao={(a) => setAcao({ a, c })} />)}</ul>
         ) : (
           <ul className="divide-y rounded-lg border">
             {grupos.map(([bmId, [nome, itens]]) => {
@@ -296,7 +286,7 @@ export function CatalogoView({ perfis, perfilId, bms, rows, avisos, atualizadoEm
                   </div>
                   {on && (
                     <div role="region" aria-label={nome} className="border-t px-3 py-3 motion-safe:animate-in motion-safe:fade-in-0">
-                      <ul className="divide-y rounded-lg border">{itens.map((c) => <Linha key={c.id} c={c} />)}</ul>
+                      <ul className="divide-y rounded-lg border">{itens.map((c) => <Linha key={c.id} c={c} dono={podeCriar} onAbrir={() => router.push(`/catalogo?perfil=${perfil.id}&catalogo=${c.id}`)} onAcao={(a) => setAcao({ a, c })} />)}</ul>
                     </div>
                   )}
                 </li>
@@ -306,6 +296,9 @@ export function CatalogoView({ perfis, perfilId, bms, rows, avisos, atualizadoEm
         )}
       </section>
 
+      {acao?.a === "renomear" && <RenomearCatalogo ctx={{ connectionId: perfil.id, catalogId: acao.c.id }} nome={acao.c.name} onClose={() => setAcao(null)} onFeito={() => router.refresh()} />}
+      {acao?.a === "excluir" && <ExcluirCatalogo ctx={{ connectionId: perfil.id, catalogId: acao.c.id }} nome={acao.c.name} produtos={acao.c.products} onClose={() => setAcao(null)} onFeito={() => router.refresh()} />}
+      {acao?.a === "compartilhar" && <CompartilharPixel alvo={{ tipo: "catalogos", pixelId: null, marcadas: [acao.c.id] }} onClose={() => setAcao(null)} pixels={pixels} contas={[]} bms={[]} />}
       {podeCriar && <NovoCatalogo open={novo} onClose={() => setNovo(false)} perfil={perfil} bms={bms} onCriado={() => router.refresh()} />}
     </div>
   );

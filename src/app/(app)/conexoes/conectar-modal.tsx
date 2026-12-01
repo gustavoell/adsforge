@@ -2,6 +2,7 @@
 import { ArrowLeft, ArrowRight, Boxes, Check, ExternalLink, Eye, EyeOff, KeyRound, Link2, LogIn, Plug, UserCog, X } from "lucide-react";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { SeloIndisponivel } from "@/components/indisponivel";
 import { IconInfoCircle, IconPlayerPlay } from "@/components/icons/tabler";
 import { IconNetwork } from "@/components/icons/tabler-conexoes";
 import { cn } from "@/lib/utils";
@@ -229,8 +230,8 @@ export function ConectarModal({ preset, onClose, onDone, onTutorial }: { preset:
                         <div className="space-y-4">
                           <div role="note" className="relative grid w-full grid-cols-[calc(var(--spacing)*4)_1fr] items-start gap-x-3 gap-y-0.5 rounded-lg border bg-card px-4 py-3 text-sm text-card-foreground">
                             <IconInfoCircle className="size-4 translate-y-0.5" />
-                            <div className="col-start-2 line-clamp-1 min-h-4 font-medium tracking-tight">Criação assistida de System User</div>
-                            <div className="col-start-2 grid justify-items-start gap-1 text-sm text-muted-foreground"><p className="break-words">Siga o roteiro abaixo para criar o System User manualmente no Facebook.</p></div>
+                            <div className="col-start-2 flex min-h-4 items-center font-medium tracking-tight">Criação assistida de System User<SeloIndisponivel className="ml-1.5 align-middle" /></div>
+                            <div className="col-start-2 grid justify-items-start gap-1 text-sm text-muted-foreground"><p className="break-words">A criação automática do System User não está disponível no AdsForge. Siga o roteiro abaixo para criar o System User manualmente no Facebook.</p></div>
                           </div>
                           <div className="space-y-3 rounded-lg border p-4">
                             <p className="text-sm font-semibold">Como criar o System User no Facebook</p>

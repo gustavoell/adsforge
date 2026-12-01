@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { casaStatus, lerOrdem, proximaOrdem, salvarOrdem } from "@/app/(app)/paginas/logica";
+import { casaApta, casaStatus, lerOrdem, proximaOrdem, salvarOrdem, STATUS_OPCOES } from "@/app/(app)/paginas/logica";
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
 
@@ -9,6 +9,22 @@ describe("Páginas: filtro de status", () => {
     expect(casaStatus("sem_permissao", false)).toBe(true);
     expect(casaStatus("sem_permissao", true)).toBe(false);
     expect(casaStatus("suspensa", false)).toBe(false);
+  });
+});
+
+describe("Páginas: opções de Status e filtro Aptas na conta", () => {
+  it("Blacklist vem logo depois de Suspensas e é a única indisponível", () => {
+    const v = STATUS_OPCOES.map((o) => o.value);
+    expect(v.slice(0, 5)).toEqual(["ok", "alguns", "risco", "suspensa", "blacklist"]);
+    expect(STATUS_OPCOES.filter((o) => o.indisponivel).map((o) => o.value)).toEqual(["blacklist"]);
+  });
+
+  it("sem conta passa tudo; com conta, só os fb ids aptos", () => {
+    expect(casaApta(null, "123")).toBe(true);
+    const s = new Set(["111"]);
+    expect(casaApta(s, "111")).toBe(true);
+    expect(casaApta(s, "222")).toBe(false);
+    expect(casaApta(new Set(), "111")).toBe(false);
   });
 });
 

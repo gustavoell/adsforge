@@ -11,9 +11,10 @@ export default async function PaginasPage() {
   await connection(); // dados por requisição
   const me = await requireMember();
   const sb = await createClient();
-  const [{ data: paginas }, { data: conns }] = await Promise.all([
+  const [{ data: paginas }, { data: conns }, { data: accts }] = await Promise.all([
     sb.from("pages").select("id,connection_id,fb_page_id,name,picture_url,ig_account_id,ig_username,can_advertise").order("name"),
     sb.from("connections").select("id,name,kind"),
+    sb.from("ad_accounts").select("id,name,nickname").eq("archived", false).order("name"), // RLS limita ao que o membro vê
   ]);
   const conn = new Map((conns ?? []).map((c) => [c.id as string, c]));
   const rows: PaginaRow[] = ((paginas ?? []) as Page[]).map((p) => {
@@ -25,5 +26,6 @@ export default async function PaginasPage() {
     };
   });
   const perfis = (conns ?? []).map((c) => ({ id: c.id as string, name: c.name as string }));
-  return <PaginasView rows={rows} perfis={perfis} dono={me.role === "dono"} />;
+  const contas = (accts ?? []).map((a) => ({ id: a.id as string, name: (a.nickname || a.name) as string }));
+  return <PaginasView rows={rows} perfis={perfis} contas={contas} dono={me.role === "dono"} />;
 }

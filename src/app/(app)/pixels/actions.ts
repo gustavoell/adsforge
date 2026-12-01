@@ -3,10 +3,10 @@ import { z } from "zod";
 import { logActivity } from "@/lib/activity";
 import { requireMember } from "@/lib/auth/require-member";
 import { mensagemCatalogo, type Catalogo } from "@/lib/meta/catalog-rules";
-import { listBusinesses, listCatalogs, type ConnAuth } from "@/lib/meta/catalogs";
-import { connectToCatalog, ownerBusiness, pixelAuth, shareWithAccount, shareWithAgency } from "@/lib/meta/pixels";
+import { connectionAuth, listBusinesses, listCatalogs, type ConnAuth } from "@/lib/meta/catalogs";
+import { connectToCatalog, graphIds, ownerBusiness, pixelAuth, shareWithAccount, shareWithAgency } from "@/lib/meta/pixels";
 import { createClient } from "@/lib/supabase/server";
-import { mensagemPixel, type ItemResultado } from "./pixel-rules";
+import { juntarCatalogos, mensagemPixel, situacaoPixel, type CatalogoPx, type ItemResultado } from "./pixel-rules";
 
 export type ResultadoPixel = { ok: true; itens: ItemResultado[] } | { ok: false; error: string };
 type Tipo = "contas" | "bm" | "catalogos";
@@ -110,4 +110,39 @@ export async function catalogosDoPixel(pixelId: string): Promise<{ ok: true; cat
   await Promise.all(bms.map((b) => listCatalogs(ctx.a, b).then((c) => void catalogos.push(...c), (e) => void avisos.push(`${b.name}: ${mensagemCatalogo(e)}`))));
   catalogos.sort((x, y) => x.name.localeCompare(y.name));
   return { ok: true, catalogos, avisos };
+}
+
+// aba Catálogos: catálogos das BMs de cada perfil do app (qualquer membro lê; RLS das conexões), lidos na Meta e não guardados.
+// bms = BMs que algum perfil enxerga ("Você pode compartilhar por ela"; o papel de admin não é conferido)
+export async function catalogosDosPerfis(): Promise<{ ok: true; catalogos: CatalogoPx[]; bms: string[]; falhas: string[] } | { ok: false; error: string }> {
+  await requireMember();
+  const { data } = await (await createClient()).from("connections").select("id,name").order("name");
+  const falhas: string[] = [];
+  const bms = new Set<string>();
+  const listas = await Promise.all((data ?? []).map(async (c): Promise<CatalogoPx[]> => {
+    const a = await connectionAuth(c.id as string);
+    if (!a) { falhas.push(`${c.name}: não foi possível usar este perfil.`); return []; }
+    let doPerfil: { id: string; name: string }[];
+    try {
+      doPerfil = await listBusinesses(a);
+    } catch (e) {
+      falhas.push(`${c.name}: ${mensagemCatalogo(e)}`);
+      return [];
+    }
+    for (const b of doPerfil) bms.add(b.id);
+    const out: CatalogoPx[] = [];
+    await Promise.all(doPerfil.map((b) => listCatalogs(a, b).then((cs) => void out.push(...cs), (e) => void falhas.push(`${b.name}: ${mensagemCatalogo(e)}`))));
+    // situação e BM dona dos pixels ligados; se a leitura falhar, ficam sem esses dados
+    const ids = [...new Set(out.flatMap((x) => x.pixels?.map((p) => p.id) ?? []))];
+    const info = ids.length ? await graphIds<{ last_fired_time?: string; is_unavailable?: boolean; owner_business?: { id: string; name: string } }>(a, ids, "last_fired_time,is_unavailable,owner_business{id,name}").catch(() => ({})) : {};
+    const agora = Date.now();
+    return out.map((x) => ({
+      ...x,
+      pixels: x.pixels?.map((p) => {
+        const v = (info as Record<string, { last_fired_time?: string; is_unavailable?: boolean; owner_business?: { id: string; name: string } }>)[p.id];
+        return v ? { ...p, situacao: situacaoPixel(v.last_fired_time, agora, !!v.is_unavailable), dona: v.owner_business ?? null } : p;
+      }),
+    }));
+  }));
+  return { ok: true, catalogos: juntarCatalogos(listas), bms: [...bms], falhas };
 }

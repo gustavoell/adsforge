@@ -13,13 +13,10 @@ async function Shell({ children }: { children: React.ReactNode }) {
   const { userId, role } = await requireMember();
   const sb = await createClient();
   const now = new Date();
-  const inicioMes = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-  const [{ data: m }, { data: { user } }, { data: log }, { count: noMes }, { data: conns }] = await Promise.all([
+  const [{ data: m }, { data: { user } }, { data: log }, { data: conns }] = await Promise.all([
     sb.from("members").select("name").eq("user_id", userId).single(),
     sb.auth.getUser(),
     sb.from("activity_log").select("id,action,target_type,result,created_at,actor_name").order("created_at", { ascending: false }).limit(10),
-    // anúncios criados no mês (no lugar do medidor de plano da referência)
-    sb.from("bulk_items").select("id,bulk_jobs!inner(deleted_at)", { count: "exact", head: true }).is("bulk_jobs.deleted_at", null).eq("level", "ad").eq("status", "done").gte("started_at", inicioMes),
     sb.from("connections").select("status,token_expires_at"),
   ]);
   // selo "N tokens expirados" da referência: perfil marcado como vencido pela sincronização ou com o token já vencido
@@ -43,9 +40,9 @@ async function Shell({ children }: { children: React.ReactNode }) {
             <span className="flex-1" />
             <HelpPill />
             {vencidos > 0 && <TokensExpirados n={vencidos} />}
-            <UsagePill count={noMes ?? 0} />
+            <UsagePill />
             <NotificationsBell items={notices} />
-            <UserMenu name={m?.name ?? ""} email={user?.email ?? ""} role={role} adsNoMes={noMes ?? 0} />
+            <UserMenu name={m?.name ?? ""} email={user?.email ?? ""} role={role} />
           </header>
           {/* coluna flex como a referência: o cartão de Campanhas (flex-1) estica até o fim da tela */}
           <main className="flex flex-1 flex-col p-4 lg:p-6">{children}</main>

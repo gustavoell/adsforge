@@ -4,7 +4,9 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { Modal } from "@/components/app/modal";
 import { Button } from "@/components/ui/button";
-import { IconApps, IconDeviceFloppy, IconUser } from "@/components/icons/tabler";
+import { SeloIndisponivel } from "@/components/indisponivel";
+import { IconApps, IconDeviceFloppy, IconPlus, IconTrash, IconUser } from "@/components/icons/tabler";
+import { IconPencil } from "@/components/icons/tabler-campanhas";
 import { IconBrandFacebook, IconNetwork, IconShieldCheck, IconStarFilled } from "@/components/icons/tabler-conexoes";
 import { IconKey } from "@/components/icons/tabler-dashboard";
 import { cn } from "@/lib/utils";
@@ -132,10 +134,19 @@ export function EditarModal({ c, inicial = 0, onClose, onDone, onToken }: { c: C
                             {c.kind === "profile"
                               ? <form action={conectarPerfil}><button type="submit" className={icone} aria-label="Atualizar token" title="Atualizar token"><IconKey className="size-3.5" /></button></form>
                               : <button type="button" className={icone} disabled={busy} onClick={() => onToken(c)} aria-label="Atualizar token" title="Atualizar token"><IconKey className="size-3.5" /></button>}
+                            {/* Editar e Remover app da referência: só visual (o perfil tem um app só; trocar credenciais ou fazer rodízio fica fora) */}
+                            <span title={`Editar: ${INDISPONIVEL}`} className="cursor-not-allowed"><button type="button" className={icone} disabled aria-disabled="true" aria-label="Editar (indisponível)"><IconPencil className="size-3.5" /></button></span>
+                            <span title={`Remover: ${INDISPONIVEL}`} className="cursor-not-allowed"><button type="button" className={cn(icone, "text-destructive hover:text-destructive")} disabled aria-disabled="true" aria-label="Remover (indisponível)"><IconTrash className="size-3.5" /></button></span>
                           </div>
                         </div>
                         <div className="flex items-center gap-3 text-[11px] text-muted-foreground"><span className="font-mono text-xs text-muted-foreground">{linha}</span></div>
                       </div>
+                      {/* "Adicionar novo app" da referência (vários apps com rodízio): só visual */}
+                      <span title={INDISPONIVEL} className="block cursor-not-allowed">
+                        <button type="button" disabled aria-disabled="true" className="inline-flex h-8 w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-md border bg-background px-2.5 text-xs font-medium whitespace-nowrap shadow-xs opacity-50 dark:border-input dark:bg-input/30">
+                          <IconPlus className="mr-1 size-3.5" />Adicionar novo app<SeloIndisponivel className="ml-1" />
+                        </button>
+                      </span>
                       {aviso && <p role="status" className="rounded-lg border border-success/30 bg-success/10 p-3 text-sm text-success">{aviso}</p>}
                     </div>
                   </>

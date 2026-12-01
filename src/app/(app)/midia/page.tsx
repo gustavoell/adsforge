@@ -6,6 +6,7 @@ import { PAGE_SIZES } from "@/lib/table";
 import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { MidiaView } from "./midia-view";
+import { envioEUso } from "./uso";
 
 export const metadata: Metadata = { title: "Biblioteca de Mídia" };
 
@@ -42,18 +43,19 @@ export default async function MidiaPage({ searchParams }: { searchParams: Promis
   const itens = (ms ?? []) as Media[];
   const total = count ?? 0;
 
-  // miniaturas: URLs assinadas de 1h só para as imagens da página
+  // URLs assinadas de 1h dos arquivos prontos da página (miniatura das imagens; o vídeo toca na janela de detalhes)
   const thumbs: Record<string, string> = {};
-  const prontas = itens.filter((m) => m.kind === "image" && m.status === "ready");
-  if (prontas.length) {
-    const { data } = await admin().storage.from("media").createSignedUrls(prontas.map((m) => m.storage_path), 3600);
-    for (const s of data ?? []) if (s.signedUrl && s.path) thumbs[s.path] = s.signedUrl;
-  }
+  const prontas = itens.filter((m) => m.status === "ready");
+  const [{ data: urls }, { envio, uso }] = await Promise.all([
+    prontas.length ? admin().storage.from("media").createSignedUrls(prontas.map((m) => m.storage_path), 3600) : Promise.resolve({ data: [] }),
+    envioEUso(itens.map((m) => m.id)),
+  ]);
+  for (const s of urls ?? []) if (s.signedUrl && s.path) thumbs[s.path] = s.signedUrl;
 
   return (
     <MidiaView
       key={`${atual}|${sem}|${sub}|${q}|${tipo}|${pagina}|${por}`} // recomeça (seleção zerada) a cada pasta/página/filtro
-      pastas={pastas} atual={atual} sem={sem} sub={sub} itens={itens} thumbs={thumbs} q={q} tipo={tipo} pagina={pagina} por={por} total={total}
+      pastas={pastas} atual={atual} sem={sem} sub={sub} itens={itens} thumbs={thumbs} envio={envio} uso={uso} q={q} tipo={tipo} pagina={pagina} por={por} total={total}
       paginas={Math.max(1, Math.ceil(total / por))} podeEditar={me.role !== "visualizador"} erro={sp.erro}
       totais={{ arquivos: all.count ?? 0, imagens: imgs.count ?? 0, videos: vids.count ?? 0 }}
     />

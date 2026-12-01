@@ -2,7 +2,9 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import { Dialog } from "@base-ui/react/dialog";
 import { ChevronDown, ChevronRight, Link2, Loader2, X } from "lucide-react";
-import { IconPlus } from "@/components/icons/tabler";
+import { IconLanguage, IconPlus } from "@/components/icons/tabler";
+import { IconFlask } from "@/components/icons/tabler-midia-criar";
+import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -238,6 +240,11 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
           <div className="space-y-4">
           <div className="flex items-center justify-end gap-3">
             <label className="flex select-none items-center gap-2 text-xs text-muted-foreground"><Switch on={multi} onChange={toggleMulti} label="Variações de texto" />Variações de texto</label>
+            {/* "Gerar com IA" da referência: o AdsForge ainda não tem provedor nem chave de IA no servidor, então fica desligado */}
+            <span className="relative inline-flex">
+              <span aria-hidden className="absolute -inset-0.5 animate-pulse rounded-md bg-gradient-to-r from-violet-500 to-fuchsia-500 opacity-60 blur-sm" />
+              <Button type="button" variant="outline" disabled title="Configure a chave de IA no servidor" className="relative h-8 disabled:pointer-events-auto disabled:cursor-not-allowed"><Tb i="brilho" className="mr-2 size-4" />Gerar com IA</Button>
+            </span>
             <SalvarTexto texts={t} />
             {/* extra do AdsForge: só aparece quando há preset de textos salvo */}
             {textPresets.length > 0 && (
@@ -284,6 +291,15 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
                 {Object.entries(CTAS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </Select>
             </div>
+          </div>
+          <div role="none" className="h-px bg-border" />
+          {/* "Idiomas" (Beta) da referência: só o visual, sem estado no rascunho */}
+          <div title={INDISPONIVEL} className="flex flex-wrap items-center gap-2 rounded-lg border border-purple-400/55 bg-purple-400/[0.06] p-3">
+            <Switch on={false} disabled onChange={() => {}} label="Idiomas" />
+            <IconLanguage className="size-4 shrink-0 text-purple-400" />
+            <span className="text-sm font-medium">Idiomas</span>
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold leading-none text-amber-400"><IconFlask className="size-3" />Beta</span>
+            <SeloIndisponivel />
           </div>
           </div>
         </section>

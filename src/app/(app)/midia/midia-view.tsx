@@ -1,6 +1,6 @@
 "use client";
 import { ContextMenu } from "@base-ui/react/context-menu";
-import { ChevronRight, Eye, FileVideo, Folder, FolderOpen, Images, LayoutGrid, List, PanelLeft, Pencil, RefreshCw, Search, Trash2 } from "lucide-react";
+import { ChevronRight, FileVideo, Folder, FolderOpen, Images, LayoutGrid, List, PanelLeft, RefreshCw, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
@@ -9,21 +9,29 @@ import { EmptyState } from "@/components/app/empty-state";
 import { selectClass } from "@/components/app/filter-bar";
 import { Button } from "@/components/ui/button";
 import type { Media, MediaFolder } from "@/lib/db-types";
-import { alturaPasta, LIMITS, MAX_NIVEIS_PASTA, MB, nivelPasta, tamanho } from "@/lib/media-rules";
+import { alturaPasta, LIMITS, MAX_NIVEIS_PASTA, MB, nivelPasta } from "@/lib/media-rules";
 import { PAGE_SIZES } from "@/lib/table";
 import { rangeSelect } from "@/lib/selection";
 import { criarPasta, excluirMidia, excluirPasta, midiasDaPasta, moverMidia, moverPasta, renomearMidia, renomearPasta } from "./actions";
 import { ConfirmButton } from "./confirm-button";
-import { Preview } from "./preview";
+import { caixa as caixaSel, CartaoMidia, mb } from "./cartao-midia";
+import { DetalhesMidia } from "./detalhes-midia";
+import { Visualizador } from "../criar-campanha/steps/visualizador";
+import type { MediaOpt } from "../criar-campanha/types";
 import { Uploader } from "./uploader";
 import { Select } from "@/components/app/select";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { IconCheck, IconFolder, IconHome, IconInfoCircle, IconPhoto, IconTrash, IconX } from "@/components/icons/tabler";
+import { IconCalendar, IconCheck, IconEye, IconFolder, IconHome, IconInfoCircle, IconPhoto, IconTrash, IconX } from "@/components/icons/tabler";
+import { IconStarFilled } from "@/components/icons/tabler-conexoes";
+import { IconStar } from "@/components/icons/tabler-midia-criar";
+import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
 import { IconEdit, IconFolderPlus, IconFolderSymlink, IconFolderUp, IconPencil, IconRocket, IconSquare, IconVideo } from "@/components/icons/tabler-midia";
 
 export type MidiaProps = {
-  pastas: MediaFolder[]; atual: string | null; sem: boolean; sub: boolean; itens: Media[]; thumbs: Record<string, string>;
+  pastas: MediaFolder[]; atual: string | null; sem: boolean; sub: boolean; itens: Media[];
+  thumbs: Record<string, string>; // URL assinada por storage_path (imagens e vídeos prontos)
+  envio: Record<string, string>; uso: Record<string, number>; // "Enviado em" e "Uso" por id da mídia
   totais: { arquivos: number; imagens: number; videos: number }; q: string; tipo: "" | "image" | "video";
   pagina: number; paginas: number; por: number; total: number; podeEditar: boolean; erro?: string;
 };
@@ -32,7 +40,9 @@ const input = "h-8 rounded-lg border border-white/8 bg-background px-2 text-sm o
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 const fmtDur = (s: number | null) => (s == null ? "" : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`);
 const tipoLabel = (m: Media) => (m.kind === "video" ? "Vídeo" : "Imagem");
-const detalhes = (m: Media) => [tipoLabel(m), m.width && m.height ? `${m.width} × ${m.height}` : null, fmtDur(m.duration_sec) || null, tamanho(m.size_bytes), m.status === "error" ? "Erro" : m.status !== "ready" ? "Enviando…" : null].filter(Boolean).join(" · ");
+// "29/11/2026, 15:31:49", como na referência
+const fmtCurto = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "medium" });
+const aviso = (m: Media) => (m.status === "error" ? "Erro" : "Enviando…");
 const pgBtn = "inline-flex h-8 w-[100px] items-center justify-center rounded-lg border border-border bg-secondary text-sm hover:bg-muted";
 // menu de contexto da pasta: mesma caixa e opção dos menus da Fila
 const caixa = "origin-[var(--transform-origin)] rounded-[8px] border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none transition-[opacity,scale] duration-150 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:scale-95 data-[ending-style]:opacity-0";
@@ -49,7 +59,8 @@ export function MidiaView(p: MidiaProps) {
   const [sel, setSel] = useState<string[]>([]);
   const [painel, setPainel] = useState(true);
   const [nova, setNova] = useState(false);
-  const [ver, setVer] = useState<Media | null>(null);
+  const [tela, setTela] = useState<number | null>(null); // visualizador em tela cheia (índice nas imagens da página)
+  const [det, setDet] = useState<MediaOpt | null>(null); // janela Visualizar / Editar detalhes
   const [ren, setRen] = useState<Media | null>(null);
   const [nome, setNome] = useState("");
   const [renBusy, setRenBusy] = useState(false);
@@ -79,6 +90,11 @@ export function MidiaView(p: MidiaProps) {
     setRenBusy(false);
     if (r.ok) { setRen(null); toast.success("Mídia renomeada"); router.refresh(); } else setRenErro(r.error);
   };
+  const abrirRen = (m: Media) => { setNome(m.name); setRenErro(null); setRen(m); };
+  // a mesma forma do passo 1 do assistente, para o cartão, a janela de detalhes e o visualizador
+  const opts: MediaOpt[] = p.itens.map((m) => ({ id: m.id, name: m.name, kind: m.kind, thumb: m.kind === "image" ? p.thumbs[m.storage_path] ?? null : null, ready: m.status === "ready", width: m.width, height: m.height, sizeBytes: m.size_bytes, mimeType: m.mime_type }));
+  const vistas = opts.filter((o) => o.thumb);
+  const urlDe = (mid: string) => { const m = p.itens.find((x) => x.id === mid); return m ? p.thumbs[m.storage_path] ?? null : null; };
   const anchor = useRef<string | null>(null);
   const byId = new Map(p.pastas.map((f) => [f.id, f]));
   const caminho = (fid: string) => { const o: string[] = []; for (let c = byId.get(fid); c && o.length < 50; c = c.parent_id ? byId.get(c.parent_id) : undefined) o.unshift(c.name); return o.join(" / "); };
@@ -306,6 +322,8 @@ export function MidiaView(p: MidiaProps) {
               <option value="image">Imagens</option>
               <option value="video">Vídeos</option>
             </Select>
+            {/* "Somente Whites" da referência: só o visual, sem filtro (o Button desligado ignora o mouse; pointer-events-auto mostra a dica) */}
+            <Button type="button" variant="outline" disabled title={INDISPONIVEL} className="h-8 shrink-0 gap-1.5 px-2.5 disabled:pointer-events-auto disabled:cursor-not-allowed"><IconStarFilled className="size-3.5" /><span className="hidden sm:inline">Somente Whites</span><SeloIndisponivel /></Button>
             <div className="flex overflow-hidden rounded-lg border border-white/8" role="group" aria-label="Modo de exibição">
               {([["grade", "Grade", LayoutGrid], ["lista", "Lista", List]] as const).map(([id, label, Icon]) => (
                 <Button key={id} type="button" size="icon-sm" className="h-8 w-9 rounded-none" title={label} aria-label={label} variant={modo === id ? "default" : "ghost"} aria-pressed={modo === id} onClick={() => setModo(id)}><Icon /></Button>
@@ -325,7 +343,7 @@ export function MidiaView(p: MidiaProps) {
               <div className="hidden flex-1 sm:block" />
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 {sel.length === 1 && (() => { const m = p.itens.find((x) => x.id === sel[0]); return m && (
-                  <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 border-0 text-sm" title="Renomear criativo" aria-label={`Renomear ${m.name}`} onClick={() => { setNome(m.name); setRenErro(null); setRen(m); }}><IconPencil className="size-3.5" />Renomear</Button>
+                  <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 border-0 text-sm" title="Renomear criativo" aria-label={`Renomear ${m.name}`} onClick={() => abrirRen(m)}><IconPencil className="size-3.5" />Renomear</Button>
                 ); })()}
                 <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 border-0 text-sm" title="Mover para pasta" onClick={() => { rodar(moverMidia, { id: sel, destino: destLote, pasta: p.atual ?? "" }); setSel([]); setDestLote(""); }}><IconFolder className="size-3.5" />Mover para pasta</Button>
                 <Select value={destLote} onChange={(e) => setDestLote(e.target.value)} aria-label="Pasta de destino" className={`${selectClass} h-8 w-[140px] sm:w-[220px]`}>
@@ -333,6 +351,7 @@ export function MidiaView(p: MidiaProps) {
                   {opcoes.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                 </Select>
                 <Button type="button" size="sm" className="h-8 gap-1.5 border-0 text-sm" title="Criar campanha com mídias" aria-label="Criar campanha" disabled={!prontos.length} onClick={() => abrirAssistente(prontos)}><IconRocket className="size-3.5" />Criar campanha</Button>
+                <Button type="button" variant="outline" size="sm" disabled title={INDISPONIVEL} aria-label={`Marcar ${sel.length} como White`} className="h-8 gap-1.5 text-sm disabled:pointer-events-auto disabled:cursor-not-allowed"><IconStar className="size-3.5" /><span className="hidden sm:inline">Marcar {sel.length} como White</span></Button>
                 <ConfirmButton form="lote" formAction={excluirMidia} className="h-8 gap-1.5 border-0 bg-destructive/60 text-sm text-white hover:bg-destructive/90 dark:bg-destructive/60 dark:hover:bg-destructive/90" title={`Excluir ${plural(sel.length, "arquivo", "arquivos")}`} mensagem="Excluir os arquivos selecionados? Isso também remove o arquivo do armazenamento e não pode ser desfeito."><IconTrash className="size-3.5" />Excluir {plural(sel.length, "arquivo", "arquivos")}</ConfirmButton>
               </div>
             </div>
@@ -360,51 +379,76 @@ export function MidiaView(p: MidiaProps) {
             {!p.itens.length ? (
               <EmptyState icon={Images} title={p.q || p.tipo ? "Nada encontrado" : "Nenhum arquivo aqui"} text={p.q || p.tipo ? "Tente outra busca ou tipo." : "Use “Upload” ou “Google Drive” para adicionar arquivos."} />
             ) : modo === "grade" ? (
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-                {p.itens.map((m) => (
-                  <li key={m.id} {...arrastavel(m.id)} className={`overflow-hidden rounded-xl border bg-background/40 transition-colors ${sel.includes(m.id) ? "border-primary" : "border-white/8 hover:border-white/15"}`}>
-                    <div className="relative">
-                      <Thumb m={m} thumb={p.thumbs[m.storage_path]} className="aspect-square w-full" />
-                      {p.podeEditar && (
-                        <input type="checkbox" aria-label={`Selecionar ${m.name}`} checked={sel.includes(m.id)} onChange={() => {}} onClick={(e) => toggle(m.id, e.shiftKey)} className="absolute left-2 top-2 size-4" />
-                      )}
-                      {m.status !== "ready" && (
-                        <span className={`absolute bottom-1 right-1 rounded px-1.5 text-xs ${m.status === "error" ? "bg-destructive text-white" : "bg-background"}`} title={m.error ?? undefined}>
-                          {m.status === "error" ? "Erro" : "Enviando…"}
-                        </span>
-                      )}
-                    </div>
-                    <div className="space-y-0.5 p-2 text-xs">
-                      <p className="truncate font-medium" title={m.name}>{m.name}</p>
-                      <p className="text-muted-foreground">{tipoLabel(m)} · {tamanho(m.size_bytes)}</p>
-                    </div>
-                  </li>
+              // cartão da referência (o mesmo do passo 1 do assistente); a estrela White é só visual
+              <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(150px,100%),1fr))] gap-2 sm:gap-3">
+                {p.itens.map((m, i) => (
+                  <CartaoMidia
+                    key={m.id} {...arrastavel(m.id)} m={opts[i]} url={urlDe(m.id)} on={sel.includes(m.id)} marcar={p.podeEditar ? (shift) => toggle(m.id, shift) : undefined}
+                    onVer={() => (opts[i].thumb ? setTela(vistas.indexOf(opts[i])) : setDet(opts[i]))} onDetalhes={() => setDet(opts[i])}
+                    extra={m.status !== "ready" && <span className={cn("absolute bottom-1 right-1 z-[2] rounded px-1.5 text-xs", m.status === "error" ? "bg-destructive text-white" : "bg-background")} title={m.error ?? undefined}>{aviso(m)}</span>}
+                    rodape={p.podeEditar && (
+                      <>
+                        <Button type="button" size="icon" disabled className="size-8 rounded-[8px] border-0 bg-[#ea5153] text-white hover:bg-[#ea5153]/80 disabled:pointer-events-auto disabled:cursor-not-allowed" title={INDISPONIVEL} aria-label="Marcar como imagem White"><IconStar className="size-4" /></Button>
+                        <Button type="button" size="icon" variant="ghost" className="size-7 text-muted-foreground hover:text-foreground" title="Renomear criativo" aria-label={`Renomear ${m.name}`} onClick={() => abrirRen(m)}><IconPencil className="size-4" /></Button>
+                        <ConfirmButton icon form={`del-${m.id}`} title="Excluir" className="size-7 text-red-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/20" mensagem={`Excluir "${m.name}"? Isso também remove o arquivo do armazenamento e não pode ser desfeito.`}><IconTrash className="size-4" /></ConfirmButton>
+                      </>
+                    )}
+                  />
                 ))}
               </ul>
             ) : (
-              <ul className="space-y-1 rounded-xl bg-card p-3">
-                {p.itens.map((m) => (
-                  <li key={m.id} {...arrastavel(m.id)} className={`flex items-center gap-3 rounded-lg px-3 py-2.5 ${sel.includes(m.id) ? "bg-primary/10" : "hover:bg-muted/40"}`}>
-                    {p.podeEditar && <input type="checkbox" aria-label={`Selecionar ${m.name}`} checked={sel.includes(m.id)} onChange={() => {}} onClick={(e) => toggle(m.id, e.shiftKey)} className="size-4 shrink-0" />}
-                    <Thumb m={m} thumb={p.thumbs[m.storage_path]} className="size-10 shrink-0 rounded-md" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold" title={m.name}>{m.name}</p>
-                      <p className="truncate text-xs text-muted-foreground" title={m.error ?? undefined}>{detalhes(m)}</p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      {p.thumbs[m.storage_path] && (
-                        <Button type="button" variant="ghost" size="icon-sm" className="size-8" title="Ver" aria-label={`Ver ${m.name}`} onClick={() => setVer(m)}><Eye /></Button>
-                      )}
-                      {p.podeEditar && <Button type="button" variant="ghost" size="icon-sm" className="size-8" title="Renomear" aria-label={`Renomear ${m.name}`} onClick={() => { setNome(m.name); setRenErro(null); setRen(m); }}><Pencil /></Button>}
-                      {p.podeEditar && <ConfirmButton icon form={`del-${m.id}`} title="Excluir" mensagem={`Excluir "${m.name}"? Isso também remove o arquivo do armazenamento e não pode ser desfeito.`}><Trash2 /></ConfirmButton>}
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              // lista da referência: um cartão com divisórias; clicar na linha marca (Shift = em massa), a miniatura e o olho abrem os detalhes
+              <div className="flex flex-col gap-6 rounded-xl border border-border bg-card py-6 shadow-sm">
+                <ul className="divide-y divide-border">
+                  {p.itens.map((m, i) => {
+                    const on = sel.includes(m.id);
+                    const Tipo = m.kind === "video" ? IconVideo : IconPhoto;
+                    const pare = (e: React.SyntheticEvent) => e.stopPropagation();
+                    return (
+                      <li key={m.id} {...arrastavel(m.id)} onClick={p.podeEditar ? (e) => toggle(m.id, e.shiftKey) : undefined} className={cn("group flex items-center gap-2 p-2 transition-colors hover:bg-muted/50 sm:gap-4 sm:p-4", p.podeEditar && "cursor-pointer", on && "bg-primary/5")}>
+                        {p.podeEditar && (
+                          <>
+                            <input type="checkbox" checked={on} onChange={() => {}} onClick={(e) => { pare(e); toggle(m.id, e.shiftKey); }} aria-label={`Selecionar ${m.name}`} className="peer sr-only" />
+                            <span aria-hidden className={caixaSel(on, cn("size-5 peer-focus-visible:outline peer-focus-visible:[--tw-outline-style:auto]", !on && "border-muted-foreground/30 hover:border-primary/50"))}>{on && <IconCheck className="size-3.5 text-white" />}</span>
+                          </>
+                        )}
+                        <div onClick={(e) => { pare(e); setDet(opts[i]); }} className="relative size-10 shrink-0 cursor-pointer overflow-hidden rounded-lg bg-muted sm:size-14">
+                          <Thumb m={m} thumb={opts[i].thumb ?? undefined} className="size-full" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium sm:text-base" title={m.name}>{m.name}</p>
+                          {m.status === "ready" ? (
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground sm:mt-1 sm:gap-x-3">
+                              <span className="flex items-center gap-1"><Tipo className="size-3" />{tipoLabel(m)}</span>
+                              {m.width && m.height ? <span className="hidden sm:inline">{m.width} × {m.height}</span> : null}
+                              {m.duration_sec != null ? <span>{fmtDur(m.duration_sec)}</span> : null}
+                              {m.size_bytes ? <span>{mb(m.size_bytes)}</span> : null}
+                            </div>
+                          ) : (
+                            <p className={cn("mt-0.5 truncate text-xs sm:mt-1", m.status === "error" ? "text-destructive" : "text-muted-foreground")} title={m.error ?? undefined}>{aviso(m)}{m.error ? `: ${m.error}` : ""}</p>
+                          )}
+                        </div>
+                        {p.podeEditar && (
+                          // estrela White da referência: só o visual; o span segura o clique para não marcar a linha
+                          <span onClick={pare} className="contents">
+                            <button type="button" disabled aria-label="Marcar como imagem White" title={INDISPONIVEL} className="flex shrink-0 cursor-not-allowed items-center gap-1 rounded px-1.5 py-1 text-xs text-muted-foreground/50"><IconStar className="size-3.5" /></button>
+                          </span>
+                        )}
+                        {p.envio[m.id] && <div className="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground md:flex"><IconCalendar className="size-3" />{fmtCurto.format(new Date(p.envio[m.id]))}</div>}
+                        <div onClick={pare} className="flex shrink-0 items-center gap-1">
+                          <Button type="button" variant="ghost" size="icon-sm" className="size-8" title="Visualizar" aria-label={`Visualizar ${m.name}`} onClick={() => setDet(opts[i])}><IconEye className="size-4" /></Button>
+                          {p.podeEditar && <Button type="button" variant="ghost" size="icon-sm" className="size-8" title="Renomear" aria-label={`Renomear ${m.name}`} onClick={() => abrirRen(m)}><IconPencil className="size-4" /></Button>}
+                          {p.podeEditar && <ConfirmButton icon form={`del-${m.id}`} title="Excluir" mensagem={`Excluir "${m.name}"? Isso também remove o arquivo do armazenamento e não pode ser desfeito.`}><IconTrash className="size-4" /></ConfirmButton>}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
             )}
           </form>
           {/* um formulário por linha, fora do lote, para excluir só aquele arquivo */}
-          {p.podeEditar && modo === "lista" && p.itens.map((m) => (
+          {p.podeEditar && p.itens.map((m) => (
             <form key={m.id} id={`del-${m.id}`} action={excluirMidia}><input type="hidden" name="id" value={m.id} /><input type="hidden" name="pasta" value={p.atual ?? ""} /></form>
           ))}
           {pager}
@@ -419,7 +463,8 @@ export function MidiaView(p: MidiaProps) {
       >
         <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">Se ela tiver subpastas, elas também serão excluídas. As mídias dela não são excluídas: voltam para &quot;Sem pasta&quot;.</p>
       </Modal>
-      {ver && p.thumbs[ver.storage_path] && <Preview m={ver} url={p.thumbs[ver.storage_path]} onClose={() => setVer(null)} />}
+      <Visualizador items={vistas} index={tela} onIndex={setTela} onClose={() => setTela(null)} />
+      <DetalhesMidia m={det} video={det?.kind === "video" ? urlDe(det.id) : null} enviadoEm={det ? p.envio[det.id] ?? null : null} uso={det ? p.uso[det.id] ?? 0 : null} onClose={() => setDet(null)} />
     </div>
   );
 }

@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { caixa } from "../catalogo/coluna-filtro";
 import { ha } from "../catalogo/logica";
 import { AtualizadoHa } from "./atualizado-ha";
+import { CatalogosAba, type Leitura } from "./catalogos-aba";
 import { CompartilharPixel, type Alvo, type Tipo } from "./compartilhar";
 import { Avatar, CopiarId, Escolha } from "./escolha";
 import { casaSituacaoConta, emUso, filtrarContas, SEM_BM, SEM_INFO, SITUACAO_LABEL, type ContaAlvo, type Situacao, type SituacaoConta } from "./pixel-rules";
@@ -27,7 +28,7 @@ type Ordem = "problemas" | "recente" | "contas" | "nome";
 const PESO: Record<Situacao, number> = { indisponivel: 0, nunca: 1, parado: 2, recebendo: 3 }; // "Problemas primeiro"
 
 const CINZA = "border-border/60 bg-muted text-muted-foreground";
-const SELO: Record<Situacao, string> = { recebendo: "border-[#4dd980]/20 bg-[#4dd980]/8 text-[#4ade80]", parado: "border-[#fabe23]/20 bg-[#ffbf26]/8 text-[#fbbf24]", nunca: CINZA, indisponivel: CINZA };
+export const SELO: Record<Situacao, string> = { recebendo: "border-[#4dd980]/20 bg-[#4dd980]/8 text-[#4ade80]", parado: "border-[#fabe23]/20 bg-[#ffbf26]/8 text-[#fbbf24]", nunca: CINZA, indisponivel: CINZA };
 // colunas da referência, inclusive as quebras abaixo de @4xl
 const COLS = "grid-cols-[fit-content(50%)_minmax(0,1fr)] @xl:grid-cols-[fit-content(50%)_minmax(0,1fr)_10rem] @4xl:grid-cols-[minmax(0,1fr)_10rem_14rem_10rem] @4xl:gap-x-3 @5xl:grid-cols-[minmax(0,1fr)_10rem_15rem_10rem] @5xl:gap-x-4";
 const COLS_C = "grid-cols-1 @xl:grid-cols-[auto_auto_minmax(0,1fr)_9rem] @4xl:grid-cols-[minmax(0,2.5fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_9rem]";
@@ -37,7 +38,7 @@ const linha = "relative grid items-start gap-x-4 gap-y-1 px-3 py-2";
 const lista = "flex flex-col divide-y text-sm";
 const coluna = "contents lg:flex lg:min-w-0 lg:flex-col lg:gap-3";
 const itemLista = "flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5";
-const SELO_BASE = "inline-flex w-fit max-w-full shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-left text-xs font-medium whitespace-normal";
+export const SELO_BASE = "inline-flex w-fit max-w-full shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-left text-xs font-medium whitespace-normal";
 // toggle colado da referência (Em uso/Todos, Ativas/Todas): sem espaço entre os botões e sem sombra
 const colado = "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 border border-input bg-transparent px-3 text-sm font-medium whitespace-nowrap outline-none transition-[color,box-shadow] first:rounded-l-md last:rounded-r-md not-first:border-l-0 hover:bg-accent hover:text-accent-foreground focus:z-10 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-checked:bg-accent aria-checked:text-accent-foreground";
 const vazio = "flex flex-wrap items-center gap-3 rounded-lg border p-4 text-sm text-muted-foreground";
@@ -59,7 +60,7 @@ function Partes({ children, className }: { children: ReactNode[]; className?: st
   );
 }
 
-function Selo({ s }: { s: Situacao | undefined }) {
+export function Selo({ s }: { s: Situacao | undefined }) {
   return (
     <span className={cn(SELO_BASE, s ? SELO[s] : CINZA)}>
       <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", !s || SELO[s] === CINZA ? "bg-muted-foreground/50" : "bg-current")} />
@@ -68,7 +69,7 @@ function Selo({ s }: { s: Situacao | undefined }) {
   );
 }
 
-const SemPixel = () => (
+export const SemPixel = () => (
   <span className={cn(SELO_BASE, SELO.parado)}><span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />Sem pixel</span>
 );
 
@@ -81,7 +82,7 @@ export function PixelsView({ rows, contas, situacao, meta = {}, filas = {}, dono
   const sp = useSearchParams();
   const [pending, start] = useTransition();
   // aba, busca, linha aberta e chaves na URL como na referência (?tab=accounts, ?q=, ?open=, ?withoutPixel=1, ?group=bm); sem pedir a página de novo ao servidor
-  const aba = sp.get("tab") === "accounts" ? "contas" : "pixels";
+  const aba = sp.get("tab") === "accounts" ? "contas" : sp.get("tab") === "catalogs" ? "catalogos" : "pixels";
   const aberto = sp.get("open");
   const semPixel = sp.get("withoutPixel") === "1";
   const agrupar = sp.get("group") === "bm";
@@ -102,7 +103,14 @@ export function PixelsView({ rows, contas, situacao, meta = {}, filas = {}, dono
   const [bm, setBm] = useState("");
   const [alvo, setAlvo] = useState<Alvo | null>(null);
   const agora = Date.parse(lidoEm); // instante da leitura no servidor: render puro
-  const ler = () => start(() => router.refresh());
+  const [recarga, setRecarga] = useState(0);
+  const [cat, setCat] = useState<Leitura>(() => ({ lendo: aba === "catalogos", em: null })); // leitura própria da aba Catálogos
+  const lendo = pending || (aba === "catalogos" && cat.lendo);
+  // na aba Catálogos, Atualizar relê só os catálogos (lidos na Meta pela própria aba)
+  const ler = () => {
+    if (aba !== "catalogos") return start(() => router.refresh());
+    setCat((c) => ({ ...c, lendo: true })); setRecarga((r) => r + 1);
+  };
 
   const rowsP = useMemo(() => (perfil ? rows.filter((r) => r.perfil === perfil) : rows), [rows, perfil]);
   const contasP = useMemo(() => (perfil ? contas.filter((c) => c.perfil === perfil) : contas), [contas, perfil]);
@@ -164,7 +172,7 @@ export function PixelsView({ rows, contas, situacao, meta = {}, filas = {}, dono
   }, [contasVisiveis]);
 
   const abrir = (tipo: Tipo, pixelId: string | null, marcadas: string[] = []) => setAlvo({ tipo, pixelId, marcadas });
-  const trocarAba = (a: "pixels" | "contas") => { setQ(""); mudar({ tab: a === "contas" ? "accounts" : null, q: null, open: null }); };
+  const trocarAba = (a: "pixels" | "contas" | "catalogos") => { setQ(""); if (a === "catalogos" && aba !== a) setCat((c) => ({ ...c, lendo: true })); mudar({ tab: a === "contas" ? "accounts" : a === "catalogos" ? "catalogs" : null, q: null, open: null }); };
   const alternar = (id: string) => mudar({ open: aberto === id ? null : id });
 
   const semBm = contasP.filter((c) => !c.bmId).length;
@@ -230,7 +238,13 @@ export function PixelsView({ rows, contas, situacao, meta = {}, filas = {}, dono
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Escolha
+        {aba === "catalogos" ? (
+          <Dica text="Os catálogos aparecem de todos os seus perfis.">
+            <span tabIndex={0} className="inline-flex min-h-9 min-w-0 cursor-help items-center gap-2 rounded-md border border-input px-3 text-sm font-medium shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+              <IconUsers className="size-4 shrink-0 text-muted-foreground" />Todos os perfis<span className="sr-only">. Os catálogos aparecem de todos os seus perfis.</span>
+            </span>
+          </Dica>
+        ) : <Escolha
           aria={`Perfil: ${perfilAtual?.name ?? "Todos os perfis"}`} className="sm:w-auto sm:max-w-xs" placeholder="Nome do perfil" buscaAria="Buscar perfil" semResultado="Nenhum perfil"
           conteudo={<span className="flex min-w-0 items-center gap-2">{perfilAtual ? <Avatar nome={perfilAtual.name} /> : <IconUsers className="size-4 shrink-0 text-muted-foreground" />}<span className="min-w-0 font-medium break-words">Perfil: {perfilAtual?.name ?? "Todos os perfis"}</span></span>}
           opcoes={[
@@ -239,19 +253,19 @@ export function PixelsView({ rows, contas, situacao, meta = {}, filas = {}, dono
           ]}
           // "Todos os perfis" vira ?perfil=todos quando há um perfil só (o padrão seria ele)
           onEscolher={(id) => { setBm(""); mudar({ perfil: id || (perfis.length === 1 ? "todos" : null), open: null }); }}
-        />
+        />}
         <div role="tablist" className="inline-flex h-9 w-fit items-center rounded-lg bg-muted p-[3px] text-muted-foreground">
-          {([["pixels", "Pixels"], ["contas", "Contas"]] as const).map(([id, label]) => (
+          {([["pixels", "Pixels"], ["contas", "Contas"], ["catalogos", "Catálogos"]] as const).map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => trocarAba(id)} className="inline-flex h-[calc(100%-1px)] cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap outline-none transition-[color,box-shadow] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-selected:border-input aria-selected:bg-input/30 aria-selected:text-foreground aria-selected:shadow-sm">{label}</button>
           ))}
         </div>
         <span className="ml-auto flex items-center gap-2">
-          <AtualizadoHa iso={lidoEm} />
-          <Button variant="outline" size="icon" aria-label="Atualizar" title="Atualizar" disabled={pending} onClick={ler}><IconRefresh className={cn(pending && "animate-spin")} /></Button>
+          {aba !== "catalogos" ? <AtualizadoHa iso={lidoEm} /> : cat.em && <AtualizadoHa key={cat.em} iso={cat.em} />}
+          <Button variant="outline" size="icon" aria-label="Atualizar" title="Atualizar" disabled={lendo} onClick={ler}><IconRefresh className={cn(lendo && "animate-spin")} /></Button>
         </span>
       </div>
 
-      {leitura && (
+      {leitura && aba !== "catalogos" && (
         <div className="flex min-h-9 flex-col gap-2 rounded-md border bg-muted/40 text-sm">
           <div className="flex items-start gap-2 py-[3px] pr-[3px] pl-3">
             <div role="status" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
@@ -273,6 +287,12 @@ export function PixelsView({ rows, contas, situacao, meta = {}, filas = {}, dono
         </div>
       )}
 
+      {aba === "catalogos" ? (
+        <CatalogosAba
+          q={q} buscar={buscar} aberto={aberto} alternar={alternar} semPixel={semPixel} agrupar={agrupar} mudar={mudar} recarga={recarga} dono={dono} lendo={cat.lendo} setLeitura={setCat}
+          onCompartilhar={(id) => abrir("catalogos", null, [id])}
+        />
+      ) : (<>
       <div className="flex flex-wrap items-center gap-2">
         {aba === "pixels" && (
           <>
@@ -412,6 +432,7 @@ export function PixelsView({ rows, contas, situacao, meta = {}, filas = {}, dono
           </ul>
         )}
       </section>
+      </>)}
 
       {alvo && <CompartilharPixel alvo={alvo} onClose={() => setAlvo(null)} pixels={todos} contas={contasP} bms={bmsContas.map(([id, [nome]]) => [id, nome])} />}
     </div>

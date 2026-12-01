@@ -12,6 +12,7 @@ import { driveDownloadUrl } from "@/lib/drive";
 import { alturaPasta, checkFile, MAX_NIVEIS_PASTA, nivelPasta, safeFileName, verifyStored } from "@/lib/media-rules";
 import { admin } from "@/lib/supabase/admin";
 import { downloadToTemp, ImportError } from "@/lib/url-import";
+import { envioEUso } from "./uso";
 
 // dono e gestor escrevem; visualizador é só leitura (reconferido aqui, além do RLS)
 async function requireWriter() {
@@ -279,4 +280,12 @@ export async function renomearMidia(mediaId: string, nome: string): Promise<{ ok
   if (error) return { ok: false, error: "Não foi possível renomear." };
   revalidatePath("/midia");
   return { ok: true };
+}
+
+// "Enviado em" e "Uso" da janela Editar detalhes do assistente (busca só ao abrir: o passo 1 carrega até 300 mídias)
+export async function detalhesMidia(mediaId: string): Promise<{ enviadoEm: string | null; uso: number }> {
+  await requireMember();
+  if (!id.safeParse(mediaId).success) return { enviadoEm: null, uso: 0 };
+  const { envio, uso } = await envioEUso([mediaId]);
+  return { enviadoEm: envio[mediaId] ?? null, uso: uso[mediaId] ?? 0 };
 }

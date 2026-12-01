@@ -55,3 +55,79 @@ export async function createCatalog(a: ConnAuth, businessId: string, name: strin
   const r = await graph<{ id: string }>(a.token, `${businessId}/owned_product_catalogs`, { method: "POST", params: { name }, appSecret: a.appSecret });
   return r.id;
 }
+
+// ---- detalhe do catálogo (lido da Meta a cada abertura; nada vai para o banco) ----
+
+export type CatalogoInfo = { id: string; name: string; products: number | null; bm: { id: string; name: string } | null; pixels?: { id: string; name: string }[] };
+type RawInfo = Raw & { business?: { id: string; name?: string } };
+
+// se a Meta recusar external_event_sources, lê sem ele (pixels = undefined: "Pixels não lidos")
+export async function readCatalog(a: ConnAuth, id: string): Promise<CatalogoInfo> {
+  const get = (fields: string) => graph<RawInfo>(a.token, id, { params: { fields }, appSecret: a.appSecret });
+  let r: RawInfo;
+  let comPixels = true;
+  try {
+    r = await get("id,name,product_count,business{id,name},external_event_sources{id,name}");
+  } catch (e) {
+    if (!(e instanceof MetaError && e.kind === "invalid")) throw e;
+    comPixels = false;
+    r = await get("id,name,product_count,business{id,name}");
+  }
+  return {
+    id: r.id ?? id, name: r.name ?? id, products: r.product_count ?? null,
+    bm: r.business ? { id: r.business.id, name: r.business.name ?? r.business.id } : null,
+    ...(comPixels ? { pixels: (r.external_event_sources?.data ?? []).map((p) => ({ id: p.id, name: p.name ?? p.id })) } : {}),
+  };
+}
+
+export type ProdutoMeta = {
+  id: string; name?: string; retailer_id?: string; image_url?: string; url?: string; price?: string; sale_price?: string; currency?: string;
+  availability?: string; review_status?: string; errors?: { title?: string; description?: string }[]; videos?: { data?: unknown[] } | unknown[];
+  description?: string; brand?: string; condition?: string; additional_image_urls?: string[];
+};
+const CAMPOS_PRODUTO = "id,name,retailer_id,image_url,url,price,sale_price,currency,availability,review_status,description,brand,condition,additional_image_urls";
+
+// uma página (50) com cursor; busca por nome ou código no servidor da Meta; se a Meta recusar videos/errors, lê sem eles
+export async function listProducts(a: ConnAuth, catalogId: string, opts: { q?: string; after?: string | null } = {}): Promise<{ items: ProdutoMeta[]; after: string | null }> {
+  const q = opts.q?.trim();
+  const params = (fields: string) => ({
+    fields, limit: 50, ...(opts.after ? { after: opts.after } : {}),
+    ...(q ? { filter: { or: [{ name: { i_contains: q } }, { retailer_id: { i_contains: q } }] } } : {}),
+  });
+  type Pagina = { data?: ProdutoMeta[]; paging?: { next?: string; cursors?: { after?: string } } };
+  const get = (fields: string) => graph<Pagina>(a.token, `${catalogId}/products`, { params: params(fields), appSecret: a.appSecret });
+  let r: Pagina;
+  try {
+    r = await get(`${CAMPOS_PRODUTO},errors,videos`);
+  } catch (e) {
+    if (!(e instanceof MetaError && e.kind === "invalid")) throw e;
+    r = await get(CAMPOS_PRODUTO);
+  }
+  return { items: r.data ?? [], after: r.paging?.next ? r.paging.cursors?.after ?? null : null };
+}
+
+export const readProduct = (a: ConnAuth, id: string) =>
+  graph<ProdutoMeta>(a.token, id, { params: { fields: CAMPOS_PRODUTO }, appSecret: a.appSecret });
+
+export type ConjuntoMeta = { id: string; name?: string; product_count?: number };
+export const listProductSets = (a: ConnAuth, catalogId: string) =>
+  graphPaged<ConjuntoMeta>(a.token, `${catalogId}/product_sets`, { fields: "id,name,product_count", limit: 100 }, { appSecret: a.appSecret });
+
+export type FonteMeta = { id: string; name?: string; product_count?: number; schedule?: { interval?: string }; latest_upload?: { start_time?: string; end_time?: string } };
+export const listProductFeeds = (a: ConnAuth, catalogId: string) =>
+  graphPaged<FonteMeta>(a.token, `${catalogId}/product_feeds`, { fields: "id,name,product_count,schedule{interval},latest_upload{start_time,end_time}", limit: 100 }, { appSecret: a.appSecret });
+
+const escrever = (a: ConnAuth, path: string, method: "POST" | "DELETE", params?: Record<string, unknown>) =>
+  graph<{ id?: string; success?: boolean }>(a.token, path, { method, params, appSecret: a.appSecret });
+
+export const renameCatalog = (a: ConnAuth, id: string, name: string) => escrever(a, id, "POST", { name });
+export const deleteCatalog = (a: ConnAuth, id: string) => escrever(a, id, "DELETE");
+export const deleteProduct = (a: ConnAuth, id: string) => escrever(a, id, "DELETE");
+export const deleteProductSet = (a: ConnAuth, id: string) => escrever(a, id, "DELETE");
+export const updateProduct = (a: ConnAuth, id: string, campos: Record<string, unknown>) => escrever(a, id, "POST", campos);
+export async function createProduct(a: ConnAuth, catalogId: string, campos: Record<string, unknown>): Promise<string> {
+  return (await escrever(a, `${catalogId}/products`, "POST", campos)).id ?? "";
+}
+export async function createProductSet(a: ConnAuth, catalogId: string, name: string, filter: unknown): Promise<string> {
+  return (await escrever(a, `${catalogId}/product_sets`, "POST", { name, filter })).id ?? "";
+}

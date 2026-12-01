@@ -1,5 +1,5 @@
 "use client";
-import { Boxes, Building2, Clock, FileText, Filter, GraduationCap, LayoutGrid, List, Loader2, MoreHorizontal, Pencil, Plus, RefreshCw, RotateCw, Search, Target, Trash2 } from "lucide-react";
+import { Boxes, Building2, Clock, FileText, Filter, GraduationCap, LayoutGrid, List, Loader2, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Target, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { OnboardingVideo } from "@/components/onboarding-video";
 import { useRouter } from "next/navigation";
@@ -9,11 +9,13 @@ import { DataTable, type Column } from "@/components/app/data-table";
 import { EmptyState } from "@/components/app/empty-state";
 import { selectClass } from "@/components/app/filter-bar";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { IconUser } from "@/components/icons/tabler";
-import { IconNetwork } from "@/components/icons/tabler-conexoes";
+import { INDISPONIVEL } from "@/components/indisponivel";
+import { IconRefresh, IconTargetArrow, IconTrash, IconUser } from "@/components/icons/tabler";
+import { IconPencil } from "@/components/icons/tabler-campanhas";
+import { IconNetwork, IconStarFilled } from "@/components/icons/tabler-conexoes";
 import { IconId } from "@/components/icons/tabler-perfis-bm";
 import { cn } from "@/lib/utils";
-import { conectarPerfil, sincronizar } from "./actions";
+import { sincronizar } from "./actions";
 import { ConectarModal, type Preset } from "./conectar-modal";
 import { AtualizarToken, EditarModal } from "./editar-modal";
 import { textoErro } from "./erros";
@@ -38,7 +40,8 @@ const VISTO = "conexoes-tutorial-visto";
 const selo = "h-5 items-center gap-1 border border-primary/20 bg-primary/10 px-1.5 py-0 text-[10px] text-primary [&>svg]:size-3";
 // "01/12/2026 às 05:20", como a referência
 const quando = (d: string | null) => (d ? `${new Date(d).toLocaleDateString("pt-BR")} às ${new Date(d).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "nunca");
-const iniciais = (n: string) => n.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
+// uma letra só, como a referência ("TESTE — Perfil fake" vira "T")
+const inicial = (n: string) => n.trim().charAt(0).toUpperCase();
 const subnome = (c: ConexaoRow) => (c.businessId ? `BM ${c.businessId}` : c.appId ? `App ${c.appId}` : TIPO[c.kind]);
 // 2ª linha do perfil: o nome da conta do Facebook com o ícone de usuário, como na referência (sem ele, o tipo)
 const Subnome = ({ c }: { c: ConexaoRow }) => (c.fbName ? <span className="inline-flex min-w-0 items-center gap-1"><IconUser className="size-3 shrink-0" /><span className="truncate">{c.fbName}</span></span> : <>{subnome(c)}</>);
@@ -49,8 +52,19 @@ function Badge({ cls, children }: { cls: string; children: React.ReactNode }) {
   return <span className={cn("inline-flex rounded-full px-2 py-0.5 text-xs font-medium", cls)}>{children}</span>;
 }
 
-function Avatar({ nome, size }: { nome: string; size: string }) {
-  return <span className={`bg-brand flex ${size} shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white`}>{iniciais(nome) || <Building2 className="size-5" />}</span>;
+// foto do perfil (rota do servidor que redireciona para o CDN da Meta); sem foto ou com erro, fica a inicial
+function Avatar({ c, size }: { c: ConexaoRow; size: "card" | "lista" }) {
+  const [falhou, setFalhou] = useState(false);
+  const img = useRef<HTMLImageElement>(null);
+  // a foto do SSR pode falhar antes da hidratação, sem onError: confere na montagem
+  useEffect(() => { if (img.current?.complete && img.current.naturalWidth === 0) setFalhou(true); }, []);
+  return (
+    <span className={cn("relative flex shrink-0 overflow-hidden rounded-full", size === "card" ? "size-10 border-2 border-primary/20" : "size-9 border border-border/60")}>
+      <span className="flex size-full items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">{inicial(c.name) || <Building2 className="size-4" />}</span>
+      {/* eslint-disable-next-line @next/next/no-img-element -- next/image pediria remotePatterns no next.config */}
+      {!falhou && <img ref={img} src={`/conexoes/foto/${c.id}`} alt={c.name} loading="lazy" referrerPolicy="no-referrer" onError={() => setFalhou(true)} className="absolute inset-0 aspect-square size-full object-cover" />}
+    </span>
+  );
 }
 
 const item = "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-secondary [&_svg]:size-4 [&_svg]:text-muted-foreground";
@@ -128,17 +142,15 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
 
   // uma sincronização por vez: as server actions da aba rodam em fila, então os outros botões ficam apagados
   const sync = (c: ConexaoRow) => startSync(async () => { setSyncId(c.id); const fd = new FormData(); fd.set("id", c.id); await sincronizar(fd); });
-  const reconectar = (c: ConexaoRow) => c.status !== "ok" && (c.kind === "profile"
-    ? <form action={conectarPerfil}><Button type="submit" variant="outline" size="sm"><RotateCw /> Reconectar</Button></form>
-    : <Button variant="outline" size="sm" onClick={() => setToken(c)}><RotateCw /> Reconectar</Button>);
 
   const colunas: Column<ConexaoRow>[] = [
     {
       id: "name", header: "Perfil", sortable: true, sortValue: (c) => c.name,
       cell: (c) => (
         <span className="flex items-center gap-3">
-          <Avatar nome={c.name} size="size-8" />
-          <span><span className="block font-medium">{c.name}</span><span className="block text-xs text-subtle-foreground"><Subnome c={c} /></span></span>
+          <Avatar c={c} size="lista" />
+          <span>
+            <span className="flex items-center gap-1.5 font-medium">{c.name}<span title={`Em uso: ${INDISPONIVEL}`} className="cursor-not-allowed"><IconStarFilled aria-label="Em uso (indisponível)" className="size-3.5 shrink-0 text-warning opacity-50" /></span></span><span className="block text-xs text-subtle-foreground"><Subnome c={c} /></span></span>
         </span>
       ),
     },
@@ -153,7 +165,6 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
     ...(dono ? [{
       id: "acoes", header: "", cell: (c: ConexaoRow) => (
         <div className="flex items-center justify-end gap-2">
-          {reconectar(c)}
           <PerfilMenu c={c} busy={syncing} onEdit={() => setEditar({ c, passo: 0 })} onSync={() => sync(c)} onProxy={() => setEditar({ c, passo: 1 })} onDelete={() => setExcluir(c)} />
         </div>
       ),
@@ -208,14 +219,16 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
           {shown.map((c) => (
             <li key={c.id} className="flex min-h-[333px] flex-col rounded-[14px] border border-primary/50 bg-card p-[17px] transition-colors hover:border-primary">
               <div className="flex items-start gap-3">
-                <Avatar nome={c.name} size="size-10" />
+                <Avatar c={c} size="card" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[16px] font-semibold">{c.name}</p>
                   <p className="flex truncate text-xs text-subtle-foreground"><Subnome c={c} /></p>
                 </div>
                 <div className="flex flex-wrap justify-end gap-1.5">
                   <Badge cls={selo}><IconId />{TIPO[c.kind]}</Badge>
-                  <Badge cls={cn(selo, STATUS[c.status].cls, "border-current/30")}>{STATUS[c.status].label}</Badge>
+                  {/* "Em uso" marca o perfil ativo de um rodízio de perfis na referência: só visual */}
+                  <span aria-disabled="true" title={`Em uso: ${INDISPONIVEL}`} className="inline-flex h-5 cursor-not-allowed items-center gap-1 rounded-full border border-warning/30 bg-warning/15 px-1.5 py-0 text-[10px] font-medium whitespace-nowrap text-warning opacity-50"><IconStarFilled className="mr-0.5 size-3" />Em uso</span>
+                  {c.status !== "ok" && <Badge cls={cn(selo, STATUS[c.status].cls, "border-current/30")}>{STATUS[c.status].label}</Badge>}
                 </div>
               </div>
               <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -230,16 +243,15 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
                 </div>
               )}
               {c.lastError && <p className="mt-3 text-sm text-destructive">{c.lastError}</p>}
-              {dono && reconectar(c) && <div className="mt-3">{reconectar(c)}</div>}
               <div className="mb-4 mt-4 flex-1 border-t border-border" />
               {dono && (
                 <div className="flex flex-nowrap items-center gap-1.5">
-                  <Button variant="outline" className="h-8 flex-1 text-[12px] font-medium" onClick={() => setEditar({ c, passo: 0 })}><Pencil /> Editar</Button>
+                  <Button variant="outline" className="h-8 flex-1 text-[12px] font-medium" onClick={() => setEditar({ c, passo: 0 })}><IconPencil className="size-3.5" /> Editar</Button>
                   <Button variant="outline" className="h-8 flex-1 text-[12px] font-medium" disabled={syncing} title="Sincronizar" onClick={() => sync(c)}>
-                    {syncing && syncId === c.id ? <><Loader2 className="animate-spin" /> Sincronizando...</> : <><RefreshCw /> Sincronizar</>}
+                    {syncing && syncId === c.id ? <><Loader2 className="size-3.5 animate-spin" /> Sincronizando...</> : <><IconRefresh className="size-3.5" /> Sincronizar</>}
                   </Button>
-                  <Link href={pixelsHref(c)} aria-label="Pixels" title="Pixels" className={cn(buttonVariants({ variant: "outline", size: "icon-sm" }), "h-8 w-9")}><Target /></Link>
-                  <Button variant="outline" size="icon-sm" aria-label="Excluir perfil" title="Excluir perfil" onClick={() => setExcluir(c)} className="h-8 w-9 border-destructive/40 text-destructive hover:bg-destructive/15"><Trash2 /></Button>
+                  <Link href={pixelsHref(c)} aria-label="Pixels" title="Pixels" className={cn(buttonVariants({ variant: "outline", size: "icon-sm" }), "h-8 w-9")}><IconTargetArrow className="size-3.5" /></Link>
+                  <Button variant="outline" size="icon-sm" aria-label="Excluir perfil" title="Excluir perfil" onClick={() => setExcluir(c)} className="h-8 w-9 border-destructive/40 text-destructive hover:bg-destructive/15"><IconTrash className="size-3.5" /></Button>
                 </div>
               )}
             </li>
