@@ -1,14 +1,16 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Modal } from "@/components/app/modal";
 import { Select } from "@/components/app/select";
 import { Dica } from "@/components/dica";
 import { IconInfoCircle, IconPlus, IconX } from "@/components/icons/tabler";
-import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
+import type { IdiomaProduto } from "@/lib/meta/catalogs";
 import { cn } from "@/lib/utils";
-import { criarProduto, editarProduto, type Produto } from "./actions";
-import { CONDICOES, ESTOQUES, FORM_VAZIO, formDeProduto, paramsProduto, validarProduto, type FormProduto } from "./detalhe-logica";
+import { criarProduto, editarProduto, lerIdiomas, salvarIdiomas, type Produto } from "./actions";
+import {
+  CONDICOES, ESTOQUES, FORM_VAZIO, formDeProduto, IDIOMAS, idiomaVazio, mudancasIdiomas, nomeIdioma, paramsProduto, validarIdiomas, validarProduto, type FormProduto,
+} from "./detalhe-logica";
 import { Campo, campo, type Ctx } from "./dialogos";
 
 const MOEDAS = ["BRL", "USD", "EUR", "GBP", "MXN", "ARS", "CLP", "COP", "PEN"];
@@ -38,15 +40,51 @@ export function ProdutoForm({ ctx, catalogo, produto, onClose, onFeito }: { ctx:
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const set = (k: keyof FormProduto) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
-  const falta = validarProduto(f, !base);
+  // idiomas: lidos da Meta ao abrir (edição); base = como estão lá
+  const [idiomasBase, setIdiomasBase] = useState<IdiomaProduto[]>([]);
+  const [idiomas, setIdiomas] = useState<IdiomaProduto[]>([]);
+  const [lendoIdiomas, setLendoIdiomas] = useState(!!produto);
+  const [erroIdiomas, setErroIdiomas] = useState<string | null>(null);
+  const [aba, setAba] = useState<string | null>(null); // null = Padrão
+  const [escolher, setEscolher] = useState(false);
+  useEffect(() => {
+    if (!produto) return;
+    let vivo = true;
+    void lerIdiomas({ ...ctx, productId: produto.id }).then(
+      (r) => { if (!vivo) return; if (r.ok) { setIdiomasBase(r.items); setIdiomas(r.items); } else setErroIdiomas(r.error); },
+      () => { if (vivo) setErroIdiomas("Não deu para ler os idiomas agora."); },
+    ).finally(() => { if (vivo) setLendoIdiomas(false); });
+    return () => { vivo = false; };
+    // lê uma vez ao abrir o produto
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const mudaIdioma = (k: keyof IdiomaProduto) => (e: { target: { value: string } }) => setIdiomas((l) => l.map((i) => (i.codigo === aba ? { ...i, [k]: e.target.value } : i)));
+  const atual = idiomas.find((i) => i.codigo === aba);
+  const mudancas = mudancasIdiomas(idiomas, idiomasBase);
+  const temIdiomas = mudancas.salvar.length + mudancas.remover.length > 0;
+
+  const falta = validarProduto(f, !base) ?? validarIdiomas(idiomas);
   const params = paramsProduto(f, base ?? undefined);
-  const nada = !!base && !Object.keys(params).length;
+  const nada = !!base && !Object.keys(params).length && !temIdiomas;
 
   const salvar = async () => {
     setBusy(true); setErro(null);
     try {
-      const r = base ? await editarProduto({ ...ctx, productId: produto!.id, campos: params }) : await criarProduto({ ...ctx, campos: params });
-      if (!r.ok) { setErro(r.error); return; }
+      const soIdiomas = !!base && !Object.keys(params).length;
+      if (!soIdiomas) {
+        const r = base ? await editarProduto({ ...ctx, productId: produto!.id, campos: params }) : await criarProduto({ ...ctx, campos: params });
+        if (!r.ok) { setErro(r.error); return; }
+      }
+      if (temIdiomas) {
+        const codigo = base ? base.codigo : String(params.retailer_id);
+        const r = await salvarIdiomas({ ...ctx, codigo, ...mudancas });
+        if (!r.ok) {
+          if (soIdiomas) { setErro(r.error); return; }
+          // o produto já foi gravado: fecha para não criar de novo
+          toast.error(`Produto salvo, mas os idiomas não: ${r.error}`);
+          onFeito(); onClose(); return;
+        }
+      }
       toast.success(base ? "Produto atualizado" : `Produto criado em ${catalogo}`);
       onFeito(); onClose();
     } catch {
@@ -90,16 +128,35 @@ export function ProdutoForm({ ctx, catalogo, produto, onClose, onFeito }: { ctx:
           </Campo>
         </Secao>
 
-        {/* Idiomas: só visual (INDISPONÍVEL); nada é lido nem salvo */}
-        <Secao titulo="Idiomas" extra={<SeloIndisponivel />}>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex h-8 items-center rounded-md border border-input bg-accent px-3 text-sm font-medium">Padrão</span>
-            <Dica text={INDISPONIVEL}>
-              <span tabIndex={0} className="inline-flex">
-                <button type="button" disabled aria-disabled className="inline-flex h-8 cursor-not-allowed items-center gap-1.5 rounded-md border border-input px-3 text-sm font-medium opacity-50"><IconPlus className="size-4" />Idioma</button>
+        {/* Idiomas: versões do produto no catálogo da Meta (Localized Catalog); Padrão = os campos acima */}
+        <Secao titulo="Idiomas">
+          <div role="tablist" aria-label="Idiomas" className="flex flex-wrap items-center gap-2">
+            <button type="button" role="tab" aria-selected={aba === null} onClick={() => setAba(null)} className={cn(aba === null && "bg-accent", "inline-flex h-8 items-center rounded-md border border-input px-3 text-sm font-medium hover:bg-accent")}>Padrão</button>
+            {idiomas.map((i) => (
+              <span key={i.codigo} className={cn(aba === i.codigo && "bg-accent", "inline-flex h-8 items-center rounded-md border border-input text-sm font-medium")}>
+                <button type="button" role="tab" aria-selected={aba === i.codigo} onClick={() => setAba(i.codigo)} className="h-full pr-1 pl-3">{nomeIdioma(i.codigo)}</button>
+                <button type="button" aria-label={`Remover ${nomeIdioma(i.codigo)}`} onClick={() => { setIdiomas((l) => l.filter((x) => x.codigo !== i.codigo)); if (aba === i.codigo) setAba(null); }} className="grid size-7 place-items-center rounded-md hover:bg-accent"><IconX className="size-3.5" /></button>
               </span>
-            </Dica>
+            ))}
+            {escolher ? (
+              <Select aria-label="Escolher idioma" className={cn(campo, "h-8 w-56")} value="" onChange={(e) => { const c = e.target.value; if (!c) return; setIdiomas((l) => [...l, idiomaVazio(c)]); setAba(c); setEscolher(false); }}>
+                <option value="">Escolha o idioma</option>
+                {IDIOMAS.filter(([c]) => !idiomas.some((i) => i.codigo === c)).map(([c, l]) => <option key={c} value={c}>{l}</option>)}
+              </Select>
+            ) : (
+              <button type="button" disabled={lendoIdiomas} onClick={() => setEscolher(true)} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-input px-3 text-sm font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"><IconPlus className="size-4" />Idioma</button>
+            )}
           </div>
+          {lendoIdiomas && <p className="text-xs text-muted-foreground">Lendo idiomas no Facebook</p>}
+          {erroIdiomas && <p role="alert" className="text-xs text-destructive">{erroIdiomas}</p>}
+          {atual && (
+            <div className="flex flex-col gap-4">
+              <Campo rotulo={`Título em ${nomeIdioma(atual.codigo)}`}><input value={atual.titulo} maxLength={200} onChange={mudaIdioma("titulo")} placeholder={f.nome} className={campo} /></Campo>
+              <Campo rotulo="Link da página"><input value={atual.link} onChange={mudaIdioma("link")} placeholder="https://" className={campo} /></Campo>
+              <Campo rotulo="Descrição"><textarea value={atual.descricao} maxLength={9999} onChange={mudaIdioma("descricao")} rows={3} className={cn(campo, "h-auto py-2")} /></Campo>
+              <Campo rotulo="Marca" dica="Preço e estoque não mudam por idioma (a Meta só aceita isso por país)."><input value={atual.marca} maxLength={100} onChange={mudaIdioma("marca")} className={campo} /></Campo>
+            </div>
+          )}
         </Secao>
 
         <Secao titulo="Mais">

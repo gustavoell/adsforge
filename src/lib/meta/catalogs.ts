@@ -4,6 +4,7 @@ import { admin } from "@/lib/supabase/admin";
 import { appSecretOf } from "./app-secret";
 import type { Catalogo } from "./catalog-rules";
 import { graph, graphPaged, MetaError } from "./client";
+import { erroNosso } from "./erros";
 
 export const MAX_BMS = 30; // shortcut: uma chamada de catálogos por BM; acima disso, filtre por BM na Meta
 
@@ -130,4 +131,60 @@ export async function createProduct(a: ConnAuth, catalogId: string, campos: Reco
 }
 export async function createProductSet(a: ConnAuth, catalogId: string, name: string, filter: unknown): Promise<string> {
   return (await escrever(a, `${catalogId}/product_sets`, "POST", { name, filter })).id ?? "";
+}
+
+// ---- versões do produto por idioma (Localized Catalog) ----
+// leitura: GET /{item_id}/override_details?type=language
+// https://developers.facebook.com/documentation/ads-commerce/catalog/localized-catalog/localized-catalog-setup/overrides-api
+// escrita: POST /{catalog_id}/localized_items_batch (item_type PRODUCT_ITEM, localization LANGUAGE)
+// https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/product-catalog/localized_items_batch
+
+export type IdiomaProduto = { codigo: string; titulo: string; descricao: string; link: string; marca: string };
+type ValoresIdioma = Record<string, unknown> | { name?: string; value?: unknown }[];
+type RawOverride = { type?: string; key?: string; values?: ValoresIdioma };
+
+// a doc mostra values como objeto e, na tabela, como lista de {name, value}; aceita os dois
+function valoresDe(v: ValoresIdioma | undefined): Record<string, unknown> {
+  if (Array.isArray(v)) return Object.fromEntries(v.filter((x) => x?.name).map((x) => [x.name as string, x.value]));
+  return v ?? {};
+}
+const texto = (...vs: unknown[]) => String(vs.find((v) => typeof v === "string" && v) ?? "");
+
+export async function readProductLanguages(a: ConnAuth, productId: string): Promise<IdiomaProduto[]> {
+  const r = await graph<{ data?: RawOverride[]; override_details?: RawOverride[] }>(a.token, `${productId}/override_details`, { params: { type: "language" }, appSecret: a.appSecret });
+  return (r.data ?? r.override_details ?? [])
+    .filter((o) => o.key && (o.type ?? "language").toLowerCase() === "language")
+    .map((o) => {
+      const v = valoresDe(o.values);
+      // a leitura devolve name/url (campos do item); a escrita usa title/link (campos do feed)
+      return { codigo: o.key!, titulo: texto(v.title, v.name), descricao: texto(v.description), link: texto(v.link, v.url), marca: texto(v.brand) };
+    });
+}
+
+type ResultadoLote = { handles?: string[]; validation_status?: { retailer_id?: string; errors?: { message?: string }[] }[] };
+
+// salvar = UPDATE só com os campos preenchidos; remover = DELETE (só o id), como manda a doc
+export function pedidosIdiomas(retailerId: string, salvar: IdiomaProduto[], remover: string[]) {
+  const loc = (codigo: string) => ({ type: "LANGUAGE", value: codigo });
+  return [
+    ...salvar.map((i) => {
+      const data: Record<string, string> = { id: retailerId };
+      if (i.titulo.trim()) data.title = i.titulo.trim();
+      if (i.descricao.trim()) data.description = i.descricao.trim();
+      if (i.link.trim()) data.link = i.link.trim();
+      if (i.marca.trim()) data.brand = i.marca.trim();
+      return { method: "UPDATE", data, localization: loc(i.codigo) };
+    }),
+    ...remover.map((codigo) => ({ method: "DELETE", data: { id: retailerId }, localization: loc(codigo) })),
+  ];
+}
+
+// shortcut: a Meta processa o lote em segundo plano e não consultamos /check_batch_request_status; erros de validação voltam já aqui
+export async function saveProductLanguages(a: ConnAuth, catalogId: string, retailerId: string, salvar: IdiomaProduto[], remover: string[]): Promise<void> {
+  const requests = pedidosIdiomas(retailerId, salvar, remover);
+  if (!requests.length) return;
+  const r = await graph<ResultadoLote>(a.token, `${catalogId}/localized_items_batch`, { method: "POST", params: { item_type: "PRODUCT_ITEM", requests }, appSecret: a.appSecret });
+  const erros = (r.validation_status ?? []).flatMap((s) => s.errors ?? []);
+  if (erros.length) throw erroNosso("invalid", "O Facebook recusou a versão em outro idioma. Confira o link e os textos de cada idioma.");
+  if (!r.handles?.length) throw erroNosso("unknown", "O Facebook não aceitou as versões em outros idiomas. Tente de novo.");
 }

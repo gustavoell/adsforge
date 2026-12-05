@@ -1,4 +1,5 @@
 // Regras puras do detalhe do catálogo (sem rede): situação e estoque do produto, preço, estados da lista, textos e formulário.
+import type { IdiomaProduto } from "@/lib/meta/catalogs";
 
 export type SituacaoProduto = "approved" | "rejected" | "pending" | "outdated" | "no_review";
 export type Variante = "success" | "destructive" | "muted" | "warning";
@@ -139,4 +140,32 @@ export function formDeProduto(p: { name?: string; url?: string; description?: st
 export function filtroConjunto(produtos: { retailer_id?: string }[]): { filter: { retailer_id: { is_any: string[] } }; semCodigo: number } {
   const ids = [...new Set(produtos.map((p) => p.retailer_id?.trim()).filter(Boolean) as string[])];
   return { filter: { retailer_id: { is_any: ids } }, semCodigo: produtos.filter((p) => !p.retailer_id?.trim()).length };
+}
+
+// idiomas do Localized Catalog da Meta (formato da doc: en_XX, fr_XX, es_XX; regionais como pt_BR)
+// shortcut: lista fixa dos mais usados; um código lido da Meta fora dela aparece pelo próprio código
+export const IDIOMAS: [string, string][] = [
+  ["en_XX", "Inglês"], ["es_XX", "Espanhol"], ["fr_XX", "Francês"], ["de_XX", "Alemão"], ["it_XX", "Italiano"], ["pt_XX", "Português"],
+  ["pt_BR", "Português (Brasil)"], ["pt_PT", "Português (Portugal)"], ["en_US", "Inglês (EUA)"], ["en_GB", "Inglês (Reino Unido)"], ["es_ES", "Espanhol (Espanha)"],
+  ["es_LA", "Espanhol (América Latina)"], ["fr_CA", "Francês (Canadá)"], ["nl_XX", "Holandês"], ["pl_XX", "Polonês"], ["ro_XX", "Romeno"], ["ru_XX", "Russo"],
+  ["tr_XX", "Turco"], ["ar_XX", "Árabe"], ["ja_XX", "Japonês"], ["ko_XX", "Coreano"], ["zh_CN", "Chinês (simplificado)"], ["zh_TW", "Chinês (tradicional)"],
+];
+export const nomeIdioma = (codigo: string) => IDIOMAS.find(([c]) => c === codigo)?.[1] ?? codigo;
+export const idiomaVazio = (codigo: string): IdiomaProduto => ({ codigo, titulo: "", descricao: "", link: "", marca: "" });
+
+const igualIdioma = (a: IdiomaProduto, b: IdiomaProduto) => (["titulo", "descricao", "link", "marca"] as const).every((k) => a[k].trim() === b[k].trim());
+// o que mudou em relação ao lido da Meta: novos ou alterados vão em salvar; os que sumiram, em remover
+export function mudancasIdiomas(atual: IdiomaProduto[], base: IdiomaProduto[]): { salvar: IdiomaProduto[]; remover: string[] } {
+  return {
+    salvar: atual.filter((i) => { const b = base.find((x) => x.codigo === i.codigo); return !b || !igualIdioma(i, b); }),
+    remover: base.filter((b) => !atual.some((i) => i.codigo === b.codigo)).map((b) => b.codigo),
+  };
+}
+
+// null = ok
+export function validarIdiomas(lista: IdiomaProduto[]): string | null {
+  const vazio = lista.find((i) => ![i.titulo, i.descricao, i.link, i.marca].some((v) => v.trim()));
+  if (vazio) return `Preencha ao menos um campo em ${nomeIdioma(vazio.codigo)}`;
+  if (lista.some((i) => i.link.trim() && !httpOk(i.link))) return "Use links que começam com http:// ou https://";
+  return null;
 }

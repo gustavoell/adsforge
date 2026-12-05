@@ -15,7 +15,7 @@ const ABAS = [
   { id: "equipe", href: "/configuracoes?aba=equipe", label: "Equipe", icon: IconUsers, dono: true },
   { id: "notificacoes", href: "/configuracoes?aba=notificacoes", label: "Notificações", icon: IconBell },
   { id: "automacao", href: "/configuracoes/automacao", label: "Automação", icon: IconShieldCheck, off: true },
-  { id: "integracoes", href: "/configuracoes/integracoes", label: "Integrações/MCP", icon: IconPlugConnected, off: true },
+  { id: "integracoes", href: "/configuracoes/integracoes", label: "Integrações/MCP", icon: IconPlugConnected },
 ];
 
 // aba ativa: a subpasta (planos fica no Financeiro) ou, na raiz, o ?aba= com o mesmo recuo da página (Conta)

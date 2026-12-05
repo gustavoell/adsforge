@@ -15,7 +15,8 @@ import {
 } from "@/components/icons/tabler";
 import { IconPlugConnected } from "@/components/icons/tabler-ajuda";
 import { IconShieldCheck } from "@/components/icons/tabler-conexoes";
-import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
+import { INDISPONIVEL } from "@/components/indisponivel";
+import { historicoMensal } from "@/app/(app)/configuracoes/pagamento/historico";
 import { relativeTime } from "@/lib/fila";
 import { createClient } from "@/lib/supabase/browser";
 import { cn } from "@/lib/utils";
@@ -112,21 +113,49 @@ export function TokensExpirados({ n }: { n: number }) {
   );
 }
 
-// pílula do plano da referência: só visual (plano e cobrança não se aplicam ao AdsForge)
+// uso real do mês: anúncios criados pelo AdsForge desde o dia 1 (São Paulo), pela mesma conta do Histórico de Uso; null até chegar
+function useUsoDoMes() {
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    void createClient().rpc("created_per_day", { p_days: 31 }).eq("level", "ad")
+      .then(({ data, error }) => { if (vivo && !error) setN(historicoMensal((data ?? []) as { day: string; level: string; n: number }[]).at(-1)!.n); });
+    return () => { vivo = false; };
+  }, []);
+  return n;
+}
+const anuncios = (n: number | null) => (n === null ? "—" : `${n.toLocaleString("pt-BR")} ${n === 1 ? "anúncio" : "anúncios"}`);
+
+// pílula do plano da referência: o AdsForge não tem plano nem limite, então mostra o uso do mês e leva ao Histórico de Uso
 export function UsagePill() {
+  const n = useUsoDoMes();
   return (
-    <Dica side="bottom" text={<div className="space-y-0.5"><p>{INDISPONIVEL}</p><p className="text-muted-foreground">Plano e cobrança não se aplicam ao AdsForge</p></div>}>
-      <span role="link" aria-disabled="true" tabIndex={0} className="flex h-[27px] cursor-not-allowed items-center gap-2 rounded-[10px] border border-border bg-muted/40 px-2.5 opacity-60">
+    <Dica side="bottom" text={<div className="space-y-0.5"><p>{anuncios(n)} criados este mês</p><p className="text-muted-foreground">Sem limite de plano · ver Histórico de Uso</p></div>}>
+      <Link href="/configuracoes/pagamento" aria-label={`Uso do mês: ${anuncios(n)} criados`} className="flex h-[27px] items-center gap-2 rounded-[10px] border border-border bg-muted/40 px-2.5 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary">
         <IconChartPie className="size-3.5 shrink-0 text-primary" />
-        <span className="hidden items-center gap-1.5 sm:flex">
-          <span className="flex flex-col gap-0.5">
-            <span className="block h-1.5 w-16 overflow-hidden rounded-full bg-muted-foreground/20" />
-            <span className="text-center text-[9px] leading-none text-muted-foreground">Plano</span>
-          </span>
-          <SeloIndisponivel />
+        <span className="hidden flex-col items-center gap-0.5 sm:flex">
+          <span className="text-[11px] leading-none font-semibold tabular-nums">{n === null ? "—" : n.toLocaleString("pt-BR")}</span>
+          <span className="text-center text-[9px] leading-none text-muted-foreground">Anúncios no mês</span>
         </span>
-      </span>
+      </Link>
     </Dica>
+  );
+}
+
+// item "Uso do plano" do menu do usuário: monta ao abrir o menu, então lê o número na hora
+function UsoNoMenu() {
+  const n = useUsoDoMes();
+  return (
+    <Menu.LinkItem closeOnClick render={<Link href="/configuracoes/pagamento" />} className="flex cursor-pointer items-center justify-between rounded-[6px] px-3 py-2.5 outline-none data-[highlighted]:bg-accent">
+      <div className="flex min-w-0 items-center gap-2">
+        <IconChartPie className="size-4 shrink-0 text-muted-foreground" />
+        <div className="min-w-0"><span className="block text-sm text-foreground">Uso do mês</span><span className="block text-[11px] text-muted-foreground">{anuncios(n)} criados · sem limite</span></div>
+      </div>
+      <div className="relative ml-2 size-10 shrink-0">
+        <svg viewBox="0 0 36 36" className="size-10 -rotate-90" aria-hidden><circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeWidth="2.5" className={n ? "text-primary" : "text-muted/20"} /></svg>
+        <span className="absolute inset-0 flex items-center justify-center text-[9px] font-bold tabular-nums">{n === null ? "—" : n > 999 ? `${Math.floor(n / 1000)}k` : n}</span>
+      </div>
+    </Menu.LinkItem>
   );
 }
 
@@ -225,24 +254,12 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
               {link("/configuracoes?aba=conta", IconUserCircle, "Conta")}
               {role === "dono" && link("/configuracoes?aba=equipe", IconUsers, "Equipe")}
               {link("/configuracoes?aba=notificacoes", IconBell, "Notificações")}
-              {link("/configuracoes/integracoes", IconPlugConnected, "Integrações/MCP", true)}
+              {link("/configuracoes/integracoes", IconPlugConnected, "Integrações/MCP")}
               {link("/configuracoes/automacao", IconShieldCheck, "Automação", true)}
               {link("/conexoes", Facebook, "Perfis Facebook")}
             </Menu.Group>
             <Menu.Separator className={sep} />
-            {/* "Uso do plano" da referência: só visual, anel vazio */}
-            <div title={INDISPONIVEL} aria-disabled="true" className="cursor-not-allowed px-3 py-2.5 opacity-60">
-              <div className="flex items-center justify-between">
-                <div className="flex min-w-0 items-center gap-2">
-                  <IconChartPie className="size-4 shrink-0 text-muted-foreground" />
-                  <div className="min-w-0"><span className="block text-sm text-foreground">Uso do plano</span><SeloIndisponivel className="mt-0.5" /></div>
-                </div>
-                <div className="relative ml-2 size-10 shrink-0">
-                  <svg viewBox="0 0 36 36" className="size-10 -rotate-90" aria-hidden><circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-muted/20" /></svg>
-                  <span className="absolute inset-0 flex items-center justify-center text-[9px] font-bold">—</span>
-                </div>
-              </div>
-            </div>
+            <UsoNoMenu />
             <Menu.Separator className={sep} />
             <Menu.Item onClick={() => void sair()} className={cn(item, "text-[oklch(0.637_0.237_25.331)] data-[highlighted]:bg-red-500/10")}><IconLogout className={icone} />Sair</Menu.Item>
           </Menu.Popup>

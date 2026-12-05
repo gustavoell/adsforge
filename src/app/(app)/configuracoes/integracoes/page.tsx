@@ -1,66 +1,29 @@
 import type { Metadata } from "next";
-import { IconAlertTriangle, IconCopy, IconPlus } from "@/components/icons/tabler";
-import { IconKey } from "@/components/icons/tabler-dashboard";
-import { SeloIndisponivel } from "@/components/indisponivel";
-import { Button } from "@/components/ui/button";
-import { AvisoIndisponivel, Desligado } from "../indisponiveis";
-import { btn } from "../settings-card";
+import { connection } from "next/server";
+import { requireMember } from "@/lib/auth/require-member";
+import { env } from "@/lib/env";
+import { createClient } from "@/lib/supabase/server";
+import { IntegracoesView, type ChaveLinha } from "./integracoes-view";
 
 export const metadata: Metadata = { title: "Integrações/MCP" };
 
-const cartao = "flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground shadow-sm";
-// exemplo genérico, sem endereço real
-const EXEMPLO = `{
-  "mcpServers": {
-    "adsforge": {
-      "url": "…",
-      "headers": { "Authorization": "Bearer SUA_CHAVE" }
-    }
-  }
-}`;
+// tabela ainda não criada (migração 0022 pendente): PGRST205 (PostgREST) ou 42P01 (Postgres)
+const SEM_TABELA = new Set(["PGRST205", "42P01"]);
 
-// /settings/integrations da referência: o AdsForge não emite chaves para assistentes de IA, então só no visual
-export default function IntegracoesPage() {
-  return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 lg:px-8">
-      <AvisoIndisponivel motivo="O AdsForge não emite chaves de acesso para assistentes de IA." />
-
-      <section className={cartao}>
-        <div className="flex flex-row items-start justify-between gap-4 px-6">
-          <div className="grid gap-2">
-            <h2 className="flex items-center gap-2 leading-none font-semibold"><IconKey className="size-5 text-muted-foreground" />Chaves do assistente de IA<SeloIndisponivel /></h2>
-            <p className="text-sm text-muted-foreground">Chaves que deixam um assistente de IA operar a sua conta.</p>
-          </div>
-          <Desligado><Button className={btn} disabled aria-disabled>Nova chave <IconPlus className="size-4" /></Button></Desligado>
-        </div>
-        <div className="px-6">
-          <div role="note" className="mb-4 grid grid-cols-[calc(var(--spacing)*4)_1fr] items-start gap-x-3 rounded-lg border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-500">
-            <IconAlertTriangle className="size-4 translate-y-0.5" /><p>Recurso em teste: o funcionamento pode mudar.</p>
-          </div>
-          <div className="relative w-full overflow-x-auto">
-            <table className="w-full table-auto caption-bottom text-sm">
-              <thead className="[&_tr]:border-b">
-                <tr>{["Nome", "Permissão", "Status", "Último uso", "Expira"].map((h) => <th key={h} className="h-10 px-2 text-left align-middle font-medium whitespace-nowrap">{h}</th>)}<th className="h-10 px-2 text-right align-middle font-medium">Ações</th></tr>
-              </thead>
-              <tbody><tr><td colSpan={6} className="h-24 text-center text-muted-foreground">Nenhuma chave criada.</td></tr></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <section className={cartao}>
-        <div className="grid gap-2 px-6">
-          <h2 className="leading-none font-semibold">Como conectar</h2>
-          <p className="text-sm text-muted-foreground">Configuração do servidor MCP no seu assistente.</p>
-        </div>
-        <div className="space-y-3 px-6">
-          <p className="text-sm text-muted-foreground">Adicione um bloco como este em <code className="font-mono">mcpServers</code> do assistente.</p>
-          <div className="relative">
-            <pre className="rounded-md border bg-muted/50 p-3 text-xs break-words whitespace-pre-wrap">{EXEMPLO}</pre>
-            <Desligado className="absolute top-2 right-2"><Button variant="ghost" size="icon" disabled aria-disabled aria-label="Copiar configuração"><IconCopy className="size-4" /></Button></Desligado>
-          </div>
-        </div>
-      </section>
-    </div>
-  );
+// /settings/integrations da referência: chaves do AdsForge para assistentes de IA e o servidor MCP em /api/mcp
+export default async function IntegracoesPage() {
+  await connection(); // dados por requisição
+  const me = await requireMember();
+  const sb = await createClient(); // RLS: as suas chaves; o dono vê todas
+  const [{ data, error }, { data: membros }] = await Promise.all([
+    sb.from("api_keys").select("id,user_id,name,prefix,created_at,last_used_at,revoked_at").order("created_at", { ascending: false }),
+    sb.from("members").select("user_id,name"),
+  ]);
+  if (error && !SEM_TABELA.has(error.code)) console.error("integracoes:", error.message);
+  const nome = new Map((membros ?? []).map((m) => [m.user_id as string, m.name as string]));
+  const chaves: ChaveLinha[] = (data ?? []).map((k) => ({
+    id: k.id, nome: k.name, prefixo: k.prefix, criada: k.created_at, ultimoUso: k.last_used_at, revogada: !!k.revoked_at,
+    minha: k.user_id === me.userId, autor: k.user_id === me.userId ? null : (nome.get(k.user_id) ?? "Outro membro"),
+  }));
+  return <IntegracoesView chaves={chaves} url={`${env.APP_URL.replace(/\/+$/, "")}/api/mcp`} semMigracao={!!error && SEM_TABELA.has(error.code)} erro={!!error && !SEM_TABELA.has(error.code)} />;
 }

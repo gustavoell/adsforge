@@ -15,6 +15,7 @@ import { FazerLimpeza, VerificarSetup } from "./ferramentas";
 import { sincronizarConta, verificarSetup } from "./ferramentas-actions";
 import { moedaInteira } from "./gasto";
 import { baixarModeloApelidos, ImportarApelidos } from "./importar-apelidos";
+import { LiberarPermissao } from "./permissao";
 import { Select } from "@/components/app/select";
 import { IconAlertTriangle, IconBuildingStore, IconCurrencyDollar, IconDownload, IconFilter } from "@/components/icons/tabler";
 import { IconEdit } from "@/components/icons/tabler-campanhas";
@@ -80,6 +81,7 @@ export function ContasView({ rows, dono, limpezas }: { rows: ContaRow[]; dono: b
   const [progresso, setProgresso] = useState<{ feitas: number; total: number } | null>(null);
   const [setup, setSetup] = useState<ContaRow | null>(null);
   const [limpeza, setLimpeza] = useState<ContaRow | null>(null);
+  const [permissao, setPermissao] = useState<string[] | null>(null);
   const [syncing, startSync] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -142,8 +144,8 @@ export function ContasView({ rows, dono, limpezas }: { rows: ContaRow[]; dono: b
       <Button variant="outline" className={outline} disabled={!!progresso} onClick={() => void verificarMarcadas()}>
         <IconShieldCheck className="text-emerald-500" /> {progresso ? `Verificando ${progresso.feitas} de ${progresso.total}` : "Verificar setup das selecionadas"}
       </Button>
-      {/* exige escrita de acessos na Meta conta a conta; fica desligado até o dono decidir */}
-      {desligado(IconShieldCheck, "text-emerald-500", "Liberar permissão em massa")}
+      {/* escreve acessos na Meta conta a conta: só o dono */}
+      {dono && <Button variant="outline" className={outline} onClick={() => setPermissao([...sel])}><IconShieldCheck className="text-emerald-500" /> Liberar permissão em massa</Button>}
       {dono && <>
         <Button variant="outline" className={outline} disabled={syncing} onClick={() => emMassa({ archived: tab !== "arquivadas" })}><IconArchive /> {tab === "arquivadas" ? "Desarquivar selecionadas" : "Arquivar selecionadas"}</Button>
         {/* só no AdsForge (decisão do dono): origem das contas */}
@@ -309,6 +311,7 @@ export function ContasView({ rows, dono, limpezas }: { rows: ContaRow[]; dono: b
       <DetalhesConta conta={detalhe} onClose={() => setDetalhe(null)} />
       <VerificarSetup conta={setup} onClose={() => setSetup(null)} />
       {dono && <FazerLimpeza conta={limpeza} onClose={() => setLimpeza(null)} />}
+      {dono && <LiberarPermissao ids={permissao} onClose={() => setPermissao(null)} />}
     </div>
   );
 }

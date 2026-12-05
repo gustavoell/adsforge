@@ -5,11 +5,11 @@ import { toast } from "sonner";
 import { Modal } from "@/components/app/modal";
 import { IconUser } from "@/components/icons/tabler";
 import { IconShield } from "@/components/icons/tabler-configuracoes";
-import { INDISPONIVEL } from "@/components/indisponivel";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/browser";
 import { cn } from "@/lib/utils";
 import { salvarNome } from "./actions";
+import { SessoesModal } from "./sessoes-modal";
 import { btn, rotulo, SettingsCard } from "./settings-card";
 import { validarEmail, validarSenha } from "./validar";
 
@@ -19,11 +19,11 @@ const campo = "h-9 w-full min-w-0 rounded-md border border-input bg-transparent 
 const Campo = ({ id, label, ...p }: { id: string; label: string } & ComponentProps<"input">) => (
   <div className="space-y-2"><label htmlFor={id} className={rotulo}>{label}</label><input id={id} className={campo} {...p} /></div>
 );
-const Linha = ({ titulo, texto, apagada, children }: { titulo: string; texto: string; apagada?: boolean; children: ReactNode }) => (
-  <div className={cn("flex items-center justify-between", apagada && "opacity-60")}>
+const Linha = ({ titulo, texto, children }: { titulo: string; texto: string; children: ReactNode }) => (
+  <div className="flex items-center justify-between">
     <div className="space-y-0.5">
-      <p className={cn(rotulo, apagada && "text-muted-foreground")}>{titulo}</p>
-      <p className={cn("text-sm text-muted-foreground", apagada && "text-muted-foreground/70")}>{texto}</p>
+      <p className={rotulo}>{titulo}</p>
+      <p className="text-sm text-muted-foreground">{texto}</p>
     </div>
     {children}
   </div>
@@ -32,7 +32,7 @@ const Sep = () => <div className="h-px w-full shrink-0 bg-border" />;
 const Msg = ({ m }: { m: { ok: boolean; text: string } | null }) =>
   m && <p role={m.ok ? "status" : "alert"} className={cn("text-[13px]", m.ok ? "text-emerald-400" : "text-destructive")}>{m.text}</p>;
 
-type Janela = "senha" | "email" | "sair" | null;
+type Janela = "senha" | "email" | "sair" | "sessoes" | null;
 
 // children: os cartões que a referência põe entre Perfil e Segurança (Moeda, Fuso, Imagem, avisos, Drive, Suporte)
 export function Conta({ name, email, children }: { name: string; email: string; children?: ReactNode }) {
@@ -113,8 +113,7 @@ export function Conta({ name, email, children }: { name: string; email: string; 
         <Sep />
         <Linha titulo="Sair de Todos os Dispositivos" texto="Encerra todas as sessões ativas em outros dispositivos e navegadores. Sua sessão atual permanece ativa."><Button variant="outline" className={btn} onClick={() => abrir("sair")}>Sair de Todos os Dispositivos</Button></Linha>
         <Sep />
-        {/* a referência mostra a linha apagada, com o botão desabilitado */}
-        <Linha apagada titulo="Sessões Ativas" texto="Gerencie os dispositivos conectados à sua conta"><span title={INDISPONIVEL} className="cursor-not-allowed"><Button variant="outline" className={btn} disabled aria-disabled>Ver Sessões</Button></span></Linha>
+        <Linha titulo="Sessões Ativas" texto="Gerencie os dispositivos conectados à sua conta"><Button variant="outline" className={btn} onClick={() => setJanela("sessoes")}>Ver Sessões</Button></Linha>
       </SettingsCard>
 
       <Modal bare open={janela === "senha"} onClose={fechar} title="Alterar Senha" semCancelar className="sm:max-w-[425px]" finishLabel="Alterar" onFinish={() => void trocarSenha()} busy={busy === "senha"} error={erro}>
@@ -138,6 +137,8 @@ export function Conta({ name, email, children }: { name: string; email: string; 
       <Modal bare open={janela === "sair"} onClose={fechar} title="Encerrar todas as outras sessões?" alerta className="sm:max-w-lg" finishLabel="Encerrar Sessões" onFinish={() => void sairOutros()} busy={busy === "sair"}>
         <p className="-mt-2 text-sm text-muted-foreground">Todos os dispositivos e navegadores conectados à sua conta serão desconectados. Sua sessão atual permanece ativa.</p>
       </Modal>
+
+      <SessoesModal open={janela === "sessoes"} onClose={fechar} />
     </div>
   );
 }

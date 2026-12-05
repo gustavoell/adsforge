@@ -5,8 +5,11 @@ import { requireMember } from "@/lib/auth/require-member";
 import { mensagemCatalogo, validarNomeCatalogo } from "@/lib/meta/catalog-rules";
 import {
   connectionAuth, createCatalog, createProduct, createProductSet, deleteCatalog, deleteProduct, deleteProductSet, listBusinesses, listProductFeeds,
-  listProducts, listProductSets, readCatalog, readProduct, renameCatalog, updateProduct, type ConnAuth, type FonteMeta, type ProdutoMeta,
+  listProducts, listProductSets, readCatalog, readProduct, readProductLanguages, renameCatalog, saveProductLanguages, updateProduct, type ConnAuth,
+  type FonteMeta, type IdiomaProduto, type ProdutoMeta,
 } from "@/lib/meta/catalogs";
+import { MetaError } from "@/lib/meta/client";
+import { mensagemMeta } from "@/lib/meta/erros";
 import { filtroConjunto, formDeProduto, paramsProduto, situacaoProduto, SITUACOES, type SituacaoProduto } from "./detalhe-logica";
 
 export type ResultadoCatalogo = { ok: true; id: string } | { ok: false; error: string };
@@ -54,13 +57,13 @@ async function contexto(input: unknown, escrita: boolean): Promise<Ctx | string>
 }
 
 // registra e traduz o erro da Meta
-async function rodar<T>(acao: string, alvo: string, detail: Record<string, unknown>, fn: () => Promise<T>): Promise<{ ok: true; v: T } | { ok: false; error: string }> {
+async function rodar<T>(acao: string, alvo: string, detail: Record<string, unknown>, fn: () => Promise<T>, traduz = mensagemCatalogo): Promise<{ ok: true; v: T } | { ok: false; error: string }> {
   try {
     const v = await fn();
     await logActivity({ action: acao, targetType: "catalog", targetId: alvo, result: "ok", detail });
     return { ok: true, v };
   } catch (e) {
-    const error = mensagemCatalogo(e);
+    const error = traduz(e);
     await logActivity({ action: acao, targetType: "catalog", targetId: alvo, result: "erro", detail: { ...detail, erro: error } });
     return { ok: false, error };
   }
@@ -215,4 +218,41 @@ export async function trocarCodigo(input: { connectionId: string; catalogId: str
   if (!novo.ok) return novo;
   return excluirProduto({ connectionId: input.connectionId, catalogId: c.catalogId, productId: input.productId })
     .then((r) => ({ ok: true as const, id: novo.v, antigoFicou: !r.ok }));
+}
+
+// ---- versões do produto em outros idiomas (lidas e gravadas na Meta) ----
+
+// erro da Meta em português; aqui "invalid" é dado do idioma, não token
+function erroIdioma(e: unknown): string {
+  if (!(e instanceof MetaError) || e.raw === undefined || e.kind === "auth" || e.kind === "permission") return mensagemCatalogo(e);
+  return e.kind === "invalid" ? "O Facebook recusou os dados do idioma. Confira o código do produto e os campos." : mensagemMeta(e);
+}
+
+export async function lerIdiomas(input: { connectionId: string; catalogId: string; productId: string }): Promise<Leitura<{ items: IdiomaProduto[] }>> {
+  const c = await contexto(input, false);
+  if (typeof c === "string") return falha(c);
+  if (!ID.safeParse(input.productId).success) return falha("Produto inválido.");
+  try {
+    return { ok: true, items: await readProductLanguages(c.a, input.productId) };
+  } catch (e) {
+    return falha(erroIdioma(e));
+  }
+}
+
+const Codigo = z.string().regex(/^[a-z]{2,3}_[A-Z]{2}$/);
+const Idioma = z.object({
+  codigo: Codigo, titulo: z.string().max(200), descricao: z.string().max(9999), link: z.union([z.literal(""), Url]), marca: z.string().max(100),
+}).strict().refine((i) => [i.titulo, i.descricao, i.link, i.marca].some((v) => v.trim()));
+
+// codigo = retailer_id do produto (a Meta casa o idioma pelo id do item)
+export async function salvarIdiomas(input: { connectionId: string; catalogId: string; codigo: string; salvar: IdiomaProduto[]; remover: string[] }): Promise<Simples> {
+  const c = await contexto(input, true);
+  if (typeof c === "string") return falha(c);
+  const p = z.object({ codigo: z.string().trim().min(1).max(100), salvar: z.array(Idioma).max(50), remover: z.array(Codigo).max(50) }).safeParse(input);
+  if (!p.success) return falha("Confira os idiomas: cada um precisa de ao menos um campo, e o link começa com http:// ou https://.");
+  const { codigo, salvar, remover } = p.data;
+  if (!salvar.length && !remover.length) return falha("Nada mudou");
+  const r = await rodar("catalogo.produto.idiomas", c.catalogId, { codigo, salvar: salvar.map((i) => i.codigo), remover },
+    () => saveProductLanguages(c.a, c.catalogId, codigo, salvar, remover), erroIdioma);
+  return r.ok ? { ok: true } : r;
 }

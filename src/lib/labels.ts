@@ -12,7 +12,7 @@ export const ACTIONS: Record<string, string> = {
   "conexao.renomear": "Perfil renomeado", "meta.exclusao_dados": "Pedido de exclusão de dados", "conta.importar_apelidos": "Apelidos importados", "conta.pixels": "Pixels lidos", "conta.sincronizar_criador": "Contas sincronizadas", "lote.reutilizar": "Lote reutilizado", "midia.excluir.storage": "Arquivo removido do armazenamento", "midia.pasta.criar": "Pasta criada", "midia.pasta.excluir": "Pasta excluída", "midia.pasta.mover": "Pasta movida", "midia.pasta.renomear": "Pasta renomeada", "midia.enviar": "Mídia enviada", "midia.excluir": "Mídia excluída", "midia.importar": "Mídia importada", "midia.mover": "Mídia movida", "midia.renomear": "Mídia renomeada", "pixel.compartilhar": "Pixel compartilhado",
   "preset.criar": "Preset criado", "preset.editar": "Preset editado", "preset.excluir": "Preset excluído",
   "lote.lixeira": "Lote movido para a lixeira", "lote.restaurar": "Lote restaurado", "publico.criar": "Público criado", "publico.editar": "Público editado", "publico.excluir": "Público excluído", "publico.duplicar": "Público duplicado",
-  "relatorio.gerar": "Relatório gerado", "relatorio.excluir": "Relatório excluído", "conta.preferencias": "Preferências salvas",
+  "relatorio.gerar": "Relatório gerado", "relatorio.excluir": "Relatório excluído", "conta.preferencias": "Preferências salvas", "conta.liberar_permissao": "Permissão liberada",
 };
 export const tipoLabel = (t: string | null) => (t ? TIPOS[t] ?? "Outro" : "—");
 // coluna Detalhe do Histórico: o JSON gravado pelo logActivity vira "Itens: 3 · Contas: 1"; chave sem rótulo aparece como está
@@ -41,7 +41,7 @@ export function detalheTexto(d: unknown): string {
 const FALHAS: Record<string, string> = {
   "conexao.sincronizar": "Falha ao sincronizar o perfil", "conta.sincronizar_criador": "Falha ao sincronizar as contas", "conta.pixels": "Falha ao ler os pixels",
   "lote.publicar": "Falha ao publicar o lote", "bulk.concluir": "Lote concluído com falhas", "midia.enviar": "Falha ao enviar a mídia", "midia.importar": "Falha ao importar a mídia",
-  "relatorio.gerar": "Falha ao gerar o relatório", "conta.preferencias": "Falha ao salvar as preferências",
+  "relatorio.gerar": "Falha ao gerar o relatório", "conta.preferencias": "Falha ao salvar as preferências", "conta.liberar_permissao": "Falha ao liberar a permissão",
 };
 export const actionLabel = (a: string, result?: string | null) => {
   const ok = ACTIONS[a] ?? (a.startsWith("midia.") ? "Ação de mídia" : "Outra ação");
