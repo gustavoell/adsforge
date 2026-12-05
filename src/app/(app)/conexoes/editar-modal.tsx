@@ -1,16 +1,18 @@
 "use client";
 import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { Modal } from "@/components/app/modal";
+import { Select } from "@/components/app/select";
 import { Button } from "@/components/ui/button";
 import { SeloIndisponivel } from "@/components/indisponivel";
 import { IconApps, IconDeviceFloppy, IconPlus, IconTrash, IconUser } from "@/components/icons/tabler";
 import { IconPencil } from "@/components/icons/tabler-campanhas";
-import { IconBrandFacebook, IconNetwork, IconShieldCheck, IconStarFilled } from "@/components/icons/tabler-conexoes";
+import { IconBrandFacebook, IconNetwork, IconShieldCheck, IconStarFilled, IconUserCog } from "@/components/icons/tabler-conexoes";
 import { IconKey } from "@/components/icons/tabler-dashboard";
 import { cn } from "@/lib/utils";
-import { atualizarToken, conectarPerfil, renomearConexao, validarCredenciais } from "./actions";
+import { atualizarToken, conectarPerfil, criarUsuarioSistema, listarBMsDoApp, renomearConexao, validarCredenciais } from "./actions";
 import { campo } from "./conectar-modal";
 import type { ConexaoRow } from "./conexoes-view";
 import { INDISPONIVEL, ProxyCards } from "./proxy";
@@ -148,6 +150,7 @@ export function EditarModal({ c, inicial = 0, onClose, onDone, onToken }: { c: C
                         </button>
                       </span>
                       {aviso && <p role="status" className="rounded-lg border border-success/30 bg-success/10 p-3 text-sm text-success">{aviso}</p>}
+                      {c.kind === "app" && <CriarSystemUser id={c.id} />}
                     </div>
                   </>
                 )}
@@ -201,5 +204,62 @@ export function AtualizarToken({ c, onClose, onDone }: { c: ConexaoRow | null; o
         </div>
       </div>
     </Modal>
+  );
+}
+
+// Criação assistida de System User (perfil com credencial de App): escolhe a BM, cria o usuário do sistema
+// Administrador, gera o token dele com o app deste perfil e cadastra como um perfil novo. O token nunca vem para cá.
+function CriarSystemUser({ id }: { id: string }) {
+  const router = useRouter();
+  const uid = useId();
+  const [bms, setBms] = useState<{ id: string; name: string }[] | null>(null);
+  const [bmId, setBmId] = useState("");
+  const [nome, setNome] = useState("AdsForge");
+  const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [busy, start] = useTransition();
+
+  const carregar = () => start(async () => {
+    setError(null); setAviso(null);
+    const r = await listarBMsDoApp({ id });
+    if (!r.ok) return setError(r.error);
+    if (!r.bms.length) return setError("Nenhuma BM encontrada para este perfil. O dono do token precisa ser administrador de uma BM.");
+    setBms(r.bms); setBmId(r.bms[0].id);
+  });
+  const criar = () => start(async () => {
+    setError(null); setAviso(null);
+    const r = await criarUsuarioSistema({ id, bmId, nome });
+    if (r.ok) setAviso(r.aviso); else setError(r.error);
+    router.refresh(); // o perfil novo pode ter sido salvo mesmo com aviso de sincronização
+  });
+
+  return (
+    <div className="space-y-3 rounded-lg border border-l-4 border-l-violet-500 bg-card p-3">
+      <div className="space-y-1">
+        <p className="flex items-center gap-2 text-sm font-medium"><IconUserCog className="size-4 text-violet-600 dark:text-violet-400" />Criação assistida de System User</p>
+        <p className="text-xs text-muted-foreground">Cria um usuário do sistema Administrador na BM escolhida, gera o token dele com o app deste perfil (sem ir ao Business Manager) e o adiciona como um perfil novo. O app precisa estar na BM escolhida e o dono deste token precisa ser administrador dela.</p>
+      </div>
+      {bms === null ? (
+        <Button variant="outline" size="sm" disabled={busy} onClick={carregar}><IconUserCog className="mr-1 size-3.5" />{busy ? "Buscando BMs..." : "Criar System User"}</Button>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label htmlFor={`${uid}-bm`} className={rotulo}>Business Manager</label>
+            <Select id={`${uid}-bm`} aria-label="Business Manager" className={campo} value={bmId} onChange={(e) => setBmId(e.target.value)} disabled={busy}>
+              {bms.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor={`${uid}-su`} className={rotulo}>Nome do usuário do sistema</label>
+            <input id={`${uid}-su`} value={nome} maxLength={80} onChange={(e) => setNome(e.target.value)} disabled={busy} className={campo} />
+          </div>
+          <div className="sm:col-span-2">
+            <Button size="sm" disabled={busy || !bmId || !nome.trim()} onClick={criar}><Check />{busy ? "Criando e sincronizando..." : "Criar e conectar"}</Button>
+          </div>
+        </div>
+      )}
+      {aviso && <p role="status" className="rounded-lg border border-success/30 bg-success/10 p-3 text-sm text-success">{aviso}</p>}
+      {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+    </div>
   );
 }

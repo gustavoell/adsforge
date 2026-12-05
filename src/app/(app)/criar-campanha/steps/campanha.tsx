@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { MAX_NAME_BYTES, renderName } from "@/lib/naming";
 import { bidOptions, coerceBid, currencySymbol } from "@/lib/bulk/wizard";
 import { cn } from "@/lib/utils";
-import { listExistingCampaigns, sincronizarContas, type ExistingCampaign } from "../actions";
+import { listarCatalogos, listarConjuntosProdutos, listExistingCampaigns, sincronizarContas, type ExistingCampaign } from "../actions";
+import { ListaBusca } from "./lista-busca";
 import type { Draft, StepProps } from "../types";
 import { AccountPicker, Busca, Caixa, caixa, gatilho, pill } from "./account-picker";
 import { Dica } from "@/components/dica";
@@ -20,15 +21,21 @@ import { Eyebrow, GerarButton, InfoTip, NomeCampo, num, Switch, useRealce } from
 // o editor do Nome mora em ui.tsx (o Nome do Anúncio usa o mesmo); o passo Conjuntos ainda o importa daqui
 export { NomeCampo };
 
-// ordem da janela da referência; null = "Em breve" (Tráfego continua disponível no AdsForge)
+// ordem da janela da referência
 const OBJETIVOS = [
   ["OUTCOME_AWARENESS", "Reconhecimento", IconEye],
   ["OUTCOME_TRAFFIC", "Tráfego", IconClick],
-  [null, "Engajamento", IconHeart],
+  ["OUTCOME_ENGAGEMENT", "Engajamento", IconHeart],
   ["OUTCOME_LEADS", "Leads", IconUsers],
-  [null, "Promoção de App", IconDeviceMobile],
+  ["OUTCOME_APP_PROMOTION", "Promoção de App", IconDeviceMobile],
   ["OUTCOME_SALES", "Vendas", IconShoppingCart],
 ] as const;
+// metas do Engajamento (destino ON_POST / ON_VIDEO no expand)
+const ENGAJAMENTO: [NonNullable<Draft["engagementGoal"]>, string, string][] = [
+  ["POST_ENGAGEMENT", "Engajamento com o anúncio", "Curtidas, comentários e compartilhamentos da publicação do anúncio."],
+  ["THRUPLAY", "Reproduções do vídeo (ThruPlay)", "Pessoas que assistem o vídeo até o fim ou por pelo menos 15 segundos. Só com criativos de vídeo."],
+];
+const CATALOGO_VAZIO = { id: "", name: "", productSetId: "", productSetName: "" };
 type Obj = NonNullable<(typeof OBJETIVOS)[number][0]>;
 type Bid = ReturnType<typeof bidOptions>[number];
 type Cat = NonNullable<Draft["specialAdCategories"]>[number];
@@ -43,8 +50,7 @@ const ANTIGAS: typeof CATEGORIAS = [["ONLINE_GAMBLING_AND_GAMING", "Jogos de aza
 // rótulos da referência, na ordem da grade
 const BID_UI: Record<Bid, string> = { LOWEST_COST_WITHOUT_CAP: "Volume mais alto", COST_CAP: "Meta de custo por resultado", LOWEST_COST_WITH_BID_CAP: "Limite de lance (bid cap)", LOWEST_COST_WITH_MIN_ROAS: "Meta de ROAS" };
 const BIDS = Object.keys(BID_UI) as Bid[];
-const soon = "inline-flex h-4 items-center rounded-full border border-transparent bg-muted px-1.5 text-[10px] font-medium text-muted-foreground";
-// linha de selos (Em breve, Requer criativos) 6px abaixo do título do cartão
+// linha de selos (Requer criativos) 6px abaixo do título do cartão
 const selos = "mt-1.5 flex flex-wrap items-center gap-1";
 // descrição 12/400 abaixo do título do cartão
 const desc = "mt-0.5 block text-xs font-normal text-muted-foreground";
@@ -98,6 +104,8 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
   const converte = !!lk.moedaMembro && accounts.some((a) => { const c = moedaConta(a.adAccountId); return !!c && c !== lk.moedaMembro; });
   const nivel = cfg.creativeLevel ?? "AD";
   const objective: Obj = cfg.objective ?? "OUTCOME_SALES";
+  const catalogo = cfg.catalog;
+  const soVideo = !!cfg.creatives?.length && cfg.creatives.every((id) => lk.media.find((m) => m.id === id)?.kind === "video");
   const bid = coerceBid(objective, cfg.bidStrategy ?? "LOWEST_COST_WITHOUT_CAP");
   const naming = cfg.naming ?? { campaign: "", adset: "", ad: "" };
   const [nom, setNom] = useState<{ level: Level; id: number; open: boolean }>({ level: "campaign", id: 0, open: false });
@@ -120,7 +128,8 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
   );
   const leads = objective === "OUTCOME_LEADS";
   // começa sem marcação, como na referência; a escolha fica guardada ao trocar de objetivo e de passo
-  const leadSite = ui.leadLocal === "site";
+  const leadForm = !!cfg.leadForm;
+  const leadSite = !leadForm && ui.leadLocal === "site";
   // país da categoria especial: desmarcar todas guarda o país e remarcar traz de volta (como na referência)
   const paisGuardado = useRef<string[] | undefined>(undefined);
   const temVariavel = /\{[^}]+\}/.test(naming.campaign);
@@ -140,7 +149,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
   // lance que o objetivo novo não aceita volta a "Volume mais alto" e o valor dele é apagado
   const setObjective = (o: Obj) => {
     const nb = coerceBid(o, bid);
-    set({ objective: o, bidStrategy: nb, ...(nb !== bid ? { roasGoal: undefined, ...(bid === "COST_CAP" || bid === "LOWEST_COST_WITH_BID_CAP" ? { bidAmount: undefined } : {}) } : {}) });
+    set({ objective: o, bidStrategy: nb, ...(o !== "OUTCOME_SALES" && catalogo ? { catalog: undefined } : {}), ...(nb !== bid ? { roasGoal: undefined, ...(bid === "COST_CAP" || bid === "LOWEST_COST_WITH_BID_CAP" ? { bidAmount: undefined } : {}) } : {}) });
   };
   // com campanha existente o campo mostra o nome dela (só leitura)
   const nome = ex ? ex.name : renderName(naming.campaign, previewVars(cfg, lk, "campaign", naming.seqStart ?? "1", naming.custom ?? {})).name;
@@ -163,7 +172,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
     if (!c) return set({ existingCampaign: undefined });
     const o = OBJETIVOS.find((x) => x[0] === c.objective)?.[0];
     if (!o) return;
-    set({ existingCampaign: { id: c.id, name: c.name, budgetMode: c.budgetMode, bidStrategy: c.budgetMode === "CBO" ? c.bidStrategy : undefined, lifetime: c.lifetime }, objective: o, bidStrategy: coerceBid(o, c.budgetMode === "CBO" && c.bidStrategy && bidOptions(o).includes(c.bidStrategy as Bid) ? (c.bidStrategy as Bid) : bid), budget: { ...budget, mode: c.budgetMode } });
+    set({ catalog: undefined, existingCampaign: { id: c.id, name: c.name, budgetMode: c.budgetMode, bidStrategy: c.budgetMode === "CBO" ? c.bidStrategy : undefined, lifetime: c.lifetime }, objective: o, bidStrategy: coerceBid(o, c.budgetMode === "CBO" && c.bidStrategy && bidOptions(o).includes(c.bidStrategy as Bid) ? (c.bidStrategy as Bid) : bid), budget: { ...budget, mode: c.budgetMode } });
   };
 
   return (
@@ -182,8 +191,35 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
               <p className="text-[11px] text-muted-foreground">Onde o lead será capturado. A escolha define o resto da configuração: formulário dentro do Facebook ou pixel e evento no seu site.</p>
               <div role="radiogroup" aria-labelledby="local-conversao" onKeyDown={setas} className="grid gap-2 pt-1 sm:grid-cols-2">
                 {/* "Em breve" ao lado do título: o cartão fica com a altura da referência */}
-                <OptCard tall on={false} disabled onClick={() => {}} icon={TextCursorInput} title={<>Formulário instantâneo<span className={cn(soon, "ml-2")}>Em breve</span></>}><span className={desc}>O lead preenche um formulário dentro do próprio Facebook, sem sair do anúncio.</span></OptCard>
-                <OptCard tall on={leadSite} tab={!leadSite} onClick={() => setUI({ leadLocal: "site" })} icon={Globe} title="Conversão no site"><span className={desc}>O anúncio leva ao seu site e a campanha otimiza por um evento do pixel, como Contato ou Lead.</span></OptCard>
+                <OptCard tall on={leadForm} tab={!leadSite && !leadForm} onClick={() => set({ leadForm: true })} icon={TextCursorInput} title="Formulário instantâneo"><span className={desc}>O lead preenche um formulário dentro do próprio Facebook, sem sair do anúncio.</span>{leadForm && <span className={desc}>Escolha o formulário de cada página no passo Anúncios.</span>}</OptCard>
+                <OptCard tall on={leadSite} tab={!leadSite && !leadForm} onClick={() => { set({ leadForm: undefined }); setUI({ leadLocal: "site" }); }} icon={Globe} title="Conversão no site"><span className={desc}>O anúncio leva ao seu site e a campanha otimiza por um evento do pixel, como Contato ou Lead.</span></OptCard>
+              </div>
+            </div>
+          )}
+          {objective === "OUTCOME_ENGAGEMENT" && (
+            <div className="space-y-1.5 rounded-[8px] border border-border p-3">
+              <p id="meta-engajamento" className="text-xs font-medium">Meta de desempenho</p>
+              <div role="radiogroup" aria-labelledby="meta-engajamento" onKeyDown={setas} className="grid gap-2 pt-1 sm:grid-cols-2">
+                {ENGAJAMENTO.map(([v, t, d]) => {
+                  const on = (cfg.engagementGoal ?? "POST_ENGAGEMENT") === v;
+                  const travado = v === "THRUPLAY" && !soVideo;
+                  return <OptCard key={v} tall on={on} disabled={travado && !on} onClick={() => set({ engagementGoal: v })} title={t}><span className={desc}>{d}</span></OptCard>;
+                })}
+              </div>
+              {cfg.engagementGoal === "THRUPLAY" && !soVideo && <p role="alert" className="text-[11px] text-destructive">ThruPlay só vale com criativos de vídeo; troque a meta ou os criativos.</p>}
+            </div>
+          )}
+          {objective === "OUTCOME_APP_PROMOTION" && (
+            <div className="space-y-2 rounded-[8px] border border-border p-3">
+              <p className="text-xs font-medium">App promovido (obrigatório)</p>
+              <p className="text-[11px] text-muted-foreground">O anúncio leva à loja do app e a campanha otimiza por instalações. O app precisa estar registrado na Meta e liberado para a conta de anúncio.</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label className="space-y-1 text-xs font-medium">ID do app na Meta
+                  <input inputMode="numeric" placeholder="123456789012345" value={cfg.app?.applicationId ?? ""} onChange={(e) => set({ app: { applicationId: e.target.value.replace(/\D/g, ""), storeUrl: cfg.app?.storeUrl ?? "" } })} className="block h-8 w-full rounded-[8px] border border-input bg-input/30 px-3 text-sm font-normal shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50" />
+                </label>
+                <label className="space-y-1 text-xs font-medium">Link da loja (Google Play ou App Store)
+                  <input type="url" placeholder="https://play.google.com/store/apps/details?id=..." value={cfg.app?.storeUrl ?? ""} onChange={(e) => set({ app: { applicationId: cfg.app?.applicationId ?? "", storeUrl: e.target.value.trim() } })} className="block h-8 w-full rounded-[8px] border border-input bg-input/30 px-3 text-sm font-normal shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50" />
+                </label>
               </div>
             </div>
           )}
@@ -245,12 +281,15 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
             {/* o "?" fica fora do título, como na referência: o nome do título não leva o texto da dica */}
             <div className="flex items-center gap-1"><Eyebrow>Tipo de Campanha</Eyebrow><InfoTip text="CBO (Orçamento de Campanha): o Facebook distribui o orçamento entre os conjuntos. ABO (Orçamento por Conjunto): você define o orçamento de cada conjunto. Catálogo: anúncios dinâmicos a partir do seu catálogo de produtos." label="Tipo de Campanha" /></div>
             <div role="radiogroup" aria-label="Tipo de campanha" onKeyDown={setas} className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              <OptCard tall on={mode === "CBO"} disabled={!!ex || semCriativo} locked={!!ex || semCriativo} onClick={() => set({ budget: { ...budget, mode: "CBO" } })} icon={IconFolder} title="CBO (Orçamento de Campanha)">{requer}</OptCard>
-              <OptCard tall on={mode === "ABO"} disabled={!!ex || semCriativo} locked={!!ex || semCriativo} onClick={() => set({ budget: { ...budget, mode: "ABO" } })} icon={IconLayoutGrid} title="ABO (Orçamento por Conjunto)">{requer}</OptCard>
-              <OptCard tall on={false} disabled locked={leads} onClick={() => {}} icon={IconPackage} title="Catálogo">
-                {leads ? <span className={desc}>Catálogo não está disponível em Leads: o anúncio de catálogo é montado a partir dos produtos e não tem onde encaixar o formulário instantâneo. Use Orçamento por campanha (CBO) ou por conjunto (ABO).</span> : <span className={selos}><span className={soon}>Em breve</span></span>}
+              <OptCard tall on={!catalogo && mode === "CBO"} disabled={!!ex || semCriativo} locked={!!ex || semCriativo} onClick={() => set({ catalog: undefined, budget: { ...budget, mode: "CBO" } })} icon={IconFolder} title="CBO (Orçamento de Campanha)">{requer}</OptCard>
+              <OptCard tall on={!catalogo && mode === "ABO"} disabled={!!ex || semCriativo} locked={!!ex || semCriativo} onClick={() => set({ catalog: undefined, budget: { ...budget, mode: "ABO" } })} icon={IconLayoutGrid} title="ABO (Orçamento por Conjunto)">{requer}</OptCard>
+              {/* catálogo: Vendas com orçamento de campanha; meta "Maximizar conversões" (o ROAS mínimo exige maximizar valor) */}
+              <OptCard tall on={!!catalogo} disabled={!!ex || objective !== "OUTCOME_SALES"} locked={leads || !!ex} onClick={() => set({ catalog: catalogo ?? CATALOGO_VAZIO, budget: { ...budget, mode: "CBO" }, performanceGoal: "CONVERSIONS", ...(bid === "LOWEST_COST_WITH_MIN_ROAS" ? { bidStrategy: "LOWEST_COST_WITHOUT_CAP" as const, roasGoal: undefined } : {}) })} icon={IconPackage} title="Catálogo">
+                {leads ? <span className={desc}>Catálogo não está disponível em Leads: o anúncio de catálogo é montado a partir dos produtos e não tem onde encaixar o formulário instantâneo. Use Orçamento por campanha (CBO) ou por conjunto (ABO).</span>
+                  : <span className={desc}>{objective === "OUTCOME_SALES" ? "Anúncios montados com os produtos de um conjunto do catálogo; dispensa criativos." : "Disponível só no objetivo Vendas."}</span>}
               </OptCard>
             </div>
+            {catalogo && <CatalogoPicker accountId={accounts[0]?.adAccountId} value={catalogo} onChange={(c) => set({ catalog: c })} />}
           </div>
 
           {/* a caixa e as notas abaixo da grade ficam 20px abaixo dela (a margem colapsa com o space-y-2) */}
@@ -258,7 +297,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
             <span className="flex items-center gap-1.5 text-xs font-medium"><ChartArrows className="size-4 text-primary" />Estratégia de Lance<InfoTip text="Define como o Facebook dá lances nos leilões de anúncios. Volume mais alto: máximo de resultados com o orçamento. Meta de custo por resultado: o custo médio por resultado fica próximo do valor informado. Limite de lance (bid cap): lance máximo por leilão. Meta de ROAS: retorno mínimo sobre o investimento, entre 0,001 e 1.000." label="Estratégia de Lance" /></span>
             {/* as 4 sempre à vista; as que o objetivo não aceita ficam apagadas */}
             <div role="radiogroup" aria-label="Estratégia de lance" onKeyDown={setas} className="grid gap-2 sm:grid-cols-2">
-              {BIDS.map((v) => <OptCard key={v} on={bid === v} disabled={bidLocked || !allowed.includes(v)} locked={bidLocked} title={BID_UI[v]} onClick={() => set({ bidStrategy: v, ...(v === "LOWEST_COST_WITH_MIN_ROAS" ? { performanceGoal: "VALUE" as const } : v === "COST_CAP" || v === "LOWEST_COST_WITH_BID_CAP" ? { performanceGoal: "CONVERSIONS" as const } : {}) })} />)}
+              {BIDS.map((v) => <OptCard key={v} on={bid === v} disabled={bidLocked || !allowed.includes(v) || (!!catalogo && v === "LOWEST_COST_WITH_MIN_ROAS")} locked={bidLocked} title={BID_UI[v]} onClick={() => set({ bidStrategy: v, ...(v === "LOWEST_COST_WITH_MIN_ROAS" ? { performanceGoal: "VALUE" as const } : v === "COST_CAP" || v === "LOWEST_COST_WITH_BID_CAP" ? { performanceGoal: "CONVERSIONS" as const } : {}) })} />)}
             </div>
             {objective === "OUTCOME_AWARENESS" && <p className="mt-5 text-[11px] text-muted-foreground">Reconhecimento usa apenas Volume mais alto. Meta de custo por resultado, limite de lance (bid cap) e meta de ROAS não se aplicam a este objetivo.</p>}
             {leads && <p className="mt-5 text-[11px] text-muted-foreground">Leads não usa meta de ROAS: ela mede retorno sobre compras, que campanha de captação de contato não gera. Volume mais alto, meta de custo por resultado e limite de lance (bid cap) continuam disponíveis.</p>}
@@ -344,16 +383,10 @@ function ObjectivePicker({ value, onChange, disabled }: { value: Obj; onChange: 
           <Dialog.Popup tabIndex={-1} className="fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[14px] border border-border bg-background p-6 shadow-lg outline-none transition-[opacity,scale] duration-200 ease-[ease] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
             <div className="flex items-center gap-1 pr-6">
               <Dialog.Title className="text-lg font-semibold leading-none">Selecione um objetivo</Dialog.Title>
-              <InfoTip open={dica} onOpenChange={setDica} label="Selecione um objetivo" text="Vendas: exibe anúncios para quem tem maior probabilidade de comprar. Reconhecimento: exibe seu anúncio para o maior número de pessoas. Tráfego: leva pessoas ao seu site. Leads: capta cadastros e contatos, otimizando por eventos do seu pixel no site. Os demais objetivos chegam nas próximas atualizações." />
+              <InfoTip open={dica} onOpenChange={setDica} label="Selecione um objetivo" text="Vendas: exibe anúncios para quem tem maior probabilidade de comprar. Reconhecimento: exibe seu anúncio para o maior número de pessoas. Tráfego: leva pessoas ao seu site. Engajamento: mais interações com o anúncio ou reproduções do vídeo. Leads: capta cadastros e contatos, por formulário instantâneo ou por eventos do seu pixel no site. Promoção de App: leva pessoas a instalar o seu app." />
             </div>
             <div role="radiogroup" aria-label="Objetivo" className="grid gap-3 py-4">
               {OBJETIVOS.map(([v, l, Icon]) => {
-                if (!v) return (
-                  <div key={l} role="radio" aria-checked={false} aria-disabled="true" className="flex cursor-not-allowed items-center gap-3 rounded-[10px] border border-border bg-muted/30 p-3 opacity-50">
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground/50"><Icon className="size-5" /></span>
-                    <span className="flex items-center gap-2 text-[16px] font-medium text-muted-foreground">{l}<span className={soon}>Em breve</span></span>
-                  </div>
-                );
                 const on = v === value;
                 // Dialog.Close: escolher já fecha a janela
                 return (
@@ -370,6 +403,46 @@ function ObjectivePicker({ value, onChange, disabled }: { value: Obj; onChange: 
         </Dialog.Portal>
       </Dialog.Root>
     </>
+  );
+}
+
+// catálogo e conjunto de produtos lidos na Meta pelo perfil da 1ª conta (o token fica no servidor), nas listas com busca do passo Conjuntos
+function CatalogoPicker({ accountId, value, onChange }: { accountId?: string; value: NonNullable<Draft["catalog"]>; onChange: (c: NonNullable<Draft["catalog"]>) => void }) {
+  const [cats, setCats] = useState<{ id: string; name: string; bm: string }[] | null>(null);
+  const [sets, setSets] = useState<{ id: string; name: string; products: number | null }[] | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  useEffect(() => {
+    if (!accountId) return;
+    let vivo = true;
+    void listarCatalogos(accountId).then((r) => { if (!vivo) return; if (r.ok) { setCats(r.catalogs); setErro(r.avisos[0] ?? null); } else setErro(r.error); });
+    return () => { vivo = false; };
+  }, [accountId]);
+  useEffect(() => {
+    if (!accountId || !value.id) return;
+    let vivo = true;
+    void listarConjuntosProdutos(accountId, value.id).then((r) => { if (!vivo) return; if (r.ok) setSets(r.sets); else setErro(r.error); });
+    return () => { vivo = false; };
+  }, [accountId, value.id]);
+  if (!accountId) return <p className="text-xs text-muted-foreground">Selecione uma conta de anúncio para escolher o catálogo.</p>;
+  return (
+    <div className="space-y-2 rounded-[10px] border border-border bg-card/50 p-3">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="space-y-1">
+          <span className="block text-xs font-medium">Catálogo *</span>
+          <ListaBusca label="Catálogo" value={value.id} placeholder={cats ? "Selecione o catálogo" : "Carregando catálogos…"} busca="Pesquisar por nome ou ID..." icon={IconPackage} iconClass="text-primary" vazio="Nenhum catálogo neste perfil"
+            grupos={[{ items: (cats ?? []).map((c) => ({ value: c.id, label: c.name, sub: `${c.bm} · ${c.id}` })) }]}
+            onChange={(id) => { setSets(null); onChange({ id, name: cats?.find((c) => c.id === id)?.name ?? id, productSetId: "", productSetName: "" }); }} />
+        </div>
+        <div className="space-y-1">
+          <span className="block text-xs font-medium">Conjunto de produtos *</span>
+          <ListaBusca label="Conjunto de produtos" value={value.productSetId} placeholder={!value.id ? "Escolha o catálogo antes" : sets ? "Selecione o conjunto" : "Carregando conjuntos…"} busca="Pesquisar por nome ou ID..." icon={IconLayoutGrid} iconClass="text-primary" vazio="Nenhum conjunto neste catálogo"
+            grupos={[{ items: (value.id ? sets ?? [] : []).map((s) => ({ value: s.id, label: s.name, sub: s.products === null ? s.id : `${s.products} produtos · ${s.id}` })) }]}
+            onChange={(id) => onChange({ ...value, productSetId: id, productSetName: sets?.find((s) => s.id === id)?.name ?? id })} />
+        </div>
+      </div>
+      <p className="text-[11px] text-muted-foreground">Os textos do passo Anúncios viram o modelo do anúncio (aceitam {"{{product.name}}"}, {"{{product.price}}"}…); imagem e link vêm de cada produto. Com várias contas, o perfil de cada uma precisa ter acesso a este catálogo.</p>
+      {erro && <p role="alert" className="text-xs text-destructive">{erro}</p>}
+    </div>
   );
 }
 

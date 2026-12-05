@@ -79,10 +79,11 @@ export type TokenInfo = { appId: string | null; userId: string | null; scopes: s
 
 // Lê o próprio token (debug_token): app que o emitiu, usuário, permissões e BMs liberadas.
 // Tenta com o proof do nosso app; se a Meta recusar (token de outro app), repete sem proof.
-export async function inspectToken(token: string, deps: { graph?: typeof graph } = {}): Promise<TokenInfo> {
+// deps.appSecret: segredo do app que emitiu o token, quando o temos (criação assistida de usuário do sistema)
+export async function inspectToken(token: string, deps: { graph?: typeof graph; appSecret?: string } = {}): Promise<TokenInfo> {
   const g = deps.graph ?? graph;
   const ler = (appSecret?: string) => g<DebugToken>(token, "debug_token", { params: { input_token: token }, appSecret });
-  const r = await ler().catch((e) => {
+  const r = await ler(deps.appSecret).catch((e) => {
     if (e instanceof MetaError && e.kind === "invalid") return ler("");
     throw e;
   });
@@ -97,25 +98,27 @@ const secretFor = (appId: string | null) => (appId && appId !== env.META_APP_ID 
 // Só o token: a BM e o usuário saem do próprio token; recusa se faltar permissão obrigatória; lança MetaError se algo falhar.
 export async function addSystemUser(
   token: string,
-  opts: { nome?: string } = {},
+  opts: { nome?: string; appSecret?: string; bmId?: string } = {},
   deps: { graph?: typeof graph; db?: Store; createdBy?: string | null } = {},
 ): Promise<Connection> {
   const g = deps.graph ?? graph;
-  const info = await inspectToken(token, { graph: g });
+  const info = await inspectToken(token, { graph: g, appSecret: opts.appSecret });
   const f = faltando(info.scopes);
   if (f.length) throw semPermissoes(f);
-  const appSecret = secretFor(info.appId);
+  const appSecret = opts.appSecret ?? secretFor(info.appId);
   // o nome do usuário do sistema vira o "Nome da conta do Facebook" (falhar aqui não impede o cadastro)
   const me = info.userId
     ? { id: info.userId, name: (await g<{ name?: string }>(token, "me", { params: { fields: "name" }, appSecret }).catch(() => null))?.name }
     : await g<{ id: string; name?: string }>(token, "me", { params: { fields: "id,name" }, appSecret });
-  const bmId = info.bmIds[0] ?? null;
+  const bmId = opts.bmId ?? info.bmIds[0] ?? null;
   const bmName = bmId ? (await g<{ name?: string }>(token, bmId, { params: { fields: "name" }, appSecret }).catch(() => ({}) as { name?: string })).name : undefined;
   const db = await getStore(deps.db);
   return upsertConnection(
     {
       kind: "system_user", name: opts.nome?.trim() || bmName || me.name || "Usuário do sistema", fbUserId: me.id, fbBusinessId: bmId, token,
       expiresAt: info.expiresAt, createdBy: deps.createdBy ?? null, appId: info.appId ?? undefined, fbName: me.name,
+      // criação assistida: guarda o segredo do app que emitiu o token, para o appsecret_proof das próximas chamadas
+      appSecret: opts.appSecret,
     },
     db,
   );
@@ -165,11 +168,14 @@ export async function refreshToken(connId: string, token: string, deps: { graph?
   if (!c) throw erroNosso("invalid", "Perfil não encontrado.");
   const outro = erroNosso("invalid", "Este token é de outro usuário. Para ele, use Adicionar mais Perfis.");
   if (c.kind === "system_user") {
-    const info = await inspectToken(token, { graph: g });
+    const segredo = c.app_secret_enc ? decrypt(c.app_secret_enc) : undefined;
+    const info = await inspectToken(token, { graph: g, appSecret: segredo });
     if (c.fb_user_id && info.userId && info.userId !== c.fb_user_id) throw outro;
     const f = faltando(info.scopes);
     if (f.length) throw semPermissoes(f);
-    await db.patchConnection(connId, { token_enc: encrypt(token), token_expires_at: info.expiresAt?.toISOString() ?? null, app_id: info.appId, status: "ok", last_error: null });
+    await db.patchConnection(connId, { token_enc: encrypt(token), token_expires_at: info.expiresAt?.toISOString() ?? null, app_id: info.appId, status: "ok", last_error: null,
+      // token de outro app: o segredo guardado não serve mais para o proof
+      ...(c.app_secret_enc && info.appId !== c.app_id ? { app_secret_enc: null } : {}) });
     return;
   }
   if (c.kind !== "app" || !c.app_secret_enc || !c.app_id) throw erroNosso("invalid", "Para renovar este perfil, entre de novo com o Facebook.");

@@ -52,7 +52,9 @@ const normalize = (c: Draft): Draft => ({
   // meta x lance: ROAS mínimo => valor; teto de custo/lance => conversões
   ...(c.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" && c.objective === "OUTCOME_SALES" ? { performanceGoal: "VALUE" as const } : {}),
   ...(c.performanceGoal === "VALUE" && (c.bidStrategy === "COST_CAP" || c.bidStrategy === "LOWEST_COST_WITH_BID_CAP") ? { performanceGoal: "CONVERSIONS" as const } : {}),
-  ...(c.performanceGoal === "VALUE" && c.objective !== "OUTCOME_SALES" ? { performanceGoal: "CONVERSIONS" as const } : {}),
+  ...(c.performanceGoal === "VALUE" && (c.objective !== "OUTCOME_SALES" || c.catalog) ? { performanceGoal: "CONVERSIONS" as const } : {}),
+  // catálogo só existe em Vendas, sem campanha existente
+  ...(c.catalog && (c.objective !== "OUTCOME_SALES" || c.existingCampaign) ? { catalog: undefined } : {}),
   // horários de veiculação só existem com orçamento total + término
   ...(c.schedule?.hours && (c.budget?.type !== "lifetime" || !c.schedule.end) ? { schedule: { ...c.schedule, hours: undefined } } : {}),
   // beneficiário/pagador (DSA) só existem com segmentação na UE; fora dela o cartão some e um valor incompleto travaria o schema
@@ -207,7 +209,7 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
   // hora atual no fuso de cada conta (início no passado / mínimo de 24 h)
   const agoras = (cfg.accounts ?? []).map((a) => agoraEm(now, cfg.schedule?.tz === "single" ? lk.fusoMembro : lk.accounts.find((x) => x.id === a.adAccountId)?.timezone));
   // como na referência, o passo 1 nunca trava: sem criativo quem fica apagado é o "Continuar" dos passos seguintes
-  const pendencias = step === 0 ? [] : !nCriativos ? [SEM_CRIATIVO] : stepIssues(step, cfg, !!ui.existingOn && !cfg.existingCampaign, agoras);
+  const pendencias = step === 0 ? [] : !nCriativos && !cfg.catalog ? [SEM_CRIATIVO] : stepIssues(step, cfg, !!ui.existingOn && !cfg.existingCampaign, agoras);
   // o plano recalculando não trava o "Criar Campanha" (a referência não muda o botão): a revisão espera por ele
   const issues = pendencias.length ? pendencias : last && preview && !preview.ok ? preview.errors : [];
   const issue = issues.length > 0;

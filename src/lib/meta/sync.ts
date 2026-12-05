@@ -8,7 +8,7 @@ import type { AccountRow, PageRow, Store } from "./store";
 export type SyncDeps = { graph: typeof graph; graphPaged: typeof graphPaged; db: Store };
 
 const ACCT_FIELDS = "name,currency,timezone_name,account_status,amount_spent,balance,funding_source_details,business{id,name}";
-const PAGE_FIELDS = "name,picture{url},instagram_business_account{id,username},tasks";
+const PAGE_FIELDS = "name,category,picture{url},instagram_business_account{id,username},tasks";
 const LIMIT = 100; // itens por página da Meta (o padrão é 25)
 
 type RawAcct = {
@@ -25,6 +25,7 @@ type RawAcct = {
 type RawPage = {
   id: string;
   name?: string;
+  category?: string;
   picture?: { data?: { url?: string } };
   instagram_business_account?: { id: string; username?: string };
   tasks?: string[];
@@ -112,6 +113,7 @@ export async function syncConnection(connectionId: string, deps: Partial<SyncDep
         ig_account_id: p.instagram_business_account?.id ?? null,
         ig_username: p.instagram_business_account?.username ?? null,
         can_advertise: p.tasks ? p.tasks.includes("ADVERTISE") : true,
+        category: p.category || null,
       });
     }
     // pixels em lote (?ids=, 50 contas por chamada); um id recusado derruba o lote, então esse lote cai para uma chamada por conta

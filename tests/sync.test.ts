@@ -49,13 +49,13 @@ describe("syncConnection", () => {
       "b1/owned_ad_accounts": [acct("act_1")],
       "b2/client_ad_accounts": [acct("act_2")],
       "act_1/adspixels": [{ id: "px1", name: "Pixel" }],
-      "me/accounts": [{ id: "p1", name: "Pag", tasks: ["ADVERTISE"], instagram_business_account: { id: "ig1", username: "iguser" }, picture: { data: { url: "u" } } }],
+      "me/accounts": [{ id: "p1", name: "Pag", category: "Shopping & Retail", tasks: ["ADVERTISE"], instagram_business_account: { id: "ig1", username: "iguser" }, picture: { data: { url: "u" } } }],
     });
     const r = await syncConnection("c1", deps);
     expect(r).toEqual({ accounts: 3, pages: 1, pixels: 1, incompleto: false });
     expect(saved.accounts.map((a) => a.fb_account_id).sort()).toEqual(["act_1", "act_2", "act_3"]);
     expect(saved.accounts[0]).toMatchObject({ status: "ativa", amount_spent: 1500 });
-    expect(saved.pages[0]).toMatchObject({ ig_username: "iguser", can_advertise: true });
+    expect(saved.pages[0]).toMatchObject({ ig_username: "iguser", can_advertise: true, category: "Shopping & Retail" });
     expect(db.patchConnection).toHaveBeenLastCalledWith("c1", expect.objectContaining({ status: "ok", last_error: null }));
     expect([...saved.missing].sort()).toEqual(["act_1", "act_2", "act_3"]);
   });
@@ -63,7 +63,7 @@ describe("syncConnection", () => {
   it("usuário do sistema lê só o que foi liberado a ele; a BM vem de cada conta", async () => {
     const { deps, saved } = setup({ "me/adaccounts": [acct("act_9", { business: { id: "b7", name: "BM Sete" } })], "me/accounts": [{ id: "p2", name: "P" }], "bm1/owned_ad_accounts": [acct("act_x")] }, "system_user");
     expect(await syncConnection("c1", deps)).toEqual({ accounts: 1, pages: 1, pixels: 0, incompleto: false });
-    expect(saved.pages[0]).toMatchObject({ can_advertise: true });
+    expect(saved.pages[0]).toMatchObject({ can_advertise: true, category: null });
     expect(saved.businesses).toEqual([{ fb_business_id: "b7", name: "BM Sete" }, { fb_business_id: "bm1", name: "BM" }]);
   });
 

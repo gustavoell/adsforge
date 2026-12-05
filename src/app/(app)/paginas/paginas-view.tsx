@@ -22,7 +22,7 @@ import { casaApta, casaStatus, STATUS_OPCOES } from "./logica";
 import { Tabela, type Coluna } from "./tabela";
 
 export type PaginaRow = {
-  id: string; fbId: string; name: string; picture: string | null; canAdvertise: boolean; ig: string | null;
+  id: string; fbId: string; name: string; picture: string | null; canAdvertise: boolean; ig: string | null; category: string | null;
   connectionId: string; connection: string; access: "BM" | "Perfil";
 };
 
@@ -211,6 +211,7 @@ export function PaginasView({ rows, perfis, contas, dono }: { rows: PaginaRow[];
         )
         : <span className={`${selo} border-amber-500/20 bg-amber-500/10 text-amber-500`}><IconShieldLock className="size-3" />Sem permissão de anunciante</span>,
     },
+    { id: "categoria", header: "Categoria", sortValue: (r) => r.category, size: 150, cell: (r) => <span className="text-sm text-muted-foreground">{r.category ?? "—"}</span> },
     {
       id: "acesso", header: "Tipo de Acesso", sortValue: (r) => r.access, size: 100, min: 80, max: 120,
       cell: (r) => {

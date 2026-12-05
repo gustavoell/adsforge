@@ -17,6 +17,7 @@ const nomeBtn = "flex min-h-8 min-w-0 cursor-pointer items-center gap-1.5 rounde
 const campo = "h-9 w-full rounded-[8px] border border-input bg-input/30 px-3 py-1 pl-8 text-sm shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50";
 const chave = "h-9 min-w-9 cursor-default gap-2 bg-transparent px-2 hover:bg-accent hover:text-accent-foreground aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:bg-transparent dark:hover:bg-accent";
 const vazio = "flex flex-wrap items-center gap-3 rounded-lg border p-4 text-sm text-muted-foreground";
+const NAO_LIDO = "Não deu para ler os pixels deste catálogo.";
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 const Chevron = ({ on }: { on: boolean }) => <IconChevronRight className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200", on && "rotate-90")} />;
 
@@ -69,16 +70,16 @@ export function CatalogosAba({ q, buscar, aberto, alternar, semPixel, agrupar, m
           <div className={cn(celula, "text-xs")}><span className="break-words">{c.bmName}</span></div>
           <div className="flex items-center text-xs tabular-nums @4xl:min-h-8">{c.products === null ? "-" : plural(c.products, "produto", "produtos")}</div>
           <div className={celula}>
-            {!c.pixels ? <Dica text="Aparece em breve."><span className="cursor-help text-xs text-muted-foreground">Ainda sem dados</span></Dica>
+            {!c.pixels ? <Dica text={NAO_LIDO}><span className="cursor-help text-xs text-muted-foreground">—</span></Dica>
               : !c.pixels.length ? <Dica text="Sem pixel, o anúncio de catálogo não mede vendas."><span className="cursor-help"><SemPixel /></span></Dica>
-              : <span className="text-xs tabular-nums">{plural(c.pixels.length, "pixel", "pixels")}</span>}
+              : <span className="min-w-0 text-xs break-words" title={c.pixels.map((p) => p.name).join(", ")}>{c.pixels[0].name}{c.pixels.length > 1 && <span className="text-muted-foreground tabular-nums"> +{c.pixels.length - 1}</span>}</span>}
           </div>
           <div className={cn(celula, "w-full")}>{compartilhar}</div>
         </div>
         {on && (
           <div role="region" aria-label={c.name} className="border-t px-3 py-3 motion-safe:animate-in motion-safe:fade-in-0">
             {!c.pixels?.length ? (
-              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{c.pixels ? "Sem pixel" : "Ainda sem dados"}{c.pixels && dono && <span className="w-36">{compartilhar}</span>}</div>
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{c.pixels ? "Sem pixel" : NAO_LIDO}{c.pixels && dono && <span className="w-36">{compartilhar}</span>}</div>
             ) : (
               <ul className="flex flex-col divide-y text-sm">
                 {c.pixels.map((p) => (

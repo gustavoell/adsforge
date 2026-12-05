@@ -58,6 +58,7 @@ export type Page = {
   ig_account_id: string | null;
   ig_username: string | null;
   can_advertise: boolean;
+  category: string | null; // migração 0020
 };
 
 export type Pixel = { id: string; ad_account_id: string; fb_pixel_id: string; name: string };

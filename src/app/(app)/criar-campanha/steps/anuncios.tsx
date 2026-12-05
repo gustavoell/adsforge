@@ -8,7 +8,10 @@ import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { urlIssue } from "@/lib/bulk/wizard";
+import { LEAD_CTAS } from "@/lib/bulk/schema";
+import { leadForm, urlIssue } from "@/lib/bulk/wizard";
+import { gerarTextosIA, listarFormularios } from "../actions";
+import { ListaBusca } from "./lista-busca";
 import { MAX_NAME_BYTES, renderName } from "@/lib/naming";
 import { cn } from "@/lib/utils";
 import type { Draft, StepProps } from "../types";
@@ -75,6 +78,7 @@ const Tb = ({ i, className }: { i: Icone; className?: string }) => <svg {...tabl
 
 // Advantage+ Creative da referência sem catálogo: 6 no Preview Avançado e 3 essenciais, tudo desligado; `ia` = selo de IA
 // `breve`: sem chave conferida na Meta (o worker não envia): desligada com "Em breve", fora de "Todas as Otimizações" e da contagem
+// (Tags de Produto e Efeitos de Vídeo não têm chave na doc da Advantage+ Creative da v27.0; product_extensions e video_filtering são outra coisa)
 type Recurso = { k: string; l: string; i: Icone; ia?: boolean; breve?: boolean };
 const AVANCADO: Recurso[] = [
   { k: "stickerCta", l: "Sticker CTA", i: "sticker", ia: true }, { k: "textImprovements", l: "Melhorias de Texto", i: "texto", ia: true },
@@ -83,7 +87,7 @@ const AVANCADO: Recurso[] = [
 ];
 const ESSENCIAL: Recurso[] = [
   { k: "siteExtensions", l: "Extensões do Site", i: "mundo" }, { k: "relevantComments", l: "Comentários Relevantes", i: "mensagem" },
-  { k: "enhanceCta", l: "Melhorar CTA", i: "ponteiro", breve: true },
+  { k: "enhanceCta", l: "Melhorar CTA", i: "ponteiro" },
 ];
 // selo "Em breve" do passo Campanha
 const soon = "inline-flex h-4 items-center rounded-full border border-transparent bg-muted px-1.5 text-[10px] font-medium text-muted-foreground";
@@ -169,8 +173,30 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
 
   const textPresets = lk.presets.filter((p) => p.kind === "text");
   // erro da URL depois de tentar criar; antes, só ao sair do campo com algo digitado (vazio não acusa, como na referência)
-  const urlErro = tentou ? urlIssue(t.url) : urlTocada && t.url.trim() ? urlIssue(t.url) : null;
+  const form = leadForm(cfg);
+  const app = cfg.objective === "OUTCOME_APP_PROMOTION";
+  // formulário e app não usam a URL de destino (o anúncio abre o formulário / a loja)
+  const semUrl = form || app;
+  const urlErro = semUrl ? null : tentou ? urlIssue(t.url) : urlTocada && t.url.trim() ? urlIssue(t.url) : null;
+  const ctas = form ? Object.entries(CTAS).filter(([v]) => (LEAD_CTAS as readonly string[]).includes(v)) : Object.entries(CTAS);
   const urlRuim = !!urlErro;
+
+  // "Gerar com IA": variações a partir dos textos, do link e da página; os textos do usuário ficam na frente, até 5 por campo
+  const [ia, setIa] = useState<{ busy: boolean; erro?: string }>({ busy: false });
+  async function gerarIA() {
+    setIa({ busy: true });
+    const pagina = lk.pages.find((p) => p.fbPageId === accounts.find((a) => a.pageId)?.pageId)?.name;
+    const r = await gerarTextosIA({ primaryTexts: t.primaryTexts, headlines: t.headlines, descriptions: t.descriptions, url: semUrl ? "" : t.url, pageName: pagina });
+    if (!r.ok) return setIa({ busy: false, erro: r.error });
+    setIa({ busy: false });
+    const junta = (k: Campo) => [...new Set([...t[k], ...r.textos[k]])].slice(0, MAX_OPCOES);
+    if (!multi) guardado.current.simples = { primaryTexts: t.primaryTexts, headlines: t.headlines, descriptions: t.descriptions };
+    setMulti(true);
+    setT({ primaryTexts: junta("primaryTexts"), headlines: junta("headlines"), descriptions: junta("descriptions") });
+    setLinhas({});
+    setVer(ver + 1);
+    toast.success("Variações geradas com IA. Revise antes de criar a campanha.");
+  }
 
   return (
     <div className="space-y-3">
@@ -200,9 +226,11 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
                     </div>
                     <div className="space-y-1">
                       {/* sem escolha de Instagram a Meta já usa o da página: escolher a página não mexe nele */}
-                      <PaginaPicker pages={pages} value={a.pageId} invalid={semPagina} onPick={(p) => patchAcc(a.adAccountId, { pageId: p.fbPageId })} />
+                      {/* o formulário é da página: trocar a página apaga o escolhido */}
+                      <PaginaPicker pages={pages} value={a.pageId} invalid={semPagina} onPick={(p) => patchAcc(a.adAccountId, { pageId: p.fbPageId, ...(p.fbPageId !== a.pageId ? { leadFormId: undefined } : {}) })} />
                       {semPagina && <p className="text-xs text-[rgb(234,81,83)]">Selecione uma página do Facebook</p>}
                     </div>
+                    {form && <FormularioPicker accountId={a.adAccountId} pageId={a.pageId} value={a.leadFormId} invalid={!!tentou && !a.leadFormId} onChange={(leadFormId) => patchAcc(a.adAccountId, { leadFormId })} />}
                     <div className="space-y-1.5">
                       <span className="flex items-center gap-1.5 text-xs font-medium">
                         Perfis do Instagram<span className="text-[10px] font-normal text-muted-foreground">Opcional</span>
@@ -240,10 +268,10 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
           <div className="space-y-4">
           <div className="flex items-center justify-end gap-3">
             <label className="flex select-none items-center gap-2 text-xs text-muted-foreground"><Switch on={multi} onChange={toggleMulti} label="Variações de texto" />Variações de texto</label>
-            {/* "Gerar com IA" da referência: o AdsForge ainda não tem provedor nem chave de IA no servidor, então fica desligado */}
+            {/* "Gerar com IA": chama a Anthropic no servidor (lib/ia.ts) */}
             <span className="relative inline-flex">
               <span aria-hidden className="absolute -inset-0.5 animate-pulse rounded-md bg-gradient-to-r from-violet-500 to-fuchsia-500 opacity-60 blur-sm" />
-              <Button type="button" variant="outline" disabled title="Configure a chave de IA no servidor" className="relative h-8 disabled:pointer-events-auto disabled:cursor-not-allowed"><Tb i="brilho" className="mr-2 size-4" />Gerar com IA</Button>
+              <Button type="button" variant="outline" disabled={ia.busy} onClick={gerarIA} className="relative h-8">{ia.busy ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Tb i="brilho" className="mr-2 size-4" />}Gerar com IA</Button>
             </span>
             <SalvarTexto texts={t} />
             {/* extra do AdsForge: só aparece quando há preset de textos salvo */}
@@ -254,6 +282,7 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
               </Select>
             )}
           </div>
+          {ia.erro && <p role="alert" className="text-right text-xs text-destructive">{ia.erro}</p>}
           {multi ? (
             <>
               <p className="flex items-center text-xs text-muted-foreground">Forneça até 5 opções por campo.<InfoTip text="A Meta testa as combinações e otimiza qual performa melhor. Os campos são independentes: pode ter 5 textos principais, 4 títulos e 3 descrições." label="Conteúdo do Anúncio" /></p>
@@ -279,18 +308,22 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
           <div role="none" className="h-px bg-border" />
           {/* colunas de 68px; com erro a URL perde o pb-2 (84px). O Select deixa um input escondido no fim, que já dá ao CTA a margem de baixo */}
           <div className="grid gap-4 md:grid-cols-2">
+            {semUrl ? (
+              <p className="pb-2 text-xs text-muted-foreground md:col-span-2">{form ? "O anúncio abre o formulário instantâneo escolhido para cada página; não há URL de destino." : "O anúncio leva à loja do app informada no passo Campanha, com o botão Instalar."}</p>
+            ) : (
             <div className={cn("space-y-2 md:col-span-2", !urlErro && "pb-2")}>
               <Rotulo junto info="Link de destino do anúncio.">URL de Destino *</Rotulo>
               <input type="url" aria-label="URL de destino" aria-invalid={urlRuim || undefined} aria-describedby={urlRuim ? "url-destino-erro" : undefined} className={cn(field, "w-full", urlRuim && "border-[rgb(234,81,83)]")} value={t.url} onChange={(e) => setT({ url: e.target.value })} onBlur={() => setUrlTocada(true)} placeholder="https://yoursite.com/offer" />
               {urlErro && <p id="url-destino-erro" className="text-xs text-[rgb(234,81,83)]">{urlErro}</p>}
             </div>
+            )}
             <div className="space-y-2 pb-2"><Rotulo junto info="Texto que aparece no lugar da URL completa.">Link de exibição</Rotulo><input aria-label="Link de exibição" className={`${field} w-full`} value={t.displayLink ?? ""} onChange={(e) => setT({ displayLink: e.target.value || undefined })} placeholder="seu-site.com" /></div>
-            <div className="space-y-2"><Rotulo junto info="Texto do botão do anúncio.">Botão de Ação (CTA)</Rotulo>
-              <Select aria-label="Botão de Ação (CTA)" className={field} value={t.cta} onChange={(e) => setT({ cta: e.target.value })}>
-                {!CTAS[t.cta] && <option value={t.cta}>{t.cta}</option>}
-                {Object.entries(CTAS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            {!app && <div className="space-y-2"><Rotulo junto info={form ? "Texto do botão do anúncio. O formulário instantâneo aceita só alguns botões." : "Texto do botão do anúncio."}>Botão de Ação (CTA)</Rotulo>
+              <Select aria-label="Botão de Ação (CTA)" aria-invalid={(form && !ctas.some(([v]) => v === t.cta)) || undefined} className={field} value={t.cta} onChange={(e) => setT({ cta: e.target.value })}>
+                {!ctas.some(([v]) => v === t.cta) && <option value={t.cta}>{CTAS[t.cta] ?? t.cta}{form ? " (não aceito no formulário)" : ""}</option>}
+                {ctas.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </Select>
-            </div>
+            </div>}
           </div>
           <div role="none" className="h-px bg-border" />
           {/* "Idiomas" (Beta) da referência: só o visual, sem estado no rascunho */}
@@ -375,6 +408,28 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
             </div>
           )}
         </section>
+    </div>
+  );
+}
+
+// formulários instantâneos ativos da página da conta, lidos na Meta no servidor (o token não vem ao navegador)
+function FormularioPicker({ accountId, pageId, value, invalid, onChange }: { accountId: string; pageId: string; value?: string; invalid?: boolean; onChange: (id: string | undefined) => void }) {
+  const [res, setRes] = useState<{ pageId: string; forms?: { id: string; name: string }[]; error?: string } | null>(null);
+  useEffect(() => {
+    if (!pageId) return;
+    let vivo = true;
+    void listarFormularios(accountId, pageId).then((r) => { if (vivo) setRes(r.ok ? { pageId, forms: r.forms } : { pageId, error: r.error }); });
+    return () => { vivo = false; };
+  }, [accountId, pageId]);
+  const atual = res?.pageId === pageId ? res : null; // resposta de outra página não vale
+  return (
+    <div className="space-y-1.5">
+      <span className="flex items-center gap-1.5 text-xs font-medium">Formulário instantâneo *<InfoTip text="Formulários ativos da página escolhida. Crie ou edite formulários no Gerenciador de Anúncios ou na Central de Formulários da página." label="Formulário instantâneo" /></span>
+      <ListaBusca label="Formulário instantâneo" value={value ?? ""} onChange={(v) => onChange(v || undefined)} busca="Pesquisar por nome ou ID..." vazio={pageId ? "Nenhum formulário ativo nesta página" : "Selecione a página antes"}
+        placeholder={!pageId ? "Selecione a página antes" : atual?.forms ? "Selecione o formulário" : atual?.error ? "Não foi possível carregar" : "Carregando formulários…"}
+        grupos={[{ items: (pageId ? atual?.forms ?? [] : []).map((f) => ({ value: f.id, label: f.name, sub: f.id })) }]} />
+      {atual?.error && <p role="alert" className="text-xs text-destructive">{atual.error}</p>}
+      {invalid && <p className="text-xs text-[rgb(234,81,83)]">Selecione o formulário instantâneo</p>}
     </div>
   );
 }

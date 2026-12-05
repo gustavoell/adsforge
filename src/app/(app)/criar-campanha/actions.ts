@@ -12,6 +12,10 @@ import { runPublish, type PublishStore } from "@/lib/bulk/publish";
 import { bulkConfigSchema, type BulkConfig } from "@/lib/bulk/schema";
 import { graph, MetaError } from "@/lib/meta/client";
 import { accountToken } from "@/lib/meta/account-token";
+import { mensagemCatalogo } from "@/lib/meta/catalog-rules";
+import { connectionAuth, listBusinesses, listCatalogs, listProductSets } from "@/lib/meta/catalogs";
+import { gerarTextos, iaInputSchema, type IaResultado } from "@/lib/ia";
+import { listLeadForms } from "@/lib/meta/leadgen";
 import { supabaseStore } from "@/lib/meta/store";
 import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -377,4 +381,61 @@ export async function sincronizarContas(accountIds: string[]): Promise<{ ok: tru
   for (const c of conns) { const e = await syncAndLog(c); if (e) erros.push(e); }
   await logActivity({ action: "conta.sincronizar_criador", targetType: "ad_account", targetId: ids.join(",").slice(0, 200), result: erros.length ? "erro" : "ok", detail: { contas: ids.length, conexoes: conns.length, erros: erros.length } });
   return erros.length ? { ok: false, error: `${erros.length} de ${conns.length} perfis falharam: ${erros[0]}` } : { ok: true };
+}
+
+// ---------- formulário instantâneo (Leads) ----------
+// formulários da página escolhida para a conta; a página tem de ser da mesma conexão da conta (o token é o dela)
+export async function listarFormularios(accountId: string, pageId: string): Promise<{ ok: true; forms: { id: string; name: string }[] } | { ok: false; error: string }> {
+  const t = await tokenOf(accountId);
+  if (typeof t === "string") return { ok: false, error: t };
+  if (!/^\d{1,25}$/.test(pageId)) return { ok: false, error: "Selecione a página antes." };
+  const sb = await createClient();
+  const { data: conta } = await sb.from("ad_accounts").select("connection_id").eq("id", accountId).maybeSingle();
+  const { data: pg } = conta?.connection_id ? await sb.from("pages").select("id").eq("fb_page_id", pageId).eq("connection_id", conta.connection_id).limit(1) : { data: null };
+  if (!pg?.length) return { ok: false, error: "Esta página não é do perfil desta conta." };
+  try {
+    return { ok: true, forms: (await listLeadForms(t.token, t.appSecret, pageId)).map((f) => ({ id: f.id, name: f.name })) };
+  } catch (e) {
+    return { ok: false, error: e instanceof MetaError && e.kind === "permission" ? `Sem acesso aos formulários desta página: ${e.userMessage}` : erroMeta(e) };
+  }
+}
+
+// ---------- catálogo (Vendas com catálogo) ----------
+// catálogos das BMs do perfil da conta (as mesmas funções da tela Catálogo); só quem pode criar nesta conta
+async function authDaConta(accountId: string) {
+  const me = await getWriter();
+  if (!me) return SEM_PERMISSAO;
+  if (!z.uuid().safeParse(accountId).success || !canAct(me.role, accountId, me.allowedAccountIds)) return "Selecione uma conta que você pode operar.";
+  const { data } = await (await createClient()).from("ad_accounts").select("connection_id").eq("id", accountId).maybeSingle();
+  const a = data?.connection_id ? await connectionAuth(data.connection_id) : null;
+  return a ?? "A conta não tem conexão.";
+}
+
+export async function listarCatalogos(accountId: string): Promise<{ ok: true; catalogs: { id: string; name: string; bm: string }[]; avisos: string[] } | { ok: false; error: string }> {
+  const a = await authDaConta(accountId);
+  if (typeof a === "string") return { ok: false, error: a };
+  try {
+    const avisos: string[] = [];
+    const bms = await listBusinesses(a);
+    const listas = await Promise.all(bms.map((b) => listCatalogs(a, b).catch((e) => { avisos.push(`${b.name}: ${mensagemCatalogo(e)}`); return []; })));
+    return { ok: true, avisos, catalogs: listas.flat().map((c) => ({ id: c.id, name: c.name, bm: c.bmName })).sort((x, y) => x.name.localeCompare(y.name)) };
+  } catch (e) { return { ok: false, error: mensagemCatalogo(e) }; }
+}
+
+export async function listarConjuntosProdutos(accountId: string, catalogId: string): Promise<{ ok: true; sets: { id: string; name: string; products: number | null }[] } | { ok: false; error: string }> {
+  if (!/^\d{1,25}$/.test(catalogId)) return { ok: false, error: "Escolha o catálogo." };
+  const a = await authDaConta(accountId);
+  if (typeof a === "string") return { ok: false, error: a };
+  try {
+    return { ok: true, sets: (await listProductSets(a, catalogId)).map((s) => ({ id: s.id, name: s.name ?? s.id, products: s.product_count ?? null })) };
+  } catch (e) { return { ok: false, error: mensagemCatalogo(e) }; }
+}
+
+// ---------- "Gerar com IA" ----------
+// só no servidor: a chave da Anthropic não vai ao navegador; entradas limitadas antes de chamar a API
+export async function gerarTextosIA(input: unknown): Promise<IaResultado> {
+  if (!(await getWriter())) return { ok: false, error: SEM_PERMISSAO };
+  const p = iaInputSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: issues(p.error).join(" ") };
+  return gerarTextos(p.data);
 }

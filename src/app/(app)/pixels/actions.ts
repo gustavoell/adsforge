@@ -4,6 +4,7 @@ import { logActivity } from "@/lib/activity";
 import { requireMember } from "@/lib/auth/require-member";
 import { mensagemCatalogo, type Catalogo } from "@/lib/meta/catalog-rules";
 import { connectionAuth, listBusinesses, listCatalogs, type ConnAuth } from "@/lib/meta/catalogs";
+import { graphPaged } from "@/lib/meta/client";
 import { connectToCatalog, graphIds, ownerBusiness, pixelAuth, shareWithAccount, shareWithAgency } from "@/lib/meta/pixels";
 import { createClient } from "@/lib/supabase/server";
 import { juntarCatalogos, mensagemPixel, situacaoPixel, type CatalogoPx, type ItemResultado } from "./pixel-rules";
@@ -132,6 +133,10 @@ export async function catalogosDosPerfis(): Promise<{ ok: true; catalogos: Catal
     for (const b of doPerfil) bms.add(b.id);
     const out: CatalogoPx[] = [];
     await Promise.all(doPerfil.map((b) => listCatalogs(a, b).then((cs) => void out.push(...cs), (e) => void falhas.push(`${b.name}: ${mensagemCatalogo(e)}`))));
+    // a Meta recusou external_event_sources na lista: lê os pixels catálogo a catálogo; se falhar, fica sem pixels lidos ("—")
+    await Promise.all(out.filter((x) => !x.pixels).map((x) =>
+      graphPaged<{ id: string; name?: string }>(a.token, `${x.id}/external_event_sources`, { fields: "id,name", limit: 100 }, { appSecret: a.appSecret })
+        .then((ps) => { x.pixels = ps.map((p) => ({ id: p.id, name: p.name ?? p.id })); }, () => {})));
     // situação e BM dona dos pixels ligados; se a leitura falhar, ficam sem esses dados
     const ids = [...new Set(out.flatMap((x) => x.pixels?.map((p) => p.id) ?? []))];
     const info = ids.length ? await graphIds<{ last_fired_time?: string; is_unavailable?: boolean; owner_business?: { id: string; name: string } }>(a, ids, "last_fired_time,is_unavailable,owner_business{id,name}").catch(() => ({})) : {};

@@ -6,11 +6,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { logActivity } from "@/lib/activity";
 import { requireMember } from "@/lib/auth/require-member";
+import { decrypt } from "@/lib/crypto";
 import { connectionAuth } from "@/lib/meta/catalogs";
 import { graph } from "@/lib/meta/client";
 import { mensagemMeta } from "@/lib/meta/erros";
 import { addAppConnection, addSystemUser, buildLoginUrl, refreshToken, STATE_COOKIE } from "@/lib/meta/oauth";
 import { syncAndLog } from "@/lib/meta/run-sync";
+import { criarSystemUser, listarBMs, resumoAtivos, type AppCred } from "@/lib/meta/system-user";
 import { admin } from "@/lib/supabase/admin";
 import type { CodigoErro } from "./erros";
 
@@ -104,6 +106,52 @@ export async function validarCredenciais(input: { id: string }): Promise<Resulta
   } catch (e) {
     return falha(mensagemMeta(e, "O Facebook recusou as credenciais."));
   }
+}
+
+// credencial de uma conexão "app" (só no servidor); null = não é app ou o segredo não abre
+async function credApp(id: string): Promise<AppCred | null> {
+  const { data: c } = await admin().from("connections").select("kind,token_enc,app_id,app_secret_enc").eq("id", id).maybeSingle();
+  if (!c || c.kind !== "app" || !c.app_id || !c.app_secret_enc) return null;
+  try {
+    return { appId: c.app_id, appSecret: decrypt(c.app_secret_enc), token: decrypt(c.token_enc) };
+  } catch {
+    return null;
+  }
+}
+const semApp = "Esta criação só funciona num perfil com credencial de App (App ID e App Secret).";
+
+// Editar perfil › Apps › Criação assistida de System User: BMs em que o dono do token está
+export async function listarBMsDoApp(input: { id: string }): Promise<{ ok: true; bms: { id: string; name: string }[] } | { ok: false; error: string }> {
+  await requireDono();
+  const id = z.uuid().safeParse(input.id);
+  if (!id.success) return { ok: false, error: "Dados inválidos." };
+  const cred = await credApp(id.data);
+  if (!cred) return { ok: false, error: semApp };
+  try {
+    return { ok: true, bms: await listarBMs(cred) };
+  } catch (e) {
+    return { ok: false, error: mensagemMeta(e) };
+  }
+}
+
+// cria o usuário do sistema na BM com o app deste perfil e cadastra como um perfil novo (system_user)
+export async function criarUsuarioSistema(input: { id: string; bmId: string; nome: string }): Promise<{ ok: true; aviso: string } | { ok: false; error: string }> {
+  const me = await requireDono();
+  const p = z.object({ id: z.uuid(), bmId: z.string().trim().regex(/^\d{5,25}$/), nome: z.string().trim().min(1).max(80) }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Escolha a BM e dê um nome ao usuário do sistema." };
+  const cred = await credApp(p.data.id);
+  if (!cred) return { ok: false, error: semApp };
+  let r: Awaited<ReturnType<typeof criarSystemUser>>;
+  try {
+    r = await criarSystemUser(cred, { bmId: p.data.bmId, nome: p.data.nome }, { createdBy: me.userId });
+  } catch (e) {
+    await logActivity({ action: "conexao.adicionar", targetType: "connection", result: "erro", detail: { tipo: "system_user", assistida: true, origem: p.data.id, bm: p.data.bmId, erro: mensagemMeta(e) } });
+    return { ok: false, error: mensagemMeta(e, "Não deu para criar o usuário do sistema.") };
+  }
+  await logActivity({ action: "conexao.adicionar", targetType: "connection", targetId: r.connection.id, result: "ok", detail: { tipo: "system_user", assistida: true, origem: p.data.id, bm: p.data.bmId, contas: r.contas, paginas: r.paginas } });
+  const sync = await concluir(r.connection.id);
+  const aviso = resumoAtivos(r.contas, r.paginas);
+  return sync.ok ? { ok: true, aviso } : { ok: false, error: `${aviso} ${sync.error}` };
 }
 
 async function concluir(id: string): Promise<Resultado> {

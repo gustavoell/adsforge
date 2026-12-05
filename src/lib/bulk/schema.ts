@@ -21,6 +21,14 @@ export function targetsEU(targeting: unknown): boolean {
   return Object.entries(geo).some(([k, v]) => Array.isArray(v) && v.some((x) => (k === "country_groups" ? !GRUPOS_FORA_DA_UE.has(String(x)) : EU.has(String(k === "countries" ? x : x?.country).toUpperCase()))));
 }
 
+// Engajamento: meta de otimização -> destination_type (tabela ODAX da referência de Campaign na Graph API)
+export const ENGAGEMENT_GOALS = ["POST_ENGAGEMENT", "THRUPLAY"] as const;
+export const ENGAGEMENT_DESTINO: Record<(typeof ENGAGEMENT_GOALS)[number], string> = { POST_ENGAGEMENT: "ON_POST", THRUPLAY: "ON_VIDEO" };
+// tipos de botão aceitos no anúncio de cadastro com formulário (guia Lead Ads > Create)
+export const LEAD_CTAS = ["APPLY_NOW", "DOWNLOAD", "GET_QUOTE", "LEARN_MORE", "SIGN_UP", "SUBSCRIBE"] as const;
+// item de anúncio do catálogo: não há mídia, o "criativo" é o próprio conjunto de produtos
+export const CATALOGO = "catalogo";
+
 export const bulkConfigSchema = z
   .object({
     accounts: z
@@ -34,11 +42,17 @@ export const bulkConfigSchema = z
           nameOverride: z.string().optional(),
           customAudienceIds: z.array(z.string()).optional(),
           excludedAudienceIds: z.array(z.string()).optional(),
+          leadFormId: z.string().regex(/^\d{1,25}$/, "Formulário inválido").optional(), // formulário instantâneo da página desta conta (Leads)
         }),
       )
       .min(1, "Selecione ao menos 1 conta")
       .max(100, "Máximo de 100 contas por lote"),
-    objective: z.enum(["OUTCOME_SALES", "OUTCOME_TRAFFIC", "OUTCOME_AWARENESS", "OUTCOME_LEADS"]),
+    objective: z.enum(["OUTCOME_SALES", "OUTCOME_TRAFFIC", "OUTCOME_AWARENESS", "OUTCOME_LEADS", "OUTCOME_ENGAGEMENT", "OUTCOME_APP_PROMOTION"]),
+    engagementGoal: z.enum(ENGAGEMENT_GOALS).optional(), // Engajamento; ausente = POST_ENGAGEMENT
+    leadForm: z.boolean().optional(), // Leads: true = formulário instantâneo (ON_AD); ausente = conversão no site (pixel)
+    app: z.object({ applicationId: z.string().trim().regex(/^\d{1,25}$/, "ID do app inválido (só números)"), storeUrl: httpUrl }).optional(), // Promoção de App
+    // Vendas com catálogo: anúncios montados a partir dos produtos do conjunto (dispensa criativos)
+    catalog: z.object({ id: z.string().regex(/^\d{1,25}$/, "Escolha o catálogo"), name: z.string().max(400), productSetId: z.string().regex(/^\d{1,25}$/, "Escolha o conjunto de produtos"), productSetName: z.string().max(400) }).optional(),
     conversionEvent: z.string().optional(),
     performanceGoal: z.enum(["CONVERSIONS", "VALUE"]).optional(), // ausente = CONVERSIONS; VALUE só em Vendas
     // janelas de atribuição (Vendas/Cadastros); ausente = padrão da Meta (clique 7 dias, visualização 1 dia)
@@ -53,7 +67,7 @@ export const bulkConfigSchema = z
     bidAmount: z.number().positive().optional(),
     roasGoal: z.number().positive().optional(),
     creativeLevel: z.enum(["CAMPAIGN", "ADSET", "AD", "GROUPS"]),
-    creatives: z.array(z.string()).min(1, "Selecione ao menos 1 criativo"),
+    creatives: z.array(z.string()), // ao menos 1, salvo no catálogo (superRefine)
     groups: z.array(z.array(z.string()).min(1)).optional(),
     campaignCount: count,
     campaignsPerCreative: count,
@@ -128,7 +142,17 @@ export const bulkConfigSchema = z
     if (c.existingCampaign && c.creativeLevel === "CAMPAIGN") fail("Com campanha existente, o nível \"Campanha\" não é permitido", ["creativeLevel"]);
     if (targetsEU(c.targeting) && !c.dsa) fail(DSA_MSG, ["dsa"]);
 
-    if (c.objective === "OUTCOME_SALES" || c.objective === "OUTCOME_LEADS") {
+    if (!c.catalog && !c.creatives.length) fail("Selecione ao menos 1 criativo", ["creatives"]);
+    if (c.objective === "OUTCOME_APP_PROMOTION" && !c.app) fail("Informe o ID do app e o link da loja", ["app"]);
+    if (c.catalog && c.objective !== "OUTCOME_SALES") fail("Catálogo só funciona com o objetivo Vendas", ["catalog"]);
+    if (c.catalog && c.existingCampaign) fail("Catálogo não funciona com campanha existente", ["catalog"]);
+    if (c.catalog && c.performanceGoal === "VALUE") fail("Catálogo usa a meta \"Maximizar conversões\"", ["performanceGoal"]);
+    const form = c.objective === "OUTCOME_LEADS" && !!c.leadForm;
+    if (form) {
+      c.accounts.forEach((a, i) => !a.leadFormId && fail(`A conta ${a.adAccountId} não tem formulário instantâneo selecionado`, ["accounts", i, "leadFormId"]));
+      if (!(LEAD_CTAS as readonly string[]).includes(c.texts.cta)) fail("O botão do anúncio de cadastro deve ser Candidatar-se, Baixar, Solicitar orçamento, Saiba mais, Cadastrar ou Assinar", ["texts", "cta"]);
+    }
+    if ((c.objective === "OUTCOME_SALES" && !c.catalog) || (c.objective === "OUTCOME_LEADS" && !form)) {
       c.accounts.forEach((a, i) => !a.pixelId && fail(`A conta ${a.adAccountId} não tem pixel selecionado`, ["accounts", i, "pixelId"]));
     }
 
@@ -143,7 +167,7 @@ export const bulkConfigSchema = z
     if (ok) {
       // aritmético: não aloca nada antes do limite
       const perCreative = c.existingCampaign ? 1 : c.creativeLevel === "CAMPAIGN" ? c.campaignsPerCreative : c.campaignCount;
-      const ads = perCreative * c.creatives.length * c.adSetsPerCampaign * c.adsPerCreative * c.accounts.length;
+      const ads = perCreative * (c.catalog ? 1 : c.creatives.length) * c.adSetsPerCampaign * c.adsPerCreative * c.accounts.length;
       if (ads > MAX_ADS_PER_JOB) bad(`O lote geraria ${ads} anúncios; o máximo é ${MAX_ADS_PER_JOB}`);
     }
   });
@@ -157,15 +181,16 @@ export function planShape(c: BulkConfig): PlannedCampaign[] {
   const rep = <T>(n: number, f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i));
   const campaigns = c.existingCampaign ? 1 : c.campaignCount; // campanha existente: sempre 1 por conta
   const adsOf = (ids: string[]) => ids.flatMap((id) => rep(c.adsPerCreative, () => id));
-  switch (c.creativeLevel) {
+  const creatives = c.catalog ? [CATALOGO] : c.creatives; // catálogo: um "criativo" só, o conjunto de produtos
+  switch (c.catalog ? "AD" : c.creativeLevel) {
     case "CAMPAIGN":
-      return c.creatives.flatMap((id) =>
+      return creatives.flatMap((id) =>
         rep(c.existingCampaign ? 1 : c.campaignsPerCreative, () => ({ creative: id, adsets: rep(c.adSetsPerCampaign, () => ({ ads: adsOf([id]) })) })),
       );
     case "ADSET":
-      return rep(campaigns, () => ({ adsets: c.creatives.flatMap((id) => rep(c.adSetsPerCampaign, () => ({ creative: id, ads: adsOf([id]) }))) }));
+      return rep(campaigns, () => ({ adsets: creatives.flatMap((id) => rep(c.adSetsPerCampaign, () => ({ creative: id, ads: adsOf([id]) }))) }));
     case "AD":
-      return rep(campaigns, () => ({ adsets: rep(c.adSetsPerCampaign, () => ({ ads: adsOf(c.creatives) })) }));
+      return rep(campaigns, () => ({ adsets: rep(c.adSetsPerCampaign, () => ({ ads: adsOf(creatives) })) }));
     case "GROUPS": {
       const g = c.groups ?? [];
       return rep(campaigns, () => ({ adsets: rep(g.length * c.adSetsPerCampaign, (i) => ({ ads: adsOf(g[i % g.length]) })) }));

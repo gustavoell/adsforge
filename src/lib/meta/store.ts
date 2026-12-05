@@ -27,6 +27,7 @@ export type PageRow = {
   ig_account_id: string | null;
   ig_username: string | null;
   can_advertise: boolean;
+  category: string | null;
 };
 export type NewConnection = {
   kind: Connection["kind"];
@@ -63,6 +64,10 @@ const COLS = "id,kind,name,fb_user_id,fb_business_id,token_expires_at,status,las
 // filtros in(...) vão na URL: fatia para não passar de ~8 KB com centenas de contas
 const CHUNK = 150;
 const fatias = <T>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / CHUNK) }, (_, i) => xs.slice(i * CHUNK, (i + 1) * CHUNK));
+// shortcut: sem a migração 0020 a coluna pages.category não existe; o upsert falha (42703/PGRST204), repete sem ela
+// e a flag evita a tentativa nas próximas sincronizações até o processo reiniciar. Juntar depois de aplicar a 0020.
+let semCategoria = false;
+const colunaAusente = (e: { code?: string } | null) => e?.code === "42703" || e?.code === "PGRST204";
 const ok = <T>(r: { data: T; error: { message: string } | null }): T => {
   if (r.error) throw new Error(r.error.message);
   return r.data;
@@ -104,7 +109,14 @@ export function supabaseStore(): Store {
       for (const f of fatias(sumiram)) ok(await sb.from("ad_accounts").update({ status: "sumiu" }).in("id", f));
     },
     async savePages(connId, rows) {
-      if (rows.length) ok(await sb.from("pages").upsert(rows.map((r) => ({ ...r, connection_id: connId })), { onConflict: "connection_id,fb_page_id" }));
+      if (!rows.length) return;
+      const gravar = (comCategoria: boolean) => sb.from("pages").upsert(
+        rows.map((r) => ({ ...(comCategoria ? r : Object.fromEntries(Object.entries(r).filter(([k]) => k !== "category"))), connection_id: connId })),
+        { onConflict: "connection_id,fb_page_id" },
+      );
+      let r = await gravar(!semCategoria);
+      if (!semCategoria && colunaAusente(r.error)) { semCategoria = true; r = await gravar(false); }
+      ok(r);
     },
     async savePixels(rows) {
       if (!rows.length) return;

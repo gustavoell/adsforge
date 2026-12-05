@@ -4,7 +4,7 @@ import { IconAlertTriangle, IconBrowserCheck, IconChartBar, IconCheck, IconChevr
 import { useRef, useState } from "react";
 import { propagatePixel, groupsOf } from "@/lib/bulk/plan";
 import { MAX_ADS_PER_JOB } from "@/lib/bulk/schema";
-import { currencySymbol, relativo, structureSummary } from "@/lib/bulk/wizard";
+import { currencySymbol, precisaPixel as pixelObrigatorio, relativo, structureSummary } from "@/lib/bulk/wizard";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { recarregarPixels } from "../actions";
@@ -59,7 +59,7 @@ export function Conjuntos(props: StepProps) {
   const budget = cfg.budget ?? { mode: "CBO" as const, amount: 0, type: "daily" as const };
   const mode = ex?.budgetMode ?? budget.mode;
   const currencies = [...new Set(accounts.map((a) => lk.accounts.find((x) => x.id === a.adAccountId)?.currency).filter((c): c is string => !!c))];
-  const precisaPixel = cfg.objective === "OUTCOME_SALES" || cfg.objective === "OUTCOME_LEADS";
+  const precisaPixel = pixelObrigatorio(cfg); // catálogo e formulário instantâneo dispensam o pixel
   const vendas = cfg.objective === "OUTCOME_SALES";
   const valor = vendas && cfg.performanceGoal === "VALUE";
   const roas = cfg.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS";
@@ -250,7 +250,7 @@ export function Conjuntos(props: StepProps) {
             <span className="flex items-center gap-2 text-sm font-medium"><IconTarget className="size-4 text-primary" />Meta de Performance<InfoTip text="Maximizar Conversões: Otimiza para o maior número de conversões Maximizar Valor das Conversões: Otimiza para o maior valor total de conversão, não apenas o número" label="Meta de Performance" /></span>
             <div role="radiogroup" aria-label="Meta de Performance" className="space-y-2">
               <Meta on={!valor} disabled={roas} hint={roas ? "Indisponível com ROAS mínimo." : undefined} onClick={() => set({ performanceGoal: "CONVERSIONS" })} icon={IconTarget} title="Maximizar Conversões" badge="Recomendado" />
-              {vendas && <Meta on={valor} disabled={teto} hint={teto ? "Indisponível com custo-alvo ou lance máximo; mude a estratégia no passo Campanha." : undefined} onClick={() => set({ performanceGoal: "VALUE" })} icon={IconCoin} title="Maximizar Valor das Conversões" sub={valor ? "Requer um pixel com evento de compra que envie valor" : undefined} />}
+              {vendas && <Meta on={valor} disabled={teto || !!cfg.catalog} hint={cfg.catalog ? "Indisponível no catálogo." : teto ? "Indisponível com custo-alvo ou lance máximo; mude a estratégia no passo Campanha." : undefined} onClick={() => set({ performanceGoal: "VALUE" })} icon={IconCoin} title="Maximizar Valor das Conversões" sub={valor ? "Requer um pixel com evento de compra que envie valor" : undefined} />}
             </div>
             {/* sem checagem de elegibilidade aqui: com pixel escolhido fica o aviso "inconclusivo" da referência */}
             {valor && (

@@ -1,7 +1,7 @@
 import { dateParts, renderName, type NameVars } from "@/lib/naming";
 import { toMinorUnits } from "@/lib/meta/money";
 import { wallToIso } from "@/lib/tz";
-import { planShape, POSICAO_VAZIA, targetsEU, type BulkConfig } from "./schema";
+import { CATALOGO, ENGAGEMENT_DESTINO, planShape, POSICAO_VAZIA, targetsEU, type BulkConfig } from "./schema";
 
 export type PlannedItem = {
   key: string;
@@ -44,7 +44,25 @@ const urlVars = (tags: string, v: Record<string, string | number>) =>
   tags.replace(/\{\{(\w+)(?::(\d+|X+))?\}\}/gi, (m, k: string, ini?: string) =>
     k === "sequencial" && ini ? String((/^\d/.test(ini) ? parseInt(ini, 10) : 1) + Number(v.sequencial) - 1).padStart(ini.length, "0") : Object.hasOwn(v, k) ? encodeURIComponent(String(v[k])) : m);
 const WINDOWS = [["click", "CLICK_THROUGH"], ["view", "VIEW_THROUGH"], ["engagedView", "ENGAGED_VIDEO_VIEW"]] as const;
-const GOALS = { OUTCOME_SALES: "OFFSITE_CONVERSIONS", OUTCOME_LEADS: "OFFSITE_CONVERSIONS", OUTCOME_TRAFFIC: "LINK_CLICKS", OUTCOME_AWARENESS: "REACH" } as const;
+const GOALS = { OUTCOME_SALES: "OFFSITE_CONVERSIONS", OUTCOME_LEADS: "OFFSITE_CONVERSIONS", OUTCOME_TRAFFIC: "LINK_CLICKS", OUTCOME_AWARENESS: "REACH", OUTCOME_ENGAGEMENT: "POST_ENGAGEMENT", OUTCOME_APP_PROMOTION: "APP_INSTALLS" } as const;
+// link que a Meta exige no anúncio de cadastro com formulário (guia Lead Ads > Create)
+export const LEAD_LINK = "https://fb.me/";
+
+// meta, destino e objeto promovido do conjunto (tabela ODAX da referência de Campaign; catálogo: guia Advantage+ Catalog Ads)
+function otimizacao(config: BulkConfig, acc: BulkConfig["accounts"][number]): Record<string, unknown> {
+  const o = config.objective;
+  if (config.catalog) return { optimization_goal: "OFFSITE_CONVERSIONS", promoted_object: { product_set_id: config.catalog.productSetId, custom_event_type: config.conversionEvent || "PURCHASE" } };
+  if (o === "OUTCOME_LEADS" && config.leadForm) return { optimization_goal: "LEAD_GENERATION", destination_type: "ON_AD", promoted_object: { page_id: acc.pageId } };
+  if (o === "OUTCOME_ENGAGEMENT") { const g = config.engagementGoal ?? "POST_ENGAGEMENT"; return { optimization_goal: g, destination_type: ENGAGEMENT_DESTINO[g] }; }
+  if (o === "OUTCOME_APP_PROMOTION") return { optimization_goal: "APP_INSTALLS", promoted_object: { application_id: config.app?.applicationId, object_store_url: config.app?.storeUrl } };
+  if (o !== "OUTCOME_SALES" && o !== "OUTCOME_LEADS") return { optimization_goal: GOALS[o] };
+  const value = o === "OUTCOME_SALES" && config.performanceGoal === "VALUE";
+  const event = value ? "PURCHASE" : config.conversionEvent || (o === "OUTCOME_LEADS" ? "LEAD" : "PURCHASE");
+  return {
+    optimization_goal: value ? "VALUE" : GOALS[o], promoted_object: { pixel_id: acc.pixelId, custom_event_type: event },
+    ...(config.attribution ? { attribution_spec: WINDOWS.flatMap(([k, event_type]) => (config.attribution![k] ? [{ event_type, window_days: config.attribution![k] }] : [])) } : {}),
+  };
+}
 
 export function expand(config: BulkConfig, ctx: ExpandCtx) {
   const items: PlannedItem[] = [];
@@ -73,8 +91,6 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
     const zone = sch.tz === "single" ? tzMembro : ctx.accountTimezones[accId] ?? tzMembro;
     try { return wallToIso(v, zone); } catch { return undefined; } // o schema já rejeita formato inválido; nunca lança aqui
   };
-  const conversion = config.objective === "OUTCOME_SALES" || config.objective === "OUTCOME_LEADS";
-  const value = config.objective === "OUTCOME_SALES" && config.performanceGoal === "VALUE";
   const start = sch?.start ? new Date(when(sch.start, config.accounts[0].adAccountId) ?? sch.start) : null;
   const data = start && !Number.isNaN(start.getTime()) ? start : ctx.now;
   const mode = ex ? ex.budgetMode : budget.mode; // com campanha existente quem manda é o tipo dela
@@ -120,13 +136,13 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
       items.push({ ...rest, level, name, adAccountId: id });
       totals[level === "ad" ? "ads" : level === "adset" ? "adsets" : "campaigns"]++;
     };
-    const cname = (cid?: string) => (cid ? ctx.creativeNames[cid] ?? cid : "");
+    const cname = (cid?: string) => (cid === CATALOGO ? config.catalog!.productSetName : cid ? ctx.creativeNames[cid] ?? cid : "");
 
     shape.forEach((camp, ci) => {
       const ckey = `${id}:c${ci + 1}`;
       const campPayload = ex
         ? { name: ex.name, objective: config.objective, existing: true } // sem status/orçamento: a campanha não é tocada
-        : { name: "", objective: config.objective, status, special_ad_categories: config.specialAdCategories ?? [], ...(config.specialAdCategories?.length ? { special_ad_category_country: config.specialAdCategoryCountry } : {}), ...(mode === "CBO" ? budgetFields() : { is_adset_budget_sharing_enabled: false }) };
+        : { name: "", objective: config.objective, status, ...(config.catalog ? { promoted_object: { product_catalog_id: config.catalog.id } } : {}), special_ad_categories: config.specialAdCategories ?? [], ...(config.specialAdCategories?.length ? { special_ad_category_country: config.specialAdCategoryCountry } : {}), ...(mode === "CBO" ? budgetFields() : { is_adset_budget_sharing_enabled: false }) };
       push("campaign", acc.nameOverride || config.naming.campaign, { campanha_n: ci + 1, conjunto_n: 0, anuncio_n: 0, criativo: cname(camp.creative), criativos: cname(camp.creative ?? camp.adsets[0]?.ads[0]) }, {
         key: ckey,
         creativeId: camp.creative,
@@ -137,7 +153,6 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
       camp.adsets.forEach((set, si) => {
         const skey = `${ckey}:s${si + 1}`;
         const creative = set.creative ?? camp.creative;
-        const event = value ? "PURCHASE" : config.conversionEvent || (config.objective === "OUTCOME_LEADS" ? "LEAD" : "PURCHASE");
         const targeting: Record<string, unknown> = semMessengerVelho(stripGeoCountry(structuredClone(config.targeting)));
         for (const [key, ids] of [["custom_audiences", acc.customAudienceIds], ["excluded_custom_audiences", acc.excludedAudienceIds]] as const) {
           if (ids?.length) targeting[key] = [...((targeting[key] as { id: string }[] | undefined) ?? []), ...ids.map((x) => ({ id: x }))];
@@ -148,9 +163,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
           parentKey: ckey,
           creativeId: creative,
           payload: {
-            name: "", status, targeting, billing_event: "IMPRESSIONS", optimization_goal: value ? "VALUE" : GOALS[config.objective],
-            ...(conversion ? { promoted_object: { pixel_id: acc.pixelId, custom_event_type: event } } : {}),
-            ...(conversion && config.attribution ? { attribution_spec: WINDOWS.flatMap(([k, event_type]) => (config.attribution![k] ? [{ event_type, window_days: config.attribution![k] }] : [])) } : {}),
+            name: "", status, targeting, billing_event: "IMPRESSIONS", ...otimizacao(config, acc),
             ...(sch?.start ? { start_time: when(sch.start, id) } : {}),
             ...(sch?.end ? { end_time: when(sch.end, id) } : {}),
             ...(horas ? { pacing_type: ["day_parting"], adset_schedule: horas.blocks.map((b) => ({ start_minute: b.startHour * 60, end_minute: b.endHour * 60, days: b.days, timezone_type: horas.tz })) } : {}),
@@ -167,17 +180,22 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
             const h = (agora ??= dateParts(ctx.now, ctx.accountTimezones[id] ?? tzMembro));
             tags = urlVars(config.urlTags, {
               conta_nome: conta, conta_apelido: apelido, conta_id: contaId, criativo: cname(cid), criativos: `[${cname(cid)}]`, budget: mode,
-              pixel: acc.pixelId ?? "", estrutura, objetivo: config.objective, pagina: ctx.pageNames?.[acc.pageId] ?? "", catalogo_nome: "", conjunto_de_produtos: "",
+              pixel: acc.pixelId ?? "", estrutura, objetivo: config.objective, pagina: ctx.pageNames?.[acc.pageId] ?? "", catalogo_nome: config.catalog?.name ?? "", conjunto_de_produtos: config.catalog?.productSetName ?? "",
               fila: lote, index: cj, conjunto: cj, adset: cj, sequencial: ai + 1, ano: h.AAAA, mes: h.MM, dia: h.DD, hora: h.HH, minuto: h.mm,
             });
           }
           push("ad", config.naming.ad.trim() || "{criativo}", { campanha_n: ci + 1, conjunto_n: si + 1, anuncio_n: ai + 1, criativo: cname(cid), criativos: `[${cname(cid)}]` }, {
             key: `${skey}:a${ai + 1}`,
             parentKey: skey,
-            creativeId: cid,
+            creativeId: cid === CATALOGO ? undefined : cid,
             payload: {
-              name: "", status, creativeId: cid, pageId: acc.pageId, ...(acc.instagramId ? { instagramId: acc.instagramId } : {}),
-              url: acc.url || config.texts.url, ...(tags ? { urlTags: tags } : {}),
+              name: "", status, pageId: acc.pageId, ...(acc.instagramId ? { instagramId: acc.instagramId } : {}),
+              // o worker monta o criativo pelo tipo: catálogo (template), formulário instantâneo, app ou link comum com a mídia
+              ...(config.catalog ? { catalog: { productSetId: config.catalog.productSetId } } : { creativeId: cid }),
+              ...(config.objective === "OUTCOME_LEADS" && config.leadForm ? { leadFormId: acc.leadFormId } : {}),
+              ...(config.objective === "OUTCOME_APP_PROMOTION" && config.app ? { app: config.app } : {}),
+              url: config.objective === "OUTCOME_APP_PROMOTION" && config.app ? config.app.storeUrl : config.objective === "OUTCOME_LEADS" && config.leadForm ? LEAD_LINK : acc.url || config.texts.url,
+              ...(tags ? { urlTags: tags } : {}),
               // sempre presentes (vazio/false = tudo OPT_OUT no worker); item antigo sem estas chaves é criado como antes
               creativeFeatures: config.creativeFeatures ?? {}, multiAdvertiser: !!config.multiAdvertiser,
               texts: { primaryTexts: config.texts.primaryTexts, headlines: config.texts.headlines, descriptions: config.texts.descriptions, cta: config.texts.cta, ...(config.texts.displayLink ? { displayLink: config.texts.displayLink } : {}) },
@@ -187,10 +205,16 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
       });
     });
   }
+  const t = config.texts;
+  if (unicoTexto(config) && [t.primaryTexts, t.headlines, t.descriptions].some((l) => l.length > 1)) warnings.push("Variações de texto: neste tipo de anúncio só a primeira opção de cada campo é enviada.");
   // o nome já truncado vai no payload também
   for (const it of items) it.payload.name = it.name;
   return { items, totals, warnings };
 }
+
+// catálogo (template_data), formulário instantâneo e app: o worker monta object_story_spec com um texto só (os guias da Meta
+// desses tipos não usam asset_feed_spec)
+export const unicoTexto = (c: Pick<BulkConfig, "catalog" | "objective" | "leadForm">) => !!c.catalog || (c.objective === "OUTCOME_LEADS" && !!c.leadForm) || c.objective === "OUTCOME_APP_PROMOTION";
 
 // a Meta tirou messenger_home e story do Messenger (OCC 2025 e v26.0), mas rascunhos e presets antigos ainda os têm: saem daqui,
 // e o Messenger sai da lista se ficar sem posição; sem nenhuma plataforma sobrando, recusa como o posicionamento manual vazio

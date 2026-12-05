@@ -1,4 +1,5 @@
-import { planShape, POSICAO_VAZIA, type BulkConfig } from "./schema";
+import { httpUrl } from "@/lib/presets";
+import { LEAD_CTAS, planShape, POSICAO_VAZIA, type BulkConfig } from "./schema";
 
 type Draft = Partial<BulkConfig>;
 type Objective = BulkConfig["objective"];
@@ -67,6 +68,8 @@ export function stepIssues(step: number, c: Draft, existingPending = false, agor
     if (existingPending) out.push("Escolha a campanha existente ou desative a opção.");
     if (c.existingCampaign && c.accounts && c.accounts.length !== 1) out.push("Campanha existente só funciona com uma conta.");
     if (c.existingCampaign && c.creativeLevel === "CAMPAIGN") out.push("Com campanha existente, escolha outro nível de criativo.");
+    if (c.objective === "OUTCOME_APP_PROMOTION" && !(/^\d{1,25}$/.test(c.app?.applicationId?.trim() ?? "") && httpUrl.safeParse(c.app?.storeUrl).success)) out.push("Informe o ID do app (só números) e o link da loja.");
+    if (c.catalog && !(c.catalog.id && c.catalog.productSetId)) out.push("Escolha o catálogo e o conjunto de produtos.");
     const g = goalBidIssue(c);
     if (g) out.push(g);
     const perCampaign = (c.creativeLevel ?? "AD") === "CAMPAIGN" ? c.campaignsPerCreative : c.campaignCount;
@@ -92,17 +95,25 @@ export function stepIssues(step: number, c: Draft, existingPending = false, agor
       if (sch?.start && agoras.length && agoras.every((a) => a > sch.start!)) out.push("O horário de início já passou em todas as contas; escolha um horário futuro ou o dia seguinte");
     }
     if (sch?.hours?.blocks?.some((b) => b.endHour <= b.startHour)) out.push("O fim do horário de veiculação deve ser depois do início.");
-    if ((c.objective === "OUTCOME_SALES" || c.objective === "OUTCOME_LEADS") && c.accounts?.some((a) => !a.pixelId)) out.push("Selecione o pixel de todas as contas.");
+    if (precisaPixel(c) && c.accounts?.some((a) => !a.pixelId)) out.push("Selecione o pixel de todas as contas.");
     const s = structureSummary(c, c.groups);
     if (s && s.campaigns && Math.ceil(s.ads / s.campaigns) > MAX_ADS_CAMPANHA) out.push(`${Math.ceil(s.ads / s.campaigns).toLocaleString("pt-BR")} anúncios por campanha • Excede limite de ${MAX_ADS_CAMPANHA}`);
     return out;
   }
-  const u = urlIssue(c.texts?.url);
+  const form = leadForm(c);
+  // app vai para a loja e o formulário abre dentro do Facebook: a URL de destino não é usada
+  const u = form || c.objective === "OUTCOME_APP_PROMOTION" ? null : urlIssue(c.texts?.url);
   if (u) out.push(u);
+  if (form && c.accounts?.some((a) => !a.leadFormId)) out.push("Selecione o formulário instantâneo de todas as contas");
+  if (form && c.texts && !(LEAD_CTAS as readonly string[]).includes(c.texts.cta)) out.push("Escolha um botão aceito no formulário instantâneo");
   if (c.accounts?.some((a) => !a.pageId)) out.push("Selecione uma página do Facebook");
   if (c.accounts?.some((a) => a.url && !isUrl(a.url))) out.push("Há uma URL por conta inválida.");
   return out;
 }
+
+export const leadForm = (c: Draft) => c.objective === "OUTCOME_LEADS" && !!c.leadForm;
+// pixel obrigatório: Vendas (sem catálogo) e Leads no site
+export const precisaPixel = (c: Draft) => (c.objective === "OUTCOME_SALES" && !c.catalog) || (c.objective === "OUTCOME_LEADS" && !c.leadForm);
 
 // primeira pendência do passo; null = válido
 export const stepIssue = (step: number, c: Draft, existingPending = false, agoras: string[] = []): string | null => stepIssues(step, c, existingPending, agoras)[0] ?? null;
@@ -111,7 +122,7 @@ export const stepIssue = (step: number, c: Draft, existingPending = false, agora
 export function structureSummary(c: Draft, groups?: string[][]): { campaigns: number; adsets: number; ads: number; line: string } | null {
   const level = c.creativeLevel ?? "AD";
   const n = c.accounts?.length ?? 0;
-  if (!n || !c.creatives?.length || ![c.campaignCount, c.campaignsPerCreative, c.adSetsPerCampaign, c.adsPerCreative].every(okCount)) return null;
+  if (!n || !(c.creatives?.length || c.catalog) || ![c.campaignCount, c.campaignsPerCreative, c.adSetsPerCampaign, c.adsPerCreative].every(okCount)) return null;
   if (level === "GROUPS" && !groups?.length) return null;
   const shape = planShape({ ...c, groups: level === "GROUPS" ? groups : undefined } as BulkConfig);
   const campaigns = shape.length;

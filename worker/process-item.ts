@@ -26,10 +26,12 @@ class Uncertain extends Error {
 }
 
 type AdPayload = {
-  status?: string; creativeId: string; pageId: string; instagramId?: string; url: string; urlTags?: string;
+  status?: string; creativeId?: string; pageId: string; instagramId?: string; url: string; urlTags?: string;
   creativeFeatures?: Record<string, boolean>; multiAdvertiser?: boolean; // ausentes em itens anteriores a estes campos
   texts: { primaryTexts: string[]; headlines: string[]; descriptions: string[]; cta: string; displayLink?: string };
   creative_fb_id?: string; video_waits?: number;
+  // tipos de anúncio (ausentes = link comum): formulário instantâneo, app e catálogo (sem mídia)
+  leadFormId?: string; app?: { applicationId: string; storeUrl: string }; catalog?: { productSetId: string };
 };
 
 // nunca ACTIVE por padrão: só se o usuário escolheu ativar
@@ -183,7 +185,14 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
   async function adParams(token: string, act: string, adsetId: string): Promise<Record<string, unknown> | null> {
     const p = item.payload as unknown as AdPayload;
     let creativeId = p.creative_fb_id;
+    if (!creativeId && p.catalog) {
+      await own();
+      creativeId = (await graph<{ id: string }>(token, `${act}/adcreatives`, { method: "POST", params: { name: item.name, ...catalogSpec(p) }, appSecret })).id;
+      item.payload = { ...item.payload, creative_fb_id: creativeId };
+      await finish({ payload: item.payload });
+    }
     if (!creativeId) {
+      if (!p.creativeId) throw new Fail("Mídia não encontrada na biblioteca.");
       const media = await db.getMedia(p.creativeId);
       if (!media) throw new Fail("Mídia não encontrada na biblioteca.");
       const isVideo = media.kind === "video";
@@ -235,22 +244,33 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
 const RECURSOS_META: Record<string, string> = {
   stickerCta: "creative_stickers", textImprovements: "text_optimizations", imageTouchUps: "image_touchups",
   dynamicDescription: "description_automation", siteExtensions: "site_extensions", relevantComments: "inline_comment",
+  // enhance_cta: "Enhance CTA" do Ads Manager, na tabela de creative_features_spec de
+  // developers.facebook.com/docs/marketing-api/creative/advantage-creative/get-started (exemplos na v27.0)
+  // shortcut: a referência v27.0 de creative_features_spec não lista enhance_cta (só o guia): vai só quando ligado, para não derrubar os outros criativos; mandar OPT_OUT também quando a Meta confirmar a chave
+  enhanceCta: "enhance_cta",
 };
+
+// Advantage+ Creative e Multi-Advertiser: o que não foi ligado vai OPT_OUT (sem o campo a Meta liga comentários relevantes,
+// descrição dinâmica e multi-anunciante); item criado antes destes campos segue sem eles, como era.
+// shortcut: productTags e videoEffects ficam no padrão da Meta: a doc não tem chave com esses nomes (chave inválida
+// derruba a criação do criativo); ligar quando a Meta documentar
+const recursosDe = (p: AdPayload) => ({
+  ...(p.creativeFeatures ? { degrees_of_freedom_spec: { creative_features_spec: Object.fromEntries(Object.entries(RECURSOS_META).filter(([k]) => k !== "enhanceCta" || p.creativeFeatures?.[k]).map(([k, chave]) => [chave, { enroll_status: p.creativeFeatures?.[k] ? "OPT_IN" : "OPT_OUT" }])) } } : {}),
+  ...(p.multiAdvertiser !== undefined ? { contextual_multi_ads: { enroll_status: p.multiAdvertiser ? "OPT_IN" : "OPT_OUT" } } : {}),
+});
+const storyOf = (p: AdPayload) => ({ page_id: p.pageId, ...(p.instagramId ? { instagram_user_id: p.instagramId } : {}) });
 
 export function creativeSpec(p: AdPayload, m: { hash: string } | { video_id: string; picture?: string }) {
   const t = p.texts;
-  const story = { page_id: p.pageId, ...(p.instagramId ? { instagram_user_id: p.instagramId } : {}) };
-  const cta = { type: t.cta, value: { link: p.url } };
-  const multi = t.primaryTexts.length > 1 || t.headlines.length > 1 || t.descriptions.length > 1;
-  const tags = p.urlTags ? { url_tags: p.urlTags } : {};
-  // Advantage+ Creative e Multi-Advertiser: o que não foi ligado vai OPT_OUT (sem o campo a Meta liga comentários relevantes,
-  // descrição dinâmica e multi-anunciante); item criado antes destes campos segue sem eles, como era.
-  // shortcut: productTags, videoEffects e enhanceCta (enhance_cta não está na v27.0) ficam no padrão da Meta até a chave
-  // de cada um ser conferida (chave inválida derruba a criação do criativo)
-  const recursos = {
-    ...(p.creativeFeatures ? { degrees_of_freedom_spec: { creative_features_spec: Object.fromEntries(Object.entries(RECURSOS_META).map(([k, chave]) => [chave, { enroll_status: p.creativeFeatures?.[k] ? "OPT_IN" : "OPT_OUT" }])) } } : {}),
-    ...(p.multiAdvertiser !== undefined ? { contextual_multi_ads: { enroll_status: p.multiAdvertiser ? "OPT_IN" : "OPT_OUT" } } : {}),
-  };
+  const story = storyOf(p);
+  // formulário: o value leva o lead_gen_form_id (no vídeo também o link, que não tem campo próprio); app: INSTALL_MOBILE_APP com o app e a loja
+  const cta = p.leadFormId ? { type: t.cta, value: { lead_gen_form_id: p.leadFormId, ...("hash" in m ? {} : { link: p.url }) } }
+    : p.app ? { type: "INSTALL_MOBILE_APP", value: { application: p.app.applicationId, link: p.url } }
+    : { type: t.cta, value: { link: p.url } };
+  const unico = !!p.leadFormId || !!p.app; // um texto só (o expand avisa)
+  const multi = !unico && (t.primaryTexts.length > 1 || t.headlines.length > 1 || t.descriptions.length > 1);
+  const tags = p.urlTags && !unico ? { url_tags: p.urlTags } : {}; // parâmetros de URL não se aplicam ao formulário nem à loja do app
+  const recursos = recursosDe(p);
   if (!multi) {
     const [message, headline, description] = [t.primaryTexts[0], t.headlines[0], t.descriptions[0]];
     return {
@@ -276,5 +296,17 @@ export function creativeSpec(p: AdPayload, m: { hash: string } | { video_id: str
       ad_formats: ["hash" in m ? "SINGLE_IMAGE" : "SINGLE_VIDEO"],
       optimization_type: "DEGREES_OF_FREEDOM",
     },
+  };
+}
+
+// catálogo (guia Advantage+ Catalog Ads > Get Started): template no object_story_spec e o conjunto de produtos no criativo;
+// o link costuma ser trocado pelo do produto no feed e o call_to_action vai sem value
+export function catalogSpec(p: AdPayload) {
+  const t = p.texts;
+  return {
+    ...(p.urlTags ? { url_tags: p.urlTags } : {}),
+    ...recursosDe(p),
+    object_story_spec: { ...storyOf(p), template_data: { link: p.url, message: t.primaryTexts[0], name: t.headlines[0], description: t.descriptions[0], call_to_action: { type: t.cta } } },
+    product_set_id: p.catalog!.productSetId,
   };
 }

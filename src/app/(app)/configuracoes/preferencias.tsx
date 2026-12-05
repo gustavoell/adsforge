@@ -50,16 +50,18 @@ export function Preferencias({ moeda: moedaSalva, fuso: fusoSalvo, imagem: image
           <Select
             id="moeda" value={moeda} onChange={(e) => setMoeda(e.target.value)}
             className="h-9 w-full max-w-xs rounded-md border border-input bg-transparent px-3 text-sm dark:bg-input/30"
-            valor={(v) => (v ? <Opcao m={v as Moeda} /> : <span className="text-muted-foreground">Selecione a moeda</span>)}
+            valor={(v) => (v ? <Opcao m={v as Moeda} /> : <span className="text-muted-foreground">{salvo.moeda ? "Sem moeda padrão" : "Selecione a moeda"}</span>)}
           >
+            {/* "" volta a null: orçamento digitado na moeda de cada conta */}
+            <option value="">Sem moeda padrão</option>
             {MOEDAS.map((m) => <option key={m.id} value={m.id} className="flex items-center gap-2"><Opcao m={m.id} /></option>)}
           </Select>
           <p className="text-sm text-muted-foreground">
             {moeda ? "Os orçamentos serão convertidos automaticamente para a moeda da conta de anúncio ao criar campanhas." : "Sem moeda padrão, o orçamento é digitado na moeda de cada conta."}
           </p>
         </div>
-        <Button className={btn} disabled={busy !== null || !moeda || moeda === salvo.moeda}
-          onClick={async () => { if (await salvar("moeda", { currency: moeda as Moeda }, "Moeda padrão salva.")) setSalvo((s) => ({ ...s, moeda })); }}>
+        <Button className={btn} disabled={busy !== null || moeda === salvo.moeda}
+          onClick={async () => { if (await salvar("moeda", { currency: (moeda || null) as Moeda | null }, moeda ? "Moeda padrão salva." : "Moeda padrão removida.")) setSalvo((s) => ({ ...s, moeda })); }}>
           {busy === "moeda" ? "Salvando..." : "Salvar Moeda"}
         </Button>
       </SettingsCard>
