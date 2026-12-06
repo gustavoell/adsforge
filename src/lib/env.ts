@@ -14,6 +14,8 @@ const schema = z.object({
   META_LOGIN_CONFIG_ID: z.string().optional().transform((v) => v || undefined), // vazio = clássico
 });
 
+export type Env = z.infer<typeof schema>;
+
 export function parseEnv(raw: Record<string, string | undefined>) {
   const r = schema.safeParse(raw);
   if (!r.success) {
@@ -23,4 +25,18 @@ export function parseEnv(raw: Record<string, string | undefined>) {
   return r.data;
 }
 
-export const env = parseEnv(process.env);
+// Avaliação tardia evita que `next build` falhe ao coletar rotas sem variáveis de runtime no ambiente de build.
+let cached: Env | undefined;
+
+function getEnv(): Env {
+  return (cached ??= parseEnv(process.env));
+}
+
+export const env: Env = new Proxy({} as Env, {
+  get: (_target, prop) => Reflect.get(getEnv(), prop),
+  set: (_target, prop, value) => Reflect.set(getEnv(), prop, value),
+  deleteProperty: (_target, prop) => Reflect.deleteProperty(getEnv(), prop),
+  has: (_target, prop) => Reflect.has(getEnv(), prop),
+  ownKeys: () => Reflect.ownKeys(getEnv()),
+  getOwnPropertyDescriptor: (_target, prop) => Reflect.getOwnPropertyDescriptor(getEnv(), prop),
+});
