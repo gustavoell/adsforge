@@ -33,7 +33,7 @@ O endereço público (`APP_URL`) só existe depois que o Railway gera o domínio
 
 ### Aplicar as migrations (na ordem!)
 
-As migrations ficam na pasta `supabase/migrations/` do projeto. Elas criam as tabelas, as regras de segurança (RLS), o bucket privado `media` (já com os tipos aceitos: JPG, PNG, WEBP, MP4 e MOV) e as funções do banco (`claim_first_dono`, `claim_bulk_item`, `touch_bulk_item`, `recompute_bulk_job`, `created_per_day`, entre outras).
+As migrations ficam na pasta `supabase/migrations/` do projeto. Elas criam as tabelas (como `members`, `connections`, `ad_accounts`, `bulk_jobs`, `bulk_items`, `member_settings`, `tutorial_ratings`, `tutorial_comments`, `help_article_feedback`, `relatorios`, `api_keys`, `api_key_activity`, `proxies`, `proxy_settings`, entre outras), as regras de segurança (RLS), o bucket privado `media` (já com os tipos aceitos: JPG, PNG, WEBP, MP4 e MOV) e as funções do banco (`claim_first_dono`, `claim_bulk_item`, `touch_bulk_item`, `recompute_bulk_job`, `created_per_day`, `account_volume`, `minhas_sessoes`, `encerrar_sessao`, entre outras).
 
 No Supabase, abra **SQL Editor → New query**. Para **cada arquivo abaixo, nesta ordem exata**, abra o arquivo no seu computador (Bloco de Notas), copie todo o conteúdo, cole no editor e clique em **Run**. Espere aparecer "Success" antes de passar ao próximo.
 
@@ -45,6 +45,21 @@ No Supabase, abra **SQL Editor → New query**. Para **cada arquivo abaixo, nest
 6. `0006_publishing.sql`
 7. `0007_fila_dashboard.sql`
 8. `0008_hardening.sql`
+9. `0009_app_connections.sql`
+10. `0010_presets_created_at.sql`
+11. `0011_fila_lixeira.sql`
+12. `0012_erro_meta.sql`
+13. `0013_lixeira_grafico_perfis_criado.sql`
+14. `0014_perfil_nome_facebook.sql`
+15. `0015_fila_nota_interna.sql`
+16. `0016_contas_gasto_setup_volume.sql`
+17. `0017_preferencias_membro.sql`
+18. `0018_tutoriais_avaliacoes_ajuda_feedback.sql`
+19. `0019_relatorios.sql`
+20. `0020_paginas_categoria.sql`
+21. `0021_sessoes.sql`
+22. `0022_integracoes.sql`
+23. `0023_proxies.sql`
 
 Se algum der erro, **pare**, não pule para o próximo e peça ajuda com a mensagem de erro. Rodar o mesmo arquivo duas vezes costuma dar erro de "já existe": isso indica que ele já tinha sido aplicado.
 
