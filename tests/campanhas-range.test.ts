@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseRange } from "./range";
+import { parseRange } from "@/app/(app)/campanhas/range";
 
 const hoje = new Date("2026-11-22T12:00:00Z");
 describe("parseRange", () => {
