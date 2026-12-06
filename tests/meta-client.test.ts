@@ -9,41 +9,42 @@ const err = (code: number, extra: Record<string, unknown> = {}, status = 400) =>
   json({ error: { message: "msg Meta", code, ...extra } }, status);
 
 function setup(responses: Response[]) {
-  const fetchImpl = vi.fn(async () => responses.shift()!) as unknown as typeof fetch & ReturnType<typeof vi.fn>;
-  const sleep = vi.fn(async () => {});
-  return { fetchImpl, sleep };
+  const fetchSpy = vi.fn<typeof fetch>(async () => responses.shift()!);
+  const fetchImpl = fetchSpy as unknown as typeof fetch;
+  const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});
+  return { fetchImpl, fetchSpy, sleep };
 }
 
 describe("graph", () => {
   it("versão", () => expect(META_API_VERSION).toBe("v27.0"));
 
   it("GET manda params na query com access_token", async () => {
-    const { fetchImpl, sleep } = setup([json({ ok: 1 })]);
+    const { fetchImpl, fetchSpy, sleep } = setup([json({ ok: 1 })]);
     const r = await graph<{ ok: number }>(TOKEN, "me", { params: { fields: "id" }, fetchImpl, sleep });
     expect(r.ok).toBe(1);
-    const url = String((fetchImpl as any).mock.calls[0][0]);
+    const url = String(fetchSpy.mock.calls[0][0]);
     expect(url).toContain("https://graph.facebook.com/v27.0/me?");
     expect(url).toContain("fields=id");
     expect(url).toContain(`access_token=${TOKEN}`);
   });
 
   it("appsecret_proof é o HMAC-SHA256 do token (e some com appSecret null)", async () => {
-    const { fetchImpl, sleep } = setup([json({}), json({})]);
+    const { fetchImpl, fetchSpy, sleep } = setup([json({}), json({})]);
     await graph(TOKEN, "me", { fetchImpl, sleep, appSecret: "segredo" });
     await graph(TOKEN, "oauth/access_token", { fetchImpl, sleep, appSecret: null });
     const proof = createHmac("sha256", "segredo").update(TOKEN).digest("hex");
-    expect(String((fetchImpl as any).mock.calls[0][0])).toContain(`appsecret_proof=${proof}`);
-    expect(String((fetchImpl as any).mock.calls[1][0])).not.toContain("appsecret_proof");
+    expect(String(fetchSpy.mock.calls[0][0])).toContain(`appsecret_proof=${proof}`);
+    expect(String(fetchSpy.mock.calls[1][0])).not.toContain("appsecret_proof");
   });
 
   it("POST manda form com token e JSON em objetos", async () => {
-    const { fetchImpl, sleep } = setup([json({ id: "1" })]);
+    const { fetchImpl, fetchSpy, sleep } = setup([json({ id: "1" })]);
     await graph(TOKEN, "act_1/campaigns", { method: "POST", params: { name: "x", targeting: { a: 1 } }, fetchImpl, sleep });
-    const [url, init] = (fetchImpl as any).mock.calls[0];
+    const [url, init] = fetchSpy.mock.calls[0];
     expect(String(url)).not.toContain("access_token");
-    expect(init.method).toBe("POST");
-    expect(init.headers["Content-Type"]).toBe("application/x-www-form-urlencoded");
-    const body = new URLSearchParams(init.body);
+    expect(init?.method).toBe("POST");
+    expect(new Headers(init?.headers).get("Content-Type")).toBe("application/x-www-form-urlencoded");
+    const body = new URLSearchParams(String(init?.body));
     expect(body.get("access_token")).toBe(TOKEN);
     expect(body.get("name")).toBe("x");
     expect(body.get("targeting")).toBe('{"a":1}');
@@ -64,11 +65,11 @@ describe("graph", () => {
   });
 
   it.each([4, 17, 32, 613, 80004])("código %i repete 3 vezes e vira rate_limit", async (code) => {
-    const { fetchImpl, sleep } = setup([err(code), err(code), err(code), err(code)]);
+    const { fetchImpl, fetchSpy, sleep } = setup([err(code), err(code), err(code), err(code)]);
     const e = await graph<never>(TOKEN, "me", { fetchImpl, sleep }).catch((x) => x as MetaError);
     expect(e.kind).toBe("rate_limit");
-    expect((fetchImpl as any).mock.calls).toHaveLength(4);
-    expect((sleep as any).mock.calls.map((c: number[]) => c[0])).toEqual([2000, 4000, 8000]);
+    expect(fetchSpy.mock.calls).toHaveLength(4);
+    expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([2000, 4000, 8000]);
   });
 
   it("recupera depois de erro temporário", async () => {
@@ -156,9 +157,9 @@ describe("limites de tempo", () => {
     const usage = JSON.stringify({ "123": [{ call_count: 99, estimated_time_to_regain_access: 30 }] });
     const { fetchImpl, sleep } = setup([err(17), err(17), err(17), json({ ok: 1 }, 200, { "x-business-use-case-usage": usage })]);
     await graph(TOKEN, "me", { fetchImpl, sleep });
-    const total = (sleep as any).mock.calls.reduce((a: number, c: number[]) => a + c[0], 0);
+    const total = sleep.mock.calls.reduce((a, [ms]) => a + ms, 0);
     expect(total).toBeLessThanOrEqual(240_000);
-    expect((sleep as any).mock.calls.every((c: number[]) => c[0] <= 120_000)).toBe(true);
+    expect(sleep.mock.calls.every(([ms]) => ms <= 120_000)).toBe(true);
   });
 
   it("requisição que não responde em 90 s vira temporary (escrita não repete)", async () => {
@@ -186,41 +187,41 @@ describe("limites de tempo", () => {
 
 describe("graphPaged", () => {
   it("segue paging.next e concatena", async () => {
-    const { fetchImpl, sleep } = setup([
+    const { fetchImpl, fetchSpy, sleep } = setup([
       json({ data: [1, 2], paging: { next: "https://graph.facebook.com/v27.0/x?after=A" } }),
       json({ data: [3] }),
     ]);
     const r = await graphPaged<number>(TOKEN, "x", { limit: 2 }, { fetchImpl, sleep });
     expect(r).toEqual([1, 2, 3]);
-    expect(String((fetchImpl as any).mock.calls[1][0])).toContain("after=A");
+    expect(String(fetchSpy.mock.calls[1][0])).toContain("after=A");
   });
 });
 
 describe("retry de escrita e respostas", () => {
   const netFail = () => {
-    const fetchImpl = vi.fn(async () => { throw new Error("rede"); }) as unknown as typeof fetch;
-    return { fetchImpl, sleep: vi.fn(async () => {}) };
+    const fetchSpy = vi.fn<typeof fetch>(async () => { throw new Error("rede"); });
+    return { fetchImpl: fetchSpy as unknown as typeof fetch, fetchSpy, sleep: vi.fn<(ms: number) => Promise<void>>(async () => {}) };
   };
   it("POST + erro de rede: uma tentativa só, temporary", async () => {
     const s = netFail();
     const e = await graph<never>(TOKEN, "x", { method: "POST", ...s }).catch((x) => x as MetaError);
     expect(e.kind).toBe("temporary");
-    expect((s.fetchImpl as any).mock.calls).toHaveLength(1);
+    expect(s.fetchSpy.mock.calls).toHaveLength(1);
   });
   it("POST + 5xx não repete", async () => {
     const s = setup([err(2, {}, 500), json({ ok: 1 })]);
     await expect(graph(TOKEN, "x", { method: "POST", ...s })).rejects.toMatchObject({ kind: "temporary" });
-    expect((s.fetchImpl as any).mock.calls).toHaveLength(1);
+    expect(s.fetchSpy.mock.calls).toHaveLength(1);
   });
   it("POST + código 17 repete", async () => {
     const s = setup([err(17), json({ id: "1" })]);
     expect(await graph(TOKEN, "x", { method: "POST", ...s })).toEqual({ id: "1" });
-    expect((s.fetchImpl as any).mock.calls).toHaveLength(2);
+    expect(s.fetchSpy.mock.calls).toHaveLength(2);
   });
   it("GET + 5xx repete", async () => {
     const s = setup([err(2, {}, 500), json({ ok: 1 })]);
     expect(await graph(TOKEN, "x", s)).toEqual({ ok: 1 });
-    expect((s.fetchImpl as any).mock.calls).toHaveLength(2);
+    expect(s.fetchSpy.mock.calls).toHaveLength(2);
   });
   it("2xx com corpo inválido -> temporary", async () => {
     const s = setup([new Response("<html>", { status: 200 })]);
@@ -233,16 +234,16 @@ describe("retry de escrita e respostas", () => {
     expect(e.kind).toBe("unknown");
     expect(e.message).not.toContain("evil");
     expect(e.message).not.toContain(TOKEN);
-    expect((s.fetchImpl as any).mock.calls).toHaveLength(1);
+    expect(s.fetchSpy.mock.calls).toHaveLength(1);
   });
   it("DELETE + 204 sem corpo -> {} com uma chamada", async () => {
     const s = setup([new Response(null, { status: 204 })]);
     expect(await graph(TOKEN, "x", { method: "DELETE", ...s })).toEqual({});
-    expect((s.fetchImpl as any).mock.calls).toHaveLength(1);
+    expect(s.fetchSpy.mock.calls).toHaveLength(1);
   });
   it("GET + 200 html repete e depois lança temporary", async () => {
     const s = setup([1, 2, 3, 4].map(() => new Response("<html>", { status: 200 })));
     await expect(graph(TOKEN, "x", s)).rejects.toMatchObject({ kind: "temporary" });
-    expect((s.fetchImpl as any).mock.calls).toHaveLength(4);
+    expect(s.fetchSpy.mock.calls).toHaveLength(4);
   });
 });

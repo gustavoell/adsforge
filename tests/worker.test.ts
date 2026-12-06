@@ -319,12 +319,11 @@ describe("processItem", () => {
   });
 
   it("finish de execução velha não sobrescreve o resultado da nova", async () => {
-    let c: BulkItem | undefined;
+    const c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", payload: { status: "PAUSED" } });
     const t = setup({ "POST act_1/campaigns": () => {
-      Object.assign(get(t.s, c!.id), { claim_token: "B", status: "done", fb_id: "deB" });
+      Object.assign(get(t.s, c.id), { claim_token: "B", status: "done", fb_id: "deB" });
       return { id: "deA" };
     } });
-    c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", payload: { status: "PAUSED" } });
     t.s.items.push(c);
     await t.run();
     expect(get(t.s, c.id)).toMatchObject({ status: "done", fb_id: "deB", claim_token: "B" });
@@ -397,7 +396,7 @@ describe("processItem", () => {
   });
 
   it("vídeo pronto mas sem miniatura ainda espera, sem falhar", async () => {
-    let pic: string | undefined;
+    let pic: string | undefined = undefined;
     const t = setup({ "POST act_1/advideos": () => ({ id: "v1" }), "GET v1": () => ({ status: { video_status: "ready" }, picture: pic }) });
     const [, , d] = tree(t.s, "A1", { creativeId: "MV" });
     await t.run();

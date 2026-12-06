@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { connection } from "next/server";
 import type { ReactNode, SVGProps } from "react";
 import { IconBolt, IconCalendar, IconChevronDown, IconCopy, IconCreditCard, IconExternalLink, IconLayoutGrid, IconPackage, IconPhoto, IconPlus, IconRefresh, IconShoppingBag, IconSparkles } from "@/components/icons/tabler";
 import { IconActivity, IconArrowUpRight, IconBox, IconEyeOff, IconGauge } from "@/components/icons/tabler-configuracoes";

@@ -20,7 +20,8 @@ describe("parseEnv", () => {
     expect(parseEnv({ ...valid, META_LOGIN_CONFIG_ID: "9" }).META_LOGIN_CONFIG_ID).toBe("9");
   });
   it("lança erro citando ENCRYPTION_KEY quando ausente", () => {
-    const { ENCRYPTION_KEY: _, ...rest } = valid;
+    const rest: Record<string, string | undefined> = { ...valid };
+    delete rest.ENCRYPTION_KEY;
     expect(() => parseEnv(rest)).toThrow(/ENCRYPTION_KEY/);
   });
   it("lança erro se ENCRYPTION_KEY não tem 32 bytes", () => {
