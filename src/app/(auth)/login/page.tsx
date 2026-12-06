@@ -25,7 +25,8 @@ export default function LoginPage() {
       return;
     }
     await reivindicarDono();
-    window.location.href = "/dashboard"; // recarga completa para o servidor ver os cookies novos
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa após login para o servidor ler os cookies novos e limpar estado anterior
+    window.location.href = "/dashboard";
   }
 
   return (

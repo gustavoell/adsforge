@@ -25,6 +25,7 @@ export default function Erro({ error, retry }: { error: unknown; retry: () => vo
         <div className="flex gap-3">
           <Button onClick={() => retry()}>Tentar novamente</Button>
           {/* carga completa, como na referência: depois de um erro o estado do app pode estar quebrado */}
+          {/* eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa para descartar estado potencialmente corrompido após erro */}
           <Button variant="outline" onClick={() => (window.location.href = "/dashboard")}>Ir para o dashboard</Button>
         </div>
       </div>

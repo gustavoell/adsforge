@@ -55,6 +55,7 @@ export function DefinirSenha() {
       setBusy(false);
       return;
     }
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa na transição da sessão para o servidor ler os cookies atualizados
     window.location.href = "/dashboard";
   }
 
