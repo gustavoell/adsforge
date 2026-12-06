@@ -9,7 +9,6 @@ import { copyText } from "@/lib/copy";
 import { cn } from "@/lib/utils";
 import { adicionarApp, adicionarUsuarioSistema } from "./actions";
 import { campo } from "./conectar-modal";
-import { INDISPONIVEL } from "./proxy";
 import { INICIO, OBRIGATORIAS, PASSOS, PERMISSOES, partes, passoValido, pct, podeSeguir, type Passo, type Ramo } from "./tutorial-passos";
 
 const CHAVE = "conexoes-tutorial"; // progresso e App ID (nunca o token nem a chave secreta)
@@ -37,11 +36,11 @@ const BOAS_VINDAS = [
   { title: "Escolher a forma de conexão", text: "Veja qual combina com você.", icon: IconAdjustmentsHorizontal, cor: "bg-blue-500", tom: "bg-blue-500/10 text-blue-500" },
   { title: "Criar o acesso e conectar", text: "Você cria no Facebook e cola aqui.", icon: IconUserCheck, cor: "bg-cyan-500", tom: "bg-cyan-500/10 text-cyan-500" },
 ];
-// passo do proxy, só visual: "Sem proxy" marcado e as outras opções indisponíveis (o AdsForge não usa proxy)
+// passo do proxy informativo no tutorial (explica os 3 modos disponíveis na aba Proxies e no modal de conexão)
 const PROXIES = [
-  { title: "Proxy do AdsForge", text: "A gente cuida de tudo. Sem custo extra e sem configurar nada.", forte: "Melhor opção para a maioria.", icon: IconShieldCheck, tom: "bg-purple-500/10 text-purple-500", barra: "bg-purple-500", on: false },
-  { title: "Proxy personalizado", text: "Use um proxy que você já comprou.", forte: "Se ele ficar lento ou cair, seus anúncios podem não subir.", icon: IconRouter, tom: "bg-blue-500/10 text-blue-500", barra: "bg-blue-500", on: false },
-  { title: "Sem proxy", text: "Para quem usa apenas perfis conectados ao próprio navegador.", icon: IconWorld, tom: "bg-cyan-500 text-white", barra: "bg-cyan-500", on: true },
+  { title: "Proxy cadastrado", text: "Cadastre vários proxies (HTTP, HTTPS, SOCKS4 ou SOCKS5) na aba Proxies e use por perfil ou em pool.", forte: "Recomendado para contas em outros países.", icon: IconShieldCheck, tom: "bg-purple-500/10 text-purple-500", barra: "bg-purple-500", on: true },
+  { title: "Proxy personalizado", text: "Use um servidor de proxy exclusivo neste perfil.", forte: "Suporta bloqueio estrito anti-vazamento de IP.", icon: IconRouter, tom: "bg-blue-500/10 text-blue-500", barra: "bg-blue-500", on: true },
+  { title: "Sem proxy", text: "Para quem usa apenas perfis conectados diretamente pelo servidor.", icon: IconWorld, tom: "bg-cyan-500 text-white", barra: "bg-cyan-500", on: true },
 ];
 const FORMAS = [
   {
@@ -191,16 +190,15 @@ export function TutorialConexao({ open, nome, onClose, onConectado }: { open: bo
                   <p className="text-sm leading-relaxed text-muted-foreground">Proxy é o endereço de internet usado na conexão com o Facebook.</p>
                 </div>
                 <div className="flex justify-start">
-                  <p className="inline-flex items-start gap-2 rounded-lg border border-blue-500/20 bg-blue-500/5 px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"><IconInfoCircle className="size-4 shrink-0" /><span>No AdsForge as conexões saem da internet de onde ele roda. As outras opções ficam indisponíveis.</span></p>
+                  <p className="inline-flex items-start gap-2 rounded-lg border border-blue-500/20 bg-blue-500/5 px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"><IconInfoCircle className="size-4 shrink-0" /><span>Você pode cadastrar proxies na aba Proxies de Perfis Facebook e ativar o bloqueio anti-vazamento de IP.</span></p>
                 </div>
-                <div role="radiogroup" aria-label="Escolha o proxy" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div role="list" aria-label="Opções de proxy" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   {PROXIES.map((o) => (
-                    <div key={o.title} role="radio" aria-checked={o.on} aria-disabled={!o.on || undefined} title={o.on ? undefined : INDISPONIVEL}
-                      className={cn("relative flex flex-col items-center gap-2 rounded-xl border-2 p-4 pb-5 text-center text-card-foreground shadow-sm transition-all select-none", o.on ? "border-cyan-500 bg-cyan-50 ring-2 ring-cyan-500/40 dark:bg-cyan-950/40" : "cursor-not-allowed border-muted bg-card opacity-70")}>
+                    <div key={o.title} role="listitem"
+                      className="relative flex flex-col items-center gap-2 rounded-xl border-2 border-muted bg-card p-4 pb-5 text-center text-card-foreground shadow-sm select-none">
                       <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-full transition-colors", o.tom)}><o.icon className="size-5" /></div>
                       <div className="flex flex-wrap items-center justify-center gap-2">
                         <h4 className="text-sm font-semibold">{o.title}</h4>
-                        {!o.on && <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold tracking-wider text-muted-foreground uppercase">Indisponível</span>}
                       </div>
                       <p className="text-xs leading-relaxed text-muted-foreground">{o.text}</p>
                       {o.forte && <p className="text-xs leading-relaxed font-medium">{o.forte}</p>}

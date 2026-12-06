@@ -6,13 +6,15 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { logActivity } from "@/lib/activity";
 import { requireMember } from "@/lib/auth/require-member";
-import { decrypt } from "@/lib/crypto";
+import { encrypt } from "@/lib/crypto";
 import { connectionAuth } from "@/lib/meta/catalogs";
 import { graph } from "@/lib/meta/client";
 import { mensagemMeta } from "@/lib/meta/erros";
-import { addAppConnection, addSystemUser, buildLoginUrl, refreshToken, STATE_COOKIE } from "@/lib/meta/oauth";
+import { addAppConnection, addSystemUser, buildLoginUrl, PROXY_COOKIE, refreshToken, STATE_COOKIE } from "@/lib/meta/oauth";
 import { syncAndLog } from "@/lib/meta/run-sync";
 import { criarSystemUser, listarBMs, resumoAtivos, type AppCred } from "@/lib/meta/system-user";
+import { prepareConnectionProxyPatch, type ProxyDbLike } from "@/lib/proxy/resolve";
+import type { ProxySelectionInput } from "@/lib/proxy/types";
 import { admin } from "@/lib/supabase/admin";
 import type { CodigoErro } from "./erros";
 
@@ -29,17 +31,30 @@ function fim(erro?: CodigoErro): never {
   redirect(erro ? `/conexoes?erro=${erro}` : "/conexoes");
 }
 
-// também serve para reconectar um perfil (o callback reaproveita a conexão do mesmo usuário)
-export async function conectarPerfil() {
-  await requireDono();
+async function setOAuthCookies(proxyPayload: string) {
   const state = randomBytes(32).toString("hex");
-  (await cookies()).set(STATE_COOKIE, state, {
-    httpOnly: true,
-    secure: true,
-    sameSite: "lax",
-    maxAge: 600,
-    path: "/api/meta/oauth",
-  });
+  const jar = await cookies();
+  const opts = { httpOnly: true, secure: true, sameSite: "lax" as const, maxAge: 600, path: "/api/meta/oauth" };
+  jar.set(STATE_COOKIE, state, opts);
+  jar.set(PROXY_COOKIE, encrypt(proxyPayload), opts);
+  return state;
+}
+
+// também serve para reconectar um perfil (o callback reaproveita a conexão do mesmo usuário)
+export async function conectarPerfil(fd?: FormData) {
+  await requireDono();
+  const rawId = fd?.get("connectionId");
+  const cid = typeof rawId === "string" && z.uuid().safeParse(rawId).success ? rawId : null;
+  const state = await setOAuthCookies(JSON.stringify(cid ? { existingConnectionId: cid } : { mode: "none", blockIpLeak: true }));
+  redirect(buildLoginUrl(state));
+}
+
+export async function iniciarConexaoPerfil(proxyInput?: ProxySelectionInput): Promise<Resultado> {
+  await requireDono();
+  const sel: ProxySelectionInput = proxyInput ?? { mode: "none", blockIpLeak: true };
+  const prep = await prepareConnectionProxyPatch(admin() as unknown as ProxyDbLike, sel);
+  if (!prep.ok) return falha(prep.error);
+  const state = await setOAuthCookies(JSON.stringify(sel));
   redirect(buildLoginUrl(state));
 }
 
@@ -47,13 +62,15 @@ export type Resultado = { ok: true } | { ok: false; error: string };
 const falha = (error: string): Resultado => ({ ok: false, error });
 
 // só o token (a BM sai do próprio token) e um apelido opcional; o mesmo usuário do sistema atualiza o token
-export async function adicionarUsuarioSistema(input: { token: string; nome?: string }): Promise<Resultado> {
+export async function adicionarUsuarioSistema(input: { token: string; nome?: string; proxy?: ProxySelectionInput }): Promise<Resultado> {
   const me = await requireDono();
   const p = z.object({ token: z.string().trim().min(10), nome: z.string().trim().max(80).optional() }).safeParse(input);
   if (!p.success) return falha("Cole o token do usuário do sistema.");
+  const prep = await prepareConnectionProxyPatch(admin() as unknown as ProxyDbLike, input.proxy ?? { mode: "none", blockIpLeak: true });
+  if (!prep.ok) return falha(prep.error);
   let id: string;
   try {
-    id = (await addSystemUser(p.data.token, { nome: p.data.nome }, { createdBy: me.userId })).id;
+    id = (await addSystemUser(p.data.token, { nome: p.data.nome, proxyPatch: prep.patch }, { createdBy: me.userId, proxy: prep.config })).id;
   } catch (e) {
     await logActivity({ action: "conexao.adicionar", targetType: "connection", result: "erro", detail: { tipo: "system_user", erro: mensagemMeta(e) } });
     return falha(mensagemMeta(e, "Não deu para conectar com este token."));
@@ -63,13 +80,15 @@ export async function adicionarUsuarioSistema(input: { token: string; nome?: str
 }
 
 // "App do Facebook": App ID + App Secret + token (Graph API Explorer); o segredo nunca volta ao navegador
-export async function adicionarApp(input: { appId: string; appSecret: string; token: string; nome?: string }): Promise<Resultado> {
+export async function adicionarApp(input: { appId: string; appSecret: string; token: string; nome?: string; proxy?: ProxySelectionInput }): Promise<Resultado> {
   const me = await requireDono();
   const p = z.object({ appId: z.string().trim().regex(/^\d{5,25}$/), appSecret: z.string().trim().min(10).max(200), token: z.string().trim().min(10), nome: z.string().trim().max(80).optional() }).safeParse(input);
   if (!p.success) return falha("Confira o App ID (só números), o App Secret e o token de acesso.");
+  const prep = await prepareConnectionProxyPatch(admin() as unknown as ProxyDbLike, input.proxy ?? { mode: "none", blockIpLeak: true });
+  if (!prep.ok) return falha(prep.error);
   let id: string;
   try {
-    id = (await addAppConnection(p.data, { createdBy: me.userId })).id;
+    id = (await addAppConnection({ ...p.data, proxyPatch: prep.patch }, { createdBy: me.userId, proxy: prep.config })).id;
   } catch (e) {
     await logActivity({ action: "conexao.adicionar", targetType: "connection", result: "erro", detail: { tipo: "app", erro: mensagemMeta(e) } });
     return falha(mensagemMeta(e, "O Facebook recusou as credenciais."));
@@ -101,7 +120,7 @@ export async function validarCredenciais(input: { id: string }): Promise<Resulta
   const a = await connectionAuth(id.data);
   if (!a) return falha("Perfil não encontrado.");
   try {
-    await graph(a.token, "me", { params: { fields: "id" }, appSecret: a.appSecret });
+    await graph(a.token, "me", { params: { fields: "id" }, appSecret: a.appSecret, proxy: a.proxy });
     return { ok: true };
   } catch (e) {
     return falha(mensagemMeta(e, "O Facebook recusou as credenciais."));
@@ -110,13 +129,28 @@ export async function validarCredenciais(input: { id: string }): Promise<Resulta
 
 // credencial de uma conexão "app" (só no servidor); null = não é app ou o segredo não abre
 async function credApp(id: string): Promise<AppCred | null> {
-  const { data: c } = await admin().from("connections").select("kind,token_enc,app_id,app_secret_enc").eq("id", id).maybeSingle();
-  if (!c || c.kind !== "app" || !c.app_id || !c.app_secret_enc) return null;
-  try {
-    return { appId: c.app_id, appSecret: decrypt(c.app_secret_enc), token: decrypt(c.token_enc) };
-  } catch {
-    return null;
-  }
+  const a = await connectionAuth(id);
+  if (!a || a.kind !== "app" || !a.appSecret) return null;
+  const { data: c } = await admin().from("connections").select("app_id,proxy_mode,proxy_id,custom_proxy_protocol,custom_proxy_host,custom_proxy_port,custom_proxy_username_enc,custom_proxy_password_enc,custom_proxy_has_auth,custom_proxy_country,block_ip_leak").eq("id", id).maybeSingle();
+  if (!c?.app_id) return null;
+  return {
+    appId: c.app_id,
+    appSecret: a.appSecret,
+    token: a.token,
+    proxy: a.proxy,
+    proxyPatch: {
+      proxy_mode: (c.proxy_mode ?? "none") as ProxySelectionInput["mode"],
+      proxy_id: c.proxy_id ?? null,
+      custom_proxy_protocol: c.custom_proxy_protocol ?? null,
+      custom_proxy_host: c.custom_proxy_host ?? null,
+      custom_proxy_port: c.custom_proxy_port ?? null,
+      custom_proxy_username_enc: c.custom_proxy_username_enc ?? null,
+      custom_proxy_password_enc: c.custom_proxy_password_enc ?? null,
+      custom_proxy_has_auth: Boolean(c.custom_proxy_has_auth),
+      custom_proxy_country: c.custom_proxy_country ?? null,
+      block_ip_leak: c.block_ip_leak ?? true,
+    },
+  };
 }
 const semApp = "Esta criação só funciona num perfil com credencial de App (App ID e App Secret).";
 

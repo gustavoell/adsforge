@@ -1,5 +1,7 @@
 import "server-only";
 import { decrypt } from "@/lib/crypto";
+import { loadConnectionProxyById, type ProxyDbLike } from "@/lib/proxy/resolve";
+import type { ProxyConfig } from "@/lib/proxy/types";
 import { admin } from "@/lib/supabase/admin";
 import { appSecretOf } from "./app-secret";
 import type { Catalogo } from "./catalog-rules";
@@ -8,14 +10,16 @@ import { erroNosso } from "./erros";
 
 export const MAX_BMS = 30; // shortcut: uma chamada de catálogos por BM; acima disso, filtre por BM na Meta
 
-export type ConnAuth = { id: string; kind: string; name: string; businessId: string | null; token: string; appSecret: string | undefined };
+export type ConnAuth = { id: string; kind: string; name: string; businessId: string | null; token: string; appSecret: string | undefined; proxy?: ProxyConfig | null };
 
 // token da conexão (só no servidor); null = conexão não existe neste app ou segredo ilegível
 export async function connectionAuth(id: string): Promise<ConnAuth | null> {
-  const { data: c } = await admin().from("connections").select("id,kind,name,fb_business_id,token_enc,app_secret_enc,app_id").eq("id", id).maybeSingle();
+  const sbAdmin = admin();
+  const { data: c } = await sbAdmin.from("connections").select("id,kind,name,fb_business_id,token_enc,app_secret_enc,app_id").eq("id", id).maybeSingle();
   if (!c) return null;
+  const proxy = await loadConnectionProxyById(sbAdmin as unknown as ProxyDbLike, c.id as string);
   try {
-    return { id: c.id, kind: c.kind, name: c.name, businessId: c.fb_business_id, token: decrypt(c.token_enc), appSecret: appSecretOf(c) };
+    return { id: c.id, kind: c.kind, name: c.name, businessId: c.fb_business_id, token: decrypt(c.token_enc), appSecret: appSecretOf(c), proxy };
   } catch {
     return null;
   }
@@ -28,7 +32,7 @@ export async function listBusinesses(a: ConnAuth): Promise<{ id: string; name: s
     const bms = (data ?? []).map((b) => ({ id: b.fb_business_id as string, name: b.name as string }));
     return bms.length ? bms.slice(0, MAX_BMS) : a.businessId ? [{ id: a.businessId, name: a.name }] : [];
   }
-  const bms = await graphPaged<{ id: string; name: string }>(a.token, "me/businesses", { fields: "id,name", limit: 100 }, { appSecret: a.appSecret });
+  const bms = await graphPaged<{ id: string; name: string }>(a.token, "me/businesses", { fields: "id,name", limit: 100 }, { appSecret: a.appSecret, proxy: a.proxy });
   return bms.slice(0, MAX_BMS);
 }
 
@@ -36,7 +40,7 @@ type Raw = { id: string; name?: string; product_count?: number; external_event_s
 
 // pixels conectados vêm de external_event_sources; se a Meta recusar o campo, busca sem ele
 export async function listCatalogs(a: ConnAuth, bm: { id: string; name: string }): Promise<Catalogo[]> {
-  const get = (fields: string) => graphPaged<Raw>(a.token, `${bm.id}/owned_product_catalogs`, { fields, limit: 100 }, { appSecret: a.appSecret });
+  const get = (fields: string) => graphPaged<Raw>(a.token, `${bm.id}/owned_product_catalogs`, { fields, limit: 100 }, { appSecret: a.appSecret, proxy: a.proxy });
   let raw: Raw[];
   let comPixels = true;
   try {
@@ -53,7 +57,7 @@ export async function listCatalogs(a: ConnAuth, bm: { id: string; name: string }
 }
 
 export async function createCatalog(a: ConnAuth, businessId: string, name: string): Promise<string> {
-  const r = await graph<{ id: string }>(a.token, `${businessId}/owned_product_catalogs`, { method: "POST", params: { name }, appSecret: a.appSecret });
+  const r = await graph<{ id: string }>(a.token, `${businessId}/owned_product_catalogs`, { method: "POST", params: { name }, appSecret: a.appSecret, proxy: a.proxy });
   return r.id;
 }
 
@@ -64,7 +68,7 @@ type RawInfo = Raw & { business?: { id: string; name?: string } };
 
 // se a Meta recusar external_event_sources, lê sem ele (pixels = undefined: "Pixels não lidos")
 export async function readCatalog(a: ConnAuth, id: string): Promise<CatalogoInfo> {
-  const get = (fields: string) => graph<RawInfo>(a.token, id, { params: { fields }, appSecret: a.appSecret });
+  const get = (fields: string) => graph<RawInfo>(a.token, id, { params: { fields }, appSecret: a.appSecret, proxy: a.proxy });
   let r: RawInfo;
   let comPixels = true;
   try {
@@ -96,7 +100,7 @@ export async function listProducts(a: ConnAuth, catalogId: string, opts: { q?: s
     ...(q ? { filter: { or: [{ name: { i_contains: q } }, { retailer_id: { i_contains: q } }] } } : {}),
   });
   type Pagina = { data?: ProdutoMeta[]; paging?: { next?: string; cursors?: { after?: string } } };
-  const get = (fields: string) => graph<Pagina>(a.token, `${catalogId}/products`, { params: params(fields), appSecret: a.appSecret });
+  const get = (fields: string) => graph<Pagina>(a.token, `${catalogId}/products`, { params: params(fields), appSecret: a.appSecret, proxy: a.proxy });
   let r: Pagina;
   try {
     r = await get(`${CAMPOS_PRODUTO},errors,videos`);
@@ -108,18 +112,18 @@ export async function listProducts(a: ConnAuth, catalogId: string, opts: { q?: s
 }
 
 export const readProduct = (a: ConnAuth, id: string) =>
-  graph<ProdutoMeta>(a.token, id, { params: { fields: CAMPOS_PRODUTO }, appSecret: a.appSecret });
+  graph<ProdutoMeta>(a.token, id, { params: { fields: CAMPOS_PRODUTO }, appSecret: a.appSecret, proxy: a.proxy });
 
 export type ConjuntoMeta = { id: string; name?: string; product_count?: number };
 export const listProductSets = (a: ConnAuth, catalogId: string) =>
-  graphPaged<ConjuntoMeta>(a.token, `${catalogId}/product_sets`, { fields: "id,name,product_count", limit: 100 }, { appSecret: a.appSecret });
+  graphPaged<ConjuntoMeta>(a.token, `${catalogId}/product_sets`, { fields: "id,name,product_count", limit: 100 }, { appSecret: a.appSecret, proxy: a.proxy });
 
 export type FonteMeta = { id: string; name?: string; product_count?: number; schedule?: { interval?: string }; latest_upload?: { start_time?: string; end_time?: string } };
 export const listProductFeeds = (a: ConnAuth, catalogId: string) =>
-  graphPaged<FonteMeta>(a.token, `${catalogId}/product_feeds`, { fields: "id,name,product_count,schedule{interval},latest_upload{start_time,end_time}", limit: 100 }, { appSecret: a.appSecret });
+  graphPaged<FonteMeta>(a.token, `${catalogId}/product_feeds`, { fields: "id,name,product_count,schedule{interval},latest_upload{start_time,end_time}", limit: 100 }, { appSecret: a.appSecret, proxy: a.proxy });
 
 const escrever = (a: ConnAuth, path: string, method: "POST" | "DELETE", params?: Record<string, unknown>) =>
-  graph<{ id?: string; success?: boolean }>(a.token, path, { method, params, appSecret: a.appSecret });
+  graph<{ id?: string; success?: boolean }>(a.token, path, { method, params, appSecret: a.appSecret, proxy: a.proxy });
 
 export const renameCatalog = (a: ConnAuth, id: string, name: string) => escrever(a, id, "POST", { name });
 export const deleteCatalog = (a: ConnAuth, id: string) => escrever(a, id, "DELETE");
@@ -151,7 +155,7 @@ function valoresDe(v: ValoresIdioma | undefined): Record<string, unknown> {
 const texto = (...vs: unknown[]) => String(vs.find((v) => typeof v === "string" && v) ?? "");
 
 export async function readProductLanguages(a: ConnAuth, productId: string): Promise<IdiomaProduto[]> {
-  const r = await graph<{ data?: RawOverride[]; override_details?: RawOverride[] }>(a.token, `${productId}/override_details`, { params: { type: "language" }, appSecret: a.appSecret });
+  const r = await graph<{ data?: RawOverride[]; override_details?: RawOverride[] }>(a.token, `${productId}/override_details`, { params: { type: "language" }, appSecret: a.appSecret, ...(a.proxy ? { proxy: a.proxy } : {}) });
   return (r.data ?? r.override_details ?? [])
     .filter((o) => o.key && (o.type ?? "language").toLowerCase() === "language")
     .map((o) => {
@@ -183,7 +187,7 @@ export function pedidosIdiomas(retailerId: string, salvar: IdiomaProduto[], remo
 export async function saveProductLanguages(a: ConnAuth, catalogId: string, retailerId: string, salvar: IdiomaProduto[], remover: string[]): Promise<void> {
   const requests = pedidosIdiomas(retailerId, salvar, remover);
   if (!requests.length) return;
-  const r = await graph<ResultadoLote>(a.token, `${catalogId}/localized_items_batch`, { method: "POST", params: { item_type: "PRODUCT_ITEM", requests }, appSecret: a.appSecret });
+  const r = await graph<ResultadoLote>(a.token, `${catalogId}/localized_items_batch`, { method: "POST", params: { item_type: "PRODUCT_ITEM", requests }, appSecret: a.appSecret, ...(a.proxy ? { proxy: a.proxy } : {}) });
   const erros = (r.validation_status ?? []).flatMap((s) => s.errors ?? []);
   if (erros.length) throw erroNosso("invalid", "O Facebook recusou a versão em outro idioma. Confira o link e os textos de cada idioma.");
   if (!r.handles?.length) throw erroNosso("unknown", "O Facebook não aceitou as versões em outros idiomas. Tente de novo.");

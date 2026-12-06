@@ -49,8 +49,8 @@ export async function coletar(p: Parametros, me: Me): Promise<DadosRel | string>
     const path = `act_${t.fb.replace(/^act_/, "")}/insights`;
     try {
       const [total, dias] = await Promise.all([
-        graphPaged<InsRow & { reach?: string }>(t.token, path, { fields: "spend,impressions,clicks,reach,actions", time_range, limit: 10 }, { appSecret: t.appSecret }),
-        graphPaged<InsRow>(t.token, path, { fields: "spend,impressions,clicks,actions", time_range, time_increment: 1, limit: 100 }, { appSecret: t.appSecret }),
+        graphPaged<InsRow & { reach?: string }>(t.token, path, { fields: "spend,impressions,clicks,reach,actions", time_range, limit: 10 }, { appSecret: t.appSecret, proxy: t.proxy }),
+        graphPaged<InsRow>(t.token, path, { fields: "spend,impressions,clicks,actions", time_range, time_increment: 1, limit: 100 }, { appSecret: t.appSecret, proxy: t.proxy }),
       ]);
       contas.push(contaDeInsights({ id: c.id, nome: c.name, moeda: t.currency }, total[0], prod.porConta.get(c.id) ?? { campanhas: 0, anuncios: 0, falhas: 0 }));
       diarios.push({ currency: t.currency, rows: dias });

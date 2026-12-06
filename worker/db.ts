@@ -2,6 +2,8 @@ import { createClient } from "@supabase/supabase-js";
 import { env } from "@/lib/env";
 import type { BulkItem, BulkJob, Media, MediaUpload } from "@/lib/db-types";
 import type { MetaError } from "@/lib/meta/client";
+import { loadConnectionProxyById, type ProxyDbLike } from "@/lib/proxy/resolve";
+import type { ProxyConfig } from "@/lib/proxy/types";
 
 export type ItemPatch = Partial<Pick<BulkItem, "status" | "fb_id" | "error" | "error_kind" | "attempts" | "next_attempt_at" | "needs_check" | "payload"
   | "error_code" | "error_subcode" | "error_user_title" | "error_user_msg" | "error_raw">>;
@@ -44,7 +46,7 @@ export interface WorkerDb {
   // devolve os jobs afetados
   failPendingByConnection(connectionId: string, error: string, errorKind?: string): Promise<string[]>;
   failPendingByAccount(adAccountId: string, error: string, errorKind?: string): Promise<string[]>;
-  getAccount(adAccountId: string): Promise<{ fb_account_id: string; connection: { id: string; name: string; kind: string; token_enc: string; app_secret_enc?: string | null; app_id?: string | null } | null }>;
+  getAccount(adAccountId: string): Promise<{ fb_account_id: string; connection: { id: string; name: string; kind: string; token_enc: string; app_secret_enc?: string | null; app_id?: string | null; proxy?: ProxyConfig | null } | null }>;
   markConnectionExpired(id: string, error: string): Promise<void>;
   getMedia(id: string): Promise<Pick<Media, "id" | "kind" | "storage_path"> | null>;
   downloadMedia(path: string): Promise<Buffer>;
@@ -111,10 +113,11 @@ export function supabaseWorkerDb(): WorkerDb {
     },
     async getAccount(id) {
       const a = ok(await sb.from("ad_accounts").select("fb_account_id, connection_id").eq("id", id).single()) as { fb_account_id: string; connection_id: string | null };
-      const connection = a.connection_id
+      const rawConn = a.connection_id
         ? (ok(await sb.from("connections").select("id,name,kind,token_enc,app_secret_enc,app_id").eq("id", a.connection_id).maybeSingle()) as { id: string; name: string; kind: string; token_enc: string; app_secret_enc: string | null; app_id: string | null } | null)
         : null;
-      return { fb_account_id: a.fb_account_id, connection };
+      const proxy = rawConn ? await loadConnectionProxyById(sb as unknown as ProxyDbLike, rawConn.id) : null;
+      return { fb_account_id: a.fb_account_id, connection: rawConn ? { ...rawConn, proxy } : null };
     },
     async markConnectionExpired(id, error) {
       ok(await sb.from("connections").update({ status: "expired", last_error: error }).eq("id", id));

@@ -151,7 +151,8 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
   if (config.existingCampaign) {
     const t = await accountToken(ids[0], me);
     if (typeof t === "string") return fail(t);
-    const erro = await verifyExistingCampaign(graph, t.token, t.appSecret, t.fb, config.existingCampaign, config);
+    const g = ((tk, p, o = {}) => graph(tk, p, { ...o, proxy: t.proxy })) as typeof graph;
+    const erro = await verifyExistingCampaign(g, t.token, t.appSecret, t.fb, config.existingCampaign, config);
     if (erro) return fail(erro);
   }
 
@@ -212,12 +213,12 @@ export async function verificarTokens(accountIds: string[]): Promise<{ ok: true 
 }
 
 // ---------- buscas na Meta (token nunca sai do servidor) ----------
-async function tokenOf(accountId: string): Promise<{ token: string; appSecret: string | undefined; fb: string } | string> {
+async function tokenOf(accountId: string): Promise<{ token: string; appSecret: string | undefined; fb: string; proxy: import("@/lib/proxy/types").ProxyConfig | null } | string> {
   const me = await getWriter();
   if (!me) return SEM_PERMISSAO;
   if (!z.uuid().safeParse(accountId).success) return "Selecione uma conta antes de buscar.";
   const t = await accountToken(accountId, me);
-  return typeof t === "string" ? t : { token: t.token, appSecret: t.appSecret, fb: t.fb };
+  return typeof t === "string" ? t : { token: t.token, appSecret: t.appSecret, fb: t.fb, proxy: t.proxy };
 }
 
 const erroMeta = (e: unknown) =>
@@ -236,7 +237,7 @@ export async function searchGeo(accountId: string, q: string): Promise<SearchRes
   if (query.length < 2) return { ok: true, results: [] };
   try {
     const buscar = (tipos: string[]) => graph<{ data: { key: string; name: string; type: string; country_code?: string; country_name?: string; region?: string }[] }>(t.token, "search", {
-      params: { type: "adgeolocation", q: query, location_types: tipos, limit: 30 }, appSecret: t.appSecret,
+      params: { type: "adgeolocation", q: query, location_types: tipos, limit: 30 }, appSecret: t.appSecret, proxy: t.proxy,
     });
     // a doc da busca não lista "neighborhood": se a Meta recusar o tipo, a busca segue sem bairros
     const r = await buscar(["country", "region", "city", "neighborhood"]).catch((e) => (e instanceof MetaError && e.kind === "invalid" ? buscar(["country", "region", "city"]) : Promise.reject(e)));
@@ -261,7 +262,7 @@ export async function searchInterests(accountId: string, q: string): Promise<Sea
   const query = q.trim().slice(0, 80);
   if (query.length < 2) return { ok: true, results: [] };
   try {
-    const r = await graph<{ data: { id: string; name: string; topic?: string; audience_size_lower_bound?: number; audience_size_upper_bound?: number }[] }>(t.token, "search", { params: { type: "adinterest", q: query, limit: 50 }, appSecret: t.appSecret });
+    const r = await graph<{ data: { id: string; name: string; topic?: string; audience_size_lower_bound?: number; audience_size_upper_bound?: number }[] }>(t.token, "search", { params: { type: "adinterest", q: query, limit: 50 }, appSecret: t.appSecret, proxy: t.proxy });
     return {
       ok: true, results: (r.data ?? []).map((i) => {
         const [lo, hi] = [i.audience_size_lower_bound, i.audience_size_upper_bound];
@@ -279,7 +280,7 @@ export async function searchLocales(accountId: string, q: string): Promise<Searc
   const query = q.trim().slice(0, 80);
   if (query.length === 1) return { ok: true, results: [] };
   try {
-    const r = await graph<{ data: { key: number; name: string }[] }>(t.token, "search", { params: query ? { type: "adlocale", q: query, limit: 12 } : { type: "adlocale", q: "", limit: 1000, locale: "pt_BR" }, appSecret: t.appSecret });
+    const r = await graph<{ data: { key: number; name: string }[] }>(t.token, "search", { params: query ? { type: "adlocale", q: query, limit: 12 } : { type: "adlocale", q: "", limit: 1000, locale: "pt_BR" }, appSecret: t.appSecret, proxy: t.proxy });
     const results = (r.data ?? []).map((l) => ({ key: String(l.key), name: l.name }));
     return { ok: true, results: query ? results : results.sort((a, b) => a.name.localeCompare(b.name, "pt-BR")) };
   } catch (e) { return { ok: false, error: erroMeta(e) }; }
@@ -294,7 +295,7 @@ export async function searchBehaviors(accountId: string, q: string): Promise<Sea
   if (query.length < 2) return { ok: true, results: [] };
   try {
     const r = await graph<{ data: { id: string; name: string; description?: string; audience_size_lower_bound?: number; audience_size_upper_bound?: number }[] }>(t.token, "search", {
-      params: { type: "adTargetingCategory", class: "behaviors", fields: "id,name,description,audience_size_lower_bound,audience_size_upper_bound", limit: 1000 }, appSecret: t.appSecret,
+      params: { type: "adTargetingCategory", class: "behaviors", fields: "id,name,description,audience_size_lower_bound,audience_size_upper_bound", limit: 1000 }, appSecret: t.appSecret, proxy: t.proxy,
     });
     return {
       ok: true, results: (r.data ?? []).filter((b) => b.name.toLowerCase().includes(query) || b.description?.toLowerCase().includes(query)).map((b) => {
@@ -313,7 +314,7 @@ export async function sugerirDsa(accountId: string): Promise<{ ok: true; value: 
   const t = await accountToken(accountId, me, false);
   if (typeof t === "string") return { ok: false, error: t };
   try {
-    const r = await graph<{ data?: { recommendations?: string[] }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/dsa_recommendations`, { appSecret: t.appSecret });
+    const r = await graph<{ data?: { recommendations?: string[] }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/dsa_recommendations`, { appSecret: t.appSecret, proxy: t.proxy });
     const value = (r.data ?? []).flatMap((d) => d.recommendations ?? []).map((s) => String(s).trim()).find(Boolean)?.slice(0, 512);
     return value ? { ok: true, value } : { ok: false, error: "A Meta não tem sugestão para esta conta; preencha à mão." };
   } catch (e) { return { ok: false, error: erroMeta(e) }; }
@@ -324,7 +325,7 @@ export async function listAudiences(accountId: string): Promise<SearchResult> {
   const t = await tokenOf(accountId);
   if (typeof t === "string") return { ok: false, error: t };
   try {
-    const r = await graph<{ data: { id: string; name: string; subtype?: string; approximate_count_lower_bound?: number }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/customaudiences`, { params: { fields: "id,name,subtype,approximate_count_lower_bound", limit: 100 }, appSecret: t.appSecret });
+    const r = await graph<{ data: { id: string; name: string; subtype?: string; approximate_count_lower_bound?: number }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/customaudiences`, { params: { fields: "id,name,subtype,approximate_count_lower_bound", limit: 100 }, appSecret: t.appSecret, proxy: t.proxy });
     return { ok: true, results: (r.data ?? []).map((a) => ({ key: a.id, name: a.name, subtype: a.subtype, ...((a.approximate_count_lower_bound ?? 0) > 0 ? { detail: `~${pessoas(a.approximate_count_lower_bound!)} pessoas` } : {}) })) };
   } catch (e) { return { ok: false, error: erroMeta(e) }; }
 }
@@ -339,7 +340,7 @@ export async function recarregarPixels(accountId: string): Promise<{ ok: true; p
   };
   let pixels: { fbPixelId: string; name: string }[];
   try {
-    const r = await graph<{ data: { id: string; name?: string }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/adspixels`, { params: { fields: "id,name", limit: 100 }, appSecret: t.appSecret });
+    const r = await graph<{ data: { id: string; name?: string }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/adspixels`, { params: { fields: "id,name", limit: 100 }, appSecret: t.appSecret, proxy: t.proxy });
     pixels = (r.data ?? []).map((p) => ({ fbPixelId: p.id, name: p.name ?? p.id }));
   } catch (e) {
     return falha(erroMeta(e));
@@ -361,7 +362,7 @@ export async function listExistingCampaigns(accountId: string): Promise<{ ok: tr
   if (typeof t === "string") return { ok: false, error: t };
   try {
     const r = await graph<{ data: { id: string; name: string; objective: string; status: string; daily_budget?: string; lifetime_budget?: string; bid_strategy?: string }[] }>(t.token, `act_${t.fb.replace(/^act_/, "")}/campaigns`, {
-      params: { fields: "id,name,objective,status,daily_budget,lifetime_budget,bid_strategy", limit: 200, effective_status: ["ACTIVE", "PAUSED"] }, appSecret: t.appSecret,
+      params: { fields: "id,name,objective,status,daily_budget,lifetime_budget,bid_strategy", limit: 200, effective_status: ["ACTIVE", "PAUSED"] }, appSecret: t.appSecret, proxy: t.proxy,
     });
     return { ok: true, campaigns: (r.data ?? []).map((c) => ({ id: c.id, name: c.name, objective: c.objective, status: c.status, budgetMode: Number(c.daily_budget) || Number(c.lifetime_budget) ? "CBO" : "ABO", bidStrategy: c.bid_strategy, lifetime: Number(c.lifetime_budget) > 0 })) };
   } catch (e) { return { ok: false, error: erroMeta(e) }; }
@@ -394,7 +395,8 @@ export async function listarFormularios(accountId: string, pageId: string): Prom
   const { data: pg } = conta?.connection_id ? await sb.from("pages").select("id").eq("fb_page_id", pageId).eq("connection_id", conta.connection_id).limit(1) : { data: null };
   if (!pg?.length) return { ok: false, error: "Esta página não é do perfil desta conta." };
   try {
-    return { ok: true, forms: (await listLeadForms(t.token, t.appSecret, pageId)).map((f) => ({ id: f.id, name: f.name })) };
+    const g = ((tk, p, o = {}) => graph(tk, p, { ...o, proxy: t.proxy })) as typeof graph;
+    return { ok: true, forms: (await listLeadForms(t.token, t.appSecret, pageId, g)).map((f) => ({ id: f.id, name: f.name })) };
   } catch (e) {
     return { ok: false, error: e instanceof MetaError && e.kind === "permission" ? `Sem acesso aos formulários desta página: ${e.userMessage}` : erroMeta(e) };
   }

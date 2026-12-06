@@ -33,7 +33,7 @@ export async function paginasAptas(accountId: string): Promise<{ ok: true; ids: 
   const t = await accountToken(accountId, me, false);
   if (typeof t === "string") return { ok: false, error: t };
   try {
-    const r = await graphPaged<{ id: string }>(t.token, `act_${t.fb.replace(/^act_/, "")}/promote_pages`, { fields: "id", limit: 100 }, { appSecret: t.appSecret });
+    const r = await graphPaged<{ id: string }>(t.token, `act_${t.fb.replace(/^act_/, "")}/promote_pages`, { fields: "id", limit: 100 }, { appSecret: t.appSecret, proxy: t.proxy });
     return { ok: true, ids: r.map((p) => p.id) };
   } catch (e) {
     return { ok: false, error: mensagemMeta(e, "Não foi possível ler as páginas da conta.") };

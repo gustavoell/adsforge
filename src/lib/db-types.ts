@@ -3,6 +3,34 @@ import type { Role } from "@/lib/auth/permissions";
 export type Member = { user_id: string; name: string; role: Role };
 export type MemberSettings = { user_id: string; currency: "BRL" | "EUR" | "USD" | null; timezone: string | null; catalog_image_id: string | null; updated_at: string };
 
+export type ProxyProtocol = "http" | "https" | "socks4" | "socks5";
+export type ProxyMode = "none" | "pool" | "custom";
+
+export type ProxyRow = {
+  id: string;
+  name: string;
+  protocol: ProxyProtocol;
+  host: string;
+  port: number;
+  has_auth: boolean;
+  country: string | null;
+  active: boolean;
+  last_ip: string | null;
+  last_country: string | null;
+  last_latency_ms: number | null;
+  last_checked_at: string | null;
+  last_error: string | null;
+  created_by: string | null;
+  created_at: string;
+};
+
+export type ProxySettingsRow = {
+  id: number;
+  block_ip_leak: boolean;
+  require_remote_dns: boolean;
+  updated_at: string;
+};
+
 // sem token_enc: é o que o UI (papel authenticated) consegue ler
 export type Connection = {
   id: string;
@@ -17,6 +45,12 @@ export type Connection = {
   created_by: string | null;
   app_id?: string | null;
   permissions?: string[];
+  proxy_mode?: ProxyMode;
+  proxy_id?: string | null;
+  custom_proxy_protocol?: ProxyProtocol | null;
+  custom_proxy_country?: string | null;
+  custom_proxy_has_auth?: boolean;
+  block_ip_leak?: boolean;
 };
 export type ConnectionSecret = Connection & { token_enc: string; app_secret_enc: string | null };
 

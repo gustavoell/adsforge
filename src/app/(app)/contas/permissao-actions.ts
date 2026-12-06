@@ -47,7 +47,7 @@ export async function usuariosDaBM(accountIds: string[]): Promise<{ ok: true; bm
   const t = await accountToken(p.data[0], me, true);
   if (typeof t === "string") return { ok: false, error: t };
   try {
-    const o = { appSecret: t.appSecret };
+    const o = { appSecret: t.appSecret, proxy: t.proxy };
     const [pessoas, sistema] = await Promise.all([
       graphPaged<{ id: string; name?: string; email?: string; role?: string }>(t.token, `${bm}/business_users`, { fields: "id,name,email,role", limit: 100 }, o),
       graphPaged<{ id: string; name?: string; role?: string }>(t.token, `${bm}/system_users`, { fields: "id,name,role", limit: 100 }, o),
@@ -81,7 +81,7 @@ export async function liberarPermissao(input: { accountIds: string[]; user: stri
     const t = await accountToken(id, me, true);
     if (typeof t === "string") { resultados.push({ id, nome, ok: false, erro: t }); continue; }
     try {
-      await graph(t.token, `act_${t.fb.replace(/^act_/, "")}/assigned_users`, { method: "POST", appSecret: t.appSecret, params: { user: p.data.user, tasks: TASKS[p.data.nivel] } });
+      await graph(t.token, `act_${t.fb.replace(/^act_/, "")}/assigned_users`, { method: "POST", appSecret: t.appSecret, proxy: t.proxy, params: { user: p.data.user, tasks: TASKS[p.data.nivel] } });
       resultados.push({ id, nome, ok: true });
     } catch (e) {
       // o "invalid" genérico do mensagemMeta fala de token e App ID; aqui o motivo comum é o usuário não estar na BM da conta

@@ -1,4 +1,6 @@
 import { createHmac } from "node:crypto";
+import { ProxyError, withProxyFetch } from "@/lib/proxy/dispatcher";
+import type { ProxyConfig } from "@/lib/proxy/types";
 export const META_API_VERSION = "v27.0";
 const BASE = `https://graph.facebook.com/${META_API_VERSION}/`;
 const GENERIC = "Erro ao falar com a Meta.";
@@ -44,6 +46,8 @@ export type GraphOpts = {
   sleep?: (ms: number) => Promise<void>;
   // segredo do app para o appsecret_proof; padrão: process.env.META_APP_SECRET; null desliga (chamadas com token de app)
   appSecret?: string | null;
+  // proxy de saída da conexão (null/undefined = direto; { blocked } impede chamada sem proxy)
+  proxy?: ProxyConfig | null;
 };
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -91,6 +95,13 @@ function usageWait(h: Headers): number {
 }
 
 async function request<T>(url: string, init: RequestInit | undefined, opts: GraphOpts): Promise<T> {
+  if (opts.proxy && "blocked" in opts.proxy) {
+    throw new MetaError(opts.proxy.blocked, 0, "invalid", opts.proxy.blocked);
+  }
+  const runOnce = (doFetch: typeof fetch) =>
+    opts.proxy && !opts.fetchImpl
+      ? withProxyFetch(opts.proxy, (proxiedFetch) => withTimeout(proxiedFetch, url, init))
+      : withTimeout(doFetch, url, init);
   const doFetch = opts.fetchImpl ?? fetch;
   const sleep = opts.sleep ?? defaultSleep;
   let budget = MAX_TOTAL_SLEEP_MS;
@@ -102,7 +113,7 @@ async function request<T>(url: string, init: RequestInit | undefined, opts: Grap
   for (let attempt = 0; ; attempt++) {
     let err: MetaError;
     try {
-      const { res, text } = await withTimeout(doFetch, url, init);
+      const { res, text } = await runOnce(doFetch);
       let parsed: ({ error?: Record<string, unknown> } & Record<string, unknown>) | undefined = {};
       if (text) {
         try {
@@ -134,6 +145,17 @@ async function request<T>(url: string, init: RequestInit | undefined, opts: Grap
     } catch (e) {
       if (e instanceof MetaError) {
         err = e;
+      } else if (e instanceof ProxyError) {
+        err = new MetaError(
+          e.message,
+          0,
+          e.kind === "blocked" ? "invalid" : "temporary",
+          e.message,
+        );
+      } else if (opts.proxy) {
+        // nunca propaga mensagem bruta (pode conter host/porta/credencial ou URL com token) nem faz fallback direto
+        const msg = "Falha ao conectar usando o proxy configurado. A chamada foi bloqueada para evitar vazamento de IP.";
+        err = new MetaError("Falha ao falar com a Meta via proxy", 0, "temporary", msg);
       } else {
         // a mensagem original pode conter a URL (com token): não propaga
         err = new MetaError("Falha de rede ao falar com a Meta", 0, "temporary", GENERIC);

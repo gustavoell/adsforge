@@ -118,7 +118,7 @@ export async function previaLimpeza(input: { accountId: string; filtro: CleanupF
     // paginação por cursor até o teto (graphPaged não tem teto)
     do {
       const r = await graph<{ data?: CleanupCampaign[]; paging?: { cursors?: { after?: string }; next?: string } }>(t.token, `${t.act}/campaigns`, {
-        appSecret: t.appSecret, sleep,
+        appSecret: t.appSecret, proxy: t.proxy, sleep,
         params: { fields: "id,name,effective_status,created_time", limit: 100, after, filtering: [{ field: "effective_status", operator: "IN", value: cleanupStatuses(p.data.filtro, p.data.acao) }] },
       });
       out.push(...(r.data ?? []));
@@ -148,10 +148,10 @@ export async function executarLimpeza(accountId: string, acao: CleanupAcao, ids:
     const id = lote[i];
     try {
       // rebusca: confere que é campanha desta conta e não está ativa agora
-      const c = await graph<{ account_id?: string; objective?: string; effective_status?: string }>(t.token, id, { appSecret: t.appSecret, sleep, params: { fields: "account_id,objective,effective_status" } });
+      const c = await graph<{ account_id?: string; objective?: string; effective_status?: string }>(t.token, id, { appSecret: t.appSecret, proxy: t.proxy, sleep, params: { fields: "account_id,objective,effective_status" } });
       // lista permitida (não só "não ativa"): status que surgir depois, como em revisão, fica de fora
       if (String(c.account_id) !== fb || !c.objective || !permitidos.has(c.effective_status ?? "")) { puladas++; continue; }
-      await graph(t.token, id, { method: "POST", appSecret: t.appSecret, sleep, params: { status: p.data.acao } });
+      await graph(t.token, id, { method: "POST", appSecret: t.appSecret, proxy: t.proxy, sleep, params: { status: p.data.acao } });
       feitas++;
       await pause(300);
     } catch (e) {
@@ -175,7 +175,7 @@ export async function metricasConta(accountId: string): Promise<{ ok: true; m: M
   const t = await leitura(accountId);
   if (typeof t === "string") return { ok: false, error: t };
   try {
-    const r = await graph<{ data?: Record<string, string>[] }>(t.token, `${t.act}/insights`, { appSecret: t.appSecret, params: { fields: "impressions,reach,clicks,spend,ctr,cpc", date_preset: "last_30d" } });
+    const r = await graph<{ data?: Record<string, string>[] }>(t.token, `${t.act}/insights`, { appSecret: t.appSecret, proxy: t.proxy, params: { fields: "impressions,reach,clicks,spend,ctr,cpc", date_preset: "last_30d" } });
     const d = r.data?.[0] ?? {};
     const n = (k: string) => Number(d[k]) || 0;
     return { ok: true, m: { impressoes: n("impressions"), alcance: n("reach"), cliques: n("clicks"), investimento: n("spend"), ctr: n("ctr"), cpc: n("cpc") } };
@@ -192,18 +192,18 @@ export async function sincronizarConta(accountId: string): Promise<{ ok: true } 
   if (typeof t === "string") return { ok: false, error: t };
   try {
     const a = await graph<{ name?: string; currency?: string; timezone_name?: string; account_status?: number; amount_spent?: string; balance?: string; funding_source_details?: { display_string?: string }; business?: { id?: string } }>(
-      t.token, t.act, { appSecret: t.appSecret, params: { fields: "name,currency,timezone_name,account_status,amount_spent,balance,funding_source_details,business{id}" } },
+      t.token, t.act, { appSecret: t.appSecret, proxy: t.proxy, params: { fields: "name,currency,timezone_name,account_status,amount_spent,balance,funding_source_details,business{id}" } },
     );
     const num = (s?: string) => (s === undefined || s === "" || Number.isNaN(Number(s)) ? null : Number(s));
     // gasto de hoje/ontem e criação da BM são só exibição: falha (menos token) vira null e não derruba a sincronização
     const tolera = <T>(p: Promise<T>) => p.catch((e) => { if (e instanceof MetaError && e.kind !== "auth") return null; throw e; });
     const gasto = (preset: "today" | "yesterday") =>
-      tolera(graph<{ data?: { spend?: string }[] }>(t.token, `${t.act}/insights`, { appSecret: t.appSecret, params: { fields: "spend", date_preset: preset } }))
+      tolera(graph<{ data?: { spend?: string }[] }>(t.token, `${t.act}/insights`, { appSecret: t.appSecret, proxy: t.proxy, params: { fields: "spend", date_preset: preset } }))
         .then((r) => (r ? toMinorUnits(Number(r.data?.[0]?.spend ?? 0) || 0, a.currency ?? "BRL") : null));
     const bmId = a.business?.id ?? null;
     const [hoje, ontem, bm] = await Promise.all([
       gasto("today"), gasto("yesterday"),
-      bmId ? tolera(graph<{ created_time?: string }>(t.token, bmId, { appSecret: t.appSecret, params: { fields: "created_time" } })) : null,
+      bmId ? tolera(graph<{ created_time?: string }>(t.token, bmId, { appSecret: t.appSecret, proxy: t.proxy, params: { fields: "created_time" } })) : null,
     ]);
     const now = new Date().toISOString();
     const { error } = await admin().from("ad_accounts").update({

@@ -1,4 +1,6 @@
 import type { Connection } from "@/lib/db-types";
+import type { ConnectionProxyDbPatch } from "@/lib/proxy/resolve";
+import type { ProxyConfig } from "@/lib/proxy/types";
 import { graph, graphPaged, MetaError } from "./client";
 import { erroNosso, mensagemMeta, PERMISSOES_OBRIGATORIAS } from "./erros";
 import { addSystemUser } from "./oauth";
@@ -7,7 +9,7 @@ import type { Store } from "./store";
 // Criação assistida de usuário do sistema a partir de uma conexão "app" (App ID + App Secret + token de um admin da BM).
 // Doc: https://developers.facebook.com/docs/marketing-api/system-users/
 
-export type AppCred = { appId: string; appSecret: string; token: string };
+export type AppCred = { appId: string; appSecret: string; token: string; proxy?: ProxyConfig | null; proxyPatch?: ConnectionProxyDbPatch };
 type Deps = { graph?: typeof graph; graphPaged?: typeof graphPaged; db?: Store; createdBy?: string | null };
 export type Atribuicao = { ok: number; falha: number; pendente: number };
 export type Criado = { connection: Connection; contas: Atribuicao; paginas: Atribuicao };
@@ -26,7 +28,7 @@ async function passo<T>(etapa: string, p: Promise<T>): Promise<T> {
 // BMs em que o dono do token está (GET /me/businesses)
 export async function listarBMs(cred: AppCred, deps: Deps = {}): Promise<{ id: string; name: string }[]> {
   const gp = deps.graphPaged ?? graphPaged;
-  const bms = await passo("Não deu para listar as BMs", gp<{ id: string; name?: string }>(cred.token, "me/businesses", { fields: "id,name", limit: 100 }, { appSecret: cred.appSecret }));
+  const bms = await passo("Não deu para listar as BMs", gp<{ id: string; name?: string }>(cred.token, "me/businesses", { fields: "id,name", limit: 100 }, { appSecret: cred.appSecret, proxy: cred.proxy }));
   return bms.map((b) => ({ id: b.id, name: b.name ?? b.id }));
 }
 
@@ -36,10 +38,10 @@ export async function criarSystemUser(cred: AppCred, input: { bmId: string; nome
   const g = deps.graph ?? graph;
   const gp = deps.graphPaged ?? graphPaged;
   const s = cred.appSecret;
-  const post = <T>(path: string, params: Record<string, unknown>) => g<T>(cred.token, path, { method: "POST", params, appSecret: s });
+  const post = <T>(path: string, params: Record<string, unknown>) => g<T>(cred.token, path, { method: "POST", params, appSecret: s, proxy: cred.proxy });
 
   // a API não apaga usuário do sistema: tentar de novo reaproveita o que já foi criado com o mesmo nome
-  const existentes = await passo("Não deu para ler os usuários do sistema da BM", gp<{ id: string; name?: string; role?: string }>(cred.token, `${input.bmId}/system_users`, { fields: "id,name,role", limit: 100 }, { appSecret: s }));
+  const existentes = await passo("Não deu para ler os usuários do sistema da BM", gp<{ id: string; name?: string; role?: string }>(cred.token, `${input.bmId}/system_users`, { fields: "id,name,role", limit: 100 }, { appSecret: s, proxy: cred.proxy }));
   const achado = existentes.find((u) => u.name === input.nome && u.role === "ADMIN");
   const suId = achado?.id ?? (await passo("Não deu para criar o usuário do sistema", post<{ id: string }>(`${input.bmId}/system_users`, { name: input.nome, role: "ADMIN" }))).id;
 
@@ -52,12 +54,12 @@ export async function criarSystemUser(cred: AppCred, input: { bmId: string; nome
 
   const connection = await passo(
     "Token gerado, mas não deu para salvar o perfil",
-    addSystemUser(access_token, { nome: input.nome, appSecret: s, bmId: input.bmId }, { graph: g, db: deps.db, createdBy: deps.createdBy }),
+    addSystemUser(access_token, { nome: input.nome, appSecret: s, bmId: input.bmId, proxyPatch: cred.proxyPatch }, { graph: g, db: deps.db, createdBy: deps.createdBy, proxy: cred.proxy }),
   );
 
   // ativos da própria BM para o próprio usuário do sistema; falha numa atribuição não desfaz o resto
   const atribuir = async (lista: string, tasks: string[], comBusiness: boolean): Promise<Atribuicao> => {
-    const ids = (await gp<{ id: string }>(cred.token, `${input.bmId}/${lista}`, { fields: "id", limit: 100 }, { appSecret: s }).catch(() => null))?.map((a) => a.id);
+    const ids = (await gp<{ id: string }>(cred.token, `${input.bmId}/${lista}`, { fields: "id", limit: 100 }, { appSecret: s, proxy: cred.proxy }).catch(() => null))?.map((a) => a.id);
     if (!ids) return { ok: 0, falha: 0, pendente: -1 }; // -1: não deu nem para listar
     const r = { ok: 0, falha: 0, pendente: Math.max(0, ids.length - MAX_ATIVOS) };
     for (const id of ids.slice(0, MAX_ATIVOS)) {

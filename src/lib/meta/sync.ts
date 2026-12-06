@@ -55,8 +55,10 @@ export async function syncConnection(connectionId: string, deps: Partial<SyncDep
     const token = decrypt(conn.token_enc);
     // o proof usa o segredo do app que emitiu o token (kind 'app' = o da própria conexão)
     const appSecret = appSecretOf(conn);
-    const gp = ((t, path, params = {}, o = {}) => gp0(t, path, { limit: LIMIT, ...params }, { ...o, appSecret })) as typeof graphPaged;
-    const g = ((t, path, o = {}) => g0(t, path, { ...o, appSecret })) as typeof graph;
+    const proxy = conn.proxy ?? null;
+    if (proxy && "blocked" in proxy) throw new MetaError(proxy.blocked, 0, "invalid", proxy.blocked);
+    const gp = ((t, path, params = {}, o = {}) => gp0(t, path, { limit: LIMIT, ...params }, { ...o, appSecret, proxy })) as typeof graphPaged;
+    const g = ((t, path, o = {}) => g0(t, path, { ...o, appSecret, proxy })) as typeof graph;
     // lista que a Meta recusa por permissão não derruba as outras, mas marca a leitura como incompleta
     let incompleto = false;
     const tolerant = <T>(p: Promise<T[]>) =>

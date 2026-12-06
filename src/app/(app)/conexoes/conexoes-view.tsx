@@ -1,5 +1,5 @@
 "use client";
-import { Boxes, Building2, Clock, FileText, Filter, GraduationCap, LayoutGrid, List, Loader2, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Target, Trash2 } from "lucide-react";
+import { Boxes, Building2, Clock, FileText, Filter, GraduationCap, LayoutGrid, List, Loader2, MoreHorizontal, Pencil, Plus, RefreshCw, Search, ShieldCheck, Target, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { OnboardingVideo } from "@/components/onboarding-video";
 import { useRouter } from "next/navigation";
@@ -14,11 +14,13 @@ import { IconRefresh, IconTargetArrow, IconTrash, IconUser } from "@/components/
 import { IconPencil } from "@/components/icons/tabler-campanhas";
 import { IconNetwork, IconStarFilled } from "@/components/icons/tabler-conexoes";
 import { IconId } from "@/components/icons/tabler-perfis-bm";
+import type { ProxyMode, ProxyProtocol, ProxyRow, ProxySettingsRow } from "@/lib/db-types";
 import { cn } from "@/lib/utils";
 import { sincronizar } from "./actions";
 import { ConectarModal, type Preset } from "./conectar-modal";
 import { AtualizarToken, EditarModal } from "./editar-modal";
 import { textoErro } from "./erros";
+import { ProxyManager } from "./proxy-manager";
 import { ExcluirModal } from "./remover-button";
 import { TutorialConexao } from "./tutorial-conexao";
 import { Select } from "@/components/app/select";
@@ -26,6 +28,11 @@ import { Select } from "@/components/app/select";
 export type ConexaoRow = {
   id: string; kind: "profile" | "system_user" | "app"; name: string; fbName: string | null; businessId: string | null; appId: string | null;
   permissions: string[]; status: "ok" | "expired" | "error"; lastError: string | null; lastSyncAt: string | null; createdAt: string | null; accounts: number; pages: number;
+  proxyMode: ProxyMode;
+  proxyId: string | null;
+  proxyLabel: string | null;
+  blockIpLeak: boolean;
+  customProxy: { protocol: ProxyProtocol; host: string; port: string; country: string; hasAuth: boolean } | null;
 };
 
 // Facebook App e login aparecem como "Perfil", como na referência
@@ -111,8 +118,25 @@ function PerfilMenu({ c, busy, onEdit, onSync, onProxy, onDelete }: { c: Conexao
 
 type Modo = "cards" | "lista";
 
-export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; dono: boolean; erro?: string; nome: string }) {
+export function ConexoesView({
+  rows,
+  dono,
+  erro,
+  nome,
+  proxies,
+  proxySettings,
+  initialTab = "perfis",
+}: {
+  rows: ConexaoRow[];
+  dono: boolean;
+  erro?: string;
+  nome: string;
+  proxies: ProxyRow[];
+  proxySettings: ProxySettingsRow;
+  initialTab?: "perfis" | "proxies";
+}) {
   const router = useRouter();
+  const [aba, setAba] = useState<"perfis" | "proxies">(initialTab);
   const [view, setViewState] = useState<Modo>("cards");
   const [q, setQ] = useState("");
   const [fStatus, setFStatus] = useState("");
@@ -137,7 +161,16 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
     setTutorial(true);
   }, [rows.length, dono]);
   const setView = (v: Modo) => { setViewState(v); localStorage.setItem("conexoes-view", v); };
-  const shown = rows.filter((r) => (!fStatus || r.status === fStatus) && fProxy !== "com" && `${r.name} ${r.fbName ?? ""} ${TIPO[r.kind]}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = rows.filter((r) => {
+    if (fStatus && r.status !== fStatus) return false;
+    if (fProxy === "com" && r.proxyMode === "none") return false;
+    if (fProxy === "sem" && r.proxyMode !== "none") return false;
+    return `${r.name} ${r.fbName ?? ""} ${TIPO[r.kind]} ${r.proxyLabel ?? ""}`.toLowerCase().includes(q.trim().toLowerCase());
+  });
+  const emUsoPorProxy: Record<string, number> = {};
+  for (const r of rows) {
+    if (r.proxyMode === "pool" && r.proxyId) emUsoPorProxy[r.proxyId] = (emUsoPorProxy[r.proxyId] ?? 0) + 1;
+  }
   const aviso = textoErro(erro);
 
   // uma sincronização por vez: as server actions da aba rodam em fila, então os outros botões ficam apagados
@@ -159,7 +192,23 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
     { id: "contas", header: "Contas", sortable: true, sortValue: (c) => c.accounts, cell: (c) => c.accounts },
     { id: "apps", header: "Apps", sortable: true, sortValue: nApps, cell: nApps },
     { id: "paginas", header: "Páginas", sortable: true, sortValue: (c) => c.pages, cell: (c) => c.pages },
-    { id: "proxy", header: "Proxy", cell: () => <span className="text-muted-foreground">—</span> },
+    {
+      id: "proxy",
+      header: "Proxy",
+      sortable: true,
+      sortValue: (c) => c.proxyLabel ?? "",
+      cell: (c) =>
+        c.proxyLabel ? (
+          <span className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+            <IconNetwork className="size-3" />
+            {c.proxyLabel}
+          </span>
+        ) : proxySettings.block_ip_leak ? (
+          <span className="text-xs font-medium text-amber-500">Sem proxy (bloqueado)</span>
+        ) : (
+          <span className="text-muted-foreground">Sem proxy</span>
+        ),
+    },
     { id: "sync", header: "Última sync", sortable: true, sortValue: (c) => c.lastSyncAt, cell: (c) => <span className="whitespace-nowrap text-sm text-muted-foreground">{syncing && syncId === c.id ? "Sincronizando..." : quando(c.lastSyncAt)}</span> },
     { id: "criado", header: "Criado em", sortable: true, sortValue: (c) => c.createdAt, cell: (c) => <span className="whitespace-nowrap text-sm text-muted-foreground">{c.createdAt ? quando(c.createdAt) : "—"}</span> },
     ...(dono ? [{
@@ -174,18 +223,59 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
   return (
     <div className="space-y-6">
       {aviso && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{aviso}</p>}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[13px] text-muted-foreground">{rows.length} {rows.length === 1 ? "perfil conectado" : "perfis conectados"}</p>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="outline" onClick={() => setTutorial(true)} className="h-8 w-[171px] font-medium"><GraduationCap /> Tutorial de conexão</Button>
-          <div className="flex h-8 rounded-[8px] bg-secondary" role="group" aria-label="Modo de exibição">
-            {([["cards", "Cards", LayoutGrid], ["lista", "Lista", List]] as const).map(([id, label, Icon]) => (
-              <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)} className={`inline-flex h-8 items-center gap-1.5 rounded-[8px] px-3.5 text-[14px] font-medium transition-colors ${view === id ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"}`}><Icon className="size-4" /> {label}</button>
-            ))}
-          </div>
-          {dono && <Button onClick={() => setConectar({})} className="h-10 w-[199px] rounded-[10px] bg-gradient-to-b from-primary to-primary/85 font-medium shadow-[0_0_18px_-4px] shadow-primary/60"><Plus /> Adicionar mais Perfis</Button>}
+      {dono && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border">
+          <nav aria-label="Abas de Perfis Facebook" className="flex gap-6">
+            <button
+              type="button"
+              onClick={() => setAba("perfis")}
+              aria-current={aba === "perfis" ? "page" : undefined}
+              className={cn(
+                "flex cursor-pointer items-center gap-2 border-b-2 py-2.5 text-sm font-medium transition-colors",
+                aba === "perfis" ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Building2 className="size-4" />
+              Perfis ({rows.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setAba("proxies")}
+              aria-current={aba === "proxies" ? "page" : undefined}
+              className={cn(
+                "flex cursor-pointer items-center gap-2 border-b-2 py-2.5 text-sm font-medium transition-colors",
+                aba === "proxies" ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <IconNetwork className="size-4" />
+              Proxies ({proxies.length})
+              {proxySettings.block_ip_leak && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-500">
+                  <ShieldCheck className="size-3" />
+                  Anti-leak
+                </span>
+              )}
+            </button>
+          </nav>
         </div>
-      </div>
+      )}
+
+      {dono && aba === "proxies" ? (
+        <ProxyManager proxies={proxies} settings={proxySettings} emUsoPorProxy={emUsoPorProxy} />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[13px] text-muted-foreground">{rows.length} {rows.length === 1 ? "perfil conectado" : "perfis conectados"}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button variant="outline" onClick={() => setTutorial(true)} className="h-8 w-[171px] font-medium"><GraduationCap /> Tutorial de conexão</Button>
+              <div className="flex h-8 rounded-[8px] bg-secondary" role="group" aria-label="Modo de exibição">
+                {([["cards", "Cards", LayoutGrid], ["lista", "Lista", List]] as const).map(([id, label, Icon]) => (
+                  <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)} className={`inline-flex h-8 items-center gap-1.5 rounded-[8px] px-3.5 text-[14px] font-medium transition-colors ${view === id ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"}`}><Icon className="size-4" /> {label}</button>
+                ))}
+              </div>
+              {dono && <Button onClick={() => setConectar({})} className="h-10 w-[199px] rounded-[10px] bg-gradient-to-b from-primary to-primary/85 font-medium shadow-[0_0_18px_-4px] shadow-primary/60"><Plus /> Adicionar mais Perfis</Button>}
+            </div>
+          </div>
 
       {!rows.length ? (
         <EmptyState icon={Building2} title="Nenhum perfil ainda" text="Conecte um perfil, um usuário do sistema ou um app para sincronizar contas e páginas." action={dono ? <Button onClick={() => setConectar({})}><Plus /> Adicionar perfil</Button> : undefined} />
@@ -239,7 +329,19 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
               <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground"><Clock className="size-3.5" />Última sincronização: {quando(c.lastSyncAt)}</p>
               {dono && (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-1.5">
-                  <button type="button" onClick={() => setEditar({ c, passo: 1 })} className="inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:hover:bg-accent/50 [&_svg]:size-4"><IconNetwork /><span className="ml-1">Usar um proxy personalizado</span></button>
+                  <button
+                    type="button"
+                    onClick={() => setEditar({ c, passo: 1 })}
+                    className={cn(
+                      "inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:hover:bg-accent/50 [&_svg]:size-4",
+                      !c.proxyLabel && proxySettings.block_ip_leak ? "text-amber-500" : c.proxyLabel ? "text-primary" : "",
+                    )}
+                  >
+                    <IconNetwork />
+                    <span className="ml-1">
+                      {c.proxyLabel ? c.proxyLabel : proxySettings.block_ip_leak ? "Configurar proxy (bloqueado sem proxy)" : "Usar um proxy personalizado"}
+                    </span>
+                  </button>
                 </div>
               )}
               {c.lastError && <p className="mt-3 text-sm text-destructive">{c.lastError}</p>}
@@ -263,9 +365,11 @@ export function ConexoesView({ rows, dono, erro, nome }: { rows: ConexaoRow[]; d
       <div className="border-t border-border pt-6">
         <OnboardingVideo className="w-[476px] max-w-full" />
       </div>
+        </>
+      )}
 
-      <ConectarModal preset={conectar} onClose={() => setConectar(null)} onDone={() => { setConectar(null); router.refresh(); }} onTutorial={() => { setConectar(null); setTutorial(true); }} />
-      {editar && <EditarModal key={`${editar.c.id}-${editar.passo}`} c={editar.c} inicial={editar.passo} onClose={() => setEditar(null)} onDone={() => { setEditar(null); router.refresh(); }} onToken={setToken} />}
+      <ConectarModal preset={conectar} proxies={proxies} proxySettings={proxySettings} onClose={() => setConectar(null)} onDone={() => { setConectar(null); router.refresh(); }} onTutorial={() => { setConectar(null); setTutorial(true); }} />
+      {editar && <EditarModal key={`${editar.c.id}-${editar.passo}`} c={editar.c} inicial={editar.passo} proxies={proxies} proxySettings={proxySettings} onClose={() => setEditar(null)} onDone={() => { setEditar(null); router.refresh(); }} onToken={setToken} />}
       {token && <AtualizarToken key={token.id} c={token} onClose={() => setToken(null)} onDone={() => { setToken(null); router.refresh(); }} />}
       <ExcluirModal c={excluir} onClose={() => setExcluir(null)} />
       <TutorialConexao open={tutorial} nome={nome} onClose={() => setTutorial(false)} onConectado={() => router.refresh()} />

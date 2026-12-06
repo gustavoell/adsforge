@@ -88,12 +88,12 @@ export default async function CampanhasPage({ searchParams }: { searchParams: Pr
     const pai = (l: Level) => (l === "ad" && conjuntos.length ? [{ field: "adset.id", operator: "IN", value: conjuntos }] : l !== "campaign" && campanhas.length ? [{ field: "campaign.id", operator: "IN", value: campanhas }] : []);
     const filtering = (l: Level) => [{ field: "effective_status", operator: "IN", value: effectiveFilter(l) }, ...pai(l)];
     // contagem barata dos níveis (limit 0 + summary); falha aqui só zera o contador
-    const count = (l: Level) => graph<{ summary?: { total_count?: number } }>(t.token, `${act}/${LEVELS[l].path}`, { params: { limit: 0, summary: "total_count", filtering: filtering(l) }, appSecret: t.appSecret })
+    const count = (l: Level) => graph<{ summary?: { total_count?: number } }>(t.token, `${act}/${LEVELS[l].path}`, { params: { limit: 0, summary: "total_count", filtering: filtering(l) }, appSecret: t.appSecret, proxy: t.proxy })
       .then((r) => r.summary?.total_count ?? 0).catch(() => 0);
     try {
       const [objs, ins, ...others] = await Promise.all([
-        graphPaged<Obj>(t.token, `${act}/${L.path}`, { fields: L.fields, limit: 200, filtering: filtering(level) }, { appSecret: t.appSecret }),
-        graphPaged<Ins>(t.token, `${act}/insights`, { level, fields: `${L.id},${INSIGHTS}`, filtering: pai(level), ...(range ? { time_range: range } : { date_preset: PERIODOS[periodo].preset }), limit: 500 }, { appSecret: t.appSecret }),
+        graphPaged<Obj>(t.token, `${act}/${L.path}`, { fields: L.fields, limit: 200, filtering: filtering(level) }, { appSecret: t.appSecret, proxy: t.proxy }),
+        graphPaged<Ins>(t.token, `${act}/insights`, { level, fields: `${L.id},${INSIGHTS}`, filtering: pai(level), ...(range ? { time_range: range } : { date_preset: PERIODOS[periodo].preset }), limit: 500 }, { appSecret: t.appSecret, proxy: t.proxy }),
         ...(Object.keys(LEVELS) as Level[]).filter((l) => l !== level).map(count),
       ]);
       (Object.keys(LEVELS) as Level[]).filter((l) => l !== level).forEach((l, i) => { totals[l] += others[i]; });

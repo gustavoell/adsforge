@@ -135,7 +135,7 @@ export async function catalogosDosPerfis(): Promise<{ ok: true; catalogos: Catal
     await Promise.all(doPerfil.map((b) => listCatalogs(a, b).then((cs) => void out.push(...cs), (e) => void falhas.push(`${b.name}: ${mensagemCatalogo(e)}`))));
     // a Meta recusou external_event_sources na lista: lê os pixels catálogo a catálogo; se falhar, fica sem pixels lidos ("—")
     await Promise.all(out.filter((x) => !x.pixels).map((x) =>
-      graphPaged<{ id: string; name?: string }>(a.token, `${x.id}/external_event_sources`, { fields: "id,name", limit: 100 }, { appSecret: a.appSecret })
+      graphPaged<{ id: string; name?: string }>(a.token, `${x.id}/external_event_sources`, { fields: "id,name", limit: 100 }, { appSecret: a.appSecret, proxy: a.proxy })
         .then((ps) => { x.pixels = ps.map((p) => ({ id: p.id, name: p.name ?? p.id })); }, () => {})));
     // situação e BM dona dos pixels ligados; se a leitura falhar, ficam sem esses dados
     const ids = [...new Set(out.flatMap((x) => x.pixels?.map((p) => p.id) ?? []))];

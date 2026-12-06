@@ -2,7 +2,8 @@
 
 Levantado navegando a conta DirectAds do dono, só olhando (nada salvo). Serve de
 **ideia de fluxo**: o AdsForge usa nomes, textos e desenho próprios. Funções de
-burla (proxy, white, anti-spy, aquecimento, slots/pools de página) ficam fora.
+burla (white, anti-spy, aquecimento, slots/pools de página) ficam fora. O suporte a
+proxies cadastrados pelo próprio usuário entra com bloqueio opcional contra vazamento de IP.
 
 ## Padrões gerais de tela
 - Tema escuro azul-marinho; cartão grande por tela com ícone + título + subtítulo
@@ -29,7 +30,7 @@ burla (proxy, white, anti-spy, aquecimento, slots/pools de página) ficam fora.
   - **App do Facebook** — App ID + App Secret (com olho para mostrar) + Token de acesso
     (gerado no Graph API Explorer), com links de ajuda para developers.facebook.com.
   - Botão final "Validar credenciais e sincronizar".
-  (O passo de proxy da DirectAds não entra.)
+  - Passo inicial de Proxy: escolher entre proxy cadastrado, proxy personalizado (`HTTP`, `HTTPS`, `SOCKS4`, `SOCKS5`) ou sem proxy.
 
 ## Contas de anúncio
 - KPIs: Total de contas, Total investido.

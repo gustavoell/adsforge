@@ -14,8 +14,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!z.uuid().safeParse(id).success) return nada(86400);
   const a = await connectionAuth(id);
   if (!a) return nada(3600);
+  if (a.proxy && "blocked" in a.proxy) return nada(60);
   try {
-    const r = await graph<{ data?: { url?: string } }>(a.token, "me/picture", { params: { redirect: false, width: 100, height: 100 }, appSecret: a.appSecret });
+    const r = await graph<{ data?: { url?: string } }>(a.token, "me/picture", { params: { redirect: false, width: 100, height: 100 }, appSecret: a.appSecret, proxy: a.proxy });
     const url = r.data?.url;
     if (!url || !daMeta(url)) return nada(3600);
     return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "private, max-age=86400" } });

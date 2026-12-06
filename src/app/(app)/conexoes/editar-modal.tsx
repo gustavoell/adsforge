@@ -11,13 +11,14 @@ import { IconApps, IconDeviceFloppy, IconPlus, IconTrash, IconUser } from "@/com
 import { IconPencil } from "@/components/icons/tabler-campanhas";
 import { IconBrandFacebook, IconNetwork, IconShieldCheck, IconStarFilled, IconUserCog } from "@/components/icons/tabler-conexoes";
 import { IconKey } from "@/components/icons/tabler-dashboard";
+import type { ProxySettingsRow } from "@/lib/db-types";
 import { cn } from "@/lib/utils";
 import { atualizarToken, conectarPerfil, criarUsuarioSistema, listarBMsDoApp, renomearConexao, validarCredenciais } from "./actions";
 import { campo } from "./conectar-modal";
 import type { ConexaoRow } from "./conexoes-view";
-import { INDISPONIVEL, ProxyCards } from "./proxy";
+import { INDISPONIVEL, ProxySelector, toProxySelection, type ProxyDraft, type ProxyOption } from "./proxy";
+import { salvarProxyConexao } from "./proxy-actions";
 
-// a etapa Proxy da referência aparece só no visual (o AdsForge não usa proxy)
 const STEPS = [{ title: "Perfil", subtitle: "Renomear o perfil" }, { title: "Proxy", subtitle: "Configuração de proxy" }, { title: "Apps", subtitle: "Gerenciar Facebook Apps" }];
 const TIPO = { profile: "Login do Facebook", system_user: "System User", app: "App" } as const;
 const rotulo = "flex items-center gap-2 text-sm leading-none font-medium select-none";
@@ -28,9 +29,37 @@ const icone = "inline-flex size-7 shrink-0 cursor-pointer items-center justify-c
 export const mascarar = (id: string) => (id.length > 8 ? `${id.slice(0, 4)}••••${id.slice(-4)}` : id);
 
 // "Editar Perfil": mesma janela do "Adicionar Perfil" (etapas à esquerda, todas feitas e clicáveis)
-export function EditarModal({ c, inicial = 0, onClose, onDone, onToken }: { c: ConexaoRow; inicial?: number; onClose: () => void; onDone: () => void; onToken: (c: ConexaoRow) => void }) {
+export function EditarModal({
+  c,
+  inicial = 0,
+  proxies,
+  proxySettings,
+  onClose,
+  onDone,
+  onToken,
+}: {
+  c: ConexaoRow;
+  inicial?: number;
+  proxies: ProxyOption[];
+  proxySettings: Pick<ProxySettingsRow, "block_ip_leak" | "require_remote_dns">;
+  onClose: () => void;
+  onDone: () => void;
+  onToken: (c: ConexaoRow) => void;
+}) {
   const [name, setName] = useState(c.name);
   const [step, setStep] = useState(inicial);
+  const [proxyDraft, setProxyDraft] = useState<ProxyDraft>(() => ({
+    mode: c.proxyMode,
+    proxyId: c.proxyId ?? "",
+    blockIpLeak: c.blockIpLeak,
+    protocol: c.customProxy?.protocol ?? "socks5",
+    host: c.customProxy?.host ?? "",
+    port: c.customProxy?.port ?? "",
+    username: "",
+    password: "",
+    keepPassword: Boolean(c.customProxy?.hasAuth),
+    country: c.customProxy?.country ?? "",
+  }));
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [busy, start] = useTransition();
@@ -42,6 +71,11 @@ export function EditarModal({ c, inicial = 0, onClose, onDone, onToken }: { c: C
   const salvar = () => start(async () => {
     setError(null);
     const r = await renomearConexao({ id: c.id, name });
+    if (r.ok) onDone(); else setError(r.error);
+  });
+  const salvarProxy = () => start(async () => {
+    setError(null); setAviso(null);
+    const r = await salvarProxyConexao({ connectionId: c.id, proxy: toProxySelection(proxyDraft) });
     if (r.ok) onDone(); else setError(r.error);
   });
   const validar = () => start(async () => {
@@ -110,9 +144,17 @@ export function EditarModal({ c, inicial = 0, onClose, onDone, onToken }: { c: C
                   <>
                     <div className="flex flex-col gap-2 text-center sm:text-left">
                       <h3 className="flex items-center gap-2 text-lg leading-none font-semibold"><IconNetwork className="size-5 text-primary" />Configurar proxy do perfil</h3>
-                      <p className="text-sm text-muted-foreground">Você não precisa configurar nada aqui. Tudo está funcionando normalmente.</p>
+                      <p className="text-sm text-muted-foreground">Escolha um servidor proxy cadastrado, informe um personalizado ou use saída direta.</p>
                     </div>
-                    <ProxyCards label="Configurar proxy do perfil" />
+                    <ProxySelector
+                      label="Configurar proxy do perfil"
+                      value={proxyDraft}
+                      onChange={setProxyDraft}
+                      proxies={proxies}
+                      settings={proxySettings}
+                      connectionId={c.id}
+                      customHasAuth={c.customProxy?.hasAuth}
+                    />
                   </>
                 ) : (
                   <>
@@ -134,7 +176,7 @@ export function EditarModal({ c, inicial = 0, onClose, onDone, onToken }: { c: C
                           <div className="flex shrink-0 items-center gap-1">
                             <button type="button" className={icone} disabled={busy} onClick={validar} aria-label="Validar credenciais" title="Validar credenciais"><IconShieldCheck className="size-3.5" /></button>
                             {c.kind === "profile"
-                              ? <form action={conectarPerfil}><button type="submit" className={icone} aria-label="Atualizar token" title="Atualizar token"><IconKey className="size-3.5" /></button></form>
+                              ? <form action={conectarPerfil}><input type="hidden" name="connectionId" value={c.id} /><button type="submit" className={icone} aria-label="Atualizar token" title="Atualizar token"><IconKey className="size-3.5" /></button></form>
                               : <button type="button" className={icone} disabled={busy} onClick={() => onToken(c)} aria-label="Atualizar token" title="Atualizar token"><IconKey className="size-3.5" /></button>}
                             {/* Editar e Remover app da referência: só visual (o perfil tem um app só; trocar credenciais ou fazer rodízio fica fora) */}
                             <span title={`Editar: ${INDISPONIVEL}`} className="cursor-not-allowed"><button type="button" className={icone} disabled aria-disabled="true" aria-label="Editar (indisponível)"><IconPencil className="size-3.5" /></button></span>
@@ -160,8 +202,7 @@ export function EditarModal({ c, inicial = 0, onClose, onDone, onToken }: { c: C
             <div className={cn("flex shrink-0 border-t bg-background p-4", step === 2 ? "justify-between" : "justify-end")}>
               {step === 2 && <Button variant="outline" disabled={busy} onClick={() => ir(1)}><ArrowLeft />Voltar</Button>}
               {step === 0 && <Button onClick={() => ir(1)}>Próximo<ArrowRight className="ml-1 size-4" /></Button>}
-              {/* como na referência, a etapa Proxy só tem "Salvar proxy"; aqui ele fica desligado */}
-              {step === 1 && <span title={INDISPONIVEL}><Button disabled><Check />Salvar proxy</Button></span>}
+              {step === 1 && <Button onClick={salvarProxy} disabled={busy}><Check />{busy ? "Salvando..." : "Salvar proxy"}</Button>}
               {step === 2 && <Button onClick={onClose} disabled={busy}><Check />Concluir</Button>}
             </div>
           </div>

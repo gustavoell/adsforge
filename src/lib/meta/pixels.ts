@@ -20,17 +20,17 @@ export async function pixelAuth(pixelId: string): Promise<ConnAuth | null> {
 export async function graphIds<T>(a: ConnAuth, ids: string[], fields: string): Promise<Record<string, T>> {
   const out: Record<string, T> = {};
   for (let i = 0; i < ids.length; i += 50) {
-    Object.assign(out, await graph<Record<string, T>>(a.token, "", { params: { ids: ids.slice(i, i + 50).join(","), fields }, appSecret: a.appSecret }));
+    Object.assign(out, await graph<Record<string, T>>(a.token, "", { params: { ids: ids.slice(i, i + 50).join(","), fields }, appSecret: a.appSecret, proxy: a.proxy }));
   }
   return out;
 }
 
 export async function ownerBusiness(a: ConnAuth, pixelId: string): Promise<string | null> {
-  const r = await graph<{ owner_business?: { id: string } }>(a.token, pixelId, { params: { fields: "owner_business" }, appSecret: a.appSecret });
+  const r = await graph<{ owner_business?: { id: string } }>(a.token, pixelId, { params: { fields: "owner_business" }, appSecret: a.appSecret, proxy: a.proxy });
   return r.owner_business?.id ?? null;
 }
 
-const post = (a: ConnAuth, path: string, params: Record<string, unknown>) => graph(a.token, path, { method: "POST", params, appSecret: a.appSecret });
+const post = (a: ConnAuth, path: string, params: Record<string, unknown>) => graph(a.token, path, { method: "POST", params, appSecret: a.appSecret, proxy: a.proxy });
 
 export const shareWithAccount = (a: ConnAuth, pixelId: string, business: string, accountId: string) =>
   post(a, `${pixelId}/shared_accounts`, { account_id: accountId, business });

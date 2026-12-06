@@ -36,10 +36,11 @@ sem precisar da DirectAds, e o dono cancela a assinatura dela.
 - App de celular.
 
 **Anti-objetivos (se acontecer, falhou mesmo funcionando)**
-- Qualquer coisa para contornar a revisão da Meta: proxy por perfil, troca de
+- Qualquer coisa para contornar a revisão da Meta: troca de
   criativo depois de aprovado ("white creatives"), rodízio de páginas para driblar
   bloqueio, aquecimento de conta, reenvio automático de reprovado com troca de
-  criativo. **Não entra, nem como opção escondida.**
+  criativo. **Não entra, nem como opção escondida.** (Proxies externos cadastrados
+  pelo próprio usuário são permitidos para roteamento de saída sem vazamento de IP.)
 - Campanha ligada por acidente gastando dinheiro: toda criação em massa nasce
   **pausada**, a não ser que a pessoa marque "ativar ao publicar" e confirme.
 - Token da Meta vazado: tokens nunca vão para o navegador e ficam criptografados no
@@ -96,8 +97,8 @@ não serve para uso em equipe pela internet.
   Os dois aparecem na tela "Perfis / Conexões" com nome, tipo, saúde e contas.
   Cada conta de anúncio fica ligada a uma conexão; toda ação usa o token dessa
   conexão; o histórico grava o membro do AdsForge que agiu. Tokens pertencem à
-  organização; só dono cadastra/remove conexão. Sem proxy, sem isolamento de
-  "fingerprint" por perfil.
+  organização; só dono cadastra/remove conexão e proxies. Cada conexão pode usar
+  proxy próprio (`HTTP`/`HTTPS`/`SOCKS4`/`SOCKS5`) com bloqueio anti-vazamento de IP.
 - **Google Drive:** importar por link compartilhado (sem login Google), para evitar
   a verificação de app do Google.
 - **Escopo (decisão do dono): paridade de funções com a DirectAds**, tirando só o

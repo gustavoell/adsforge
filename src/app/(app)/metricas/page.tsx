@@ -33,7 +33,7 @@ export default async function MetricasPage({ searchParams }: { searchParams: Pro
     try {
       const rows = await graphPaged<InsRow>(t.token, `act_${t.fb.replace(/^act_/, "")}/insights`, {
         fields: "spend,impressions,clicks,actions", time_increment: 1, date_preset: periodPreset(periodo), limit: 100,
-      }, { appSecret: t.appSecret });
+      }, { appSecret: t.appSecret, proxy: t.proxy });
       dados.push({ currency: t.currency, rows });
     } catch (e) {
       errors.push(`${c.name}: ${e instanceof MetaError ? (e.kind === "auth" ? "perfil expirado; reconecte em Perfis Facebook." : e.userMessage) : "falha ao buscar na Meta."}`);

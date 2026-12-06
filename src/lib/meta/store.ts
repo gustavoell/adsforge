@@ -1,4 +1,6 @@
 import "server-only";
+import { loadConnectionProxyById, type ProxyDbLike } from "@/lib/proxy/resolve";
+import type { ProxyConfig } from "@/lib/proxy/types";
 import { admin } from "@/lib/supabase/admin";
 import type { Connection } from "@/lib/db-types";
 
@@ -39,13 +41,31 @@ export type NewConnection = {
   created_by: string | null;
   app_id?: string | null;
   app_secret_enc?: string | null;
+  proxy_mode?: Connection["proxy_mode"];
+  proxy_id?: string | null;
+  custom_proxy_protocol?: Connection["custom_proxy_protocol"];
+  custom_proxy_host?: string | null;
+  custom_proxy_port?: number | null;
+  custom_proxy_username_enc?: string | null;
+  custom_proxy_password_enc?: string | null;
+  custom_proxy_has_auth?: boolean;
+  custom_proxy_country?: string | null;
+  block_ip_leak?: boolean;
 };
 export type ConnectionPatch = Partial<
-  Pick<Connection, "status" | "last_error" | "last_sync_at" | "name" | "token_expires_at" | "permissions"> & { token_enc: string; app_secret_enc: string | null; app_id: string | null }
+  Pick<Connection, "status" | "last_error" | "last_sync_at" | "name" | "token_expires_at" | "permissions" | "proxy_mode" | "proxy_id" | "custom_proxy_protocol" | "custom_proxy_country" | "custom_proxy_has_auth" | "block_ip_leak"> & {
+    token_enc: string;
+    app_secret_enc: string | null;
+    app_id: string | null;
+    custom_proxy_host: string | null;
+    custom_proxy_port: number | null;
+    custom_proxy_username_enc: string | null;
+    custom_proxy_password_enc: string | null;
+  }
 >;
 
 export interface Store {
-  getConnection(id: string): Promise<{ id: string; kind: Connection["kind"]; fb_business_id: string | null; token_enc: string; app_secret_enc?: string | null; app_id?: string | null; fb_user_id?: string | null } | null>;
+  getConnection(id: string): Promise<{ id: string; kind: Connection["kind"]; fb_business_id: string | null; token_enc: string; app_secret_enc?: string | null; app_id?: string | null; fb_user_id?: string | null; proxy?: ProxyConfig | null } | null>;
   findConnection(kind: Connection["kind"], fbUserId: string, fbBusinessId: string | null, appId?: string | null): Promise<Connection | null>;
   insertConnection(row: NewConnection): Promise<Connection>;
   patchConnection(id: string, patch: ConnectionPatch): Promise<void>;
@@ -77,7 +97,10 @@ export function supabaseStore(): Store {
   const sb = admin();
   return {
     async getConnection(id) {
-      return ok(await sb.from("connections").select("id,kind,fb_business_id,token_enc,app_secret_enc,app_id,fb_user_id").eq("id", id).maybeSingle());
+      const row = ok(await sb.from("connections").select("id,kind,fb_business_id,token_enc,app_secret_enc,app_id,fb_user_id").eq("id", id).maybeSingle());
+      if (!row) return null;
+      const proxy = await loadConnectionProxyById(sb as unknown as ProxyDbLike, row.id as string);
+      return { ...row, proxy };
     },
     async findConnection(kind, fbUserId, fbBusinessId, appId) {
       let q = sb.from("connections").select(COLS).eq("kind", kind).eq("fb_user_id", fbUserId);

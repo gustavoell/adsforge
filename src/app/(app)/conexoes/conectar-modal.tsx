@@ -4,9 +4,10 @@ import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { IconInfoCircle, IconPlayerPlay } from "@/components/icons/tabler";
 import { IconNetwork } from "@/components/icons/tabler-conexoes";
+import type { ProxySettingsRow } from "@/lib/db-types";
 import { cn } from "@/lib/utils";
-import { adicionarApp, adicionarUsuarioSistema, conectarPerfil, type Resultado } from "./actions";
-import { ProxyCards } from "./proxy";
+import { adicionarApp, adicionarUsuarioSistema, iniciarConexaoPerfil, type Resultado } from "./actions";
+import { defaultProxyDraft, ProxySelector, toProxySelection, type ProxyDraft, type ProxyOption } from "./proxy";
 
 type Tipo = "profile" | "system_user" | "app";
 export type Preset = { kind?: Tipo };
@@ -51,11 +52,26 @@ const CRIAR_SU = [
 ];
 const VAZIO = { token: "", appId: "", appSecret: "" };
 
-export function ConectarModal({ preset, onClose, onDone, onTutorial }: { preset: Preset | null; onClose: () => void; onDone: () => void; onTutorial: () => void }) {
+export function ConectarModal({
+  preset,
+  proxies,
+  proxySettings,
+  onClose,
+  onDone,
+  onTutorial,
+}: {
+  preset: Preset | null;
+  proxies: ProxyOption[];
+  proxySettings: Pick<ProxySettingsRow, "block_ip_leak" | "require_remote_dns">;
+  onClose: () => void;
+  onDone: () => void;
+  onTutorial: () => void;
+}) {
   const [step, setStep] = useState(0);
   const [tipo, setTipo] = useState<Tipo>("profile");
   const [suModo, setSuModo] = useState<"token" | "criar">("token");
   const [f, setF] = useState(VAZIO);
+  const [proxyDraft, setProxyDraft] = useState<ProxyDraft>(() => defaultProxyDraft(proxySettings, proxies));
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const [seen, setSeen] = useState<Preset | null>(null);
@@ -68,6 +84,8 @@ export function ConectarModal({ preset, onClose, onDone, onTutorial }: { preset:
       setStep(2);
       setSuModo("token");
       setF(VAZIO);
+    } else if (proxySettings.block_ip_leak && proxyDraft.mode === "none") {
+      setProxyDraft(defaultProxyDraft(proxySettings, proxies));
     }
     setError(null);
   }
@@ -88,13 +106,15 @@ export function ConectarModal({ preset, onClose, onDone, onTutorial }: { preset:
 
   const enviar = () => start(async () => {
     setError(null);
-    if (tipo === "profile") return void (await conectarPerfil()); // redireciona ao Facebook
-    const r: Resultado = tipo === "system_user"
-      ? await adicionarUsuarioSistema({ token: f.token })
-      : await adicionarApp({ appId: f.appId, appSecret: f.appSecret, token: f.token });
+    const proxy = toProxySelection(proxyDraft);
+    const r: Resultado = tipo === "profile"
+      ? await iniciarConexaoPerfil(proxy)
+      : tipo === "system_user"
+        ? await adicionarUsuarioSistema({ token: f.token, proxy })
+        : await adicionarApp({ appId: f.appId, appSecret: f.appSecret, token: f.token, proxy });
     if (!r.ok) return setError(r.error);
     // perfil cadastrado: a próxima abertura recomeça do zero
-    setStep(0); setTipo("profile"); setSuModo("token"); setF(VAZIO);
+    setStep(0); setTipo("profile"); setSuModo("token"); setF(VAZIO); setProxyDraft(defaultProxyDraft(proxySettings, proxies));
     onDone();
   });
 
@@ -139,8 +159,14 @@ export function ConectarModal({ preset, onClose, onDone, onTutorial }: { preset:
             <div className="min-h-0 flex-1 overflow-y-auto">
               {step === 0 ? (
                 <div className="space-y-4 p-6">
-                  <Cabecalho icon={IconNetwork} title="Pronto para conectar seu Facebook" text="Sua conta será criada já configurada e pronta para uso." />
-                  <ProxyCards label="Pronto para conectar seu Facebook" />
+                  <Cabecalho icon={IconNetwork} title="Configurar proxy do perfil" text="Escolha um servidor proxy cadastrado, informe um proxy próprio ou siga sem proxy." />
+                  <ProxySelector
+                    label="Configurar proxy do perfil"
+                    value={proxyDraft}
+                    onChange={setProxyDraft}
+                    proxies={proxies}
+                    settings={proxySettings}
+                  />
                 </div>
               ) : step === 1 ? (
                 <div className="space-y-4 p-6">
@@ -275,7 +301,27 @@ export function ConectarModal({ preset, onClose, onDone, onTutorial }: { preset:
                 <ArrowLeft className="mr-1 size-4" />Voltar
               </Button>
               {step < STEPS.length - 1 ? (
-                <Button type="button" onClick={() => setStep(step + 1)} className="gap-2 px-3">Próximo<ArrowRight className="ml-1 size-4" /></Button>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    if (step === 0) {
+                      if (proxySettings.block_ip_leak && proxyDraft.mode === "none") {
+                        return setError("A proteção global anti-vazamento de IP está ativa. Escolha um proxy cadastrado ou personalizado.");
+                      }
+                      if (proxyDraft.mode === "pool" && !proxyDraft.proxyId && !proxies.some((p) => p.active)) {
+                        return setError("Cadastre e ative ao menos um proxy na aba Proxies ou use Proxy personalizado.");
+                      }
+                      if (proxyDraft.mode === "custom" && (!proxyDraft.host.trim() || !proxyDraft.port.trim())) {
+                        return setError("Informe host e porta do proxy personalizado.");
+                      }
+                    }
+                    setError(null);
+                    setStep(step + 1);
+                  }}
+                  className="gap-2 px-3"
+                >
+                  Próximo<ArrowRight className="ml-1 size-4" />
+                </Button>
               ) : (
                 <Button type="button" disabled={!pronto || busy} onClick={enviar} className="min-w-[140px] gap-2 px-3 transition-all">
                   <Facebook className="size-4" />

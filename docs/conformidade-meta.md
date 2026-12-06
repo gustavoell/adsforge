@@ -24,7 +24,10 @@ para garantir é que a ferramenta não faz nada proibido e não "força" a API.
 - **Bloqueios antes de publicar:** conta sem conexão, conta desativada/irregular, sem pagamento.
 - **Privacidade:** `/privacidade` (política pública), `/exclusao-de-dados` (instruções),
   callbacks `/api/meta/data-deletion` e `/api/meta/deauthorize` com assinatura verificada.
-- **Não existe no AdsForge** (proibido pelas políticas da Meta): proxy para esconder origem,
+- **Roteamento por proxy próprio (opcional):** permite cadastrar servidores proxy próprios
+  (`HTTP`, `HTTPS`, `SOCKS4`, `SOCKS5`) por perfil e ativar bloqueio estrito contra vazamento
+  de IP (`block_ip_leak`) sem fallback para o IP do servidor.
+- **Não existe no AdsForge** (proibido pelas políticas da Meta):
   troca de criativo depois de aprovado ("white"/cloaking), teste/aquecimento para driblar a
   revisão, rodízio de páginas para fugir de bloqueio, troca automática de reprovados.
 

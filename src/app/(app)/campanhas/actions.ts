@@ -23,7 +23,7 @@ const erro = (e: unknown) =>
 // (o cliente só informa o id da conta; a Meta diz de quem é o objeto).
 async function act(
   action: string, accountId: string, level: Level, fbId: string, fields: string,
-  body: (c: { token: string; appSecret: string | undefined; currency: string | null; obj: Record<string, any> }) => Promise<string | null>, // eslint-disable-line @typescript-eslint/no-explicit-any
+  body: (c: { token: string; appSecret: string | undefined; proxy: import("@/lib/proxy/types").ProxyConfig | null; currency: string | null; obj: Record<string, any> }) => Promise<string | null>, // eslint-disable-line @typescript-eslint/no-explicit-any
   detail?: Record<string, unknown>,
 ): Promise<R> {
   const me = await requireMember(); // fora do try: redirect() não pode ser engolido
@@ -37,14 +37,14 @@ async function act(
       if (typeof t === "string") error = t;
       else {
         // o campo do nível só existe no tipo certo de nó: não deixa tratar uma campanha como anúncio
-        const obj = await graph<Record<string, any>>(t.token, fbId, { params: { fields: `account_id,${LEVEL_FIELD[level]},${fields}` }, appSecret: t.appSecret }); // eslint-disable-line @typescript-eslint/no-explicit-any
+        const obj = await graph<Record<string, any>>(t.token, fbId, { params: { fields: `account_id,${LEVEL_FIELD[level]},${fields}` }, appSecret: t.appSecret, proxy: t.proxy }); // eslint-disable-line @typescript-eslint/no-explicit-any
         const fb = t.fb.replace(/^act_/, "");
         if (String(obj.account_id) !== fb) error = "Este objeto não pertence à conta selecionada.";
         else if (!levelMatches(level, obj)) error = "O objeto não é do tipo informado.";
         else {
           // moeda do cadastro; se faltar, pergunta à Meta; sem moeda não mexe em orçamento
-          const currency = t.currency ?? (await graph<{ currency?: string }>(t.token, `act_${fb}`, { params: { fields: "currency" }, appSecret: t.appSecret }).catch(() => ({}) as { currency?: string })).currency ?? null;
-          error = await body({ token: t.token, appSecret: t.appSecret, currency, obj });
+          const currency = t.currency ?? (await graph<{ currency?: string }>(t.token, `act_${fb}`, { params: { fields: "currency" }, appSecret: t.appSecret, proxy: t.proxy }).catch(() => ({}) as { currency?: string })).currency ?? null;
+          error = await body({ token: t.token, appSecret: t.appSecret, proxy: t.proxy, currency, obj });
         }
       }
     }
@@ -57,35 +57,35 @@ async function act(
 
 export async function setStatus(accountId: string, level: Level, fbId: string, status: "ACTIVE" | "PAUSED"): Promise<R> {
   if (status !== "ACTIVE" && status !== "PAUSED") return { ok: false, error: "Status inválido." };
-  return act("campanha.status", accountId, level, fbId, "status", async ({ token, appSecret }) => {
-    await graph(token, fbId, { method: "POST", params: { status }, appSecret });
+  return act("campanha.status", accountId, level, fbId, "status", async ({ token, appSecret, proxy }) => {
+    await graph(token, fbId, { method: "POST", params: { status }, appSecret, proxy });
     return null;
   }, { status });
 }
 
 export async function setBudget(accountId: string, level: "campaign" | "adset", fbId: string, kind: BudgetKind, amount: number): Promise<R> {
   if (level !== "campaign" && level !== "adset") return { ok: false, error: "Só campanhas e conjuntos têm orçamento." };
-  return act("campanha.orcamento", accountId, level, fbId, "daily_budget,lifetime_budget", async ({ token, appSecret, currency, obj }) => {
+  return act("campanha.orcamento", accountId, level, fbId, "daily_budget,lifetime_budget", async ({ token, appSecret, proxy, currency, obj }) => {
     const u = budgetUpdate(obj, kind, Number(amount), currency);
     if (!u.ok) return u.error;
-    await graph(token, fbId, { method: "POST", params: { [u.field]: u.minor }, appSecret });
+    await graph(token, fbId, { method: "POST", params: { [u.field]: u.minor }, appSecret, proxy });
     return null;
   }, { kind, amount });
 }
 
 export async function duplicateCampaign(accountId: string, fbId: string): Promise<R> {
-  return act("campanha.duplicar", accountId, "campaign", fbId, "name,adsets.limit(0).summary(true),ads.limit(0).summary(true)", async ({ token, appSecret, obj }) => {
+  return act("campanha.duplicar", accountId, "campaign", fbId, "name,adsets.limit(0).summary(true),ads.limit(0).summary(true)", async ({ token, appSecret, proxy, obj }) => {
     // cópia síncrona só aguenta poucos filhos: conta conjuntos + anúncios antes
     const block = copyBlock(obj.adsets?.summary?.total_count, obj.ads?.summary?.total_count);
     if (block) return block;
-    await graph(token, `${fbId}/copies`, { method: "POST", params: { deep_copy: true, status_option: "PAUSED" }, appSecret });
+    await graph(token, `${fbId}/copies`, { method: "POST", params: { deep_copy: true, status_option: "PAUSED" }, appSecret, proxy });
     return null;
   });
 }
 
 export async function deleteObject(accountId: string, level: Level, fbId: string): Promise<R> {
-  return act("campanha.excluir", accountId, level, fbId, "name", async ({ token, appSecret }) => {
-    await graph(token, fbId, { method: "DELETE", appSecret });
+  return act("campanha.excluir", accountId, level, fbId, "name", async ({ token, appSecret, proxy }) => {
+    await graph(token, fbId, { method: "DELETE", appSecret, proxy });
     return null;
   });
 }
