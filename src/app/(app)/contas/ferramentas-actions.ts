@@ -2,12 +2,21 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { logActivity } from "@/lib/activity";
-import { canView } from "@/lib/auth/permissions";
+import { canAct, canView } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
 import { accountToken } from "@/lib/meta/account-token";
 import { graph, MetaError } from "@/lib/meta/client";
 import { reviewReasons } from "@/lib/meta/manage";
 import { toMinorUnits } from "@/lib/meta/money";
+import {
+  buildCorrectedCreativeSpec,
+  corrigirAnuncioSchema,
+  extractAdCopyFromCreative,
+  type AdCreativeDraft,
+  type CorrigirAnuncioInput,
+  type RawCreative,
+  type ResolvedMedia,
+} from "@/lib/meta/rejeitados";
 import { accountStatusLabel } from "@/lib/meta/sync";
 import {
   buildSetupChecklist, cleanupStatuses, MAX_EXEC, MAX_PREVIEW, resumoSetup, selectCleanup, volumeCap,
@@ -38,30 +47,266 @@ async function leitura(accountId: string) {
   return typeof t === "string" ? t : { ...t, act: `act_${t.fb.replace(/^act_/, "")}` };
 }
 
-export type AdRejeitado = { id: string; name: string; status: string; campanha: string; conjunto: string; updated: string | null; motivos: string[]; catalogo: boolean };
+export type AdRejeitado = {
+  id: string;
+  name: string;
+  status: string;
+  adsetId: string | null;
+  campanha: string;
+  conjunto: string;
+  updated: string | null;
+  motivos: string[];
+  catalogo: boolean;
+  draft: AdCreativeDraft;
+};
 
 export async function anunciosRejeitados(accountId: string): Promise<{ ok: true; act: string; ads: AdRejeitado[] } | Fail> {
   const t = await leitura(accountId);
   if (typeof t === "string") return { ok: false, error: t };
   try {
-    type Raw = { id: string; name?: string; effective_status?: string; campaign?: { name?: string }; adset?: { name?: string; promoted_object?: { product_set_id?: string } }; ad_review_feedback?: unknown; issues_info?: { error_summary?: string; error_message?: string }[]; updated_time?: string };
+    type Raw = {
+      id: string;
+      name?: string;
+      effective_status?: string;
+      adset_id?: string;
+      campaign?: { name?: string };
+      adset?: { id?: string; name?: string; promoted_object?: { product_set_id?: string } };
+      creative?: RawCreative;
+      ad_review_feedback?: unknown;
+      issues_info?: { error_summary?: string; error_message?: string }[];
+      updated_time?: string;
+    };
     const r = await graph<{ data?: Raw[] }>(t.token, `${t.act}/ads`, {
       appSecret: t.appSecret,
+      proxy: t.proxy,
       params: {
         // só reprovados, como a referência; "com problemas" fica no Gerenciador
-        fields: "id,name,effective_status,campaign{name},adset{name,promoted_object},ad_review_feedback,issues_info,updated_time", limit: 100,
+        fields: "id,name,effective_status,adset_id,campaign{name},adset{id,name,promoted_object},creative{id,object_story_spec,asset_feed_spec,url_tags},ad_review_feedback,issues_info,updated_time",
+        limit: 100,
         filtering: [{ field: "effective_status", operator: "IN", value: ["DISAPPROVED"] }],
       },
     });
-    const ads = (r.data ?? []).map((a) => ({
-      id: a.id, name: a.name ?? a.id, status: a.effective_status ?? "", campanha: a.campaign?.name ?? "—", conjunto: a.adset?.name ?? "—", updated: a.updated_time ?? null,
-      motivos: [...reviewReasons(a.ad_review_feedback), ...(a.issues_info ?? []).map((i) => [i.error_summary, i.error_message].filter(Boolean).join(": ")).filter(Boolean)],
-      catalogo: !!a.adset?.promoted_object?.product_set_id,
-    }));
+    const ads = (r.data ?? []).map((a) => {
+      const name = a.name ?? a.id;
+      return {
+        id: a.id,
+        name,
+        status: a.effective_status ?? "",
+        adsetId: a.adset_id ?? a.adset?.id ?? null,
+        campanha: a.campaign?.name ?? "—",
+        conjunto: a.adset?.name ?? "—",
+        updated: a.updated_time ?? null,
+        motivos: [...reviewReasons(a.ad_review_feedback), ...(a.issues_info ?? []).map((i) => [i.error_summary, i.error_message].filter(Boolean).join(": ")).filter(Boolean)],
+        catalogo: !!a.adset?.promoted_object?.product_set_id,
+        draft: extractAdCopyFromCreative(name, a.creative),
+      };
+    });
     return { ok: true, act: t.act.slice(4), ads };
   } catch (e) {
     return { ok: false, error: erro(e) };
   }
+}
+
+export async function corrigirERepublicarAnuncio(
+  input: CorrigirAnuncioInput,
+): Promise<{ ok: true; adId: string; creativeId: string } | Fail> {
+  const me = await requireMember();
+  if (me.role === "visualizador") return { ok: false, error: "Você não tem permissão para esta ação." };
+  const parsed = corrigirAnuncioSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Dados do anúncio inválidos." };
+  }
+  const d = parsed.data;
+  if (!canAct(me.role, d.accountId, me.allowedAccountIds)) {
+    return { ok: false, error: "Sem permissão nesta conta." };
+  }
+  const t = await accountToken(d.accountId, me, true);
+  if (typeof t === "string") return { ok: false, error: t };
+
+  const act = `act_${t.fb.replace(/^act_/, "")}`;
+  const fb = t.fb.replace(/^act_/, "");
+  let error: string | null = null;
+  let newAdId = "";
+  let newCreativeId = "";
+
+  try {
+    type AdMeta = {
+      account_id?: string;
+      adset_id?: string;
+      adset?: { promoted_object?: { product_set_id?: string } };
+      creative?: RawCreative;
+    };
+    const adObj = await graph<AdMeta>(t.token, d.adId, {
+      appSecret: t.appSecret,
+      proxy: t.proxy,
+      params: { fields: "account_id,adset_id,adset{promoted_object},creative{id,object_story_spec,asset_feed_spec,url_tags}" },
+    });
+    if (String(adObj.account_id) !== fb) {
+      error = "Este anúncio não pertence à conta selecionada.";
+    } else if (!adObj.adset_id) {
+      error = "Não foi possível identificar o conjunto (adset) deste anúncio.";
+    } else if (adObj.adset?.promoted_object?.product_set_id) {
+      error = "Anúncios dinâmicos de catálogo não podem ser republicados por este formulário; edite o produto no Catálogo ou no Gerenciador.";
+    } else {
+      const orig = extractAdCopyFromCreative(d.name, adObj.creative);
+      let pageId = orig.pageId ?? undefined;
+      if (!pageId && d.pageId) {
+        const sb = await createClient();
+        const { data: conta } = await sb.from("ad_accounts").select("connection_id").eq("id", d.accountId).maybeSingle();
+        const { data: pg } = conta?.connection_id
+          ? await sb.from("pages").select("fb_page_id").eq("fb_page_id", d.pageId).eq("connection_id", conta.connection_id).limit(1)
+          : { data: null };
+        if (pg?.length) pageId = d.pageId;
+        else error = "A página selecionada não pertence à conexão desta conta.";
+      }
+      if (!error && !pageId) {
+        error = "Não foi possível identificar a Página do Facebook deste anúncio. Selecione uma página.";
+      }
+
+      let media: ResolvedMedia | null = null;
+      if (!error && d.mediaId) {
+        const sb = await createClient();
+        const { data: item } = await sb
+          .from("media")
+          .select("id,kind,storage_path,status")
+          .eq("id", d.mediaId)
+          .maybeSingle();
+        if (!item || item.status !== "ready") {
+          error = "Mídia não encontrada ou indisponível na biblioteca.";
+        } else {
+          const isVideo = item.kind === "video";
+          const sbAdmin = admin();
+          const { data: upRow } = await sbAdmin
+            .from("media_uploads")
+            .select("media_id,ad_account_id,fb_hash,fb_video_id")
+            .eq("media_id", item.id)
+            .eq("ad_account_id", d.accountId)
+            .maybeSingle();
+          let fbHash = upRow?.fb_hash as string | null | undefined;
+          let fbVideoId = upRow?.fb_video_id as string | null | undefined;
+
+          if (isVideo) {
+            if (!fbVideoId) {
+              const { data: signed, error: signErr } = await sbAdmin.storage.from("media").createSignedUrl(item.storage_path, 3600);
+              if (signErr || !signed?.signedUrl) {
+                error = "Não foi possível gerar o link do vídeo para envio à Meta.";
+              } else {
+                const upRes = await graph<{ id: string }>(t.token, `${act}/advideos`, {
+                  method: "POST",
+                  appSecret: t.appSecret,
+                  proxy: t.proxy,
+                  params: { file_url: signed.signedUrl },
+                });
+                fbVideoId = upRes.id;
+                await sbAdmin.from("media_uploads").upsert(
+                  { media_id: item.id, ad_account_id: d.accountId, fb_hash: fbHash ?? null, fb_video_id: fbVideoId },
+                  { onConflict: "media_id,ad_account_id" },
+                );
+              }
+            }
+            if (!error && fbVideoId) {
+              const v = await graph<{ status?: string | { video_status?: string }; picture?: string }>(t.token, fbVideoId, {
+                appSecret: t.appSecret,
+                proxy: t.proxy,
+                params: { fields: "status,picture" },
+              });
+              const vs = typeof v.status === "string" ? v.status : v.status?.video_status;
+              if (vs !== "ready" || !v.picture) {
+                error = "O vídeo ainda está processando na Meta. Aguarde alguns segundos e clique em Corrigir e republicar novamente.";
+              } else {
+                media = { kind: "video", videoId: fbVideoId, picture: v.picture };
+              }
+            }
+          } else {
+            if (!fbHash) {
+              const { data: blob, error: dlErr } = await sbAdmin.storage.from("media").download(item.storage_path);
+              if (dlErr || !blob) {
+                error = "Não foi possível baixar a imagem da biblioteca.";
+              } else {
+                const bytes = Buffer.from(await blob.arrayBuffer()).toString("base64");
+                const upRes = await graph<{ images?: Record<string, { hash: string }> }>(t.token, `${act}/adimages`, {
+                  method: "POST",
+                  appSecret: t.appSecret,
+                  proxy: t.proxy,
+                  params: { bytes },
+                });
+                fbHash = Object.values(upRes.images ?? {})[0]?.hash;
+                if (!fbHash) {
+                  error = "A Meta não devolveu o hash da imagem.";
+                } else {
+                  await sbAdmin.from("media_uploads").upsert(
+                    { media_id: item.id, ad_account_id: d.accountId, fb_hash: fbHash, fb_video_id: fbVideoId ?? null },
+                    { onConflict: "media_id,ad_account_id" },
+                  );
+                }
+              }
+            }
+            if (!error && fbHash) media = { kind: "image", hash: fbHash };
+          }
+        }
+      } else if (!error) {
+        if (orig.originalImageHash) {
+          media = { kind: "image", hash: orig.originalImageHash };
+        } else if (orig.originalVideoId) {
+          let picture = orig.originalPicture;
+          if (!picture) {
+            const v = await graph<{ picture?: string }>(t.token, orig.originalVideoId, {
+              appSecret: t.appSecret,
+              proxy: t.proxy,
+              params: { fields: "picture" },
+            }).catch(() => ({} as { picture?: string }));
+            picture = v.picture;
+          }
+          media = { kind: "video", videoId: orig.originalVideoId, ...(picture ? { picture } : {}) };
+        } else {
+          error = "Este anúncio não possui mídia reaproveitável. Escolha uma mídia da Biblioteca de Mídia.";
+        }
+      }
+
+      if (!error && pageId && media) {
+        const spec = buildCorrectedCreativeSpec({
+          pageId,
+          instagramId: orig.instagramId,
+          urlTags: orig.urlTags,
+          primaryText: d.primaryText,
+          headline: d.headline,
+          description: d.description,
+          url: d.url,
+          cta: d.cta,
+          media,
+        });
+        const creative = await graph<{ id: string }>(t.token, `${act}/adcreatives`, {
+          method: "POST",
+          appSecret: t.appSecret,
+          proxy: t.proxy,
+          params: { name: d.name, ...spec },
+        });
+        newCreativeId = creative.id;
+        // Sempre criado em PAUSED para passar pela revisão normal da Meta
+        const ad = await graph<{ id: string }>(t.token, `${act}/ads`, {
+          method: "POST",
+          appSecret: t.appSecret,
+          proxy: t.proxy,
+          params: { name: d.name, adset_id: adObj.adset_id, creative: { creative_id: creative.id }, status: "PAUSED" },
+        });
+        newAdId = ad.id;
+      }
+    }
+  } catch (e) {
+    error = erro(e);
+  }
+
+  await logActivity({
+    action: "anuncio.corrigir_republicar",
+    targetType: "ad",
+    targetId: newAdId || d.adId,
+    result: error ? "erro" : "ok",
+    detail: { accountId: d.accountId, originalAdId: d.adId, newCreativeId: newCreativeId || undefined, mediaId: d.mediaId ?? undefined, ...(error ? { error } : {}) },
+  });
+
+  if (error) return { ok: false, error };
+  revalidatePath(`/contas/${d.accountId}/rejeitados`);
+  return { ok: true, adId: newAdId, creativeId: newCreativeId };
 }
 
 export async function verificarSetup(accountId: string): Promise<{ ok: true; items: SetupItem[] } | Fail> {

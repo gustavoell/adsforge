@@ -2,7 +2,7 @@ import { dateParts, renderName, type NameVars } from "@/lib/naming";
 import { toMinorUnits } from "@/lib/meta/money";
 import { appendProtectionTag } from "@/lib/protecao";
 import { wallToIso } from "@/lib/tz";
-import { CATALOGO, ENGAGEMENT_DESTINO, planShape, POSICAO_VAZIA, targetsEU, type BulkConfig } from "./schema";
+import { CATALOGO, ENGAGEMENT_DESTINO, planShape, POSICAO_VAZIA, targetsEU, unicoTexto, type BulkConfig } from "./schema";
 
 export type PlannedItem = {
   key: string;
@@ -139,6 +139,8 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
     };
     const cname = (cid?: string) => (cid === CATALOGO ? config.catalog!.productSetName : cid ? ctx.creativeNames[cid] ?? cid : "");
 
+    const single = unicoTexto(config);
+    const langs = config.languages?.enabled && config.languages.translations.length > 0 ? config.languages : undefined;
     shape.forEach((camp, ci) => {
       const ckey = `${id}:c${ci + 1}`;
       const campPayload = ex
@@ -204,6 +206,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
               // sempre presentes (vazio/false = tudo OPT_OUT no worker); item antigo sem estas chaves é criado como antes
               creativeFeatures: config.creativeFeatures ?? {}, multiAdvertiser: !!config.multiAdvertiser,
               texts: { primaryTexts: config.texts.primaryTexts, headlines: config.texts.headlines, descriptions: config.texts.descriptions, cta: config.texts.cta, ...(config.texts.displayLink ? { displayLink: config.texts.displayLink } : {}) },
+              ...(langs && !single ? { languages: langs } : {}),
             },
           });
         });
@@ -212,14 +215,15 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
   }
   const t = config.texts;
   if (unicoTexto(config) && [t.primaryTexts, t.headlines, t.descriptions].some((l) => l.length > 1)) warnings.push("Variações de texto: neste tipo de anúncio só a primeira opção de cada campo é enviada.");
+  if (unicoTexto(config) && config.languages?.enabled && config.languages.translations.length > 0) {
+    warnings.push("Idiomas: neste tipo de anúncio apenas o idioma padrão é enviado.");
+  }
   // o nome já truncado vai no payload também
   for (const it of items) it.payload.name = it.name;
   return { items, totals, warnings };
 }
 
-// catálogo (template_data), formulário instantâneo e app: o worker monta object_story_spec com um texto só (os guias da Meta
-// desses tipos não usam asset_feed_spec)
-export const unicoTexto = (c: Pick<BulkConfig, "catalog" | "objective" | "leadForm">) => !!c.catalog || (c.objective === "OUTCOME_LEADS" && !!c.leadForm) || c.objective === "OUTCOME_APP_PROMOTION";
+export { unicoTexto };
 
 // a Meta tirou messenger_home e story do Messenger (OCC 2025 e v26.0), mas rascunhos e presets antigos ainda os têm: saem daqui,
 // e o Messenger sai da lista se ficar sem posição; sem nenhuma plataforma sobrando, recusa como o posicionamento manual vazio

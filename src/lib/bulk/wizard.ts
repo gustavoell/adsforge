@@ -1,5 +1,6 @@
 import { httpUrl } from "@/lib/presets";
-import { LEAD_CTAS, planShape, POSICAO_VAZIA, type BulkConfig } from "./schema";
+import { languagesConfigSchema } from "./languages";
+import { LEAD_CTAS, planShape, POSICAO_VAZIA, unicoTexto, type BulkConfig } from "./schema";
 
 type Draft = Partial<BulkConfig>;
 type Objective = BulkConfig["objective"];
@@ -108,6 +109,12 @@ export function stepIssues(step: number, c: Draft, existingPending = false, agor
   if (form && c.texts && !(LEAD_CTAS as readonly string[]).includes(c.texts.cta)) out.push("Escolha um botão aceito no formulário instantâneo");
   if (c.accounts?.some((a) => !a.pageId)) out.push("Selecione uma página do Facebook");
   if (c.accounts?.some((a) => a.url && !isUrl(a.url))) out.push("Há uma URL por conta inválida.");
+  if (c.languages?.enabled && !unicoTexto(c)) {
+    const lp = languagesConfigSchema.safeParse(c.languages);
+    if (!lp.success) out.push(lp.error.issues[0]?.message ?? "Configuração de idiomas inválida.");
+    if (!c.texts?.primaryTexts?.length) out.push("Idiomas: preencha o texto principal do idioma padrão.");
+    if (!c.texts?.headlines?.length) out.push("Idiomas: preencha o título do idioma padrão.");
+  }
   return out;
 }
 

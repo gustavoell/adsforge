@@ -5,11 +5,11 @@ import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Link2, Loader2,
 import Link from "next/link";
 import { IconLanguage, IconPlus } from "@/components/icons/tabler";
 import { IconFlask } from "@/components/icons/tabler-midia-criar";
-import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { LEAD_CTAS } from "@/lib/bulk/schema";
+import { META_LOCALES, type LanguageTranslation, type LanguagesConfig, type MetaLocaleCode } from "@/lib/bulk/languages";
+import { LEAD_CTAS, unicoTexto } from "@/lib/bulk/schema";
 import { leadForm, urlIssue } from "@/lib/bulk/wizard";
 import { PROTECTION_PARAM, urlMatchesAllowedDomains } from "@/lib/protecao";
 import { gerarTextosIA, listarFormularios } from "../actions";
@@ -328,14 +328,13 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
             </div>}
           </div>
           <div role="none" className="h-px bg-border" />
-          {/* "Idiomas" (Beta) da referência: só o visual, sem estado no rascunho */}
-          <div title={INDISPONIVEL} className="flex flex-wrap items-center gap-2 rounded-lg border border-purple-400/55 bg-purple-400/[0.06] p-3">
-            <Switch on={false} disabled onChange={() => {}} label="Idiomas" />
-            <IconLanguage className="size-4 shrink-0 text-purple-400" />
-            <span className="text-sm font-medium">Idiomas</span>
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold leading-none text-amber-400"><IconFlask className="size-3" />Beta</span>
-            <SeloIndisponivel />
-          </div>
+          <IdiomasBloco
+            value={cfg.languages}
+            unico={unicoTexto(cfg)}
+            temPadrao={t.primaryTexts.length > 0 && t.headlines.length > 0}
+            tentou={!!tentou}
+            onChange={(languages) => set({ languages })}
+          />
           </div>
         </section>
 
@@ -686,5 +685,214 @@ function ProtecaoCard({
         </p>
       </div>
     </section>
+  );
+}
+
+const DEFAULT_LANG: LanguagesConfig = { enabled: false, defaultLocale: "pt_BR", translations: [] };
+
+function IdiomasBloco({
+  value,
+  unico,
+  temPadrao,
+  tentou,
+  onChange,
+}: {
+  value: LanguagesConfig | undefined;
+  unico: boolean;
+  temPadrao: boolean;
+  tentou: boolean;
+  onChange: (next: LanguagesConfig | undefined) => void;
+}) {
+  const cfg = value ?? DEFAULT_LANG;
+  const enabled = cfg.enabled;
+  const usados = new Set<string>([cfg.defaultLocale, ...cfg.translations.map((x) => x.locale)]);
+  const disponiveis = META_LOCALES.filter((l) => !usados.has(l.code));
+
+  const toggle = (on: boolean) => {
+    if (!on) {
+      onChange(cfg.translations.length ? { ...cfg, enabled: false } : undefined);
+      return;
+    }
+    const nextTranslations = cfg.translations.length
+      ? cfg.translations
+      : [{ locale: (META_LOCALES.find((l) => l.code !== cfg.defaultLocale)?.code ?? "en_US") as MetaLocaleCode, primaryText: "", headline: "", description: "", url: "" }];
+    onChange({ enabled: true, defaultLocale: cfg.defaultLocale, translations: nextTranslations });
+  };
+
+  const setDefaultLocale = (defaultLocale: MetaLocaleCode) => {
+    onChange({
+      ...cfg,
+      defaultLocale,
+      translations: cfg.translations.filter((x) => x.locale !== defaultLocale),
+    });
+  };
+
+  const addTranslation = () => {
+    const next = disponiveis[0];
+    if (!next) return;
+    onChange({
+      ...cfg,
+      enabled: true,
+      translations: [...cfg.translations, { locale: next.code, primaryText: "", headline: "", description: "", url: "" }],
+    });
+  };
+
+  const updateTranslation = (idx: number, patch: Partial<LanguageTranslation>) => {
+    onChange({
+      ...cfg,
+      translations: cfg.translations.map((item, i) => (i === idx ? { ...item, ...patch } : item)),
+    });
+  };
+
+  const removeTranslation = (idx: number) => {
+    onChange({
+      ...cfg,
+      translations: cfg.translations.filter((_, i) => i !== idx),
+    });
+  };
+
+  return (
+    <div className="space-y-3 rounded-lg border border-purple-400/55 bg-purple-400/[0.06] p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Switch on={enabled} disabled={unico && !enabled} onChange={toggle} label="Idiomas" />
+          <IconLanguage className="size-4 shrink-0 text-purple-400" />
+          <span className="text-sm font-medium">Idiomas</span>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold leading-none text-amber-400"><IconFlask className="size-3" />Beta</span>
+          <InfoTip text="Envia um anúncio multilíngue oficial da Meta (asset_feed_spec) exibindo a tradução conforme o idioma do usuário." label="Idiomas" />
+        </div>
+        {enabled && (
+          <span className="text-xs text-muted-foreground">
+            {cfg.translations.length} {cfg.translations.length === 1 ? "tradução" : "traduções"}
+          </span>
+        )}
+      </div>
+
+      {unico && (
+        <p className="text-xs text-muted-foreground">
+          Anúncios de catálogo, formulário instantâneo ou app usam apenas o idioma padrão na Meta.
+        </p>
+      )}
+
+      {enabled && !unico && (
+        <div className="space-y-3 border-t border-purple-400/20 pt-3">
+          <div className="grid gap-2 sm:grid-cols-2 sm:items-end">
+            <Field label="Idioma padrão (usa os textos principais acima)" hint="Servido como fallback para outros idiomas.">
+              <Select
+                aria-label="Idioma padrão"
+                className={cn(field, "w-full bg-background")}
+                value={cfg.defaultLocale}
+                onChange={(e) => setDefaultLocale(e.target.value as MetaLocaleCode)}
+              >
+                {META_LOCALES.map((l) => (
+                  <option key={l.code} value={l.code}>{l.label} ({l.code})</option>
+                ))}
+              </Select>
+            </Field>
+            {!temPadrao && (
+              <p className={cn("text-xs", tentou ? "text-[rgb(234,81,83)]" : "text-amber-500")}>
+                Preencha Texto Principal e Título acima para o idioma padrão.
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-3">
+            {cfg.translations.map((tr, idx) => {
+              const outrosUsados = new Set<string>([cfg.defaultLocale, ...cfg.translations.filter((_, j) => j !== idx).map((x) => x.locale)]);
+              const opcoes = META_LOCALES.filter((l) => l.code === tr.locale || !outrosUsados.has(l.code));
+              return (
+                <div key={`${tr.locale}-${idx}`} className="space-y-2.5 rounded-lg border border-border bg-background/80 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <Select
+                        aria-label={`Idioma da tradução ${idx + 1}`}
+                        className={cn(field, "h-8 w-full max-w-xs text-xs")}
+                        value={tr.locale}
+                        onChange={(e) => updateTranslation(idx, { locale: e.target.value as MetaLocaleCode })}
+                      >
+                        {opcoes.map((l) => (
+                          <option key={l.code} value={l.code}>{l.label} ({l.code})</option>
+                        ))}
+                      </Select>
+                    </div>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Remover idioma ${tr.locale}`}
+                      onClick={() => removeTranslation(idx)}
+                    >
+                      <Tb i="lixeira" className="size-4" />
+                    </Button>
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="flex items-center justify-between text-xs font-medium">
+                      Texto Principal *
+                      <Counter n={tr.primaryText.length} />
+                    </span>
+                    <textarea
+                      rows={2}
+                      aria-label={`Texto principal (${tr.locale})`}
+                      placeholder="Escreva a tradução do texto principal..."
+                      className={caixaTexto}
+                      value={tr.primaryText}
+                      onChange={(e) => updateTranslation(idx, { primaryText: e.target.value })}
+                    />
+                    {tentou && !tr.primaryText.trim() && (
+                      <p className="text-xs text-[rgb(234,81,83)]">Informe o texto principal desta tradução.</p>
+                    )}
+                  </div>
+
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <span className="block text-xs font-medium">Título *</span>
+                      <input
+                        aria-label={`Título (${tr.locale})`}
+                        placeholder="Tradução do título"
+                        className={cn(field, "w-full")}
+                        value={tr.headline}
+                        onChange={(e) => updateTranslation(idx, { headline: e.target.value })}
+                      />
+                      {tentou && !tr.headline.trim() && (
+                        <p className="text-xs text-[rgb(234,81,83)]">Informe o título desta tradução.</p>
+                      )}
+                    </div>
+                    <div className="space-y-1">
+                      <span className="block text-xs font-medium">Descrição (opcional)</span>
+                      <input
+                        aria-label={`Descrição (${tr.locale})`}
+                        placeholder="Tradução da descrição"
+                        className={cn(field, "w-full")}
+                        value={tr.description ?? ""}
+                        onChange={(e) => updateTranslation(idx, { description: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="block text-xs font-medium">URL de destino (opcional)</span>
+                    <input
+                      type="url"
+                      aria-label={`URL de destino (${tr.locale})`}
+                      placeholder="Deixe vazio para usar a URL padrão acima"
+                      className={cn(field, "w-full")}
+                      value={tr.url ?? ""}
+                      onChange={(e) => updateTranslation(idx, { url: e.target.value })}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {disponiveis.length > 0 && cfg.translations.length < 20 && (
+            <Button type="button" variant="outline" className="h-8 gap-1.5 px-2.5 text-xs" onClick={addTranslation}>
+              <IconPlus className="size-3.5" /> Adicionar tradução
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

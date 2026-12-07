@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { httpUrl, namingPresetSchema, targetingPresetSchema, textPresetSchema } from "@/lib/presets";
+import { languagesConfigSchema } from "./languages";
 
 export const MAX_ADS_PER_JOB = 5000;
 
@@ -28,6 +29,11 @@ export const ENGAGEMENT_DESTINO: Record<(typeof ENGAGEMENT_GOALS)[number], strin
 export const LEAD_CTAS = ["APPLY_NOW", "DOWNLOAD", "GET_QUOTE", "LEARN_MORE", "SIGN_UP", "SUBSCRIBE"] as const;
 // item de anúncio do catálogo: não há mídia, o "criativo" é o próprio conjunto de produtos
 export const CATALOGO = "catalogo";
+
+// catálogo (template_data), formulário instantâneo e app: o worker monta object_story_spec com um texto só (os guias da Meta
+// desses tipos não usam asset_feed_spec)
+export const unicoTexto = (c: { catalog?: unknown; objective?: string; leadForm?: boolean }) =>
+  !!c.catalog || (c.objective === "OUTCOME_LEADS" && !!c.leadForm) || c.objective === "OUTCOME_APP_PROMOTION";
 
 export const bulkConfigSchema = z
   .object({
@@ -74,6 +80,7 @@ export const bulkConfigSchema = z
     adSetsPerCampaign: count,
     adsPerCreative: count,
     texts: textPresetSchema,
+    languages: languagesConfigSchema.optional(),
     urlTags: z.string().max(1000, "Máximo de 1000 caracteres").regex(/^[^\r\n]*$/, "Sem quebras de linha").optional(), // parâmetros de URL do criativo
     // proteção defensiva de página de destino (Anti-Clone / Anti-Spy): valida domínio e injeta af_p em url_tags
     protection: z
@@ -166,6 +173,10 @@ export const bulkConfigSchema = z
     }
 
     if (new Set(c.creatives).size !== c.creatives.length) fail("Há criativos repetidos", ["creatives"]);
+    if (c.languages?.enabled && !unicoTexto(c)) {
+      if (!c.texts.primaryTexts.length) fail("Idiomas: preencha o texto principal do idioma padrão.", ["texts", "primaryTexts"]);
+      if (!c.texts.headlines.length) fail("Idiomas: preencha o título do idioma padrão.", ["texts", "headlines"]);
+    }
 
     if (c.creativeLevel === "GROUPS") {
       const flat = (c.groups ?? []).flat();
