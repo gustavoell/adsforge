@@ -12,14 +12,14 @@ import { toast } from "sonner";
 import { ActionButton } from "@/components/action-button";
 import { Dica } from "@/components/dica";
 import { IconAlertCircle, IconApps, IconArrowBackUp, IconBrowserCheck, IconBuildingStore, IconCheck, IconChevronDown, IconChevronRight, IconCircleDashed, IconClock, IconClockHour4, IconCopy, IconDownload, IconExternalLink, IconFileStack, IconFilter, IconFolder, IconFolders, IconHourglass, IconLayoutGrid, IconListDetails, IconLoader2, IconPhoto, IconPlayerPause, IconPlayerPlay, IconRefresh, IconSearch, IconSortDescending, IconTrash, IconUsers } from "@/components/icons/tabler";
+import { IconFlame } from "@/components/icons/tabler-contas";
 import { IconNote } from "@/components/icons/tabler-dashboard-fila";
-import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
 import { Select } from "@/components/app/select";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { canTrash, ERROR_KIND_LABEL, JOB_LABEL, leftActive } from "@/lib/bulk/queue";
 import { copyText } from "@/lib/copy";
 import { toCsv } from "@/lib/csv";
-import { BID_LABEL, erroAmigavel, exportRows, falhaTotal, filtrarExport, formatDuration, inTab, norm, progressSegments, relativeTime, resumoRows, STATUS_EXPORT, TABS, type ExportItem, type FiltroExport, type TabId, type summarizeItems } from "@/lib/fila";
+import { BID_LABEL, erroAmigavel, exportRows, falhaTotal, filtrarExport, formatDuration, inTab, matchesWarmupFilter, norm, progressSegments, relativeTime, resumoRows, STATUS_EXPORT, TABS, type ExportItem, type FiltroExport, type TabId, type summarizeItems } from "@/lib/fila";
 import { cn } from "@/lib/utils";
 import { Arvore } from "./arvore";
 import { backToDraft, cancelJob, itensDoLote, itensParaExportar, moverParaLixeira, restaurarLote, retryFailed, reutilizarConfig, salvarNota } from "./actions";
@@ -36,6 +36,7 @@ export type FilaJob = {
   levels: ReturnType<typeof summarizeItems>["levels"]; kinds: string[]; durationMs: number | null;
   budgetMode?: string | null; cfg?: FilaCfg | null; publishedAt?: string | null; endedAt?: string | null; pages?: number;
   note?: string | null; // nota interna (bulk_jobs.internal_note)
+  isWarmupTest?: boolean; // lote de teste/aquecimento (bulk_jobs.is_warmup_test)
 };
 // fbId, startedAt, act (act_… da conta), page (página do anúncio), media (criativo do item), attempts e o erro da Meta (code, subcode,
 // userTitle, userMsg, raw) alimentam a árvore e o painel de detalhes; sem eles essas partes somem
@@ -139,9 +140,9 @@ function paginas(p: number, n: number): number[] {
 }
 
 // embutida: a mesma lista no fim do Dashboard (sem contadores, abas, busca, Tipo, Lance e Perfis; 3 por página; some sem lotes)
-export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now, embutida = false }: {
+export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now, embutida = false, initialShowWarmup = false }: {
   jobs: FilaJob[]; openId: string | null; items: FilaItem[]; canWrite: boolean; kpis: { queued: number; running: number; done: number; failed: number };
-  connections: { id: string; name: string }[]; now: number; embutida?: boolean;
+  connections: { id: string; name: string }[]; now: number; embutida?: boolean; initialShowWarmup?: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<TabId>("todos");
@@ -150,6 +151,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
   const [lances, setLances] = useState<string[]>([]);
   const [erros, setErros] = useState<string[]>([]);
   const [perfis, setPerfis] = useState<string[]>([]);
+  const [mostrarTestes, setMostrarTestes] = useState(() => initialShowWarmup || (!!openId && jobs.some((j) => j.id === openId && j.isWarmupTest)));
   const [ordem, setOrdem] = useState<Ordem>("recentes"); // padrão da referência ("temporal")
   // lotes abertos: abrem e fecham na hora (sem recarregar a página), vários ao mesmo tempo, como na referência
   const [abertos, setAbertos] = useState<Set<string>>(() => new Set(openId ? [openId] : []));
@@ -159,7 +161,10 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
   if (visto.openId !== openId || visto.items !== items) {
     setVisto({ openId, items });
     if (openId) {
-      if (visto.openId !== openId) setAbertos((a) => new Set(a).add(openId));
+      if (visto.openId !== openId) {
+        setAbertos((a) => new Set(a).add(openId));
+        if (jobs.some((j) => j.id === openId && j.isWarmupTest)) setMostrarTestes(true);
+      }
       setItensDe((m) => ({ ...m, [openId]: items }));
     }
   }
@@ -203,17 +208,19 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
   }, [jobs]);
 
   // "(N registros)" conta a aba depois de busca, Tipo, Lance e Perfis: na referência a Classe de erro filtra só a lista (no cliente)
+  const warmupCount = useMemo(() => jobs.filter((j) => inTab(j.status, tab, j.deleted) && j.isWarmupTest).length, [jobs, tab]);
   const semClasse = useMemo(() => {
     const termos = norm(q.trim()).split(/\s+/).filter(Boolean);
     return jobs.filter((j) => {
       const texto = norm(`${j.name} ${j.note ?? ""} ${j.accounts} ${j.id} ${j.connectionName ?? ""} ${j.budgetMode ?? ""} ${j.bid ?? ""} ${j.bid ? BID_LABEL[j.bid] ?? "" : ""}`);
       return inTab(j.status, tab, j.deleted)
+        && matchesWarmupFilter(j.isWarmupTest, mostrarTestes)
         && termos.every((t) => texto.includes(t))
         && (!tipos.length || tipos.includes(`normal-${(j.budgetMode ?? "").toLowerCase()}`))
         && (!lances.length || lances.includes(j.bid ?? ""))
         && (!perfis.length || perfis.some((c) => j.connectionIds.includes(c)));
     });
-  }, [jobs, tab, q, tipos, lances, perfis]);
+  }, [jobs, tab, q, tipos, lances, perfis, mostrarTestes]);
   const shown = useMemo(() => {
     const l = semClasse.filter((j) => !erros.length || erros.some((k) => j.kinds.includes(k)));
     // vem do servidor do mais novo para o mais antigo; o sort é estável, então empates ficam nessa ordem
@@ -224,7 +231,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
   }, [semClasse, erros, ordem]);
 
   // 10 por página; trocar aba, busca, filtro ou ordem volta à 1ª
-  const filtros = JSON.stringify([tab, q, tipos, lances, erros, perfis, ordem]);
+  const filtros = JSON.stringify([tab, q, tipos, lances, erros, perfis, mostrarTestes, ordem]);
   const [pag, setPag] = useState({ filtros, n: 1 });
   const porPagina = embutida ? POR_PAGINA_EMBUTIDA : POR_PAGINA;
   const totalPag = Math.max(1, Math.ceil(shown.length / porPagina));
@@ -268,8 +275,8 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
     else void acao(`lixeira:${id}`, () => moverParaLixeira(id), "Erro ao mover para a lixeira", () => toast.success("Movido para a lixeira", { action: { label: "Desfazer", onClick: () => restaurar(id) } }));
   };
 
-  const filtrando = !!q.trim() || tipos.length + lances.length + erros.length + perfis.length > 0;
-  const limpar = () => { setQ(""); setTipos([]); setLances([]); setErros([]); setPerfis([]); };
+  const filtrando = !!q.trim() || tipos.length + lances.length + erros.length + perfis.length > 0 || mostrarTestes;
+  const limpar = () => { setQ(""); setTipos([]); setLances([]); setErros([]); setPerfis([]); setMostrarTestes(false); };
   const jobPainel = jobs.find((j) => j.id === painel.id);
   const c = CONFIRMA[conf.tipo];
 
@@ -314,14 +321,20 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
             </button>
           ))}
           {!embutida && connections.length > 0 && <FiltroPerfis perfis={connections} marcados={perfis} onChange={setPerfis} />}
-          {/* indisponível: só o visual da referência, sem estado (disabled corta o mouse: a dica fica no span de fora) */}
-          <Dica text={INDISPONIVEL}>
-            <span className="inline-flex cursor-not-allowed">
-              <Button type="button" variant="outline" size="sm" disabled aria-disabled aria-pressed={false} className="h-7 gap-1.5 px-3 text-xs">
-                <span className="inline-flex size-3.5 shrink-0 rounded border border-muted-foreground/40" />Mostrar testes/aquecimentos<SeloIndisponivel />
-              </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-pressed={mostrarTestes}
+            onClick={() => setMostrarTestes((v) => !v)}
+            className={cn("h-7 gap-1.5 px-3 text-xs", mostrarTestes && "border-primary/40 bg-primary/10 text-primary")}
+          >
+            <span className={cn("inline-flex size-3.5 shrink-0 items-center justify-center rounded border", mostrarTestes ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40")}>
+              {mostrarTestes && <Check className="size-2.5" />}
             </span>
-          </Dica>
+            Mostrar testes/aquecimentos
+            {warmupCount > 0 && <span className="rounded-full bg-muted px-1.5 text-[10px] font-medium text-muted-foreground">{warmupCount}</span>}
+          </Button>
           {filtrando && <Button variant="ghost" size="sm" className="h-7 gap-1.5 border-0 px-2.5 text-xs text-muted-foreground hover:text-foreground" onClick={limpar}><X className="size-3.5" />Limpar filtros</Button>}
           <div className="ml-auto">
             <Menu.Root>
@@ -376,6 +389,11 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
                       <Dica text={naFila ? "Envios do mesmo perfil rodam um de cada vez para proteger sua conta no Facebook." : undefined}>
                         <span id={`job-status-${j.id}`} className={cn("inline-flex items-center rounded-full border border-border bg-background px-2 py-0.5 text-xs font-medium", tom, naFila && "cursor-help")}>{JOB_LABEL[st] ?? st}</span>
                       </Dica>
+                      {j.isWarmupTest && (
+                        <span className="inline-flex h-5 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 text-[10px] font-medium text-amber-500">
+                          <IconFlame className="size-3" />Teste/Aquecimento
+                        </span>
+                      )}
                       {j.connectionName && (
                         <span className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground">
                           <span className="grid size-4 place-items-center rounded-full border border-primary/20 bg-primary/10 text-[8px] font-semibold uppercase leading-none text-primary">{j.connectionName.slice(0, 1)}</span>
@@ -949,8 +967,9 @@ function Painel({ job, itens, aba, filtro, onAba, onFiltro, exportando, onExport
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-primary/20" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div className="h-full bg-primary transition-all" style={{ width: `${pct}%` }} /></div>
         </div>
-        {(selos.length > 0 || job.deleted) && (
+        {(selos.length > 0 || job.deleted || job.isWarmupTest) && (
           <div className="flex flex-wrap gap-1.5">
+            {job.isWarmupTest && <span className={cn(selo, "border-amber-500/30 bg-amber-500/10 text-amber-500")}>Teste/Aquecimento</span>}
             {selos.map((s) => <span key={s} className={selo}>{s}</span>)}
             {job.deleted && <span className={cn(selo, "text-destructive")}>Na lixeira</span>}
           </div>
