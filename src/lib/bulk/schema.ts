@@ -75,6 +75,15 @@ export const bulkConfigSchema = z
     adsPerCreative: count,
     texts: textPresetSchema,
     urlTags: z.string().max(1000, "Máximo de 1000 caracteres").regex(/^[^\r\n]*$/, "Sem quebras de linha").optional(), // parâmetros de URL do criativo
+    // proteção defensiva de página de destino (Anti-Clone / Anti-Spy): valida domínio e injeta af_p em url_tags
+    protection: z
+      .object({
+        id: z.uuid("Perfil de proteção inválido"),
+        tokenPrefix: z.string().regex(/^[a-f0-9]{8}$/, "Prefixo de proteção inválido"),
+        antiClone: z.boolean(),
+        antiSpy: z.boolean(),
+      })
+      .optional(),
     // Advantage+ Creative (partialRecord: z.record com enum exigiria todas as chaves); ausente = tudo desligado
     creativeFeatures: z.partialRecord(z.enum(["stickerCta", "textImprovements", "productTags", "imageTouchUps", "videoEffects", "dynamicDescription", "siteExtensions", "relevantComments", "enhanceCta"]), z.boolean()).optional(),
     multiAdvertiser: z.boolean().optional(), // ausente = desligado

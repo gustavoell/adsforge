@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { IconCreditCard, IconUser, IconUsers } from "@/components/icons/tabler";
 import { IconPlugConnected } from "@/components/icons/tabler-ajuda";
-import { IconBell } from "@/components/icons/tabler-configuracoes";
+import { IconBell, IconShield } from "@/components/icons/tabler-configuracoes";
 import { IconShieldCheck } from "@/components/icons/tabler-conexoes";
 import { INDISPONIVEL } from "@/components/indisponivel";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,7 @@ const ABAS = [
   { id: "conta", href: "/configuracoes?aba=conta", label: "Conta", icon: IconUser },
   { id: "equipe", href: "/configuracoes?aba=equipe", label: "Equipe", icon: IconUsers, dono: true },
   { id: "notificacoes", href: "/configuracoes?aba=notificacoes", label: "Notificações", icon: IconBell },
+  { id: "protecao", href: "/configuracoes/protecao", label: "Proteção", icon: IconShield },
   { id: "automacao", href: "/configuracoes/automacao", label: "Automação", icon: IconShieldCheck, off: true },
   { id: "integracoes", href: "/configuracoes/integracoes", label: "Integrações/MCP", icon: IconPlugConnected },
 ];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionLabel, detalheTexto } from "@/lib/labels";
+import { actionLabel, detalheTexto, tipoLabel } from "@/lib/labels";
 
 describe("Histórico e notificações em texto", () => {
   it("detalhe do log vira texto, sem JSON, null nem lista crua", () => {
@@ -8,6 +8,7 @@ describe("Histórico e notificações em texto", () => {
     expect(detalheTexto({ error: "Token inválido", detail: { error: null } })).toBe("Erro: Token inválido");
     expect(detalheTexto({ ids: ["a", "b"], destino: "Pasta" })).toBe("Itens: 2 · Destino: Pasta");
     expect(detalheTexto({ kind: "targeting", origem: "d4527e93-6fe0-4767-aaed-cea96e70bb40" })).toBe("Tipo: Público · Origem: d4527e93");
+    expect(detalheTexto({ nome: "Oferta", dominios: 2, ativo: true })).toBe("Nome: Oferta · Domínios: 2 · Ativo: Sim");
     expect(detalheTexto(null)).toBe("");
   });
   it("falha não aparece com o rótulo de sucesso", () => {
@@ -15,5 +16,7 @@ describe("Histórico e notificações em texto", () => {
     expect(actionLabel("conexao.sincronizar", "erro")).toBe("Falha ao sincronizar o perfil");
     expect(actionLabel("preset.criar", "erro")).toBe("Falha: Preset criado");
     expect(actionLabel("lote.lixeira")).toBe("Lote movido para a lixeira");
+    expect(actionLabel("protecao.criar")).toBe("Proteção criada");
+    expect(tipoLabel("landing_protection")).toBe("Proteção");
   });
 });

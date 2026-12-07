@@ -17,6 +17,7 @@ import { connectionAuth, listBusinesses, listCatalogs, listProductSets } from "@
 import { gerarTextos, iaInputSchema, type IaResultado } from "@/lib/ia";
 import { listLeadForms } from "@/lib/meta/leadgen";
 import { supabaseStore } from "@/lib/meta/store";
+import { tokenPrefix, urlMatchesAllowedDomains } from "@/lib/protecao";
 import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { syncAndLog } from "@/lib/meta/run-sync";
@@ -54,6 +55,46 @@ async function aplicarMembro(sb: Awaited<ReturnType<typeof createClient>>, userI
   if (!rates) return "Não foi possível obter o câmbio de hoje. Tente de novo.";
   config.fx = { from: data.currency, rates };
   return null;
+}
+
+// Revalida o perfil de proteção no servidor (nunca confia no prefixo vindo do rascunho) e alerta se a URL de destino estiver fora dos domínios autorizados.
+async function aplicarProtecao(
+  sb: Awaited<ReturnType<typeof createClient>>,
+  config: BulkConfig,
+): Promise<{ error?: string; warning?: string }> {
+  if (!config.protection) return {};
+  const semUrl = (config.objective === "OUTCOME_LEADS" && !!config.leadForm) || config.objective === "OUTCOME_APP_PROMOTION";
+  if (semUrl) {
+    delete config.protection;
+    return {};
+  }
+  const { data, error } = await sb
+    .from("landing_protections")
+    .select("id,token,allowed_domains,anti_clone,anti_spy,active")
+    .eq("id", config.protection.id)
+    .maybeSingle();
+  if (error) return { error: "Não foi possível validar o perfil de proteção selecionado." };
+  if (!data || !data.active) return { error: "O perfil de proteção selecionado não existe ou está pausado." };
+  const antiClone = config.protection.antiClone && !!data.anti_clone;
+  const antiSpy = config.protection.antiSpy && !!data.anti_spy;
+  if (!antiClone && !antiSpy) {
+    delete config.protection;
+    return {};
+  }
+  config.protection = {
+    id: data.id,
+    tokenPrefix: tokenPrefix(data.token),
+    antiClone,
+    antiSpy,
+  };
+  if (config.protection.antiClone) {
+    const urls = [config.texts.url, ...config.accounts.map((a) => a.url ?? "")].filter((u) => u.trim().length > 0);
+    const fora = urls.some((u) => !urlMatchesAllowedDomains(u, data.allowed_domains ?? []));
+    if (fora) {
+      return { warning: "Proteção Anti-Clone: o domínio da URL de destino não está na lista de domínios autorizados do perfil selecionado." };
+    }
+  }
+  return {};
 }
 
 // ---------- rascunho ----------
@@ -104,11 +145,14 @@ export async function previewJob(config: Partial<BulkConfig>): Promise<Preview> 
     if (problems.length) return { ok: false, errors: problems.slice(0, 8) };
     const semMembro = await aplicarMembro(sb, me.userId, p.data, ctx);
     if (semMembro) return { ok: false, errors: [semMembro] };
+    const prot = await aplicarProtecao(sb, p.data);
+    if (prot.error) return { ok: false, errors: [prot.error] };
     const r = expand(p.data, ctx);
+    const warnings = prot.warning ? [...r.warnings, prot.warning] : r.warnings;
     // o total está na Moeda Padrão do membro: cada conta mostra o convertido
     const moeda = (id: string) => ctx.accountCurrencies[id] ?? "BRL";
     return {
-      ok: true, totals: r.totals, warnings: r.warnings,
+      ok: true, totals: r.totals, warnings,
       budgets: p.data.accounts.map((a) => ({ id: a.adAccountId, name: ctx.accountNames[a.adAccountId] ?? a.adAccountId, label: formatBudget(r.totals.budgetPerAccount * taxaFx(p.data.fx, moeda(a.adAccountId)), moeda(a.adAccountId)) })),
       names: r.items.map((i) => ({ level: i.level, name: i.name, account: ctx.accountNames[i.adAccountId] ?? i.adAccountId })),
     };
@@ -161,6 +205,8 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
     const ctx = { ...(await loadCtx(sb, config)), jobId };
     const semMembro = await aplicarMembro(sb, me.userId, config, ctx);
     if (semMembro) return fail(semMembro);
+    const prot = await aplicarProtecao(sb, config);
+    if (prot.error) return fail(prot.error);
     const r = expand(config, ctx);
     rows = { all: r.items.length, ...buildItemRows(jobId, r.items) };
   } catch (e) {

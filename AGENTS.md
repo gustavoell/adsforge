@@ -15,7 +15,7 @@ Ferramenta interna em português (`pt-BR`) para criação em massa e gestão de 
 ## Stack e configuração
 
 - **Framework web:** Next.js `16.4.6` (App Router, Turbopack, `cacheComponents: true`, `partialPrefetching: true`, `experimental.authInterrupts` e `staleTimes.dynamic: 30` em `next.config.ts`) + React `19.3.0` + TypeScript (`strict: true`, alias `@/*` → `./src/*`).
-- **Database (`supabase/migrations/`):** migrações `0001_init.sql` a `0023_proxies.sql`.
+- **Database (`supabase/migrations/`):** migrações `0001_init.sql` a `0024_protecao.sql`.
 - **UI:** Tailwind CSS v4 (`@tailwindcss/turbopack`), `shadcn` (`style: "base-nova"`, `@base-ui/react`, tokens em `src/app/globals.css`), `lucide-react`, ícones em `src/components/icons/`, `recharts` e `sonner`.
 - **Validação e integrações:** `zod` v4, `@anthropic-ai/sdk` (opcional, "Gerar com IA" via `ANTHROPIC_API_KEY`) e `@modelcontextprotocol/server` (servidor MCP somente leitura em `src/app/api/mcp/route.ts`).
 - **Testes e lint:** Vitest `5.1.1` com `@electric-sql/pglite` para testar migrações em memória (`vitest.config.mts`) e ESLint `9` (`eslint-config-next/core-web-vitals` + `eslint-config-next/typescript` em `eslint.config.mjs`).
@@ -34,7 +34,7 @@ Ferramenta interna em português (`pt-BR`) para criação em massa e gestão de 
   - Utilitários críticos: `crypto.ts` (AES-256-GCM), `ssrf.ts` + `url-import.ts`, `csv.ts`, `env.ts`.
 - `src/components/`: componentes compartilhados, `ui/`, `icons/` e `indisponivel.tsx`.
 - `worker/`: processador de fila (`index.ts` com `TOTAL=6`, `PER_ACCOUNT=2`, `MIN_GAP_MS=1000`), `process-item.ts`, `db.ts` e `meta-simulada.ts` (`META_SIMULADO=1`).
-- `supabase/migrations/`: migrações `0001_init.sql` a `0022_integracoes.sql`.
+- `supabase/migrations/`: migrações `0001_init.sql` a `0024_protecao.sql`.
 - `tests/`: suíte Vitest (`vitest.config.mts` define `include: ["tests/**/*.test.ts"]` e fornece variáveis fictícias para `env.ts`; atenção: `src/app/(app)/campanhas/range.test.ts` existe fora de `tests/`).
 - `docs/`: `DEPLOY.md`, `conformidade-meta.md`, `criar-campanha-referencia.md`, `mapa-funcionalidades.md`.
 
@@ -61,4 +61,4 @@ As variáveis de ambiente obrigatórias estão documentadas em `.env.example` (`
   - Importação de mídia por link (`src/lib/url-import.ts` + `src/lib/ssrf.ts`) aceita apenas `https:` na porta `443` e bloqueia endereços privados/reservados no `dns.lookup`.
   - Exportações CSV devem passar por `toCsv()` (`src/lib/csv.ts`) para manter separador `;`, BOM e proteção contra injeção de fórmulas (`=`, `+`, `-`, `@`, `\t`, `\r`).
 - **Publicação na Meta (`worker/process-item.ts`):** campanhas, conjuntos e anúncios são criados como **`PAUSED` por padrão** (`ACTIVE` apenas quando explicitamente selecionado no payload). Preserve a proteção contra duplicação e o controle de concorrência/ritmo por conta (`worker/index.ts`, projetado para **1 instância** no Railway).
-- **Recursos marcados como indisponíveis:** itens puramente visuais herdados da referência (ex.: cobrança/planos, recursos de burla como anti-spy ou auto-reaprovação) não devem ser implementados; use os componentes de `src/components/indisponivel.tsx` e `src/app/(app)/configuracoes/indisponiveis.tsx`. Proxies cadastrados pelo próprio usuário (`HTTP`, `HTTPS`, `SOCKS4`, `SOCKS5`) são suportados em `/conexoes` com proteção anti-vazamento de IP.
+- **Recursos marcados como indisponíveis:** itens puramente visuais herdados da referência (ex.: cobrança/planos, recursos de burla como *cloaking*, troca pós-aprovação ou auto-reaprovação) não devem ser implementados; use os componentes de `src/components/indisponivel.tsx` e `src/app/(app)/configuracoes/indisponiveis.tsx`. Proxies cadastrados pelo próprio usuário (`HTTP`, `HTTPS`, `SOCKS4`, `SOCKS5`) são suportados em `/conexoes` com proteção anti-vazamento de IP. **Proteção Anti-Spy / Anti-Clone** para páginas de destino próprias (trava de domínio, redirecionamento de clones, detecção de scrapers preservando crawlers da Meta e parâmetro defensivo `af_p` em `url_tags`, sem *cloaking* nem ocultação da Meta Ad Library) é suportada em `/configuracoes/protecao` e vinculável em `/criar-campanha`.

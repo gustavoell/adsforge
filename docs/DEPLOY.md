@@ -60,6 +60,7 @@ No Supabase, abra **SQL Editor → New query**. Para **cada arquivo abaixo, nest
 21. `0021_sessoes.sql`
 22. `0022_integracoes.sql`
 23. `0023_proxies.sql`
+24. `0024_protecao.sql`
 
 Se algum der erro, **pare**, não pule para o próximo e peça ajuda com a mensagem de erro. Rodar o mesmo arquivo duas vezes costuma dar erro de "já existe": isso indica que ele já tinha sido aplicado.
 

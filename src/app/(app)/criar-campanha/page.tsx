@@ -4,6 +4,7 @@ import { canAct } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
 import { accountBlock, defaultTForm } from "@/lib/bulk/plan";
 import { noPayment } from "@/lib/contas";
+import { tokenPrefix } from "@/lib/protecao";
 import { paraForm } from "@/lib/publicos";
 import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -19,7 +20,7 @@ export default async function CriarCampanhaPage({ searchParams }: { searchParams
   const { rascunho } = await searchParams;
   const sb = await createClient(); // RLS: só contas liberadas ao membro
 
-  const [{ data: accts }, { data: pgs }, { data: pxs }, { data: media }, { data: presets }, draft, { data: prefs }] = await Promise.all([
+  const [{ data: accts }, { data: pgs }, { data: pxs }, { data: media }, { data: presets }, draft, { data: prefs }, { data: protections }] = await Promise.all([
     sb.from("ad_accounts").select("id,name,nickname,currency,fb_account_id,connection_id,status,archived,timezone,payment_state,last_sync_at").eq("archived", false).order("name"),
     sb.from("pages").select("id,connection_id,fb_page_id,name,ig_account_id,ig_username").eq("can_advertise", true).order("name"),
     sb.from("pixels").select("ad_account_id,fb_pixel_id,name"),
@@ -27,6 +28,7 @@ export default async function CriarCampanhaPage({ searchParams }: { searchParams
     sb.from("presets").select("id,kind,name,data,created_at").order("name"),
     rascunho && /^[0-9a-f-]{36}$/i.test(rascunho) ? sb.from("bulk_jobs").select("id,config,status").eq("id", rascunho).is("deleted_at", null).maybeSingle() : Promise.resolve({ data: null }),
     sb.from("member_settings").select("currency,timezone").eq("user_id", me.userId).maybeSingle(),
+    sb.from("landing_protections").select("id,name,token,allowed_domains,anti_clone,anti_spy").eq("active", true).order("name"),
   ]);
 
   const imgs = (media ?? []).filter((m) => m.kind === "image");
@@ -46,6 +48,14 @@ export default async function CriarCampanhaPage({ searchParams }: { searchParams
     pixels: (pxs ?? []).map((p) => ({ adAccountId: p.ad_account_id, fbPixelId: p.fb_pixel_id, name: p.name })),
     media: (media ?? []).map((m) => ({ id: m.id, name: m.name, kind: m.kind, thumb: thumbs.get(m.storage_path) ?? null, ready: true, width: m.width, height: m.height, sizeBytes: m.size_bytes, mimeType: m.mime_type })),
     presets: (presets ?? []).map((p) => ({ id: p.id, kind: p.kind, name: p.name, data: p.data, createdAt: p.created_at })),
+    protections: (protections ?? []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      tokenPrefix: tokenPrefix(p.token),
+      allowedDomains: p.allowed_domains ?? [],
+      antiClone: !!p.anti_clone,
+      antiSpy: !!p.anti_spy,
+    })),
     moedaMembro: prefs?.currency ?? null, fusoMembro: prefs?.timezone ?? "America/Sao_Paulo",
   };
 

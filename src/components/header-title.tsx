@@ -9,6 +9,7 @@ const TITULO: Record<string, string> = {
   "/configuracoes/pagamento": "Pagamento",
   "/configuracoes/pagamento/cancelar": "Assinatura",
   "/configuracoes/integracoes": "Integrações/MCP",
+  "/configuracoes/protecao": "Anti-Spy / Anti-Clone",
   "/configuracoes/planos": "Planos",
 };
 

@@ -1,7 +1,8 @@
 "use client";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { Dialog } from "@base-ui/react/dialog";
-import { ChevronDown, ChevronRight, Link2, Loader2, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Link2, Loader2, Shield, X } from "lucide-react";
+import Link from "next/link";
 import { IconLanguage, IconPlus } from "@/components/icons/tabler";
 import { IconFlask } from "@/components/icons/tabler-midia-criar";
 import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
@@ -10,11 +11,12 @@ import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { LEAD_CTAS } from "@/lib/bulk/schema";
 import { leadForm, urlIssue } from "@/lib/bulk/wizard";
+import { PROTECTION_PARAM, urlMatchesAllowedDomains } from "@/lib/protecao";
 import { gerarTextosIA, listarFormularios } from "../actions";
 import { ListaBusca } from "./lista-busca";
 import { MAX_NAME_BYTES, renderName } from "@/lib/naming";
 import { cn } from "@/lib/utils";
-import type { Draft, StepProps } from "../types";
+import type { Draft, ProtectionOpt, StepProps } from "../types";
 import { NomenclaturaModal, previewVars } from "./nomenclatura";
 import { salvarPresetTexto } from "./preset-actions";
 import { Facebook, InstagramPicker, PaginaPicker } from "./pagina-picker";
@@ -337,6 +339,15 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
           </div>
         </section>
 
+        {!semUrl && (
+          <ProtecaoCard
+            protections={lk.protections}
+            value={cfg.protection}
+            destinationUrl={t.url}
+            onChange={(protection) => set({ protection })}
+          />
+        )}
+
         {/* o cabeçalho inteiro (52px, título no alto) abre e fecha; seta branca gira em 150 ms e o conteúdo entra sem animação */}
         <section className={cartao}>
           <h2 className="text-[16px] font-semibold leading-6">
@@ -541,5 +552,139 @@ function SalvarTexto({ texts }: { texts: NonNullable<Draft["texts"]> }) {
         </Dialog.Portal>
       </Dialog.Root>
     </>
+  );
+}
+
+// Proteção defensiva Anti-Spy / Anti-Clone da página de destino (sem cloaking nem ocultação da Meta Ad Library)
+function ProtecaoCard({
+  protections,
+  value,
+  destinationUrl,
+  onChange,
+}: {
+  protections: ProtectionOpt[];
+  value: Draft["protection"];
+  destinationUrl: string;
+  onChange: (p: Draft["protection"]) => void;
+}) {
+  const selected = value ? protections.find((p) => p.id === value.id) ?? null : null;
+  const urlPreenchida = destinationUrl.trim().length > 0;
+  const dominioOk = selected && urlPreenchida ? urlMatchesAllowedDomains(destinationUrl, selected.allowedDomains) : null;
+
+  const selecionar = (id: string) => {
+    if (!id) return onChange(undefined);
+    const p = protections.find((x) => x.id === id);
+    if (!p) return onChange(undefined);
+    onChange({ id: p.id, tokenPrefix: p.tokenPrefix, antiClone: p.antiClone, antiSpy: p.antiSpy });
+  };
+
+  const toggle = (key: "antiClone" | "antiSpy", on: boolean) => {
+    if (!value || !selected) return;
+    const next = {
+      ...value,
+      antiClone: value.antiClone && selected.antiClone,
+      antiSpy: value.antiSpy && selected.antiSpy,
+      [key]: on,
+    };
+    if (!next.antiClone && !next.antiSpy) return onChange(undefined);
+    onChange(next);
+  };
+
+  return (
+    <section className={cartao}>
+      <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-2.5">
+        <Titulo icon={<Shield className="size-4 text-primary" />}>
+          Proteção Anti-Spy / Anti-Clone
+          <InfoTip
+            text="Vincula um perfil de proteção da sua página de destino (trava de domínio contra clones e parâmetro defensivo af_p em url_tags). Não oculta anúncios da Meta Ad Library."
+            label="Proteção Anti-Spy / Anti-Clone"
+          />
+        </Titulo>
+        <Link href="/configuracoes/protecao" className="text-xs font-medium text-primary hover:underline">
+          Gerenciar perfis
+        </Link>
+      </div>
+      <div className="space-y-3 px-4 pb-4 pt-1">
+        <div className="space-y-1.5">
+          <Select
+            aria-label="Perfil de proteção Anti-Spy / Anti-Clone"
+            className={cn(field, "w-full")}
+            value={value?.id ?? ""}
+            onChange={(e) => selecionar(e.target.value)}
+          >
+            <option value="">Sem proteção vinculada</option>
+            {value && !selected && <option value={value.id}>Perfil indisponível ou pausado</option>}
+            {protections.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} ({p.allowedDomains.slice(0, 2).join(", ")}{p.allowedDomains.length > 2 ? ` +${p.allowedDomains.length - 2}` : ""})
+              </option>
+            ))}
+          </Select>
+          {!protections.length && (
+            <p className="text-xs text-muted-foreground">
+              Nenhum perfil ativo cadastrado. Crie um perfil em{" "}
+              <Link href="/configuracoes/protecao" className="font-medium text-primary hover:underline">Configurações › Proteção</Link>{" "}
+              e cole o script na sua página de destino.
+            </p>
+          )}
+        </div>
+
+        {value && !selected && (
+          <p role="alert" className="flex items-center gap-1.5 text-xs text-amber-500">
+            <AlertTriangle className="size-3.5 shrink-0" />
+            O perfil salvo neste rascunho foi pausado ou removido. Escolha outro perfil ou selecione &quot;Sem proteção vinculada&quot;.
+          </p>
+        )}
+
+        {value && selected && (
+          <div className="space-y-2.5 rounded-[10px] border border-border bg-muted/30 p-3">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className={cn("flex items-center justify-between rounded-lg border p-2.5", !selected.antiClone && "opacity-50")}>
+                <span className="text-xs font-medium">Anti-Clone (trava de domínio)</span>
+                <Switch
+                  on={value.antiClone && selected.antiClone}
+                  disabled={!selected.antiClone}
+                  onChange={(on) => toggle("antiClone", on)}
+                  label="Anti-Clone"
+                  className="scale-90"
+                />
+              </div>
+              <div className={cn("flex items-center justify-between rounded-lg border p-2.5", !selected.antiSpy && "opacity-50")}>
+                <span className="text-xs font-medium">Anti-Spy (tag <code className="font-mono">{PROTECTION_PARAM}</code>)</span>
+                <Switch
+                  on={value.antiSpy && selected.antiSpy}
+                  disabled={!selected.antiSpy}
+                  onChange={(on) => toggle("antiSpy", on)}
+                  label="Anti-Spy"
+                  className="scale-90"
+                />
+              </div>
+            </div>
+
+            {value.antiClone && selected.antiClone && dominioOk === true && (
+              <p className="flex items-center gap-1.5 text-xs text-emerald-500">
+                <CheckCircle2 className="size-3.5 shrink-0" />
+                URL de destino compatível com os domínios autorizados ({selected.allowedDomains.join(", ")}).
+              </p>
+            )}
+            {value.antiClone && selected.antiClone && dominioOk === false && (
+              <p role="alert" className="flex items-center gap-1.5 text-xs text-amber-500">
+                <AlertTriangle className="size-3.5 shrink-0" />
+                O domínio da URL de destino não está na lista autorizada deste perfil ({selected.allowedDomains.join(", ")}).
+              </p>
+            )}
+            {value.antiSpy && selected.antiSpy && (
+              <p className="text-xs text-muted-foreground">
+                Será adicionado <code className="font-mono text-foreground">{PROTECTION_PARAM}={selected.tokenPrefix}</code> automaticamente em <code className="font-mono">url_tags</code> na publicação.
+              </p>
+            )}
+          </div>
+        )}
+
+        <p className="text-[11px] text-muted-foreground">
+          Protege sua página de destino contra clonagem de domínio e scrapers de terceiros (sem cloaking contra crawlers da Meta). Anúncios ativos permanecem visíveis na Meta Ad Library por exigência da Meta.
+        </p>
+      </div>
+    </section>
   );
 }

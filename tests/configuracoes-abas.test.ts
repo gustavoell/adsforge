@@ -7,6 +7,7 @@ describe("abaAtiva", () => {
     expect(abaAtiva("/configuracoes/pagamento/cancelar", "equipe", true)).toBe("pagamento");
     expect(abaAtiva("/configuracoes/planos", null, false)).toBe("pagamento");
     expect(abaAtiva("/configuracoes/automacao", null, false)).toBe("automacao");
+    expect(abaAtiva("/configuracoes/protecao", null, false)).toBe("protecao");
     expect(abaAtiva("/configuracoes/integracoes", null, false)).toBe("integracoes");
   });
   it("na raiz segue o ?aba=, com Equipe só para o dono e Conta como padrão", () => {

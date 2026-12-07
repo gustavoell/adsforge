@@ -1,5 +1,6 @@
 import { dateParts, renderName, type NameVars } from "@/lib/naming";
 import { toMinorUnits } from "@/lib/meta/money";
+import { appendProtectionTag } from "@/lib/protecao";
 import { wallToIso } from "@/lib/tz";
 import { CATALOGO, ENGAGEMENT_DESTINO, planShape, POSICAO_VAZIA, targetsEU, type BulkConfig } from "./schema";
 
@@ -174,6 +175,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
           },
         });
         const cj = String(si + 1).padStart(2, "0");
+        const semUrl = (config.objective === "OUTCOME_LEADS" && !!config.leadForm) || config.objective === "OUTCOME_APP_PROMOTION";
         set.ads.forEach((cid, ai) => {
           let tags: string | undefined;
           if (config.urlTags) {
@@ -183,6 +185,9 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
               pixel: acc.pixelId ?? "", estrutura, objetivo: config.objective, pagina: ctx.pageNames?.[acc.pageId] ?? "", catalogo_nome: config.catalog?.name ?? "", conjunto_de_produtos: config.catalog?.productSetName ?? "",
               fila: lote, index: cj, conjunto: cj, adset: cj, sequencial: ai + 1, ano: h.AAAA, mes: h.MM, dia: h.DD, hora: h.HH, minuto: h.mm,
             });
+          }
+          if (config.protection?.antiSpy && !semUrl) {
+            tags = appendProtectionTag(tags, config.protection.tokenPrefix) || undefined;
           }
           push("ad", config.naming.ad.trim() || "{criativo}", { campanha_n: ci + 1, conjunto_n: si + 1, anuncio_n: ai + 1, criativo: cname(cid), criativos: `[${cname(cid)}]` }, {
             key: `${skey}:a${ai + 1}`,

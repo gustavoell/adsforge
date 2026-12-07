@@ -1,7 +1,7 @@
 // Rótulos pt-BR para códigos que vêm do banco; nunca mostrar o código cru.
 export const TIPOS: Record<string, string> = {
   bulk_job: "Lote", campaign: "Campanha", adset: "Conjunto", ad: "Anúncio", connection: "Perfil",
-  ad_account: "Conta", catalog: "Catálogo", media: "Mídia", media_folder: "Pasta de mídia", preset: "Preset", member: "Membro", pixel: "Pixel", relatorio: "Relatório",
+  ad_account: "Conta", catalog: "Catálogo", media: "Mídia", media_folder: "Pasta de mídia", preset: "Preset", member: "Membro", pixel: "Pixel", relatorio: "Relatório", landing_protection: "Proteção",
 };
 export const ACTIONS: Record<string, string> = {
   "bulk.concluir": "Lote concluído", "lote.publicar": "Lote publicado", "lote.rascunho": "Rascunho salvo",
@@ -13,6 +13,7 @@ export const ACTIONS: Record<string, string> = {
   "preset.criar": "Preset criado", "preset.editar": "Preset editado", "preset.excluir": "Preset excluído",
   "lote.lixeira": "Lote movido para a lixeira", "lote.restaurar": "Lote restaurado", "publico.criar": "Público criado", "publico.editar": "Público editado", "publico.excluir": "Público excluído", "publico.duplicar": "Público duplicado",
   "relatorio.gerar": "Relatório gerado", "relatorio.excluir": "Relatório excluído", "conta.preferencias": "Preferências salvas", "conta.liberar_permissao": "Permissão liberada",
+  "protecao.criar": "Proteção criada", "protecao.atualizar": "Proteção atualizada", "protecao.alternar": "Status da proteção alterado", "protecao.excluir": "Proteção excluída", "protecao.limpar_alertas": "Alertas de proteção limpos",
 };
 export const tipoLabel = (t: string | null) => (t ? TIPOS[t] ?? "Outro" : "—");
 // coluna Detalhe do Histórico: o JSON gravado pelo logActivity vira "Itens: 3 · Contas: 1"; chave sem rótulo aparece como está
@@ -20,7 +21,7 @@ const CHAVES: Record<string, string> = {
   total: "Itens", done: "Sucesso", failed: "Falhas", contas: "Contas", ativar: "Ativar", status: "Status", error: "Erro", erro: "Erro", erros: "Erros", falha: "Falha",
   detail: "Detalhe", name: "Nome", nome: "Nome", kind: "Tipo", tipo: "Tipo", email: "E-mail", papel: "Papel", origem: "Origem", destino: "Destino", host: "Site",
   perfis: "Perfis", conexoes: "Perfis", conexao: "Perfil", feitas: "Feitas", puladas: "Puladas", parou: "Parou", ok: "Ok", atualizadas: "Atualizadas", nao_encontradas: "Não encontradas",
-  acao: "Ação", codigo: "Código", bm: "BM", paths: "Arquivos", ids: "Itens", itens: "Itens", accountId: "Conta",
+  acao: "Ação", codigo: "Código", bm: "BM", paths: "Arquivos", ids: "Itens", itens: "Itens", accountId: "Conta", dominios: "Domínios", ativo: "Ativo",
 };
 const VALORES: Record<string, Record<string, string>> = {
   status: { done: "Concluído", failed: "Com falha", canceled: "Cancelado", partial: "Parcial" },

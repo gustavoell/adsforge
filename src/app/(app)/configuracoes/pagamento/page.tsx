@@ -20,9 +20,11 @@ const GRANDES: [string, string, Icone][] = [
   ["Modo Catálogo", "/catalogo", IconShoppingBag],
   ["Contas de Anúncio", "/contas", IconGauge],
   ["Biblioteca de Mídia", "/midia", IconPhoto],
+  ["Anti-Spy", "/configuracoes/protecao", IconEyeOff],
+  ["Anti-Clone", "/configuracoes/protecao", IconCopy],
 ];
 // os da referência que servem para driblar a Meta: só no visual
-const PEQUENOS: [string, Icone][] = [["Auto Reaprovação", IconRefresh], ["Anti-Spy", IconEyeOff], ["Anti-Clone", IconCopy]];
+const PEQUENOS: [string, Icone][] = [["Auto Reaprovação", IconRefresh]];
 
 
 // Financeiro da referência (/settings/billing): no AdsForge não há plano nem cobrança, então a tela é só visual,
@@ -61,9 +63,9 @@ export default async function PagamentoPage() {
       <section className="@container rounded-xl border border-border/50 bg-card p-5 shadow-sm sm:p-6">
         <h3 className="text-base font-semibold">Recursos do AdsForge</h3>
         <div className="mt-3.5 space-y-3">
-          <ul className="grid grid-cols-1 gap-3 @xs:grid-cols-2 @3xl:grid-cols-4">
+          <ul className="grid grid-cols-1 gap-3 @xs:grid-cols-2 @3xl:grid-cols-3">
             {GRANDES.map(([nome, href, Icon]) => (
-              <li key={href} className="flex min-w-0">
+              <li key={nome} className="flex min-w-0">
                 <Link href={href} className="group relative flex min-h-[124px] w-full min-w-0 flex-col items-start justify-between gap-3 rounded-xl border border-border/50 bg-muted/40 p-4 text-foreground outline-none transition-[border-color,box-shadow] hover:border-primary hover:shadow-md focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/30">
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary"><Icon className="size-5" /></span>
                   <span className="min-w-0 break-words text-[15px] leading-tight font-semibold">{nome}</span>
@@ -72,7 +74,7 @@ export default async function PagamentoPage() {
               </li>
             ))}
           </ul>
-          <ul className="grid grid-cols-1 gap-3 @xs:grid-cols-2 @3xl:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-3">
             {PEQUENOS.map(([nome, Icon]) => (
               <li key={nome} title={INDISPONIVEL} className="relative flex min-h-[58px] min-w-0 cursor-not-allowed items-center gap-3 rounded-xl border border-border/50 bg-card px-3.5 py-2.5 opacity-60">
                 <span className="flex size-[30px] shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"><Icon className="size-4" /></span>
