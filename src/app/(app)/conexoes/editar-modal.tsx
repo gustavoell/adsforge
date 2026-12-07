@@ -1,32 +1,55 @@
 "use client";
-import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Power, Star, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { Modal } from "@/components/app/modal";
 import { Select } from "@/components/app/select";
 import { Button } from "@/components/ui/button";
-import { SeloIndisponivel } from "@/components/indisponivel";
 import { IconApps, IconDeviceFloppy, IconPlus, IconTrash, IconUser } from "@/components/icons/tabler";
 import { IconPencil } from "@/components/icons/tabler-campanhas";
 import { IconBrandFacebook, IconNetwork, IconShieldCheck, IconStarFilled, IconUserCog } from "@/components/icons/tabler-conexoes";
 import { IconKey } from "@/components/icons/tabler-dashboard";
 import type { ProxySettingsRow } from "@/lib/db-types";
 import { cn } from "@/lib/utils";
-import { atualizarToken, conectarPerfil, criarUsuarioSistema, listarBMsDoApp, renomearConexao, validarCredenciais } from "./actions";
+import {
+  adicionarAppNoPerfil,
+  alternarAppAtivo,
+  atualizarToken,
+  atualizarTokenApp,
+  conectarPerfil,
+  criarUsuarioSistema,
+  definirAppPadrao,
+  editarAppDoPerfil,
+  listarBMsDoApp,
+  removerAppDoPerfil,
+  renomearConexao,
+  validarAppDoPerfil,
+  validarCredenciais,
+} from "./actions";
 import { campo } from "./conectar-modal";
-import type { ConexaoRow } from "./conexoes-view";
-import { INDISPONIVEL, ProxySelector, toProxySelection, type ProxyDraft, type ProxyOption } from "./proxy";
+import type { ConexaoAppRow, ConexaoRow } from "./conexoes-view";
+import { ProxySelector, toProxySelection, type ProxyDraft, type ProxyOption } from "./proxy";
 import { salvarProxyConexao } from "./proxy-actions";
 
-const STEPS = [{ title: "Perfil", subtitle: "Renomear o perfil" }, { title: "Proxy", subtitle: "Configuração de proxy" }, { title: "Apps", subtitle: "Gerenciar Facebook Apps" }];
+const STEPS = [
+  { title: "Perfil", subtitle: "Renomear o perfil" },
+  { title: "Proxy", subtitle: "Configuração de proxy" },
+  { title: "Apps", subtitle: "Gerenciar Facebook Apps" },
+];
 const TIPO = { profile: "Login do Facebook", system_user: "System User", app: "App" } as const;
 const rotulo = "flex items-center gap-2 text-sm leading-none font-medium select-none";
 const selo = "inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border px-1.5 py-0 text-[10px] font-medium whitespace-nowrap";
 const icone = "inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md p-0 transition-[color,box-shadow] outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 dark:hover:bg-accent/50";
+const areaToken = "flex field-sizing-content min-h-16 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 font-mono text-xs break-all shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
 
 // App ID mascarado como na referência (4 primeiros + •••• + 4 últimos)
 export const mascarar = (id: string) => (id.length > 8 ? `${id.slice(0, 4)}••••${id.slice(-4)}` : id);
+
+const quandoApp = (d: string | null) =>
+  d
+    ? `${new Date(d).toLocaleDateString("pt-BR")} às ${new Date(d).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
+    : null;
 
 // "Editar Perfil": mesma janela do "Adicionar Perfil" (etapas à esquerda, todas feitas e clicáveis)
 export function EditarModal({
@@ -36,6 +59,7 @@ export function EditarModal({
   proxySettings,
   onClose,
   onDone,
+  onRefresh,
   onToken,
 }: {
   c: ConexaoRow;
@@ -44,8 +68,15 @@ export function EditarModal({
   proxySettings: Pick<ProxySettingsRow, "block_ip_leak" | "require_remote_dns">;
   onClose: () => void;
   onDone: () => void;
-  onToken: (c: ConexaoRow) => void;
+  onRefresh?: () => void;
+  onToken: (c: ConexaoRow, app?: ConexaoAppRow) => void;
 }) {
+  const router = useRouter();
+  const refresh = () => {
+    if (onRefresh) onRefresh();
+    else router.refresh();
+  };
+
   const [name, setName] = useState(c.name);
   const [step, setStep] = useState(inicial);
   const [proxyDraft, setProxyDraft] = useState<ProxyDraft>(() => ({
@@ -60,6 +91,24 @@ export function EditarModal({
     keepPassword: Boolean(c.customProxy?.hasAuth),
     country: c.customProxy?.country ?? "",
   }));
+
+  // Estado do gerenciamento de múltiplos apps
+  const [adding, setAdding] = useState(false);
+  const [newLabel, setNewLabel] = useState("");
+  const [newAppId, setNewAppId] = useState("");
+  const [newSecret, setNewSecret] = useState("");
+  const [showNewSecret, setShowNewSecret] = useState(false);
+  const [newToken, setNewToken] = useState("");
+  const [newDefault, setNewDefault] = useState(false);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editLabel, setEditLabel] = useState("");
+  const [editAppId, setEditAppId] = useState("");
+  const [editSecret, setEditSecret] = useState("");
+  const [showEditSecret, setShowEditSecret] = useState(false);
+  const [editToken, setEditToken] = useState("");
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [busy, start] = useTransition();
@@ -78,14 +127,126 @@ export function EditarModal({
     const r = await salvarProxyConexao({ connectionId: c.id, proxy: toProxySelection(proxyDraft) });
     if (r.ok) onDone(); else setError(r.error);
   });
-  const validar = () => start(async () => {
+  const validarLegacy = () => start(async () => {
     setError(null); setAviso(null);
     const r = await validarCredenciais({ id: c.id });
     if (r.ok) setAviso("Credenciais válidas."); else setError(r.error);
   });
+
+  const validarApp = (appRowId: string) => start(async () => {
+    setError(null); setAviso(null);
+    const r = await validarAppDoPerfil({ connectionId: c.id, appRowId });
+    if (r.ok) {
+      setAviso("Credenciais do app válidas.");
+      refresh();
+    } else {
+      setError(r.error);
+      refresh();
+    }
+  });
+
+  const definirPadrao = (appRowId: string) => start(async () => {
+    setError(null); setAviso(null);
+    const r = await definirAppPadrao({ connectionId: c.id, appRowId });
+    if (r.ok) {
+      setAviso("App definido como padrão.");
+      refresh();
+    } else setError(r.error);
+  });
+
+  const toggleAtivo = (appRowId: string, active: boolean) => start(async () => {
+    setError(null); setAviso(null);
+    const r = await alternarAppAtivo({ connectionId: c.id, appRowId, active });
+    if (r.ok) {
+      setAviso(active ? "App ativado para rodízio." : "App desativado.");
+      refresh();
+    } else setError(r.error);
+  });
+
+  const removerApp = (appRowId: string) => start(async () => {
+    setError(null); setAviso(null);
+    const r = await removerAppDoPerfil({ connectionId: c.id, appRowId });
+    if (r.ok) {
+      setConfirmRemoveId(null);
+      if (editingId === appRowId) setEditingId(null);
+      setAviso("App removido do perfil.");
+      refresh();
+    } else setError(r.error);
+  });
+
+  const abrirEdicao = (a: ConexaoAppRow) => {
+    setAdding(false);
+    setConfirmRemoveId(null);
+    setError(null);
+    setAviso(null);
+    setEditingId(a.id);
+    setEditLabel(a.label);
+    setEditAppId(a.appId ?? "");
+    setEditSecret("");
+    setEditToken("");
+    setShowEditSecret(false);
+  };
+
+  const salvarEdicao = (a: ConexaoAppRow) => start(async () => {
+    setError(null); setAviso(null);
+    const r = await editarAppDoPerfil({
+      connectionId: c.id,
+      appRowId: a.id,
+      label: editLabel,
+      appId: a.appId || editAppId.trim() ? editAppId.trim() || null : undefined,
+      appSecret: editSecret.trim() || undefined,
+      token: editToken.trim() || undefined,
+    });
+    if (r.ok) {
+      setEditingId(null);
+      setEditSecret("");
+      setEditToken("");
+      setAviso("App atualizado.");
+      refresh();
+    } else setError(r.error);
+  });
+
+  const adicionarNovoApp = () => start(async () => {
+    setError(null); setAviso(null);
+    const r = await adicionarAppNoPerfil({
+      connectionId: c.id,
+      label: newLabel.trim() || undefined,
+      appId: newAppId,
+      appSecret: newSecret,
+      token: newToken,
+      isDefault: newDefault,
+    });
+    if (r.ok) {
+      setAdding(false);
+      setNewLabel("");
+      setNewAppId("");
+      setNewSecret("");
+      setNewToken("");
+      setNewDefault(false);
+      setAviso("Novo app adicionado e validado.");
+      refresh();
+    } else setError(r.error);
+  });
+
   const ir = (i: number) => { setStep(i); setError(null); setAviso(null); };
-  const funcionando = c.status === "ok";
-  const linha = c.appId ? `App ID: ${mascarar(c.appId)}` : c.businessId ? `BM ${c.businessId}` : "Token do login do Facebook";
+
+  const appsList: ConexaoAppRow[] = c.apps.length
+    ? c.apps
+    : [
+        {
+          id: "",
+          label: `${c.name} - APP 1`,
+          appId: c.appId,
+          isDefault: true,
+          active: true,
+          status: c.status,
+          lastError: c.lastError,
+          lastUsedAt: null,
+          createdAt: c.createdAt ?? new Date(0).toISOString(),
+        },
+      ];
+  const activeAppsCount = appsList.filter((a) => a.active).length;
+  const addPronto = /^\d{5,25}$/.test(newAppId.trim()) && newSecret.trim().length >= 10 && newToken.trim().length >= 10;
 
   return createPortal(
     <div className="animate-in fade-in-0 fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
@@ -160,37 +321,325 @@ export function EditarModal({
                   <>
                     <div className="flex flex-col gap-2 text-center sm:text-left">
                       <h3 className="flex items-center gap-2 text-lg leading-none font-semibold"><IconApps className="size-5 text-primary" />Facebook Apps</h3>
-                      <p className="text-sm text-muted-foreground">Gerencie os apps do Facebook conectados a este perfil.</p>
+                      <p className="text-sm text-muted-foreground">Gerencie os apps conectados a este perfil. Com dois ou mais apps ativos, o AdsForge alterna entre eles por menor uso e faz fallback em caso de limite de chamadas.</p>
                     </div>
-                    <div className="space-y-4">
-                      <div className="space-y-2 rounded-lg border border-l-4 border-l-blue-500 bg-card p-3 transition-shadow hover:shadow-sm">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex min-w-0 flex-wrap items-center gap-2">
-                            <span className="text-sm font-medium break-words">{c.name} - APP 1</span>
-                            <span className={cn(selo, "border-border bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400")}>{TIPO[c.kind]}</span>
-                            <span className={cn(selo, "border-primary/30 bg-primary/10 text-primary")}><IconStarFilled className="mr-0.5 size-2.5" />Padrão</span>
-                            <span className={cn(selo, funcionando ? "border-green-300 bg-green-50 text-green-700 dark:border-green-700 dark:bg-green-950/30 dark:text-green-400" : "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-400")}>
-                              {funcionando && <Check className="mr-0.5 size-2.5" />}{funcionando ? "Funcionando" : c.status === "expired" ? "Expirada" : "Erro"}
-                            </span>
+                    <div className="space-y-3">
+                      {appsList.map((a) => {
+                        const persisted = Boolean(a.id);
+                        const funcionando = a.status === "ok";
+                        const isLoginOAuth = c.kind === "profile" && !a.appId;
+                        const linha = a.appId ? `App ID: ${mascarar(a.appId)}` : c.businessId ? `BM ${c.businessId}` : "Token do login do Facebook";
+                        const usado = quandoApp(a.lastUsedAt);
+                        const isEditing = editingId === a.id && persisted;
+                        const isRemoving = confirmRemoveId === a.id && persisted;
+
+                        return (
+                          <div
+                            key={a.id || "legacy"}
+                            className={cn(
+                              "space-y-2 rounded-lg border border-l-4 bg-card p-3 transition-shadow hover:shadow-sm",
+                              !a.active ? "border-l-muted-foreground/40 opacity-75" : funcionando ? "border-l-blue-500" : "border-l-amber-500",
+                            )}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                <span className="text-sm font-medium break-words">{a.label}</span>
+                                <span className={cn(selo, "border-border bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400")}>
+                                  {a.appId ? "Facebook App" : TIPO[c.kind]}
+                                </span>
+                                {a.isDefault && (
+                                  <span className={cn(selo, "border-primary/30 bg-primary/10 text-primary")}>
+                                    <IconStarFilled className="mr-0.5 size-2.5" />Padrão
+                                  </span>
+                                )}
+                                {!a.active && (
+                                  <span className={cn(selo, "border-border bg-muted text-muted-foreground")}>Inativo</span>
+                                )}
+                                <span className={cn(selo, funcionando ? "border-green-300 bg-green-50 text-green-700 dark:border-green-700 dark:bg-green-950/30 dark:text-green-400" : "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-400")}>
+                                  {funcionando && <Check className="mr-0.5 size-2.5" />}
+                                  {funcionando ? "Funcionando" : a.status === "expired" ? "Expirada" : "Erro"}
+                                </span>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <button
+                                  type="button"
+                                  className={icone}
+                                  disabled={busy}
+                                  onClick={() => (persisted ? validarApp(a.id) : validarLegacy())}
+                                  aria-label="Validar credenciais"
+                                  title="Validar credenciais"
+                                >
+                                  <IconShieldCheck className="size-3.5" />
+                                </button>
+                                {isLoginOAuth ? (
+                                  <form action={conectarPerfil}>
+                                    <input type="hidden" name="connectionId" value={c.id} />
+                                    <button type="submit" className={icone} aria-label="Atualizar token" title="Atualizar token">
+                                      <IconKey className="size-3.5" />
+                                    </button>
+                                  </form>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className={icone}
+                                    disabled={busy}
+                                    onClick={() => onToken(c, persisted ? a : undefined)}
+                                    aria-label="Rotacionar token"
+                                    title="Rotacionar token"
+                                  >
+                                    <IconKey className="size-3.5" />
+                                  </button>
+                                )}
+                                {persisted && !a.isDefault && (
+                                  <button
+                                    type="button"
+                                    className={icone}
+                                    disabled={busy}
+                                    onClick={() => definirPadrao(a.id)}
+                                    aria-label="Definir como padrão"
+                                    title="Definir como padrão"
+                                  >
+                                    <Star className="size-3.5" />
+                                  </button>
+                                )}
+                                {persisted && (
+                                  <button
+                                    type="button"
+                                    className={cn(icone, a.active ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}
+                                    disabled={busy || (a.active && activeAppsCount <= 1)}
+                                    onClick={() => toggleAtivo(a.id, !a.active)}
+                                    aria-label={a.active ? "Desativar app" : "Ativar app"}
+                                    title={a.active && activeAppsCount <= 1 ? "Mantenha pelo menos um app ativo" : a.active ? "Desativar app" : "Ativar app"}
+                                  >
+                                    <Power className="size-3.5" />
+                                  </button>
+                                )}
+                                {persisted && (
+                                  <button
+                                    type="button"
+                                    className={icone}
+                                    disabled={busy}
+                                    onClick={() => (isEditing ? setEditingId(null) : abrirEdicao(a))}
+                                    aria-label="Editar app"
+                                    title="Editar app"
+                                  >
+                                    <IconPencil className="size-3.5" />
+                                  </button>
+                                )}
+                                {persisted && (
+                                  <button
+                                    type="button"
+                                    className={cn(icone, "text-destructive hover:text-destructive")}
+                                    disabled={busy || appsList.length <= 1}
+                                    onClick={() => setConfirmRemoveId(isRemoving ? null : a.id)}
+                                    aria-label="Remover app"
+                                    title={appsList.length <= 1 ? "Mantenha pelo menos um app no perfil" : "Remover app"}
+                                  >
+                                    <IconTrash className="size-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                              <span className="font-mono text-xs text-muted-foreground">{linha}</span>
+                              {usado && <span>Último uso: {usado}</span>}
+                            </div>
+
+                            {a.lastError && <p className="text-xs text-destructive">{a.lastError}</p>}
+
+                            {isRemoving && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs">
+                                <span className="text-destructive">Remover este app do rodízio do perfil?</span>
+                                <div className="flex items-center gap-2">
+                                  <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setConfirmRemoveId(null)}>Cancelar</Button>
+                                  <Button type="button" variant="destructive" size="sm" disabled={busy} onClick={() => removerApp(a.id)}>Confirmar remoção</Button>
+                                </div>
+                              </div>
+                            )}
+
+                            {isEditing && (
+                              <div className="space-y-3 rounded-md border bg-muted/20 p-3">
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                  <div className="space-y-1">
+                                    <label htmlFor={`${uid}-el-${a.id}`} className={rotulo}>Apelido do app</label>
+                                    <input
+                                      id={`${uid}-el-${a.id}`}
+                                      value={editLabel}
+                                      maxLength={80}
+                                      onChange={(e) => setEditLabel(e.target.value)}
+                                      disabled={busy}
+                                      className={campo}
+                                    />
+                                  </div>
+                                  {!isLoginOAuth && (
+                                    <div className="space-y-1">
+                                      <label htmlFor={`${uid}-ea-${a.id}`} className={rotulo}>App ID</label>
+                                      <input
+                                        id={`${uid}-ea-${a.id}`}
+                                        value={editAppId}
+                                        maxLength={25}
+                                        onChange={(e) => setEditAppId(e.target.value.replace(/\D/g, ""))}
+                                        placeholder="Somente números"
+                                        disabled={busy}
+                                        className={campo}
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                                {!isLoginOAuth && (
+                                  <div className="grid gap-3 sm:grid-cols-2">
+                                    <div className="space-y-1">
+                                      <label htmlFor={`${uid}-es-${a.id}`} className={rotulo}>Novo App Secret (opcional)</label>
+                                      <div className="relative">
+                                        <input
+                                          id={`${uid}-es-${a.id}`}
+                                          type={showEditSecret ? "text" : "password"}
+                                          value={editSecret}
+                                          maxLength={200}
+                                          onChange={(e) => setEditSecret(e.target.value)}
+                                          placeholder="Deixe vazio para manter"
+                                          autoComplete="off"
+                                          disabled={busy}
+                                          className={cn(campo, "pr-9")}
+                                        />
+                                        <button
+                                          type="button"
+                                          onClick={() => setShowEditSecret((v) => !v)}
+                                          aria-label={showEditSecret ? "Ocultar App Secret" : "Mostrar App Secret"}
+                                          className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                        >
+                                          {showEditSecret ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                                        </button>
+                                      </div>
+                                    </div>
+                                    <div className="space-y-1">
+                                      <label htmlFor={`${uid}-et-${a.id}`} className={rotulo}>Novo Token (opcional)</label>
+                                      <input
+                                        id={`${uid}-et-${a.id}`}
+                                        value={editToken}
+                                        onChange={(e) => setEditToken(e.target.value)}
+                                        placeholder="Deixe vazio para manter"
+                                        autoComplete="off"
+                                        disabled={busy}
+                                        className={cn(campo, "font-mono text-xs")}
+                                      />
+                                    </div>
+                                  </div>
+                                )}
+                                <div className="flex justify-end gap-2">
+                                  <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setEditingId(null)}>Cancelar</Button>
+                                  <Button type="button" size="sm" disabled={busy || !editLabel.trim()} onClick={() => salvarEdicao(a)}>
+                                    <IconDeviceFloppy className="mr-1 size-3.5" />{busy ? "Salvando..." : "Salvar alterações"}
+                                  </Button>
+                                </div>
+                              </div>
+                            )}
                           </div>
-                          <div className="flex shrink-0 items-center gap-1">
-                            <button type="button" className={icone} disabled={busy} onClick={validar} aria-label="Validar credenciais" title="Validar credenciais"><IconShieldCheck className="size-3.5" /></button>
-                            {c.kind === "profile"
-                              ? <form action={conectarPerfil}><input type="hidden" name="connectionId" value={c.id} /><button type="submit" className={icone} aria-label="Atualizar token" title="Atualizar token"><IconKey className="size-3.5" /></button></form>
-                              : <button type="button" className={icone} disabled={busy} onClick={() => onToken(c)} aria-label="Atualizar token" title="Atualizar token"><IconKey className="size-3.5" /></button>}
-                            {/* Editar e Remover app da referência: só visual (o perfil tem um app só; trocar credenciais ou fazer rodízio fica fora) */}
-                            <span title={`Editar: ${INDISPONIVEL}`} className="cursor-not-allowed"><button type="button" className={icone} disabled aria-disabled="true" aria-label="Editar (indisponível)"><IconPencil className="size-3.5" /></button></span>
-                            <span title={`Remover: ${INDISPONIVEL}`} className="cursor-not-allowed"><button type="button" className={cn(icone, "text-destructive hover:text-destructive")} disabled aria-disabled="true" aria-label="Remover (indisponível)"><IconTrash className="size-3.5" /></button></span>
+                        );
+                      })}
+
+                      {!adding ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => {
+                            setAdding(true);
+                            setEditingId(null);
+                            setConfirmRemoveId(null);
+                            setError(null);
+                            setAviso(null);
+                          }}
+                          className="h-9 w-full text-xs font-medium"
+                        >
+                          <IconPlus className="mr-1.5 size-3.5" />Adicionar novo app
+                        </Button>
+                      ) : (
+                        <div className="space-y-3 rounded-lg border border-primary/30 bg-card p-4">
+                          <div className="flex items-center justify-between">
+                            <p className="text-sm font-semibold">Novo Facebook App no perfil</p>
+                            <button type="button" disabled={busy} onClick={() => setAdding(false)} aria-label="Cancelar novo app" className="text-muted-foreground hover:text-foreground">
+                              <X className="size-4" />
+                            </button>
+                          </div>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="space-y-1.5">
+                              <label htmlFor={`${uid}-nl`} className={rotulo}>Apelido (opcional)</label>
+                              <input
+                                id={`${uid}-nl`}
+                                value={newLabel}
+                                maxLength={80}
+                                onChange={(e) => setNewLabel(e.target.value)}
+                                placeholder={`${c.name} - APP ${appsList.length + 1}`}
+                                disabled={busy}
+                                className={campo}
+                              />
+                            </div>
+                            <div className="space-y-1.5">
+                              <label htmlFor={`${uid}-na`} className={rotulo}>App ID</label>
+                              <input
+                                id={`${uid}-na`}
+                                value={newAppId}
+                                maxLength={25}
+                                onChange={(e) => setNewAppId(e.target.value.replace(/\D/g, ""))}
+                                placeholder="Ex.: 123456789012345"
+                                disabled={busy}
+                                className={campo}
+                              />
+                            </div>
+                          </div>
+                          <div className="space-y-1.5">
+                            <label htmlFor={`${uid}-ns`} className={rotulo}>App Secret</label>
+                            <div className="relative">
+                              <input
+                                id={`${uid}-ns`}
+                                type={showNewSecret ? "text" : "password"}
+                                value={newSecret}
+                                maxLength={200}
+                                onChange={(e) => setNewSecret(e.target.value)}
+                                placeholder="Segredo do app na Meta"
+                                autoComplete="off"
+                                disabled={busy}
+                                className={cn(campo, "pr-9")}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowNewSecret((v) => !v)}
+                                aria-label={showNewSecret ? "Ocultar App Secret" : "Mostrar App Secret"}
+                                className="absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                              >
+                                {showNewSecret ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                              </button>
+                            </div>
+                          </div>
+                          <div className="space-y-1.5">
+                            <label htmlFor={`${uid}-nt`} className={rotulo}>Access Token</label>
+                            <textarea
+                              id={`${uid}-nt`}
+                              rows={3}
+                              value={newToken}
+                              onChange={(e) => setNewToken(e.target.value)}
+                              placeholder="EAAxxx..."
+                              autoComplete="off"
+                              spellCheck={false}
+                              disabled={busy}
+                              className={areaToken}
+                            />
+                          </div>
+                          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground select-none">
+                            <input type="checkbox" checked={newDefault} onChange={(e) => setNewDefault(e.target.checked)} disabled={busy} className="size-3.5 accent-primary" />
+                            Definir este app como padrão do perfil
+                          </label>
+                          <div className="flex justify-end gap-2 pt-1">
+                            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setAdding(false)}>Cancelar</Button>
+                            <Button type="button" size="sm" disabled={busy || !addPronto} onClick={adicionarNovoApp}>
+                              <Check className="mr-1 size-3.5" />{busy ? "Validando e salvando..." : "Validar e adicionar"}
+                            </Button>
                           </div>
                         </div>
-                        <div className="flex items-center gap-3 text-[11px] text-muted-foreground"><span className="font-mono text-xs text-muted-foreground">{linha}</span></div>
-                      </div>
-                      {/* "Adicionar novo app" da referência (vários apps com rodízio): só visual */}
-                      <span title={INDISPONIVEL} className="block cursor-not-allowed">
-                        <button type="button" disabled aria-disabled="true" className="inline-flex h-8 w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-md border bg-background px-2.5 text-xs font-medium whitespace-nowrap shadow-xs opacity-50 dark:border-input dark:bg-input/30">
-                          <IconPlus className="mr-1 size-3.5" />Adicionar novo app<SeloIndisponivel className="ml-1" />
-                        </button>
-                      </span>
+                      )}
+
                       {aviso && <p role="status" className="rounded-lg border border-success/30 bg-success/10 p-3 text-sm text-success">{aviso}</p>}
                       {c.kind === "app" && <CriarSystemUser id={c.id} />}
                     </div>
@@ -216,30 +665,70 @@ export function EditarModal({
   );
 }
 
-// "Atualizar Token de Acesso": só o token, validado antes de ser salvo, na mesma conexão (abre por cima do Editar Perfil)
-export function AtualizarToken({ c, onClose, onDone }: { c: ConexaoRow | null; onClose: () => void; onDone: () => void }) {
+// "Atualizar Token de Acesso": só o token, validado antes de ser salvo, no app selecionado (ou na conexão inteira como fallback)
+export function AtualizarToken({
+  c,
+  app,
+  onClose,
+  onDone,
+}: {
+  c: ConexaoRow | null;
+  app?: ConexaoAppRow;
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
-  const [lastId, setLastId] = useState<string | null>(null);
+  const [lastKey, setLastKey] = useState<string | null>(null);
   const uid = useId();
-  if (c && c.id !== lastId) { setLastId(c.id); setToken(""); setError(null); }
+  const currentKey = c ? `${c.id}-${app?.id ?? "default"}` : null;
+  if (currentKey && currentKey !== lastKey) {
+    setLastKey(currentKey);
+    setToken("");
+    setError(null);
+  }
   return (
     <Modal
-      open={!!c} onClose={onClose} title="Atualizar Token de Acesso" className="max-w-md" bare finishLabel={busy ? "Validando..." : "Salvar"} busy={busy} error={error}
+      open={!!c}
+      onClose={onClose}
+      title="Atualizar Token de Acesso"
+      className="max-w-md"
+      bare
+      finishLabel={busy ? "Validando..." : "Salvar"}
+      busy={busy}
+      error={error}
       finishDisabled={token.trim().length < 10}
-      onFinish={() => start(async () => {
-        setError(null);
-        const r = await atualizarToken({ id: c!.id, token });
-        if (r.ok) { setToken(""); onDone(); } else setError(r.error);
-      })}
+      onFinish={() =>
+        start(async () => {
+          setError(null);
+          const r = app
+            ? await atualizarTokenApp({ connectionId: c!.id, appRowId: app.id, token })
+            : await atualizarToken({ id: c!.id, token });
+          if (r.ok) {
+            setToken("");
+            onDone();
+          } else setError(r.error);
+        })
+      }
     >
       <div className="space-y-4">
-        <p className="text-sm text-muted-foreground">Cole um novo token de acesso do Facebook para rotacionar as credenciais deste app. O token será validado antes de ser salvo.</p>
+        <p className="text-sm text-muted-foreground">
+          {app
+            ? `Cole um novo token de acesso do Facebook para rotacionar as credenciais de "${app.label}". O token será validado antes de ser salvo.`
+            : "Cole um novo token de acesso do Facebook para rotacionar as credenciais deste app. O token será validado antes de ser salvo."}
+        </p>
         <div className="space-y-2">
           <label htmlFor={`${uid}-tk`} className={rotulo}>Access Token</label>
           <textarea
-            id={`${uid}-tk`} data-autofocus rows={3} value={token} onChange={(e) => setToken(e.target.value)} placeholder="EAAxxx..." autoComplete="off" spellCheck={false}
+            id={`${uid}-tk`}
+            data-autofocus
+            rows={3}
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            placeholder="EAAxxx..."
+            autoComplete="off"
+            spellCheck={false}
             className="flex field-sizing-content min-h-16 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 font-mono text-base break-all shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
           />
         </div>

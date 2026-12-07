@@ -1,29 +1,96 @@
 import "server-only";
-import { decrypt } from "@/lib/crypto";
 import { loadConnectionProxyById, type ProxyDbLike } from "@/lib/proxy/resolve";
 import type { ProxyConfig } from "@/lib/proxy/types";
 import { admin } from "@/lib/supabase/admin";
-import { appSecretOf } from "./app-secret";
+import {
+  loadConnectionAppsWithSecrets,
+  markAppFailure,
+  markAppUsed,
+  metaFailureReason,
+  resolveConnectionCredentials,
+  withAppFallback,
+  type AppCredential,
+  type ConnectionAppsDb,
+} from "./connection-apps";
 import type { Catalogo } from "./catalog-rules";
-import { graph, graphPaged, MetaError } from "./client";
+import { graph, graphPaged, MetaError, type GraphOpts } from "./client";
 import { erroNosso } from "./erros";
 
 export const MAX_BMS = 30; // shortcut: uma chamada de catálogos por BM; acima disso, filtre por BM na Meta
 
-export type ConnAuth = { id: string; kind: string; name: string; businessId: string | null; token: string; appSecret: string | undefined; proxy?: ProxyConfig | null };
+export type ConnAuth = {
+  id: string;
+  kind: string;
+  name: string;
+  businessId: string | null;
+  token: string;
+  appSecret: string | undefined;
+  proxy?: ProxyConfig | null;
+  apps?: AppCredential[];
+};
 
 // token da conexão (só no servidor); null = conexão não existe neste app ou segredo ilegível
 export async function connectionAuth(id: string): Promise<ConnAuth | null> {
   const sbAdmin = admin();
-  const { data: c } = await sbAdmin.from("connections").select("id,kind,name,fb_business_id,token_enc,app_secret_enc,app_id").eq("id", id).maybeSingle();
+  const { data: c } = await sbAdmin.from("connections").select("id,kind,name,fb_business_id,token_enc,app_secret_enc,app_id,status,last_error").eq("id", id).maybeSingle();
   if (!c) return null;
   const proxy = await loadConnectionProxyById(sbAdmin as unknown as ProxyDbLike, c.id as string);
   try {
-    return { id: c.id, kind: c.kind, name: c.name, businessId: c.fb_business_id, token: decrypt(c.token_enc), appSecret: appSecretOf(c), proxy };
+    const db = sbAdmin as unknown as ConnectionAppsDb;
+    const apps = await loadConnectionAppsWithSecrets(db, c.id as string);
+    const { credentials } = resolveConnectionCredentials(apps, {
+      id: c.id as string,
+      kind: c.kind as string,
+      name: (c.name as string | null) ?? null,
+      token_enc: c.token_enc as string,
+      app_secret_enc: (c.app_secret_enc as string | null) ?? null,
+      app_id: (c.app_id as string | null) ?? null,
+      status: (c.status as string | null) ?? null,
+      last_error: (c.last_error as string | null) ?? null,
+    });
+    if (!credentials.length) return null;
+    const picked = credentials[0];
+    if (picked.id) {
+      await markAppUsed(db, picked.id).catch(() => {});
+    }
+    return {
+      id: c.id as string,
+      kind: c.kind as string,
+      name: c.name as string,
+      businessId: (c.fb_business_id as string | null) ?? null,
+      token: picked.token,
+      appSecret: picked.appSecret,
+      proxy,
+      apps: credentials,
+    };
   } catch {
     return null;
   }
 }
+
+async function runWithAuth<T>(
+  a: ConnAuth,
+  fn: (token: string, appSecret: string | undefined) => Promise<T>,
+): Promise<T> {
+  if (!a.apps?.length) return fn(a.token, a.appSecret);
+  const db = admin() as unknown as ConnectionAppsDb;
+  return withAppFallback(a.apps, (cred) => fn(cred.token, cred.appSecret), {
+    onSuccess: async (cred) => {
+      if (cred.id) await markAppUsed(db, cred.id).catch(() => {});
+    },
+    onFailure: async (cred, err) => {
+      if (!cred.id) return;
+      const { kind, message } = metaFailureReason(err);
+      await markAppFailure(db, cred.id, kind, message).catch(() => {});
+    },
+  });
+}
+
+const gAuth = <T>(a: ConnAuth, path: string, opts: Omit<GraphOpts, "appSecret"> = {}) =>
+  runWithAuth(a, (token, appSecret) => graph<T>(token, path, { ...opts, appSecret }));
+
+const gpAuth = <T>(a: ConnAuth, path: string, params: Record<string, unknown> = {}) =>
+  runWithAuth(a, (token, appSecret) => graphPaged<T>(token, path, params, { appSecret, proxy: a.proxy }));
 
 // usuário do sistema: as BMs gravadas na sincronização (o nome da conexão agora é um apelido)
 export async function listBusinesses(a: ConnAuth): Promise<{ id: string; name: string }[]> {
@@ -32,7 +99,7 @@ export async function listBusinesses(a: ConnAuth): Promise<{ id: string; name: s
     const bms = (data ?? []).map((b) => ({ id: b.fb_business_id as string, name: b.name as string }));
     return bms.length ? bms.slice(0, MAX_BMS) : a.businessId ? [{ id: a.businessId, name: a.name }] : [];
   }
-  const bms = await graphPaged<{ id: string; name: string }>(a.token, "me/businesses", { fields: "id,name", limit: 100 }, { appSecret: a.appSecret, proxy: a.proxy });
+  const bms = await gpAuth<{ id: string; name: string }>(a, "me/businesses", { fields: "id,name", limit: 100 });
   return bms.slice(0, MAX_BMS);
 }
 
@@ -40,7 +107,7 @@ type Raw = { id: string; name?: string; product_count?: number; external_event_s
 
 // pixels conectados vêm de external_event_sources; se a Meta recusar o campo, busca sem ele
 export async function listCatalogs(a: ConnAuth, bm: { id: string; name: string }): Promise<Catalogo[]> {
-  const get = (fields: string) => graphPaged<Raw>(a.token, `${bm.id}/owned_product_catalogs`, { fields, limit: 100 }, { appSecret: a.appSecret, proxy: a.proxy });
+  const get = (fields: string) => gpAuth<Raw>(a, `${bm.id}/owned_product_catalogs`, { fields, limit: 100 });
   let raw: Raw[];
   let comPixels = true;
   try {
@@ -57,7 +124,7 @@ export async function listCatalogs(a: ConnAuth, bm: { id: string; name: string }
 }
 
 export async function createCatalog(a: ConnAuth, businessId: string, name: string): Promise<string> {
-  const r = await graph<{ id: string }>(a.token, `${businessId}/owned_product_catalogs`, { method: "POST", params: { name }, appSecret: a.appSecret, proxy: a.proxy });
+  const r = await gAuth<{ id: string }>(a, `${businessId}/owned_product_catalogs`, { method: "POST", params: { name }, proxy: a.proxy });
   return r.id;
 }
 
@@ -68,7 +135,7 @@ type RawInfo = Raw & { business?: { id: string; name?: string } };
 
 // se a Meta recusar external_event_sources, lê sem ele (pixels = undefined: "Pixels não lidos")
 export async function readCatalog(a: ConnAuth, id: string): Promise<CatalogoInfo> {
-  const get = (fields: string) => graph<RawInfo>(a.token, id, { params: { fields }, appSecret: a.appSecret, proxy: a.proxy });
+  const get = (fields: string) => gAuth<RawInfo>(a, id, { params: { fields }, proxy: a.proxy });
   let r: RawInfo;
   let comPixels = true;
   try {
@@ -100,7 +167,7 @@ export async function listProducts(a: ConnAuth, catalogId: string, opts: { q?: s
     ...(q ? { filter: { or: [{ name: { i_contains: q } }, { retailer_id: { i_contains: q } }] } } : {}),
   });
   type Pagina = { data?: ProdutoMeta[]; paging?: { next?: string; cursors?: { after?: string } } };
-  const get = (fields: string) => graph<Pagina>(a.token, `${catalogId}/products`, { params: params(fields), appSecret: a.appSecret, proxy: a.proxy });
+  const get = (fields: string) => gAuth<Pagina>(a, `${catalogId}/products`, { params: params(fields), proxy: a.proxy });
   let r: Pagina;
   try {
     r = await get(`${CAMPOS_PRODUTO},errors,videos`);
@@ -112,18 +179,18 @@ export async function listProducts(a: ConnAuth, catalogId: string, opts: { q?: s
 }
 
 export const readProduct = (a: ConnAuth, id: string) =>
-  graph<ProdutoMeta>(a.token, id, { params: { fields: CAMPOS_PRODUTO }, appSecret: a.appSecret, proxy: a.proxy });
+  gAuth<ProdutoMeta>(a, id, { params: { fields: CAMPOS_PRODUTO }, proxy: a.proxy });
 
 export type ConjuntoMeta = { id: string; name?: string; product_count?: number };
 export const listProductSets = (a: ConnAuth, catalogId: string) =>
-  graphPaged<ConjuntoMeta>(a.token, `${catalogId}/product_sets`, { fields: "id,name,product_count", limit: 100 }, { appSecret: a.appSecret, proxy: a.proxy });
+  gpAuth<ConjuntoMeta>(a, `${catalogId}/product_sets`, { fields: "id,name,product_count", limit: 100 });
 
 export type FonteMeta = { id: string; name?: string; product_count?: number; schedule?: { interval?: string }; latest_upload?: { start_time?: string; end_time?: string } };
 export const listProductFeeds = (a: ConnAuth, catalogId: string) =>
-  graphPaged<FonteMeta>(a.token, `${catalogId}/product_feeds`, { fields: "id,name,product_count,schedule{interval},latest_upload{start_time,end_time}", limit: 100 }, { appSecret: a.appSecret, proxy: a.proxy });
+  gpAuth<FonteMeta>(a, `${catalogId}/product_feeds`, { fields: "id,name,product_count,schedule{interval},latest_upload{start_time,end_time}", limit: 100 });
 
 const escrever = (a: ConnAuth, path: string, method: "POST" | "DELETE", params?: Record<string, unknown>) =>
-  graph<{ id?: string; success?: boolean }>(a.token, path, { method, params, appSecret: a.appSecret, proxy: a.proxy });
+  gAuth<{ id?: string; success?: boolean }>(a, path, { method, params, proxy: a.proxy });
 
 export const renameCatalog = (a: ConnAuth, id: string, name: string) => escrever(a, id, "POST", { name });
 export const deleteCatalog = (a: ConnAuth, id: string) => escrever(a, id, "DELETE");
@@ -155,7 +222,7 @@ function valoresDe(v: ValoresIdioma | undefined): Record<string, unknown> {
 const texto = (...vs: unknown[]) => String(vs.find((v) => typeof v === "string" && v) ?? "");
 
 export async function readProductLanguages(a: ConnAuth, productId: string): Promise<IdiomaProduto[]> {
-  const r = await graph<{ data?: RawOverride[]; override_details?: RawOverride[] }>(a.token, `${productId}/override_details`, { params: { type: "language" }, appSecret: a.appSecret, ...(a.proxy ? { proxy: a.proxy } : {}) });
+  const r = await gAuth<{ data?: RawOverride[]; override_details?: RawOverride[] }>(a, `${productId}/override_details`, { params: { type: "language" }, ...(a.proxy ? { proxy: a.proxy } : {}) });
   return (r.data ?? r.override_details ?? [])
     .filter((o) => o.key && (o.type ?? "language").toLowerCase() === "language")
     .map((o) => {
@@ -187,7 +254,7 @@ export function pedidosIdiomas(retailerId: string, salvar: IdiomaProduto[], remo
 export async function saveProductLanguages(a: ConnAuth, catalogId: string, retailerId: string, salvar: IdiomaProduto[], remover: string[]): Promise<void> {
   const requests = pedidosIdiomas(retailerId, salvar, remover);
   if (!requests.length) return;
-  const r = await graph<ResultadoLote>(a.token, `${catalogId}/localized_items_batch`, { method: "POST", params: { item_type: "PRODUCT_ITEM", requests }, appSecret: a.appSecret, ...(a.proxy ? { proxy: a.proxy } : {}) });
+  const r = await gAuth<ResultadoLote>(a, `${catalogId}/localized_items_batch`, { method: "POST", params: { item_type: "PRODUCT_ITEM", requests }, ...(a.proxy ? { proxy: a.proxy } : {}) });
   const erros = (r.validation_status ?? []).flatMap((s) => s.errors ?? []);
   if (erros.length) throw erroNosso("invalid", "O Facebook recusou a versão em outro idioma. Confira o link e os textos de cada idioma.");
   if (!r.handles?.length) throw erroNosso("unknown", "O Facebook não aceitou as versões em outros idiomas. Tente de novo.");

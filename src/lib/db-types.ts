@@ -54,6 +54,24 @@ export type Connection = {
 };
 export type ConnectionSecret = Connection & { token_enc: string; app_secret_enc: string | null };
 
+export type ConnectionApp = {
+  id: string;
+  connection_id: string;
+  label: string;
+  app_id: string | null;
+  is_default: boolean;
+  active: boolean;
+  status: "ok" | "expired" | "error";
+  last_error: string | null;
+  last_used_at: string | null;
+  created_at: string;
+};
+
+export type ConnectionAppSecret = ConnectionApp & {
+  app_secret_enc: string | null;
+  token_enc: string;
+};
+
 export type BusinessRow = { id: string; connection_id: string; fb_business_id: string; name: string };
 
 export type AdAccount = {

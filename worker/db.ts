@@ -1,7 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 import { env } from "@/lib/env";
-import type { BulkItem, BulkJob, Media, MediaUpload } from "@/lib/db-types";
+import type { BulkItem, BulkJob, ConnectionAppSecret, Media, MediaUpload } from "@/lib/db-types";
 import type { MetaError } from "@/lib/meta/client";
+import { loadConnectionAppsWithSecrets, markAppFailure, markAppUsed, type ConnectionAppsDb } from "@/lib/meta/connection-apps";
 import { loadConnectionProxyById, type ProxyDbLike } from "@/lib/proxy/resolve";
 import type { ProxyConfig } from "@/lib/proxy/types";
 
@@ -46,8 +47,10 @@ export interface WorkerDb {
   // devolve os jobs afetados
   failPendingByConnection(connectionId: string, error: string, errorKind?: string): Promise<string[]>;
   failPendingByAccount(adAccountId: string, error: string, errorKind?: string): Promise<string[]>;
-  getAccount(adAccountId: string): Promise<{ fb_account_id: string; connection: { id: string; name: string; kind: string; token_enc: string; app_secret_enc?: string | null; app_id?: string | null; proxy?: ProxyConfig | null } | null }>;
+  getAccount(adAccountId: string): Promise<{ fb_account_id: string; connection: { id: string; name: string; kind: string; token_enc: string; app_secret_enc?: string | null; app_id?: string | null; proxy?: ProxyConfig | null; apps?: ConnectionAppSecret[] } | null }>;
   markConnectionExpired(id: string, error: string): Promise<void>;
+  markConnectionAppUsed?(id: string, at: string): Promise<void>;
+  markConnectionAppError?(id: string, kind: "auth" | "rate_limit" | "error", error: string, at: string): Promise<void>;
   getMedia(id: string): Promise<Pick<Media, "id" | "kind" | "storage_path"> | null>;
   downloadMedia(path: string): Promise<Buffer>;
   signedMediaUrl(path: string, seconds: number): Promise<string>;
@@ -117,10 +120,17 @@ export function supabaseWorkerDb(): WorkerDb {
         ? (ok(await sb.from("connections").select("id,name,kind,token_enc,app_secret_enc,app_id").eq("id", a.connection_id).maybeSingle()) as { id: string; name: string; kind: string; token_enc: string; app_secret_enc: string | null; app_id: string | null } | null)
         : null;
       const proxy = rawConn ? await loadConnectionProxyById(sb as unknown as ProxyDbLike, rawConn.id) : null;
-      return { fb_account_id: a.fb_account_id, connection: rawConn ? { ...rawConn, proxy } : null };
+      const apps = rawConn ? await loadConnectionAppsWithSecrets(sb as unknown as ConnectionAppsDb, rawConn.id) : [];
+      return { fb_account_id: a.fb_account_id, connection: rawConn ? { ...rawConn, proxy, apps } : null };
     },
     async markConnectionExpired(id, error) {
       ok(await sb.from("connections").update({ status: "expired", last_error: error }).eq("id", id));
+    },
+    async markConnectionAppUsed(id, at) {
+      await markAppUsed(sb as unknown as ConnectionAppsDb, id, at).catch(() => {});
+    },
+    async markConnectionAppError(id, kind, error, at) {
+      await markAppFailure(sb as unknown as ConnectionAppsDb, id, kind, error, at).catch(() => {});
     },
     async getMedia(id) {
       return ok(await sb.from("media").select("id,kind,storage_path").eq("id", id).maybeSingle()) as Pick<Media, "id" | "kind" | "storage_path"> | null;

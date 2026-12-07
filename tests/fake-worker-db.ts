@@ -1,4 +1,4 @@
-import type { BulkItem, BulkJob, MediaUpload } from "@/lib/db-types";
+import type { BulkItem, BulkJob, ConnectionAppSecret, MediaUpload } from "@/lib/db-types";
 import { detalheDoErro, type WorkerDb } from "../worker/db";
 
 type Conn = { id: string; name: string; token_enc: string; status: string; last_error: string | null; kind?: string; app_secret_enc?: string | null };
@@ -11,6 +11,7 @@ export function fakeDb(now: () => Date) {
     jobs: [] as BulkJob[],
     items: [] as BulkItem[],
     conns: [] as Conn[],
+    connApps: [] as ConnectionAppSecret[],
     accounts: [] as Acc[],
     media: [] as MediaRow[],
     uploads: [] as MediaUpload[],
@@ -74,9 +75,23 @@ export function fakeDb(now: () => Date) {
     async getAccount(id) {
       const a = s.accounts.find((x) => x.id === id)!;
       const c = s.conns.find((x) => x.id === a.connection_id);
-      return { fb_account_id: a.fb_account_id, connection: c ? { id: c.id, name: c.name, kind: c.kind ?? "profile", token_enc: c.token_enc, app_secret_enc: c.app_secret_enc ?? null } : null };
+      const apps = c ? s.connApps.filter((app) => app.connection_id === c.id) : [];
+      return { fb_account_id: a.fb_account_id, connection: c ? { id: c.id, name: c.name, kind: c.kind ?? "profile", token_enc: c.token_enc, app_secret_enc: c.app_secret_enc ?? null, apps } : null };
     },
     async markConnectionExpired(id, error) { Object.assign(s.conns.find((c) => c.id === id)!, { status: "expired", last_error: error }); },
+    async markConnectionAppUsed(id, at) {
+      const app = s.connApps.find((a) => a.id === id);
+      if (app) Object.assign(app, { last_used_at: at, last_error: null });
+    },
+    async markConnectionAppError(id, kind, error, at) {
+      const app = s.connApps.find((a) => a.id === id);
+      if (!app) return;
+      Object.assign(app, {
+        last_error: error,
+        last_used_at: at,
+        ...(kind === "auth" ? { status: "expired" } : kind === "error" ? { status: "error" } : {}),
+      });
+    },
     async getMedia(id) { return s.media.find((m) => m.id === id) ?? null; },
     async downloadMedia(path) { s.downloads.push(path); return Buffer.from("img"); },
     async signedMediaUrl(path, sec) { return `https://storage.test/${path}?exp=${sec}`; },

@@ -25,9 +25,23 @@ import { ExcluirModal } from "./remover-button";
 import { TutorialConexao } from "./tutorial-conexao";
 import { Select } from "@/components/app/select";
 
+export type ConexaoAppRow = {
+  id: string;
+  label: string;
+  appId: string | null;
+  isDefault: boolean;
+  active: boolean;
+  status: "ok" | "expired" | "error";
+  lastError: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+};
+
 export type ConexaoRow = {
   id: string; kind: "profile" | "system_user" | "app"; name: string; fbName: string | null; businessId: string | null; appId: string | null;
   permissions: string[]; status: "ok" | "expired" | "error"; lastError: string | null; lastSyncAt: string | null; createdAt: string | null; accounts: number; pages: number;
+  appsCount: number;
+  apps: ConexaoAppRow[];
   proxyMode: ProxyMode;
   proxyId: string | null;
   proxyLabel: string | null;
@@ -52,7 +66,7 @@ const inicial = (n: string) => n.trim().charAt(0).toUpperCase();
 const subnome = (c: ConexaoRow) => (c.businessId ? `BM ${c.businessId}` : c.appId ? `App ${c.appId}` : TIPO[c.kind]);
 // 2ª linha do perfil: o nome da conta do Facebook com o ícone de usuário, como na referência (sem ele, o tipo)
 const Subnome = ({ c }: { c: ConexaoRow }) => (c.fbName ? <span className="inline-flex min-w-0 items-center gap-1"><IconUser className="size-3 shrink-0" /><span className="truncate">{c.fbName}</span></span> : <>{subnome(c)}</>);
-const nApps = (c: ConexaoRow) => (c.appId ? 1 : 0);
+const nApps = (c: ConexaoRow) => c.appsCount;
 const pixelsHref = (c: ConexaoRow) => `/pixels?perfil=${c.id}`;
 
 function Badge({ cls, children }: { cls: string; children: React.ReactNode }) {
@@ -141,9 +155,9 @@ export function ConexoesView({
   const [q, setQ] = useState("");
   const [fStatus, setFStatus] = useState("");
   const [conectar, setConectar] = useState<Preset | null>(null);
-  const [editar, setEditar] = useState<{ c: ConexaoRow; passo: number } | null>(null);
+  const [editar, setEditar] = useState<{ id: string; passo: number } | null>(null);
   const [fProxy, setFProxy] = useState("");
-  const [token, setToken] = useState<ConexaoRow | null>(null);
+  const [token, setToken] = useState<{ conn: ConexaoRow; app?: ConexaoAppRow } | null>(null);
   const [excluir, setExcluir] = useState<ConexaoRow | null>(null);
   const [tutorial, setTutorial] = useState(false);
   const [syncId, setSyncId] = useState<string | null>(null);
@@ -214,7 +228,7 @@ export function ConexoesView({
     ...(dono ? [{
       id: "acoes", header: "", cell: (c: ConexaoRow) => (
         <div className="flex items-center justify-end gap-2">
-          <PerfilMenu c={c} busy={syncing} onEdit={() => setEditar({ c, passo: 0 })} onSync={() => sync(c)} onProxy={() => setEditar({ c, passo: 1 })} onDelete={() => setExcluir(c)} />
+          <PerfilMenu c={c} busy={syncing} onEdit={() => setEditar({ id: c.id, passo: 0 })} onSync={() => sync(c)} onProxy={() => setEditar({ id: c.id, passo: 1 })} onDelete={() => setExcluir(c)} />
         </div>
       ),
     } satisfies Column<ConexaoRow>] : []),
@@ -323,7 +337,7 @@ export function ConexoesView({
               </div>
               <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5"><Building2 className="size-3.5 text-primary" /><b className="font-medium">{c.accounts}</b> {c.accounts === 1 ? "conta de anúncio" : "contas de anúncio"}</span>
-                <span className="inline-flex items-center gap-1.5"><Boxes className="size-3.5 text-primary" /><b className="font-medium">{nApps(c)}</b> app</span>
+                <span className="inline-flex items-center gap-1.5"><Boxes className="size-3.5 text-primary" /><b className="font-medium">{nApps(c)}</b> {nApps(c) === 1 ? "app" : "apps"}</span>
                 <span className="inline-flex items-center gap-1.5"><FileText className="size-3.5 text-primary" /><b className="font-medium">{c.pages}</b> pages</span>
               </p>
               <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground"><Clock className="size-3.5" />Última sincronização: {quando(c.lastSyncAt)}</p>
@@ -331,7 +345,7 @@ export function ConexoesView({
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-1.5">
                   <button
                     type="button"
-                    onClick={() => setEditar({ c, passo: 1 })}
+                    onClick={() => setEditar({ id: c.id, passo: 1 })}
                     className={cn(
                       "inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:hover:bg-accent/50 [&_svg]:size-4",
                       !c.proxyLabel && proxySettings.block_ip_leak ? "text-amber-500" : c.proxyLabel ? "text-primary" : "",
@@ -348,7 +362,7 @@ export function ConexoesView({
               <div className="mb-4 mt-4 flex-1 border-t border-border" />
               {dono && (
                 <div className="flex flex-nowrap items-center gap-1.5">
-                  <Button variant="outline" className="h-8 flex-1 text-[12px] font-medium" onClick={() => setEditar({ c, passo: 0 })}><IconPencil className="size-3.5" /> Editar</Button>
+                  <Button variant="outline" className="h-8 flex-1 text-[12px] font-medium" onClick={() => setEditar({ id: c.id, passo: 0 })}><IconPencil className="size-3.5" /> Editar</Button>
                   <Button variant="outline" className="h-8 flex-1 text-[12px] font-medium" disabled={syncing} title="Sincronizar" onClick={() => sync(c)}>
                     {syncing && syncId === c.id ? <><Loader2 className="size-3.5 animate-spin" /> Sincronizando...</> : <><IconRefresh className="size-3.5" /> Sincronizar</>}
                   </Button>
@@ -369,8 +383,31 @@ export function ConexoesView({
       )}
 
       <ConectarModal preset={conectar} proxies={proxies} proxySettings={proxySettings} onClose={() => setConectar(null)} onDone={() => { setConectar(null); router.refresh(); }} onTutorial={() => { setConectar(null); setTutorial(true); }} />
-      {editar && <EditarModal key={`${editar.c.id}-${editar.passo}`} c={editar.c} inicial={editar.passo} proxies={proxies} proxySettings={proxySettings} onClose={() => setEditar(null)} onDone={() => { setEditar(null); router.refresh(); }} onToken={setToken} />}
-      {token && <AtualizarToken key={token.id} c={token} onClose={() => setToken(null)} onDone={() => { setToken(null); router.refresh(); }} />}
+      {(() => {
+        const editarConn = editar ? rows.find((r) => r.id === editar.id) : null;
+        return editarConn ? (
+          <EditarModal
+            key={`${editarConn.id}-${editar!.passo}`}
+            c={editarConn}
+            inicial={editar!.passo}
+            proxies={proxies}
+            proxySettings={proxySettings}
+            onClose={() => setEditar(null)}
+            onDone={() => { setEditar(null); router.refresh(); }}
+            onRefresh={() => router.refresh()}
+            onToken={(conn, app) => setToken({ conn, app })}
+          />
+        ) : null;
+      })()}
+      {token && (
+        <AtualizarToken
+          key={`${token.conn.id}-${token.app?.id ?? "default"}`}
+          c={token.conn}
+          app={token.app}
+          onClose={() => setToken(null)}
+          onDone={() => { setToken(null); router.refresh(); }}
+        />
+      )}
       <ExcluirModal c={excluir} onClose={() => setExcluir(null)} />
       <TutorialConexao open={tutorial} nome={nome} onClose={() => setTutorial(false)} onConectado={() => router.refresh()} />
     </div>

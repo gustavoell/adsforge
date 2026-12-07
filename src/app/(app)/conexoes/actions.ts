@@ -6,15 +6,26 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { logActivity } from "@/lib/activity";
 import { requireMember } from "@/lib/auth/require-member";
-import { encrypt } from "@/lib/crypto";
+import { decrypt, encrypt } from "@/lib/crypto";
+import type { ConnectionAppSecret } from "@/lib/db-types";
 import { connectionAuth } from "@/lib/meta/catalogs";
-import { graph } from "@/lib/meta/client";
-import { mensagemMeta } from "@/lib/meta/erros";
-import { addAppConnection, addSystemUser, buildLoginUrl, PROXY_COOKIE, refreshToken, STATE_COOKIE } from "@/lib/meta/oauth";
+import { graph, MetaError } from "@/lib/meta/client";
+import {
+  defaultAppLabelForConnection,
+  encryptAppCredentials,
+  ensureDefaultConnectionApp,
+  loadConnectionAppsWithSecrets,
+  markAppFailure,
+  metaFailureReason,
+  resolveAppSecret,
+  type ConnectionAppsDb,
+} from "@/lib/meta/connection-apps";
+import { faltando, mensagemMeta, semPermissoes } from "@/lib/meta/erros";
+import { addAppConnection, addSystemUser, buildLoginUrl, grantedPermissions, inspectToken, PROXY_COOKIE, refreshToken, STATE_COOKIE } from "@/lib/meta/oauth";
 import { syncAndLog } from "@/lib/meta/run-sync";
 import { criarSystemUser, listarBMs, resumoAtivos, type AppCred } from "@/lib/meta/system-user";
-import { prepareConnectionProxyPatch, type ProxyDbLike } from "@/lib/proxy/resolve";
-import type { ProxySelectionInput } from "@/lib/proxy/types";
+import { loadConnectionProxyById, prepareConnectionProxyPatch, type ProxyDbLike } from "@/lib/proxy/resolve";
+import type { ProxyConfig, ProxySelectionInput } from "@/lib/proxy/types";
 import { admin } from "@/lib/supabase/admin";
 import type { CodigoErro } from "./erros";
 
@@ -227,4 +238,444 @@ export async function removerConexao(fd: FormData) {
   const { error } = await admin().from("connections").delete().eq("id", id.data);
   await logActivity({ action: "conexao.remover", targetType: "connection", targetId: id.data, result: error ? "erro" : "ok" });
   fim(error ? "remover" : undefined);
+}
+
+// ---- Múltiplos Facebook Apps por perfil (somente dono) ----
+
+const trocarTokenLongo = (appId: string, appSecret: string, token: string, proxy?: ProxyConfig | null) =>
+  graph<{ access_token: string; expires_in?: number }>(`${appId}|${appSecret}`, "oauth/access_token", {
+    method: "POST",
+    params: { grant_type: "fb_exchange_token", client_id: appId, client_secret: appSecret, fb_exchange_token: token },
+    appSecret: null,
+    proxy,
+  });
+
+async function loadConnAndProxy(connectionId: string) {
+  const sbAdmin = admin();
+  const { data: conn } = await sbAdmin
+    .from("connections")
+    .select("id,kind,name,fb_user_id,token_enc,app_secret_enc,app_id,status,last_error")
+    .eq("id", connectionId)
+    .maybeSingle();
+  if (!conn) return { ok: false as const, error: "Perfil não encontrado." };
+  const proxy = await loadConnectionProxyById(sbAdmin as unknown as ProxyDbLike, connectionId);
+  if (proxy && "blocked" in proxy) return { ok: false as const, error: proxy.blocked };
+  return {
+    ok: true as const,
+    sbAdmin,
+    db: sbAdmin as unknown as ConnectionAppsDb,
+    conn: conn as {
+      id: string;
+      kind: "profile" | "system_user" | "app";
+      name: string;
+      fb_user_id: string | null;
+      token_enc: string;
+      app_secret_enc: string | null;
+      app_id: string | null;
+      status: string;
+      last_error: string | null;
+    },
+    proxy,
+  };
+}
+
+async function validarTokenAppMeta(opts: {
+  token: string;
+  appId: string | null;
+  appSecret: string | undefined;
+  connKind: "profile" | "system_user" | "app";
+  expectedFbUserId: string | null;
+  proxy: ProxyConfig | null;
+}): Promise<string> {
+  if (opts.appId && opts.appSecret) {
+    const me = await graph<{ id: string }>(opts.token, "me", {
+      params: { fields: "id" },
+      appSecret: opts.appSecret,
+      proxy: opts.proxy,
+    });
+    if (opts.expectedFbUserId && opts.connKind !== "system_user" && me.id !== opts.expectedFbUserId) {
+      throw new Error("Este token pertence a outro perfil do Facebook.");
+    }
+    const long = await trocarTokenLongo(opts.appId, opts.appSecret, opts.token, opts.proxy);
+    const f = faltando(await grantedPermissions(long.access_token, opts.appSecret, { proxy: opts.proxy }));
+    if (f.length) throw semPermissoes(f);
+    return long.access_token;
+  }
+  if (opts.connKind === "system_user") {
+    const info = await inspectToken(opts.token, { appSecret: opts.appSecret, proxy: opts.proxy });
+    if (opts.expectedFbUserId && info.userId && info.userId !== opts.expectedFbUserId) {
+      throw new Error("Este token é de outro usuário do sistema.");
+    }
+    const f = faltando(info.scopes);
+    if (f.length) throw semPermissoes(f);
+    return opts.token;
+  }
+  const me = await graph<{ id: string }>(opts.token, "me", {
+    params: { fields: "id" },
+    appSecret: opts.appSecret,
+    proxy: opts.proxy,
+  });
+  if (opts.expectedFbUserId && me.id !== opts.expectedFbUserId) {
+    throw new Error("Este token pertence a outro perfil do Facebook.");
+  }
+  const f = faltando(await grantedPermissions(opts.token, opts.appSecret, { proxy: opts.proxy }));
+  if (f.length) throw semPermissoes(f);
+  return opts.token;
+}
+
+export async function adicionarAppNoPerfil(input: {
+  connectionId: string;
+  label?: string;
+  appId: string;
+  appSecret: string;
+  token: string;
+  isDefault?: boolean;
+}): Promise<Resultado> {
+  await requireDono();
+  const p = z
+    .object({
+      connectionId: z.uuid(),
+      label: z.string().trim().max(80).optional(),
+      appId: z.string().trim().regex(/^\d{5,25}$/),
+      appSecret: z.string().trim().min(10).max(200),
+      token: z.string().trim().min(10),
+      isDefault: z.boolean().optional(),
+    })
+    .safeParse(input);
+  if (!p.success) return falha("Confira o App ID (só números), o App Secret e o token de acesso.");
+
+  const ctx = await loadConnAndProxy(p.data.connectionId);
+  if (!ctx.ok) return falha(ctx.error);
+  const { sbAdmin, db, conn, proxy } = ctx;
+
+  const existing = await ensureDefaultConnectionApp(db, conn);
+  let longToken: string;
+  try {
+    longToken = await validarTokenAppMeta({
+      token: p.data.token,
+      appId: p.data.appId,
+      appSecret: p.data.appSecret,
+      connKind: conn.kind,
+      expectedFbUserId: conn.fb_user_id,
+      proxy,
+    });
+  } catch (e) {
+    const errMsg = e instanceof MetaError ? mensagemMeta(e, "O Facebook recusou as credenciais.") : (e as Error).message;
+    await logActivity({ action: "conexao.app_adicionar", targetType: "connection", targetId: conn.id, result: "erro", detail: { erro: errMsg } });
+    return falha(errMsg);
+  }
+
+  const label = p.data.label?.trim() || defaultAppLabelForConnection(conn.name, existing.length + 1);
+  const makeDefault = Boolean(p.data.isDefault) || existing.length === 0;
+  if (makeDefault && existing.some((a) => a.is_default)) {
+    await sbAdmin.from("connection_apps").update({ is_default: false }).eq("connection_id", conn.id).eq("is_default", true);
+  }
+
+  const enc = encryptAppCredentials({ token: longToken, appSecret: p.data.appSecret });
+  const { error } = await sbAdmin.from("connection_apps").insert({
+    connection_id: conn.id,
+    label,
+    app_id: p.data.appId,
+    app_secret_enc: enc.app_secret_enc,
+    token_enc: enc.token_enc,
+    is_default: makeDefault,
+    active: true,
+    status: "ok",
+    last_error: null,
+  });
+  if (error) {
+    await logActivity({ action: "conexao.app_adicionar", targetType: "connection", targetId: conn.id, result: "erro" });
+    return falha("Não foi possível salvar o app no perfil.");
+  }
+  await logActivity({ action: "conexao.app_adicionar", targetType: "connection", targetId: conn.id, result: "ok", detail: { label, app_id: p.data.appId } });
+  revalidatePath("/conexoes");
+  return { ok: true };
+}
+
+export async function editarAppDoPerfil(input: {
+  connectionId: string;
+  appRowId: string;
+  label: string;
+  appId?: string | null;
+  appSecret?: string;
+  token?: string;
+}): Promise<Resultado> {
+  await requireDono();
+  const p = z
+    .object({
+      connectionId: z.uuid(),
+      appRowId: z.uuid(),
+      label: z.string().trim().min(1).max(80),
+      appId: z.string().trim().regex(/^\d{5,25}$/).nullable().optional(),
+      appSecret: z.string().trim().max(200).optional(),
+      token: z.string().trim().optional(),
+    })
+    .safeParse(input);
+  if (!p.success) return falha("Dados inválidos. Informe um nome de até 80 caracteres e um App ID válido.");
+  if (p.data.appSecret && p.data.appSecret.length < 10) return falha("O App Secret precisa ter ao menos 10 caracteres.");
+  if (p.data.token && p.data.token.length < 10) return falha("O token de acesso precisa ter ao menos 10 caracteres.");
+
+  const ctx = await loadConnAndProxy(p.data.connectionId);
+  if (!ctx.ok) return falha(ctx.error);
+  const { sbAdmin, db, conn, proxy } = ctx;
+
+  const apps = await loadConnectionAppsWithSecrets(db, conn.id);
+  const target = apps.find((a) => a.id === p.data.appRowId);
+  if (!target) return falha("App não encontrado neste perfil.");
+
+  const nextAppId = p.data.appId !== undefined ? p.data.appId : target.app_id;
+  const credChanged =
+    (p.data.appId !== undefined && p.data.appId !== target.app_id) ||
+    Boolean(p.data.appSecret) ||
+    Boolean(p.data.token);
+
+  let nextSecret: string | undefined;
+  try {
+    nextSecret = p.data.appSecret || resolveAppSecret({ app_secret_enc: target.app_secret_enc, app_id: nextAppId }, conn.kind);
+  } catch {
+    return falha("Informe o App Secret deste app.");
+  }
+
+  const patch: Record<string, unknown> = {
+    label: p.data.label,
+    app_id: nextAppId,
+  };
+  if (p.data.appSecret) {
+    patch.app_secret_enc = encrypt(p.data.appSecret);
+  }
+
+  if (credChanged) {
+    try {
+      if (p.data.token) {
+        const finalToken = await validarTokenAppMeta({
+          token: p.data.token,
+          appId: nextAppId,
+          appSecret: nextSecret,
+          connKind: conn.kind,
+          expectedFbUserId: conn.fb_user_id,
+          proxy,
+        });
+        patch.token_enc = encrypt(finalToken);
+      } else {
+        const existingToken = decrypt(target.token_enc);
+        await graph(existingToken, "me", { params: { fields: "id" }, appSecret: nextSecret, proxy });
+      }
+      patch.status = "ok";
+      patch.last_error = null;
+    } catch (e) {
+      const errMsg = e instanceof MetaError ? mensagemMeta(e, "O Facebook recusou as credenciais.") : (e as Error).message;
+      await logActivity({ action: "conexao.app_editar", targetType: "connection", targetId: conn.id, result: "erro", detail: { appRowId: target.id, erro: errMsg } });
+      return falha(errMsg);
+    }
+  }
+
+  const { error } = await sbAdmin.from("connection_apps").update(patch).eq("id", target.id).eq("connection_id", conn.id);
+  if (error) return falha("Não foi possível atualizar o app.");
+
+  if (target.is_default && (patch.token_enc || patch.app_secret_enc)) {
+    const connPatch: Record<string, unknown> = { status: "ok", last_error: null };
+    if (patch.token_enc) connPatch.token_enc = patch.token_enc;
+    if (conn.kind === "app") {
+      connPatch.app_id = nextAppId;
+      if (patch.app_secret_enc) connPatch.app_secret_enc = patch.app_secret_enc;
+    }
+    await sbAdmin.from("connections").update(connPatch).eq("id", conn.id);
+  }
+
+  await logActivity({ action: "conexao.app_editar", targetType: "connection", targetId: conn.id, result: "ok", detail: { appRowId: target.id } });
+  revalidatePath("/conexoes");
+  return { ok: true };
+}
+
+export async function validarAppDoPerfil(input: { connectionId: string; appRowId: string }): Promise<Resultado> {
+  await requireDono();
+  const p = z.object({ connectionId: z.uuid(), appRowId: z.uuid() }).safeParse(input);
+  if (!p.success) return falha("Dados inválidos.");
+
+  const ctx = await loadConnAndProxy(p.data.connectionId);
+  if (!ctx.ok) return falha(ctx.error);
+  const { sbAdmin, db, conn, proxy } = ctx;
+
+  const apps = await loadConnectionAppsWithSecrets(db, conn.id);
+  const target = apps.find((a) => a.id === p.data.appRowId);
+  if (!target) return falha("App não encontrado.");
+
+  try {
+    const token = decrypt(target.token_enc);
+    const appSecret = resolveAppSecret(target, conn.kind);
+    await graph(token, "me", { params: { fields: "id" }, appSecret, proxy });
+    await sbAdmin
+      .from("connection_apps")
+      .update({ status: "ok", last_error: null })
+      .eq("id", target.id)
+      .eq("connection_id", conn.id);
+    if (target.is_default && conn.status !== "ok") {
+      await sbAdmin.from("connections").update({ status: "ok", last_error: null }).eq("id", conn.id);
+    }
+    revalidatePath("/conexoes");
+    return { ok: true };
+  } catch (e) {
+    const msg = mensagemMeta(e, "O Facebook recusou as credenciais.");
+    if (e instanceof MetaError) {
+      const { kind, message } = metaFailureReason(e);
+      await markAppFailure(db, target.id, kind, message).catch(() => {});
+    } else {
+      await markAppFailure(db, target.id, "error", msg).catch(() => {});
+    }
+    revalidatePath("/conexoes");
+    return falha(msg);
+  }
+}
+
+export async function atualizarTokenApp(input: { connectionId: string; appRowId: string; token: string }): Promise<Resultado> {
+  await requireDono();
+  const p = z.object({ connectionId: z.uuid(), appRowId: z.uuid(), token: z.string().trim().min(10) }).safeParse(input);
+  if (!p.success) return falha("Cole o novo token de acesso.");
+
+  const ctx = await loadConnAndProxy(p.data.connectionId);
+  if (!ctx.ok) return falha(ctx.error);
+  const { sbAdmin, db, conn, proxy } = ctx;
+
+  const apps = await loadConnectionAppsWithSecrets(db, conn.id);
+  const target = apps.find((a) => a.id === p.data.appRowId);
+  if (!target) return falha("App não encontrado.");
+
+  let finalToken: string;
+  try {
+    const appSecret = resolveAppSecret(target, conn.kind);
+    finalToken = await validarTokenAppMeta({
+      token: p.data.token,
+      appId: target.app_id,
+      appSecret,
+      connKind: conn.kind,
+      expectedFbUserId: conn.fb_user_id,
+      proxy,
+    });
+  } catch (e) {
+    const errMsg = e instanceof MetaError ? mensagemMeta(e, "Não deu para atualizar o token.") : (e as Error).message;
+    await logActivity({ action: "conexao.app_rotacionar_token", targetType: "connection", targetId: conn.id, result: "erro", detail: { appRowId: target.id, erro: errMsg } });
+    return falha(errMsg);
+  }
+
+  const tokenEnc = encrypt(finalToken);
+  const { error } = await sbAdmin
+    .from("connection_apps")
+    .update({ token_enc: tokenEnc, status: "ok", last_error: null })
+    .eq("id", target.id)
+    .eq("connection_id", conn.id);
+  if (error) return falha("Não foi possível salvar o novo token.");
+
+  if (target.is_default) {
+    await sbAdmin.from("connections").update({ token_enc: tokenEnc, status: "ok", last_error: null }).eq("id", conn.id);
+  }
+  await logActivity({ action: "conexao.app_rotacionar_token", targetType: "connection", targetId: conn.id, result: "ok", detail: { appRowId: target.id } });
+  revalidatePath("/conexoes");
+  return { ok: true };
+}
+
+export async function definirAppPadrao(input: { connectionId: string; appRowId: string }): Promise<Resultado> {
+  await requireDono();
+  const p = z.object({ connectionId: z.uuid(), appRowId: z.uuid() }).safeParse(input);
+  if (!p.success) return falha("Dados inválidos.");
+
+  const sbAdmin = admin();
+  const db = sbAdmin as unknown as ConnectionAppsDb;
+  const apps = await loadConnectionAppsWithSecrets(db, p.data.connectionId);
+  const target = apps.find((a) => a.id === p.data.appRowId);
+  if (!target) return falha("App não encontrado.");
+
+  await sbAdmin.from("connection_apps").update({ is_default: false }).eq("connection_id", p.data.connectionId).eq("is_default", true);
+  const { error } = await sbAdmin
+    .from("connection_apps")
+    .update({ is_default: true, active: true })
+    .eq("id", target.id)
+    .eq("connection_id", p.data.connectionId);
+  if (error) return falha("Não foi possível definir o app padrão.");
+
+  await logActivity({ action: "conexao.app_padrao", targetType: "connection", targetId: p.data.connectionId, result: "ok", detail: { appRowId: target.id } });
+  revalidatePath("/conexoes");
+  return { ok: true };
+}
+
+export async function alternarAppAtivo(input: { connectionId: string; appRowId: string; active: boolean }): Promise<Resultado> {
+  await requireDono();
+  const p = z.object({ connectionId: z.uuid(), appRowId: z.uuid(), active: z.boolean() }).safeParse(input);
+  if (!p.success) return falha("Dados inválidos.");
+
+  const sbAdmin = admin();
+  const db = sbAdmin as unknown as ConnectionAppsDb;
+  const apps: ConnectionAppSecret[] = await loadConnectionAppsWithSecrets(db, p.data.connectionId);
+  const target = apps.find((a) => a.id === p.data.appRowId);
+  if (!target) return falha("App não encontrado.");
+
+  if (!p.data.active) {
+    const othersActive = apps.filter((a) => a.id !== target.id && a.active);
+    if (!othersActive.length) {
+      return falha("Mantenha pelo menos um app ativo neste perfil.");
+    }
+    if (target.is_default) {
+      await sbAdmin
+        .from("connection_apps")
+        .update({ active: false, is_default: false })
+        .eq("id", target.id)
+        .eq("connection_id", p.data.connectionId);
+      await sbAdmin
+        .from("connection_apps")
+        .update({ is_default: true })
+        .eq("id", othersActive[0].id)
+        .eq("connection_id", p.data.connectionId);
+    } else {
+      await sbAdmin
+        .from("connection_apps")
+        .update({ active: false })
+        .eq("id", target.id)
+        .eq("connection_id", p.data.connectionId);
+    }
+  } else {
+    await sbAdmin
+      .from("connection_apps")
+      .update({ active: true })
+      .eq("id", target.id)
+      .eq("connection_id", p.data.connectionId);
+  }
+
+  await logActivity({ action: "conexao.app_status", targetType: "connection", targetId: p.data.connectionId, result: "ok", detail: { appRowId: target.id, active: p.data.active } });
+  revalidatePath("/conexoes");
+  return { ok: true };
+}
+
+export async function removerAppDoPerfil(input: { connectionId: string; appRowId: string }): Promise<Resultado> {
+  await requireDono();
+  const p = z.object({ connectionId: z.uuid(), appRowId: z.uuid() }).safeParse(input);
+  if (!p.success) return falha("Dados inválidos.");
+
+  const sbAdmin = admin();
+  const db = sbAdmin as unknown as ConnectionAppsDb;
+  const apps = await loadConnectionAppsWithSecrets(db, p.data.connectionId);
+  const target = apps.find((a) => a.id === p.data.appRowId);
+  if (!target) return falha("App não encontrado.");
+  if (apps.length <= 1) return falha("Não é possível remover o único app do perfil.");
+
+  const { error } = await sbAdmin
+    .from("connection_apps")
+    .delete()
+    .eq("id", target.id)
+    .eq("connection_id", p.data.connectionId);
+  if (error) return falha("Não foi possível remover o app.");
+
+  if (target.is_default) {
+    const remaining = apps.filter((a) => a.id !== target.id);
+    const nextDefault = remaining.find((a) => a.active) ?? remaining[0];
+    if (nextDefault) {
+      await sbAdmin
+        .from("connection_apps")
+        .update({ is_default: true, active: true })
+        .eq("id", nextDefault.id)
+        .eq("connection_id", p.data.connectionId);
+    }
+  }
+
+  await logActivity({ action: "conexao.app_remover", targetType: "connection", targetId: p.data.connectionId, result: "ok", detail: { appRowId: target.id } });
+  revalidatePath("/conexoes");
+  return { ok: true };
 }
