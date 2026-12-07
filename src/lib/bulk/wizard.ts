@@ -105,8 +105,9 @@ export function stepIssues(step: number, c: Draft, existingPending = false, agor
   const u = form || c.objective === "OUTCOME_APP_PROMOTION" ? null : urlIssue(c.texts?.url);
   if (u) out.push(u);
   if (form && c.accounts?.some((a) => !a.leadFormId)) out.push("Selecione o formulário instantâneo de todas as contas");
+  if (form && c.accounts?.some((a) => !!a.pagePoolId?.trim())) out.push("Com formulário instantâneo, selecione uma página única");
   if (form && c.texts && !(LEAD_CTAS as readonly string[]).includes(c.texts.cta)) out.push("Escolha um botão aceito no formulário instantâneo");
-  if (c.accounts?.some((a) => !a.pageId)) out.push("Selecione uma página do Facebook");
+  if (c.accounts?.some((a) => !a.pageId?.trim() && !a.pagePoolId?.trim())) out.push("Selecione uma página do Facebook");
   if (c.accounts?.some((a) => a.url && !isUrl(a.url))) out.push("Há uma URL por conta inválida.");
   return out;
 }

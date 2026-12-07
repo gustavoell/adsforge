@@ -35,7 +35,9 @@ export const bulkConfigSchema = z
       .array(
         z.object({
           adAccountId: z.string().min(1),
-          pageId: z.string().min(1, "Selecione a página"),
+          pageId: z.string().optional(),
+          pagePoolId: z.string().min(1).optional(),
+          pageDistribution: z.enum(["ad", "adset"]).optional(),
           instagramId: z.string().optional(),
           pixelId: z.string().optional(),
           url: z.union([z.literal(""), httpUrl]).optional(),
@@ -156,9 +158,19 @@ export const bulkConfigSchema = z
     if (c.catalog && c.objective !== "OUTCOME_SALES") fail("Catálogo só funciona com o objetivo Vendas", ["catalog"]);
     if (c.catalog && c.existingCampaign) fail("Catálogo não funciona com campanha existente", ["catalog"]);
     if (c.catalog && c.performanceGoal === "VALUE") fail("Catálogo usa a meta \"Maximizar conversões\"", ["performanceGoal"]);
+    c.accounts.forEach((a, i) => {
+      const temPagina = !!a.pageId?.trim();
+      const temPool = !!a.pagePoolId?.trim();
+      if (!temPagina && !temPool) fail("Selecione a página", ["accounts", i, "pageId"]);
+      if (temPagina && temPool) fail("Escolha uma página única ou um pool de páginas, não ambos", ["accounts", i, "pagePoolId"]);
+    });
+
     const form = c.objective === "OUTCOME_LEADS" && !!c.leadForm;
     if (form) {
-      c.accounts.forEach((a, i) => !a.leadFormId && fail(`A conta ${a.adAccountId} não tem formulário instantâneo selecionado`, ["accounts", i, "leadFormId"]));
+      c.accounts.forEach((a, i) => {
+        if (a.pagePoolId?.trim()) fail("Com formulário instantâneo, selecione uma página única", ["accounts", i, "pagePoolId"]);
+        if (!a.leadFormId) fail(`A conta ${a.adAccountId} não tem formulário instantâneo selecionado`, ["accounts", i, "leadFormId"]);
+      });
       if (!(LEAD_CTAS as readonly string[]).includes(c.texts.cta)) fail("O botão do anúncio de cadastro deve ser Candidatar-se, Baixar, Solicitar orçamento, Saiba mais, Cadastrar ou Assinar", ["texts", "cta"]);
     }
     if ((c.objective === "OUTCOME_SALES" && !c.catalog) || (c.objective === "OUTCOME_LEADS" && !form)) {

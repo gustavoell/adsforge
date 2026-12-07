@@ -5,19 +5,21 @@ import { loadVisible, saveVisible } from "@/lib/table";
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
 
 describe("Páginas: filtro de status", () => {
-  it("sem filtro passa tudo; sem permissão = can_advertise false; o resto não casa (sem dado)", () => {
+  it("sem filtro passa tudo; sem permissão e blacklist filtram corretamente; o resto não casa (sem dado)", () => {
     expect(casaStatus("", true)).toBe(true);
     expect(casaStatus("sem_permissao", false)).toBe(true);
     expect(casaStatus("sem_permissao", true)).toBe(false);
+    expect(casaStatus("blacklist", true, true)).toBe(true);
+    expect(casaStatus("blacklist", true, false)).toBe(false);
     expect(casaStatus("suspensa", false)).toBe(false);
   });
 });
 
 describe("Páginas: opções de Status e filtro Aptas na conta", () => {
-  it("Blacklist vem logo depois de Suspensas e é a única indisponível", () => {
+  it("Blacklist vem logo depois de Suspensas e está ativa (sem indisponivel)", () => {
     const v = STATUS_OPCOES.map((o) => o.value);
     expect(v.slice(0, 5)).toEqual(["ok", "alguns", "risco", "suspensa", "blacklist"]);
-    expect(STATUS_OPCOES.filter((o) => o.indisponivel).map((o) => o.value)).toEqual(["blacklist"]);
+    expect(STATUS_OPCOES.filter((o) => o.indisponivel)).toEqual([]);
   });
 
   it("sem conta passa tudo; com conta, só os fb ids aptos", () => {

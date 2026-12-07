@@ -1,11 +1,12 @@
 "use client";
 import { Popover } from "@base-ui/react/popover";
 import { Check, ChevronDown, Search } from "lucide-react";
-import { IconChevronDown } from "@/components/icons/tabler";
+import { IconChevronDown, IconStack2 } from "@/components/icons/tabler";
 import { useRef, useState } from "react";
 import { Facebook } from "@/components/app/facebook-icon";
+import { filterActivePoolPages } from "@/lib/paginas-pools";
 import { cn } from "@/lib/utils";
-import type { PageOpt } from "../types";
+import type { PageOpt, PagePoolOpt } from "../types";
 import { caixa } from "./account-picker";
 
 // ícones de marca (tabler, traço 2) que o lucide não tem, como na referência
@@ -29,7 +30,21 @@ function Busca({ ref, value, onChange, placeholder, semLupa }: { ref?: React.Ref
 }
 
 // página da conta: caixa de 400px, 4px abaixo e alinhada à esquerda; linha de 56px com caixa de marcar, ícone do Facebook e nome
-export function PaginaPicker({ pages, value, onPick, necessario = 1, invalid }: { pages: PageOpt[]; value: string; onPick: (p: PageOpt) => void; necessario?: number; invalid?: boolean }) {
+export function PaginaPicker({
+  pages,
+  value,
+  onPick,
+  necessario = 1,
+  invalid,
+  blacklistedName,
+}: {
+  pages: PageOpt[];
+  value: string;
+  onPick: (p: PageOpt) => void;
+  necessario?: number;
+  invalid?: boolean;
+  blacklistedName?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const busca = useRef<HTMLInputElement>(null);
@@ -37,11 +52,12 @@ export function PaginaPicker({ pages, value, onPick, necessario = 1, invalid }: 
   const vis = pages.filter((p) => !f || p.name.toLowerCase().includes(f) || p.fbPageId.includes(f));
   const sel = pages.find((p) => p.fbPageId === value);
   const abrir = (o: boolean) => { setOpen(o); if (!o) setQ(""); };
+  const label = sel?.name ?? (blacklistedName ? `Blacklist: ${blacklistedName}` : value || "Selecione…");
   return (
     <Popover.Root open={open} onOpenChange={abrir}>
       <Popover.Trigger aria-label="Página" aria-invalid={invalid || undefined} className={cn(gatilho, "data-[popup-open]:border-ring", invalid && "border-[rgb(234,81,83)]")}>
         {sel && <Facebook className="size-4 shrink-0 text-[oklch(0.546_0.245_262.881)]" />}
-        <span className={cn("min-w-0 flex-1 truncate", !sel && "text-muted-foreground")}>{sel?.name ?? (value || "Selecione…")}</span>
+        <span className={cn("min-w-0 flex-1 truncate", !sel && (blacklistedName ? "text-amber-400" : "text-muted-foreground"))}>{label}</span>
         <ChevronDown className="size-4 shrink-0 opacity-50" />
       </Popover.Trigger>
       <Popover.Portal>
@@ -65,6 +81,83 @@ export function PaginaPicker({ pages, value, onPick, necessario = 1, invalid }: 
                 );
               })}
               {!vis.length && <li className="p-4 text-center text-sm text-muted-foreground">Nenhuma página encontrada para esta busca</li>}
+            </ul>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+// seletor de Pool de Páginas por conta de anúncio
+export function PoolPicker({
+  pools,
+  connectionId,
+  value,
+  onPick,
+  invalid,
+}: {
+  pools: PagePoolOpt[];
+  connectionId?: string | null;
+  value: string;
+  onPick: (poolId: string) => void;
+  invalid?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const busca = useRef<HTMLInputElement>(null);
+  const f = q.trim().toLowerCase();
+  const vis = pools.filter((pl) => !f || pl.name.toLowerCase().includes(f) || (pl.description ?? "").toLowerCase().includes(f));
+  const sel = pools.find((pl) => pl.id === value);
+  const abrir = (o: boolean) => { setOpen(o); if (!o) setQ(""); };
+
+  return (
+    <Popover.Root open={open} onOpenChange={abrir}>
+      <Popover.Trigger aria-label="Pool de Páginas" aria-invalid={invalid || undefined} className={cn(gatilho, "data-[popup-open]:border-ring", invalid && "border-[rgb(234,81,83)]")}>
+        {sel && <IconStack2 className="size-4 shrink-0 text-primary" />}
+        <span className={cn("min-w-0 flex-1 truncate", !sel && "text-muted-foreground")}>
+          {sel ? sel.name : value ? "Pool indisponível" : "Selecione um pool…"}
+        </span>
+        <ChevronDown className="size-4 shrink-0 opacity-50" />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
+          <Popover.Popup initialFocus={busca} className={cn(caixa, "w-[400px] max-w-[var(--available-width)]")}>
+            <div className="space-y-2 border-b border-border p-2">
+              <p className="text-xs text-muted-foreground">{pools.length} {pools.length === 1 ? "pool disponível" : "pools disponíveis"} (somente páginas ativas)</p>
+              <Busca ref={busca} value={q} onChange={setQ} placeholder="Buscar pool por nome..." />
+            </div>
+            <ul role="listbox" aria-label="Pools de Páginas" className="max-h-[250px] space-y-1 overflow-y-auto p-1">
+              {vis.map((pl) => {
+                const on = pl.id === value;
+                const ativas = filterActivePoolPages(pl.items, { connectionId, requireCanAdvertise: true });
+                const bloqueadas = pl.items.filter((it) => it.blacklisted).length;
+                return (
+                  <li key={pl.id} role="option" aria-selected={on}>
+                    <button
+                      type="button"
+                      onClick={() => { onPick(pl.id); abrir(false); }}
+                      className={cn(
+                        "flex min-h-14 w-full items-center gap-3 rounded-[8px] border p-2 text-left transition-colors",
+                        on ? "border-primary/30 bg-primary/10" : "border-transparent hover:bg-accent",
+                      )}
+                    >
+                      <span aria-hidden className={cn("flex size-4 shrink-0 items-center justify-center rounded-[4px] border", on ? "border-primary bg-primary text-white" : "border-input bg-input/30")}>
+                        {on && <Check className="size-3" strokeWidth={3} />}
+                      </span>
+                      <IconStack2 className="size-4 shrink-0 text-primary" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[14px] font-medium">{pl.name}</span>
+                        <span className="block truncate text-[11px] text-muted-foreground">
+                          {ativas.length} {ativas.length === 1 ? "página ativa" : "páginas ativas"} nesta conexão
+                          {bloqueadas > 0 ? ` · ${bloqueadas} na blacklist ignoradas` : ""}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+              {!vis.length && <li className="p-4 text-center text-sm text-muted-foreground">Nenhum pool encontrado</li>}
             </ul>
           </Popover.Popup>
         </Popover.Positioner>
