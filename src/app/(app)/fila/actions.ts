@@ -107,10 +107,13 @@ export async function reutilizarConfig(jobId: string): Promise<{ ok: true; id: s
   let id: string | null = null;
   let error: string | null = typeof c === "string" ? c : null;
   if (typeof c !== "string") {
-    const { data: src } = await c.sb.from("bulk_jobs").select("name,config").eq("id", jobId).maybeSingle();
+    const { data: src } = await c.sb.from("bulk_jobs").select("name,config,is_warmup_test").eq("id", jobId).maybeSingle();
     if (!src) error = "Lote não encontrado.";
     else {
-      const { data, error: e } = await c.sb.from("bulk_jobs").insert({ name: `Cópia de ${src.name}`.slice(0, 120), config: src.config, status: "draft", created_by: c.me.userId }).select("id").single();
+      const { data, error: e } = await c.sb.from("bulk_jobs").insert({
+        name: `Cópia de ${src.name}`.slice(0, 120), config: src.config, status: "draft", created_by: c.me.userId,
+        is_warmup_test: Boolean((src as { is_warmup_test?: boolean }).is_warmup_test),
+      }).select("id").single();
       if (e || !data) error = "Não foi possível criar o rascunho.";
       else id = data.id as string;
     }

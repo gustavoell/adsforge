@@ -8,7 +8,7 @@ import type { FilaJob } from "./fila-view";
 // lotes da fila montados para a FilaView: usado pela página Fila e pela fila embutida no Dashboard
 export async function carregarFila(me: Awaited<ReturnType<typeof requireMember>>, sb: Awaited<ReturnType<typeof createClient>>) {
   // RLS: só lotes e itens que o membro pode ver
-  const { data } = await sb.from("bulk_jobs").select("id,name,status,config,total,done,failed,created_by,created_at,publishing_at,deleted_at,internal_note").order("created_at", { ascending: false }).limit(200);
+  const { data } = await sb.from("bulk_jobs").select("id,name,status,config,total,done,failed,created_by,created_at,publishing_at,deleted_at,internal_note,is_warmup_test").order("created_at", { ascending: false }).limit(200);
   const jobs = data ?? [];
   // os cartões do topo dizem "Anúncios ...": conta só itens de anúncio (campanha e conjunto ficam de fora)
   const count = (status: string) => sb.from("bulk_items").select("id,bulk_jobs!inner(deleted_at)", { count: "exact", head: true }).is("bulk_jobs.deleted_at", null).eq("level", "ad").eq("status", status);
@@ -50,6 +50,7 @@ export async function carregarFila(me: Awaited<ReturnType<typeof requireMember>>
       deleted: !!j.deleted_at, existing: !!cfg.existingCampaign, bid: cfg.bidStrategy ?? null, budgetMode: cfg.existingCampaign?.budgetMode ?? cfg.budget?.mode ?? null,
       connectionIds: cids, connectionName: (c?.name as string) ?? null, connectionKind: (c?.kind as string) ?? null,
       levels: sum.levels, pages: sum.pages, kinds: sum.kinds, durationMs: sum.durationMs, endedAt: sum.endedAt, note: (j.internal_note as string | null) ?? null,
+      isWarmupTest: Boolean((j as { is_warmup_test?: boolean }).is_warmup_test),
       // resumo para a aba Configuração do painel
       cfg: {
         objective: cfg.objective ?? null, budget: cfg.budget?.amount ?? null, campaigns: cfg.campaignCount ?? null, adsetsPerCampaign: cfg.adSetsPerCampaign ?? null,

@@ -79,22 +79,26 @@ export const STATUS_EXPORT = ["DRAFT", "SUBMITTING", "PENDING", "QUEUED", "PROCE
 const STATUS_REF: Record<string, string> = { draft: "DRAFT", publishing: "SUBMITTING", queued: "QUEUED", running: "PROCESSING", done: "COMPLETED", partial: "COMPLETED", failed: "COMPLETED", canceled: "CANCELLED" };
 export type FiltroExport = {
   de: string; ate: string; data: "criacao" | "inicio" | "conclusao"; perfil: string; conta: string; nome: string; id: string; status: string[];
-  resultado: "todos" | "com_falhas" | "sem_falhas" | "sucesso_total" | "falha_total"; lixeira: boolean;
+  resultado: "todos" | "com_falhas" | "sem_falhas" | "sucesso_total" | "falha_total"; lixeira: boolean; incluirTestes?: boolean;
 };
 export type LoteExport = {
   id: string; name: string; status: string; total: number; done: number; failed: number; createdAt: string; publishedAt?: string | null; endedAt?: string | null;
-  deleted: boolean; connectionName: string | null; accounts: string; accountIds: string[]; levels: { ad: { done: number; total: number } };
+  deleted: boolean; isWarmupTest?: boolean; connectionName: string | null; accounts: string; accountIds: string[]; levels: { ad: { done: number; total: number } };
 };
+export function matchesWarmupFilter(isWarmupTest: boolean | undefined, showWarmupTests: boolean): boolean {
+  return showWarmupTests || !isWarmupTest;
+}
 // filtros da janela aplicados aos lotes da tela; De/Até são dias locais (yyyy-mm-dd), Até inclusive
 export function filtrarExport<T extends LoteExport>(lotes: T[], f: FiltroExport): T[] {
   const de = f.de ? new Date(`${f.de}T00:00`).getTime() : -Infinity;
   const ate = f.ate ? new Date(`${f.ate}T00:00`).getTime() + 86_400_000 : Infinity;
   const tem = (texto: string, q: string) => norm(texto).includes(norm(q.trim()));
+  const showTestes = f.incluirTestes ?? true;
   return lotes.filter((j) => {
     const fim = ["done", "partial", "failed"].includes(j.status) ? j.endedAt : null;
     const t = Date.parse((f.data === "criacao" ? j.createdAt : f.data === "inicio" ? j.publishedAt : fim) ?? "");
     const resultado = { todos: true, com_falhas: j.failed > 0, sem_falhas: j.failed === 0, sucesso_total: j.total > 0 && j.done === j.total, falha_total: falhaTotal(j.status, j.levels.ad) }[f.resultado];
-    return (f.lixeira || !j.deleted) && resultado
+    return (f.lixeira || !j.deleted) && matchesWarmupFilter(j.isWarmupTest, showTestes) && resultado
       && (!(f.de || f.ate) || (t >= de && t < ate))
       && (!f.perfil.trim() || tem(j.connectionName ?? "", f.perfil))
       && (!f.conta.trim() || tem(j.accounts, f.conta))

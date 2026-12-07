@@ -27,8 +27,10 @@ export default async function ContasPage() {
     // gasto lido pela sincronização; só vale se a leitura foi hoje no fuso da conta
     spendToday: gastoDoDia(c.spend_today, c.spend_read_at, c.timezone, agora), spendYesterday: gastoDoDia(c.spend_yesterday, c.spend_read_at, c.timezone, agora),
     setupStatus: c.setup_status, setupCheckedAt: c.setup_checked_at, setupPages: c.setup_pages, setupPixels: c.setup_pixels,
+    testedAt: c.tested_at ?? null, testedNote: c.tested_note ?? null, warmedAt: c.warmed_at ?? null, warmedNote: c.warmed_note ?? null,
   }));
   const dono = me.role === "dono";
+  const canWrite = me.role !== "visualizador";
   const { data: logs } = dono
     ? await sb.from("activity_log").select("id,actor_name,target_id,created_at,detail").eq("action", "conta.limpeza").order("created_at", { ascending: false }).limit(100)
     : { data: [] };
@@ -37,5 +39,5 @@ export default async function ContasPage() {
     const n = (k: string) => Number(d[k]) || 0;
     return { id: l.id as string, quando: l.created_at as string, contaId: (l.target_id as string | null) ?? null, quem: (l.actor_name as string | null) ?? "—", acao: String(d.acao ?? ""), total: n("total"), feitas: n("feitas"), puladas: n("puladas"), erros: n("erros") };
   });
-  return <ContasView rows={rows} dono={dono} limpezas={limpezas} />;
+  return <ContasView rows={rows} dono={dono} canWrite={canWrite} limpezas={limpezas} />;
 }

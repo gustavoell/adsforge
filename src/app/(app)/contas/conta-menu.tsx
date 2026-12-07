@@ -1,13 +1,12 @@
 "use client";
 import { Check, Copy } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconAlertCircle, IconArrowRight, IconChartBar, IconFolder, IconRefresh, IconTag } from "@/components/icons/tabler";
 import { IconDotsVertical } from "@/components/icons/tabler-campanhas";
 import { IconShieldCheck } from "@/components/icons/tabler-conexoes";
 import { IconEraser, IconFlame, IconTestPipe } from "@/components/icons/tabler-contas";
-import { INDISPONIVEL } from "@/components/indisponivel";
 import { cn } from "@/lib/utils";
 import { copyText } from "@/lib/copy";
 
@@ -31,8 +30,8 @@ export function CopyId({ value }: { value: string }) {
   );
 }
 
-export function ContaMenu({ id, dono, onEdit, onDetails, onSetup, onLimpeza, onSync }: {
-  id: string; dono: boolean; onEdit: () => void; onDetails: () => void; onSetup: () => void; onLimpeza: () => void; onSync: () => void;
+export function ContaMenu({ id, dono, canWrite, onEdit, onDetails, onTestar, onAquecer, onSetup, onLimpeza, onSync }: {
+  id: string; dono: boolean; canWrite: boolean; onEdit: () => void; onDetails: () => void; onTestar: () => void; onAquecer: () => void; onSetup: () => void; onLimpeza: () => void; onSync: () => void;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
@@ -53,10 +52,6 @@ export function ContaMenu({ id, dono, onEdit, onDetails, onSetup, onLimpeza, onS
   }, [pos]);
 
   const close = () => { setShown(false); setPos(null); };
-  // Testar e Aquecer: só visual (servem para driblar a Meta); não fazem nada e não fecham o menu. Sem selo: no w-48 da referência ele não cabe; fica a dica
-  const indisponivel = (icone: ReactNode, label: string) => (
-    <div role="menuitem" aria-disabled="true" title={INDISPONIVEL} className={cn(item, "cursor-not-allowed opacity-50 hover:bg-transparent")}>{icone}{label}</div>
-  );
 
   return (
     <>
@@ -81,8 +76,10 @@ export function ContaMenu({ id, dono, onEdit, onDetails, onSetup, onLimpeza, onS
           <Link role="menuitem" className={item} href={`/contas/${id}/rejeitados`} onClick={close}><IconAlertCircle /> Ver anúncios rejeitados<IconArrowRight className="ml-auto" /></Link>
           <button role="menuitem" className={item} onClick={() => { close(); onDetails(); }}><IconChartBar /> Ver detalhes</button>
           <div role="separator" className={sep} />
-          {indisponivel(<IconTestPipe className="text-blue-500" />, "Testar conta")}
-          {indisponivel(<IconFlame className="text-amber-500" />, "Aquecer conta")}
+          {canWrite && <>
+            <button role="menuitem" className={item} onClick={() => { close(); onTestar(); }}><IconTestPipe className="text-blue-500" /> Testar conta</button>
+            <button role="menuitem" className={item} onClick={() => { close(); onAquecer(); }}><IconFlame className="text-amber-500" /> Aquecer conta</button>
+          </>}
           <button role="menuitem" className={item} onClick={() => { close(); onSetup(); }}><IconShieldCheck className="text-emerald-500" /> Verificar setup</button>
           {dono && <>
             <div role="separator" className={sep} />

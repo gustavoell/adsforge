@@ -99,6 +99,11 @@ export type AdAccount = {
   setup_pixels: number | null;
   fb_business_id: string | null;
   bm_created_at: string | null;
+  // migração 0027: controle operacional de contas Testada/Aquecida
+  tested_at?: string | null;
+  tested_note?: string | null;
+  warmed_at?: string | null;
+  warmed_note?: string | null;
 };
 
 export type Page = {
@@ -158,6 +163,7 @@ export type BulkJob = {
   created_by: string | null;
   created_at: string;
   deleted_at?: string | null; // lixeira (migração 0011)
+  is_warmup_test?: boolean; // migração 0027: lote de teste/aquecimento
 };
 
 export type BulkItem = {

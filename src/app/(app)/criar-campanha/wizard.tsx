@@ -82,6 +82,7 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
   const [ui, setUi] = useState<UI>(() => ({ ...initialUI, semEquivalente: undefined })); // o aviso sai do rascunho na próxima gravação
   const [filtros, setF] = useState<FiltrosCriativos>(FILTROS_PADRAO);
   const [jobId, setJobId] = useState(jobInicial);
+  const [isWarmupTest, setIsWarmupTest] = useState(() => Boolean((initial as { _isWarmupTest?: boolean })._isWarmupTest));
   const [preview, setPreview] = useState<Preview | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -170,7 +171,7 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
   async function salvar(publicando = false): Promise<string | null> {
     setBusy(true);
     try {
-      const r = await saveDraft({ ...buildConfig(), _ui: ui } as Draft, jobId);
+      const r = await saveDraft({ ...buildConfig(), _ui: ui, ...(isWarmupTest ? { _isWarmupTest: true } : {}) } as Draft, jobId, { isWarmupTest });
       if (!r.ok) { toast.error(r.error || "Erro ao salvar rascunho"); return null; }
       setJobId(r.id);
       localStorage.removeItem(LOCAL); // daqui em diante o rascunho do servidor é que vale
@@ -191,7 +192,7 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
     const id = await salvar(true);
     if (!id) return;
     setBusy(true);
-    const r = await publishJob(id, ativar ? { activateOnPublish: true, confirmActivate: true } : { activateOnPublish: false });
+    const r = await publishJob(id, ativar ? { activateOnPublish: true, confirmActivate: true, isWarmupTest } : { activateOnPublish: false, isWarmupTest });
     setBusy(false);
     // falhou: o rascunho fica gravado, então a URL passa a apontar para ele (F5 não perde o formulário)
     if (!r.ok) { if (!jobId) router.replace(`/criar-campanha?rascunho=${id}`); setRevisao(false); return setMsg(r.error); }
@@ -332,10 +333,26 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
               <Resumo preview={preview} busy={previewBusy} cfg={cfg} onRefresh={() => setPreview(null)} />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
-              <label className={cn("flex items-center gap-3 rounded-[10px] px-3 py-2 text-sm", ativar ? "bg-emerald-400/10 text-emerald-400" : "bg-amber-400/10 text-amber-400")}>
-                <Switch on={ativar} tone="green" disabled={busy} label="Ativar ao publicar" onChange={(v) => set({ activateOnPublish: v })} />
-                {ativar ? "Ativa: as campanhas começam a gastar assim que forem criadas." : "Pausada: as campanhas são criadas sem gastar."}
-              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className={cn("flex items-center gap-3 rounded-[10px] px-3 py-2 text-sm", ativar ? "bg-emerald-400/10 text-emerald-400" : "bg-amber-400/10 text-amber-400")}>
+                  <Switch on={ativar} tone="green" disabled={busy} label="Ativar ao publicar" onChange={(v) => set({ activateOnPublish: v })} />
+                  {ativar ? "Ativa: as campanhas começam a gastar assim que forem criadas." : "Pausada: as campanhas são criadas sem gastar."}
+                </label>
+                <label className="flex cursor-pointer items-center gap-2 rounded-[10px] border border-border bg-muted/30 px-3 py-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={isWarmupTest}
+                    disabled={busy}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      setIsWarmupTest(on);
+                      if (on && ativar) set({ activateOnPublish: false });
+                    }}
+                    className="accent-primary"
+                  />
+                  <span>Marcar como teste/aquecimento</span>
+                </label>
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Dialog.Close disabled={busy} render={<Button type="button" variant="outline" />}>Voltar</Dialog.Close>
                 <Button type="button" variant="outline" disabled={busy} onClick={() => void salvar()}><IconDeviceFloppy className="mr-2" />Salvar rascunho</Button>

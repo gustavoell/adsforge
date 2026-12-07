@@ -5,12 +5,15 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { DataTable, type Column } from "@/components/app/data-table";
 import { Button } from "@/components/ui/button";
-import { noPayment, OWNERSHIP_LABEL, spentByCurrency, STATUS_CONTA } from "@/lib/contas";
+import {
+  FILTROS_AQUECIMENTO, matchesAquecimentoFilter, noPayment, OWNERSHIP_LABEL, spentByCurrency, STATUS_CONTA,
+  type FiltroAquecimento, type StatusOperacionalKind,
+} from "@/lib/contas";
 import { formatMinor } from "@/lib/naming";
 import { cn } from "@/lib/utils";
 import { editarContas, sincronizarTodas } from "./actions";
 import { ContaMenu, CopyId } from "./conta-menu";
-import { DetalhesConta, EditarApelido } from "./conta-modais";
+import { ControleOperacionalModal, DetalhesConta, EditarApelido } from "./conta-modais";
 import { FazerLimpeza, VerificarSetup } from "./ferramentas";
 import { sincronizarConta, verificarSetup } from "./ferramentas-actions";
 import { moedaInteira } from "./gasto";
@@ -22,7 +25,6 @@ import { IconEdit } from "@/components/icons/tabler-campanhas";
 import { IconShieldCheck } from "@/components/icons/tabler-conexoes";
 import { IconFlame, IconMinus, IconTestPipe } from "@/components/icons/tabler-contas";
 import { IconArchive } from "@/components/icons/tabler-perfis-bm";
-import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
 
 export type ContaRow = {
   id: string; fbId: string; name: string; nickname: string | null; bm: string; ownership: "propria" | "cliente" | "indefinida";
@@ -30,6 +32,7 @@ export type ContaRow = {
   paymentState: string | null; archived: boolean; lastSyncAt: string | null;
   spendToday: number | null; spendYesterday: number | null; // já filtrados: null quando a leitura não é de hoje no fuso da conta
   setupStatus: "ok" | "atencao" | "indeterminado" | null; setupCheckedAt: string | null; setupPages: number | null; setupPixels: number | null;
+  testedAt: string | null; testedNote: string | null; warmedAt: string | null; warmedNote: string | null;
 };
 
 // status de conta na Meta, um por código, na ordem do painel de referência (valor gravado pela sincronização → rótulo)
@@ -65,18 +68,46 @@ function SetupBadge({ r }: { r: ContaRow }) {
   return <span className={cn(badge, s.tone, "cursor-help")} title={dica} aria-label={s.label}><s.Icone /> {s.label}</span>;
 }
 
-// Testada/Aquecida: só visual (teste e aquecimento de conta servem para driblar a Meta)
-const SemTeste = () => <span className={cn(badge, MUTED, "cursor-not-allowed")} aria-disabled="true" title={INDISPONIVEL}><IconMinus /> —</span>;
+function StatusOperacionalBadge({ kind, at, note, canWrite, onClick }: {
+  kind: StatusOperacionalKind; at: string | null; note: string | null; canWrite: boolean; onClick: () => void;
+}) {
+  const isTestada = kind === "testada";
+  const Icone = isTestada ? IconTestPipe : IconFlame;
+  const label = at ? (isTestada ? "Testada" : "Aquecida") : (isTestada ? "Não testada" : "Não aquecida");
+  const tone = at
+    ? (isTestada ? "bg-blue-500/10 text-blue-500 border-blue-500/20" : "bg-amber-500/10 text-amber-500 border-amber-500/20")
+    : MUTED;
+  const dica = at
+    ? `${label} em ${new Date(at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}${note ? `\n${note}` : ""}`
+    : (isTestada ? "Conta ainda não marcada como testada" : "Conta ainda não marcada como aquecida");
+  const content = <>{at ? <Icone /> : <IconMinus />} {label}</>;
+  if (!canWrite) {
+    return <span className={cn(badge, tone, "cursor-help")} title={dica} aria-label={label}>{content}</span>;
+  }
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={dica}
+      aria-label={`${label} — editar`}
+      className={cn(badge, tone, "cursor-pointer transition-opacity hover:opacity-80")}
+    >
+      {content}
+    </button>
+  );
+}
 
-export function ContasView({ rows, dono, limpezas }: { rows: ContaRow[]; dono: boolean; limpezas: LimpezaRow[] }) {
+export function ContasView({ rows, dono, canWrite = dono, limpezas }: { rows: ContaRow[]; dono: boolean; canWrite?: boolean; limpezas: LimpezaRow[] }) {
   const router = useRouter();
   const [tab, setTab] = useState("ativas");
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [moeda, setMoeda] = useState("");
+  const [aquecimento, setAquecimento] = useState<FiltroAquecimento>("");
   const [origem, setOrigem] = useState("");
   const [editando, setEditando] = useState<ContaRow | null>(null);
   const [detalhe, setDetalhe] = useState<ContaRow | null>(null);
+  const [operacional, setOperacional] = useState<{ kind: StatusOperacionalKind; contas: ContaRow[] } | null>(null);
   const [sel, setSel] = useState<string[]>([]);
   const [progresso, setProgresso] = useState<{ feitas: number; total: number } | null>(null);
   const [setup, setSetup] = useState<ContaRow | null>(null);
@@ -93,8 +124,9 @@ export function ContasView({ rows, dono, limpezas }: { rows: ContaRow[]; dono: b
     const t = q.trim().toLowerCase();
     return (tab === "arquivadas" ? arquivadas : ativasTab).filter((r) =>
       (!t || `${r.name} ${r.fbId} ${r.nickname ?? ""}`.toLowerCase().includes(t)) &&
-      (!status || r.status === status) && (!moeda || r.currency === moeda) && (!origem || r.ownership === origem));
-  }, [tab, q, status, moeda, origem, ativasTab, arquivadas]);
+      (!status || r.status === status) && (!moeda || r.currency === moeda) &&
+      matchesAquecimentoFilter(r, aquecimento) && (!origem || r.ownership === origem));
+  }, [tab, q, status, moeda, aquecimento, origem, ativasTab, arquivadas]);
   const syncConta = (r: ContaRow) => startSync(async () => {
     setMsg(null);
     const res = await sincronizarConta(r.id);
@@ -126,10 +158,6 @@ export function ContasView({ rows, dono, limpezas }: { rows: ContaRow[]; dono: b
   };
   // botão outline sm da referência (h-8, px-2.5 com ícone, gap-2)
   const outline = "h-8 gap-2 rounded-md px-2.5 text-sm [&_svg]:size-4";
-  // focusableWhenDisabled: sem o atributo disabled o botão recebe o mouse, então a dica e o cursor aparecem (o Base UI continua bloqueando o clique)
-  const desligado = (Icone: typeof IconFlame, cor: string, label: string) => (
-    <Button variant="outline" className={cn(outline, "cursor-not-allowed opacity-50 hover:bg-background dark:hover:bg-input/30")} disabled focusableWhenDisabled title={INDISPONIVEL}><Icone className={cor} /> {label}</Button>
-  );
   const barra = sel.length > 0 && (
     <div className="flex items-center gap-3">
       <div className="flex items-center gap-2">
@@ -139,8 +167,10 @@ export function ContasView({ rows, dono, limpezas }: { rows: ContaRow[]; dono: b
       <div className="flex flex-wrap items-center gap-2">
       <span className="text-sm text-muted-foreground">{sel.length} {sel.length === 1 ? "selecionada" : "selecionadas"}</span>
       <Button variant="outline" className={outline} onClick={() => baixarModeloApelidos(marcadas)}><IconDownload /> Exportar para preencher apelidos</Button>
-      {desligado(IconTestPipe, "text-blue-500", "Testar selecionadas")}
-      {desligado(IconFlame, "text-amber-500", "Aquecer selecionadas")}
+      {canWrite && <>
+        <Button variant="outline" className={outline} disabled={syncing} onClick={() => setOperacional({ kind: "testada", contas: marcadas })}><IconTestPipe className="text-blue-500" /> Testar selecionadas</Button>
+        <Button variant="outline" className={outline} disabled={syncing} onClick={() => setOperacional({ kind: "aquecida", contas: marcadas })}><IconFlame className="text-amber-500" /> Aquecer selecionadas</Button>
+      </>}
       <Button variant="outline" className={outline} disabled={!!progresso} onClick={() => void verificarMarcadas()}>
         <IconShieldCheck className="text-emerald-500" /> {progresso ? `Verificando ${progresso.feitas} de ${progresso.total}` : "Verificar setup das selecionadas"}
       </Button>
@@ -193,8 +223,8 @@ export function ContasView({ rows, dono, limpezas }: { rows: ContaRow[]; dono: b
       id: "status", header: "Status", width: 150, sortable: true, sortValue: (r) => r.status,
       cell: (r) => r.status ? <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CONTA[r.status]?.tone ?? "bg-muted"}`}>• {STATUS_CONTA[r.status]?.label ?? r.status}</span> : "—",
     },
-    { id: "testada", header: <>Testada <SeloIndisponivel /></>, width: 150, label: "Testada", cell: () => <div className="text-center"><SemTeste /></div> },
-    { id: "aquecida", header: <>Aquecida <SeloIndisponivel /></>, width: 150, label: "Aquecida", cell: () => <div className="text-center"><SemTeste /></div> },
+    { id: "testada", header: "Testada", width: 150, sortable: true, sortValue: (r) => r.testedAt, cell: (r) => <div className="text-center"><StatusOperacionalBadge kind="testada" at={r.testedAt} note={r.testedNote} canWrite={canWrite} onClick={() => setOperacional({ kind: "testada", contas: [r] })} /></div> },
+    { id: "aquecida", header: "Aquecida", width: 150, sortable: true, sortValue: (r) => r.warmedAt, cell: (r) => <div className="text-center"><StatusOperacionalBadge kind="aquecida" at={r.warmedAt} note={r.warmedNote} canWrite={canWrite} onClick={() => setOperacional({ kind: "aquecida", contas: [r] })} /></div> },
     { id: "setup", header: "Setup", width: 150, sortable: true, sortValue: (r) => (r.setupCheckedAt ? r.setupStatus : null), cell: (r) => <div className="text-center"><SetupBadge r={r} /></div> },
     { id: "moeda", header: "Moeda", width: 150, sortable: true, sortValue: (r) => r.currency, cell: (r) => r.currency ?? "—" },
     { id: "fuso", header: "Fuso", width: 150, sortable: true, sortValue: (r) => r.fuso, cell: (r) => <span title={r.timezone ?? undefined}>{r.fuso ?? "—"}</span> },
@@ -206,7 +236,7 @@ export function ContasView({ rows, dono, limpezas }: { rows: ContaRow[]; dono: b
     { id: "sync", header: "Última Sync", width: 150, sortable: true, sortValue: (r) => r.lastSyncAt, cell: (r) => quando(r.lastSyncAt) },
     {
       id: "acoes", header: "", width: 150,
-      cell: (r) => <ContaMenu id={r.id} dono={dono} onEdit={() => setEditando(r)} onDetails={() => setDetalhe(r)} onSetup={() => setSetup(r)} onLimpeza={() => setLimpeza(r)} onSync={() => syncConta(r)} />,
+      cell: (r) => <ContaMenu id={r.id} dono={dono} canWrite={canWrite} onEdit={() => setEditando(r)} onDetails={() => setDetalhe(r)} onTestar={() => setOperacional({ kind: "testada", contas: [r] })} onAquecer={() => setOperacional({ kind: "aquecida", contas: [r] })} onSetup={() => setSetup(r)} onLimpeza={() => setLimpeza(r)} onSync={() => syncConta(r)} />,
     },
   ];
 
@@ -290,11 +320,10 @@ export function ContasView({ rows, dono, limpezas }: { rows: ContaRow[]; dono: b
                 <option value="">Todas moedas</option>
                 {moedas.map((m) => <option key={m} value={m}>{m}</option>)}
               </SelectBtn>
-              {/* filtro de aquecimento: só visual */}
-              <label className="relative w-[170px]" title={INDISPONIVEL}>
-                <span className="pointer-events-none absolute left-3 top-1/2 z-[1] -translate-y-1/2"><IconFlame className="size-4 text-amber-500" /></span>
-                <Select aria-label="Aquecimento" value="" disabled title={INDISPONIVEL} className="h-9 w-full rounded-[8px] border border-input bg-secondary pl-9 pr-3 text-[14px]"><option value="">Todas</option></Select>
-              </label>
+              <SelectBtn label="Aquecimento" w="w-[185px]" icon={<IconFlame className="size-4 text-amber-500" />} value={aquecimento} onChange={(v) => setAquecimento(v as FiltroAquecimento)}>
+                <option value="">Todas</option>
+                {FILTROS_AQUECIMENTO.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </SelectBtn>
               <SelectBtn label="Origem" w="w-[176px]" icon={<IconBuildingStore className="size-4" />} value={origem} onChange={setOrigem}>
                 <option value="">Todas as origens</option>
                 {Object.entries(OWNERSHIP_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -309,6 +338,7 @@ export function ContasView({ rows, dono, limpezas }: { rows: ContaRow[]; dono: b
       </section>
       <EditarApelido conta={editando} onClose={() => setEditando(null)} />
       <DetalhesConta conta={detalhe} onClose={() => setDetalhe(null)} />
+      {canWrite && <ControleOperacionalModal state={operacional} onClose={() => setOperacional(null)} onDone={(text) => { setMsg({ ok: true, text }); setSel([]); }} />}
       <VerificarSetup conta={setup} onClose={() => setSetup(null)} />
       {dono && <FazerLimpeza conta={limpeza} onClose={() => setLimpeza(null)} />}
       {dono && <LiberarPermissao ids={permissao} onClose={() => setPermissao(null)} />}

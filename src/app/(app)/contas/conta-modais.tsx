@@ -1,12 +1,17 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
+import { toast } from "sonner";
 import { Modal } from "@/components/app/modal";
+import { Select } from "@/components/app/select";
 import { IconChartBar, IconClick, IconCurrencyDollar, IconExternalLink, IconEye, IconRefresh, IconTargetArrow } from "@/components/icons/tabler";
-import { IconChartHistogram } from "@/components/icons/tabler-contas";
+import { IconShieldCheck } from "@/components/icons/tabler-conexoes";
+import { IconChartHistogram, IconFlame, IconTestPipe } from "@/components/icons/tabler-contas";
 import { Button } from "@/components/ui/button";
+import { MAX_OPERATIONAL_NOTE, type ControlledTestObjective, type StatusOperacionalKind } from "@/lib/contas";
 import { cn } from "@/lib/utils";
-import { editarConta } from "./actions";
+import { atualizarStatusOperacionalContas, editarConta, enfileirarCampanhaTesteContas, verificarERegistrarTesteContas } from "./actions";
 import { metricasConta, volumeConta } from "./ferramentas-actions";
 import type { ContaRow } from "./contas-view";
 import { compacto } from "./gasto";
@@ -122,6 +127,218 @@ export function DetalhesConta({ conta, onClose }: { conta: ContaRow | null; onCl
             </div>
           </div>
         ) : !vol ? pulso("sm:grid-cols-2") : vol.ok ? <Volume v={vol.v} variante="aba" /> : <div role="alert" className={caixa}>Não foi possível carregar o histórico de volume desta conta.</div>)}
+      </div>
+    </Modal>
+  );
+}
+
+type ModoOperacional = "registro" | "verificar" | "campanha";
+
+export function ControleOperacionalModal({ state, onClose, onDone }: {
+  state: { kind: StatusOperacionalKind; contas: ContaRow[] } | null;
+  onClose: () => void;
+  onDone: (msg: string) => void;
+}) {
+  const router = useRouter();
+  const [busy, start] = useTransition();
+  const [modo, setModo] = useState<ModoOperacional>("registro");
+  const [active, setActive] = useState(true);
+  const [note, setNote] = useState("");
+  const [campaignName, setCampaignName] = useState("");
+  const [objective, setObjective] = useState<ControlledTestObjective>("OUTCOME_TRAFFIC");
+  const [error, setError] = useState<string | null>(null);
+
+  const key = state ? `${state.kind}:${state.contas.map((c) => c.id).join(",")}` : "";
+  const [prevKey, setPrevKey] = useState("");
+  if (key !== prevKey) {
+    setPrevKey(key);
+    if (state) {
+      const unica = state.contas.length === 1 ? state.contas[0] : null;
+      const atualAt = unica ? (state.kind === "testada" ? unica.testedAt : unica.warmedAt) : null;
+      const atualNote = unica ? (state.kind === "testada" ? unica.testedNote : unica.warmedNote) : null;
+      setModo("registro");
+      setActive(!atualAt || !!atualNote || state.contas.length > 1);
+      setNote(atualNote ?? "");
+      setCampaignName("");
+      setObjective("OUTCOME_TRAFFIC");
+      setError(null);
+    }
+  }
+
+  const fechar = () => {
+    setError(null);
+    onClose();
+  };
+
+  if (!state) return null;
+  const { kind, contas } = state;
+  const ids = contas.map((c) => c.id);
+  const unica = contas.length === 1 ? contas[0] : null;
+  const tituloKind = kind === "testada" ? "Testada" : "Aquecida";
+  const Icone = kind === "testada" ? IconTestPipe : IconFlame;
+  const atualAt = unica ? (kind === "testada" ? unica.testedAt : unica.warmedAt) : null;
+  const atualNote = unica ? (kind === "testada" ? unica.testedNote : unica.warmedNote) : null;
+
+  const modos: { id: ModoOperacional; label: string }[] = [
+    { id: "registro", label: "Registrar status" },
+    ...(kind === "testada" ? [{ id: "verificar" as const, label: "Verificar e testar" }] : []),
+    { id: "campanha", label: "Campanha PAUSED" },
+  ];
+
+  const finishLabel = modo === "registro"
+    ? (active ? `Marcar como ${tituloKind.toLowerCase()}` : `Desmarcar ${tituloKind.toLowerCase()}`)
+    : modo === "verificar" ? "Verificar na Meta" : "Enfileirar em PAUSED";
+
+  const executar = () => start(async () => {
+    setError(null);
+    if (modo === "registro") {
+      const r = await atualizarStatusOperacionalContas({ ids, kind, active, note });
+      if (!r.ok) return setError(r.error);
+      onDone(r.msg);
+      router.refresh();
+      fechar();
+      return;
+    }
+    if (modo === "verificar") {
+      const r = await verificarERegistrarTesteContas({ ids, note });
+      if (!r.ok) return setError(r.error);
+      onDone(r.msg);
+      router.refresh();
+      fechar();
+      return;
+    }
+    const r = await enfileirarCampanhaTesteContas({ ids, kind, campaignName, objective, activateOnPublish: false });
+    if (!r.ok) return setError(r.error);
+    toast.success(r.msg, { action: { label: "Abrir na Fila", onClick: () => router.push(`/fila?job=${r.jobId}`) } });
+    onDone(r.msg);
+    router.refresh();
+    fechar();
+  });
+
+  return (
+    <Modal
+      open={!!state}
+      onClose={fechar}
+      bare
+      className="max-w-lg"
+      busy={busy}
+      error={error}
+      finishLabel={finishLabel}
+      onFinish={executar}
+      title={<><Icone className={cn("size-5", kind === "testada" ? "text-blue-500" : "text-amber-500")} /> Controle: {tituloKind}</>}
+    >
+      <div className="space-y-4 text-sm">
+        <p className="text-muted-foreground">
+          {unica ? (unica.nickname || unica.name) : `${contas.length} contas selecionadas`}
+        </p>
+
+        {unica && atualAt && (
+          <div className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs">
+            <span className="font-medium">Registro atual:</span>{" "}
+            {tituloKind} em {new Date(atualAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}
+            {atualNote && <p className="mt-1 text-muted-foreground">{atualNote}</p>}
+          </div>
+        )}
+
+        <div role="tablist" className="grid h-9 w-full rounded-lg bg-muted p-[3px]" style={{ gridTemplateColumns: `repeat(${modos.length}, minmax(0, 1fr))` }}>
+          {modos.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="tab"
+              aria-selected={modo === m.id}
+              onClick={() => { setModo(m.id); setError(null); }}
+              className={cn("inline-flex items-center justify-center rounded-md px-2 text-xs font-medium transition-colors sm:text-sm", modo === m.id ? "bg-background text-foreground shadow-sm dark:bg-input/30" : "text-muted-foreground hover:text-foreground")}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+
+        {modo === "registro" && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                aria-pressed={active}
+                onClick={() => setActive(true)}
+                className={cn("rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors", active ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-muted/40")}
+              >
+                Marcar como {tituloKind.toLowerCase()}
+              </button>
+              <button
+                type="button"
+                aria-pressed={!active}
+                onClick={() => setActive(false)}
+                className={cn("rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors", !active ? "border-destructive/60 bg-destructive/10 text-foreground" : "border-border text-muted-foreground hover:bg-muted/40")}
+              >
+                Desmarcar registro
+              </button>
+            </div>
+            {active && (
+              <label className="block space-y-1.5">
+                <span className="text-xs font-medium">Nota operacional (opcional)</span>
+                <textarea
+                  data-autofocus
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  maxLength={MAX_OPERATIONAL_NOTE}
+                  rows={3}
+                  placeholder={kind === "testada" ? "Ex.: Setup validado, cartão ativo e pixel conferido" : "Ex.: Campanha inicial em revisão/aquecimento legítimo"}
+                  className="w-full resize-none rounded-lg border border-input bg-secondary px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40"
+                />
+                <span className="block text-right text-[11px] tabular-nums text-muted-foreground">{note.length}/{MAX_OPERATIONAL_NOTE}</span>
+              </label>
+            )}
+          </div>
+        )}
+
+        {modo === "verificar" && (
+          <div className="space-y-3">
+            <div className="flex items-start gap-2.5 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs text-muted-foreground">
+              <IconShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-500" />
+              <p>Consulta status da conta, forma de pagamento, pixels e páginas na Meta. Contas aprovadas recebem o registro de <strong>Testada</strong> automaticamente.</p>
+            </div>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium">Nota operacional (opcional)</span>
+              <input
+                data-autofocus
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                maxLength={MAX_OPERATIONAL_NOTE}
+                placeholder="Setup verificado e aprovado na Meta"
+                className="h-9 w-full rounded-lg border border-input bg-secondary px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40"
+              />
+            </label>
+          </div>
+        )}
+
+        {modo === "campanha" && (
+          <div className="space-y-3">
+            <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-muted-foreground">
+              Cria uma campanha técnica por conta <strong>sempre pausada (PAUSED)</strong> e marcada como <strong>Teste/Aquecimento</strong> na Fila de Processamento. Nunca publica ativa nem gera gasto automático.
+            </div>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium">Nome da campanha (opcional)</span>
+              <input
+                data-autofocus
+                value={campaignName}
+                onChange={(e) => setCampaignName(e.target.value)}
+                maxLength={120}
+                placeholder={kind === "testada" ? "[TESTE] Validação técnica" : "[AQUECIMENTO] Validação técnica"}
+                className="h-9 w-full rounded-lg border border-input bg-secondary px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40"
+              />
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium">Objetivo da campanha</span>
+              <Select value={objective} onChange={(e) => setObjective(e.target.value as ControlledTestObjective)} className="h-9 w-full rounded-lg border border-input bg-secondary px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40">
+                <option value="OUTCOME_TRAFFIC">Tráfego (OUTCOME_TRAFFIC)</option>
+                <option value="OUTCOME_AWARENESS">Reconhecimento (OUTCOME_AWARENESS)</option>
+                <option value="OUTCOME_ENGAGEMENT">Engajamento (OUTCOME_ENGAGEMENT)</option>
+              </Select>
+            </label>
+          </div>
+        )}
       </div>
     </Modal>
   );

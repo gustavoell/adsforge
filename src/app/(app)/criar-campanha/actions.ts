@@ -100,21 +100,22 @@ async function aplicarProtecao(
 // ---------- rascunho ----------
 const draftSchema = z.record(z.string(), z.unknown()).refine((d) => JSON.stringify(d).length < 500_000, "Rascunho grande demais");
 
-export async function saveDraft(config: Partial<BulkConfig>, jobId?: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+export async function saveDraft(config: Partial<BulkConfig>, jobId?: string, opts?: { isWarmupTest?: boolean }): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const me = await getWriter();
   if (!me) return { ok: false, error: SEM_PERMISSAO };
   const p = draftSchema.safeParse(config);
   if (!p.success) return { ok: false, error: "Dados do rascunho inválidos." };
   const sb = await createClient();
   const name = `Lote ${new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}`;
+  const warmupPatch = opts?.isWarmupTest !== undefined ? { is_warmup_test: opts.isWarmupTest } : {};
   let id = jobId;
   let error: string | null = null;
   if (jobId) {
     // só rascunho; o RLS limita a criador ou dono
-    const { data, error: e } = await sb.from("bulk_jobs").update({ config: p.data }).eq("id", jobId).eq("status", "draft").is("deleted_at", null).select("id");
+    const { data, error: e } = await sb.from("bulk_jobs").update({ config: p.data, ...warmupPatch }).eq("id", jobId).eq("status", "draft").is("deleted_at", null).select("id");
     if (e || !data?.length) error = "Não foi possível atualizar o rascunho.";
   } else {
-    const { data, error: e } = await sb.from("bulk_jobs").insert({ name, config: p.data, status: "draft", created_by: me.userId }).select("id").single();
+    const { data, error: e } = await sb.from("bulk_jobs").insert({ name, config: p.data, status: "draft", created_by: me.userId, ...warmupPatch }).select("id").single();
     if (e || !data) error = "Não foi possível salvar o rascunho.";
     else id = data.id;
   }
@@ -162,7 +163,7 @@ export async function previewJob(config: Partial<BulkConfig>): Promise<Preview> 
 }
 
 // ---------- publicar ----------
-export async function publishJob(jobId: string, confirm: { activateOnPublish: boolean; confirmActivate?: boolean }): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function publishJob(jobId: string, confirm: { activateOnPublish: boolean; confirmActivate?: boolean; isWarmupTest?: boolean }): Promise<{ ok: true } | { ok: false; error: string }> {
   const me = await getWriter();
   if (!me) return { ok: false, error: SEM_PERMISSAO };
   const fail = async (error: string, detail?: unknown) => {
@@ -227,7 +228,8 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
       const nome = rows.campaign[0]?.name;
       // o schema tira o _ui (estado do formulário); sem ele o "Reutilizar configuração" abriria o Público no padrão
       const _ui = (job.config as { _ui?: unknown } | null)?._ui;
-      const { data } = await sb.from("bulk_jobs").update({ config: { ...config, ...(_ui ? { _ui } : {}) }, status: "queued", total, ...(nome ? { name: nome } : {}) }).eq("id", id).eq("status", "publishing").select("id");
+      const warmupPatch = confirm.isWarmupTest !== undefined ? { is_warmup_test: confirm.isWarmupTest } : {};
+      const { data } = await sb.from("bulk_jobs").update({ config: { ...config, ...(_ui ? { _ui } : {}) }, status: "queued", total, ...(nome ? { name: nome } : {}), ...warmupPatch }).eq("id", id).eq("status", "publishing").select("id");
       return !!data?.length;
     },
     revert: async (id) => void (await sb.from("bulk_jobs").update({ status: "draft" }).eq("id", id).eq("status", "publishing")),
