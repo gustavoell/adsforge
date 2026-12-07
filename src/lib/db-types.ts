@@ -116,6 +116,23 @@ export type Page = {
   ig_username: string | null;
   can_advertise: boolean;
   category: string | null; // migração 0020
+  blacklisted?: boolean; // migração 0026
+  blacklisted_at?: string | null; // migração 0026
+};
+
+export type PagePool = {
+  id: string;
+  name: string;
+  description: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PagePoolItem = {
+  pool_id: string;
+  page_id: string;
+  position: number;
 };
 
 export type Pixel = { id: string; ad_account_id: string; fb_pixel_id: string; name: string };

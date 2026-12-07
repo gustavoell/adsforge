@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { LEAD_CTAS } from "@/lib/bulk/schema";
 import { leadForm, urlIssue } from "@/lib/bulk/wizard";
+import { filterActivePoolPages, findBlacklistedDraftPages, type PoolDistributionMode } from "@/lib/paginas-pools";
 import { PROTECTION_PARAM, urlMatchesAllowedDomains } from "@/lib/protecao";
 import { gerarTextosIA, listarFormularios } from "../actions";
 import { ListaBusca } from "./lista-busca";
@@ -19,7 +20,7 @@ import { cn } from "@/lib/utils";
 import type { Draft, ProtectionOpt, StepProps } from "../types";
 import { NomenclaturaModal, previewVars } from "./nomenclatura";
 import { salvarPresetTexto } from "./preset-actions";
-import { Facebook, InstagramPicker, PaginaPicker } from "./pagina-picker";
+import { Facebook, InstagramPicker, PaginaPicker, PoolPicker } from "./pagina-picker";
 import { Caixa } from "./publico-ui";
 import { area, CampoModelo, field, Field, GerarButton, InfoTip, Switch } from "./ui";
 import { Select } from "@/components/app/select";
@@ -150,6 +151,7 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
   const setVarsOpen = (v: boolean) => { variaveisAberta = v; setVarsOpenState(v); };
   const [urlTocada, setUrlTocada] = useState(false);
   const [nom, setNom] = useState({ id: 0, open: false });
+  const [modoPagina, setModoPagina] = useState<Record<string, "page" | "pool">>({});
   // linhas das variações como estão na tela (com as vazias): voltam iguais ao desligar e religar
   const [linhas, setLinhas] = useState<Linhas>(volta?.linhas ?? {});
   const lista = (k: Campo) => ({ rows: linhas[k] ?? (t[k].length ? t[k] : [""]), onChange: (rows: string[]) => { setLinhas((l) => ({ ...l, [k]: rows })); setT({ [k]: rows.filter((s) => s.trim()) }); } });
@@ -208,10 +210,35 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
             <Titulo icon={<Facebook className="size-4 text-[oklch(0.546_0.245_262.881)]" />}>Páginas e Distribuição</Titulo>
           </div>
           <div className="space-y-2 px-4 pb-4 pt-2">
+            {(() => {
+              const conns = new Map(lk.accounts.map((x) => [x.id, x.connectionId]));
+              const hits = findBlacklistedDraftPages(accounts, lk.blacklistedPages, conns);
+              if (!hits.length) return null;
+              return (
+                <div role="alert" className="flex items-start gap-2 rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                  <span>
+                    {hits.length === 1
+                      ? `A página "${hits[0].name}" deste rascunho está na Blacklist e não pode ser usada.`
+                      : `${hits.length} páginas deste rascunho estão na Blacklist (${hits.map((h) => h.name).join(", ")}) e precisam ser substituídas.`}
+                  </span>
+                </div>
+              );
+            })()}
             {accounts.length > 0 && (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[14px] font-medium">Páginas por Conta *</span>
-                <span className="text-xs text-muted-foreground">{accounts.filter((a) => a.pageId).length}/{accounts.length} configurados</span>
+                <span className="text-xs text-muted-foreground">
+                  {accounts.filter((a) => {
+                    const info = lk.accounts.find((x) => x.id === a.adAccountId);
+                    if (a.pagePoolId) {
+                      const pl = lk.pagePools.find((x) => x.id === a.pagePoolId);
+                      return !!pl && filterActivePoolPages(pl.items, { connectionId: info?.connectionId, requireCanAdvertise: true }).length > 0;
+                    }
+                    const bl = a.pageId && lk.blacklistedPages.some((p) => p.fbPageId === a.pageId && (!info?.connectionId || p.connectionId === info.connectionId));
+                    return !!a.pageId && !bl;
+                  }).length}/{accounts.length} configurados
+                </span>
               </div>
             )}
             {accounts.length === 0 && <p className="text-[14px] text-muted-foreground">Nenhuma conta selecionada.</p>}
@@ -219,28 +246,120 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
               {accounts.map((a) => {
                 const info = lk.accounts.find((x) => x.id === a.adAccountId);
                 const pages = lk.pages.filter((p) => p.connectionId === info?.connectionId);
-                const semPagina = !!tentou && !a.pageId;
+                const modo = modoPagina[a.adAccountId] ?? (a.pagePoolId ? "pool" : "page");
+                const blacklistedMatch = a.pageId
+                  ? lk.blacklistedPages.find((p) => p.fbPageId === a.pageId && (!info?.connectionId || p.connectionId === info.connectionId))
+                  : undefined;
+                const selectedPool = a.pagePoolId ? lk.pagePools.find((pl) => pl.id === a.pagePoolId) : undefined;
+                const activePoolPages = selectedPool
+                  ? filterActivePoolPages(selectedPool.items, { connectionId: info?.connectionId, requireCanAdvertise: true })
+                  : [];
+                const poolInvalido = modo === "pool" && (!a.pagePoolId || !selectedPool || activePoolPages.length === 0 || form);
+                const completo = modo === "pool" ? !poolInvalido : (!!a.pageId && !blacklistedMatch);
+                const semPagina = !!tentou && !completo;
                 return (
-                  <li key={a.adAccountId} className={cn("flex flex-col gap-2 rounded-[8px] border px-3 py-2.5", a.pageId ? "border-emerald-400/30 bg-emerald-400/5" : "border-border")}>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0"><span className="block truncate text-[14px] font-medium">{info?.name ?? a.adAccountId}</span><span className="block text-[10px] text-muted-foreground">ID {info?.fbId?.replace(/^act_/, "") ?? a.adAccountId}</span></div>
-                      {a.pageId && <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-medium text-emerald-400">Completo</span>}
+                  <li key={a.adAccountId} className={cn("flex flex-col gap-2 rounded-[8px] border px-3 py-2.5", completo ? "border-emerald-400/30 bg-emerald-400/5" : "border-border")}>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="block truncate text-[14px] font-medium">{info?.name ?? a.adAccountId}</span>
+                        <span className="block text-[10px] text-muted-foreground">ID {info?.fbId?.replace(/^act_/, "") ?? a.adAccountId}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="inline-flex rounded-[8px] border border-border bg-background/60 p-0.5 text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setModoPagina((m) => ({ ...m, [a.adAccountId]: "page" }));
+                              if (a.pagePoolId) patchAcc(a.adAccountId, { pagePoolId: undefined, pageDistribution: undefined });
+                            }}
+                            className={cn("rounded-[6px] px-2 py-1 font-medium transition-colors", modo === "page" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+                          >
+                            Página única
+                          </button>
+                          <button
+                            type="button"
+                            disabled={form || !lk.pagePools.length}
+                            title={form ? "Formulário instantâneo exige página única" : !lk.pagePools.length ? "Crie pools em Páginas para usar aqui" : undefined}
+                            onClick={() => {
+                              setModoPagina((m) => ({ ...m, [a.adAccountId]: "pool" }));
+                              patchAcc(a.adAccountId, { pageId: "", pageDistribution: a.pageDistribution ?? "ad", instagramId: undefined, leadFormId: undefined });
+                            }}
+                            className={cn("rounded-[6px] px-2 py-1 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50", modo === "pool" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+                          >
+                            Pool de Páginas
+                          </button>
+                        </div>
+                        {completo && <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-medium text-emerald-400">Completo</span>}
+                      </div>
                     </div>
-                    <div className="space-y-1">
-                      {/* sem escolha de Instagram a Meta já usa o da página: escolher a página não mexe nele */}
-                      {/* o formulário é da página: trocar a página apaga o escolhido */}
-                      <PaginaPicker pages={pages} value={a.pageId} invalid={semPagina} onPick={(p) => patchAcc(a.adAccountId, { pageId: p.fbPageId, ...(p.fbPageId !== a.pageId ? { leadFormId: undefined } : {}) })} />
-                      {semPagina && <p className="text-xs text-[rgb(234,81,83)]">Selecione uma página do Facebook</p>}
-                    </div>
-                    {form && <FormularioPicker accountId={a.adAccountId} pageId={a.pageId} value={a.leadFormId} invalid={!!tentou && !a.leadFormId} onChange={(leadFormId) => patchAcc(a.adAccountId, { leadFormId })} />}
-                    <div className="space-y-1.5">
-                      <span className="flex items-center gap-1.5 text-xs font-medium">
-                        Perfis do Instagram<span className="text-[10px] font-normal text-muted-foreground">Opcional</span>
-                        <InfoTip text="Opcional. Sem seleção, a Meta usa o perfil do Instagram conectado à página do anúncio. Com mais de um perfil, os anúncios alternam entre eles." label="Perfis do Instagram" />
-                        <span className="inline-flex h-3.5 items-center gap-1 rounded-full bg-[#4ade80]/20 px-1.5 text-[9px] font-bold tracking-wider text-[#4ade80]"><Tb i="frasco" className="mr-0.5 size-3" />BETA</span>
-                      </span>
-                      <InstagramPicker pages={pages} value={a.instagramId} onChange={(instagramId) => patchAcc(a.adAccountId, { instagramId })} />
-                    </div>
+
+                    {modo === "page" ? (
+                      <>
+                        <div className="space-y-1">
+                          {/* sem escolha de Instagram a Meta já usa o da página: escolher a página não mexe nele */}
+                          {/* o formulário é da página: trocar a página apaga o escolhido */}
+                          <PaginaPicker
+                            pages={pages}
+                            value={a.pageId ?? ""}
+                            invalid={semPagina || !!blacklistedMatch}
+                            blacklistedName={blacklistedMatch?.name}
+                            onPick={(p) => patchAcc(a.adAccountId, { pageId: p.fbPageId, pagePoolId: undefined, pageDistribution: undefined, ...(p.fbPageId !== a.pageId ? { leadFormId: undefined } : {}) })}
+                          />
+                          {blacklistedMatch && (
+                            <p className="text-xs text-amber-400">
+                              A página &ldquo;{blacklistedMatch.name}&rdquo; está na Blacklist. Escolha outra página ou um Pool.
+                            </p>
+                          )}
+                          {semPagina && !blacklistedMatch && <p className="text-xs text-[rgb(234,81,83)]">Selecione uma página do Facebook</p>}
+                        </div>
+                        {form && <FormularioPicker accountId={a.adAccountId} pageId={a.pageId ?? ""} value={a.leadFormId} invalid={!!tentou && !a.leadFormId} onChange={(leadFormId) => patchAcc(a.adAccountId, { leadFormId })} />}
+                        <div className="space-y-1.5">
+                          <span className="flex items-center gap-1.5 text-xs font-medium">
+                            Perfis do Instagram<span className="text-[10px] font-normal text-muted-foreground">Opcional</span>
+                            <InfoTip text="Opcional. Sem seleção, a Meta usa o perfil do Instagram conectado à página do anúncio. Com mais de um perfil, os anúncios alternam entre eles." label="Perfis do Instagram" />
+                            <span className="inline-flex h-3.5 items-center gap-1 rounded-full bg-[#4ade80]/20 px-1.5 text-[9px] font-bold tracking-wider text-[#4ade80]"><Tb i="frasco" className="mr-0.5 size-3" />BETA</span>
+                          </span>
+                          <InstagramPicker pages={pages} value={a.instagramId} onChange={(instagramId) => patchAcc(a.adAccountId, { instagramId })} />
+                        </div>
+                      </>
+                    ) : (
+                      <div className="space-y-2">
+                        <PoolPicker
+                          pools={lk.pagePools}
+                          connectionId={info?.connectionId}
+                          value={a.pagePoolId ?? ""}
+                          invalid={semPagina}
+                          onPick={(pagePoolId) => patchAcc(a.adAccountId, { pageId: "", pagePoolId, pageDistribution: a.pageDistribution ?? "ad", instagramId: undefined, leadFormId: undefined })}
+                        />
+                        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                          <Select
+                            aria-label={`Distribuição do pool ${info?.name ?? a.adAccountId}`}
+                            className={`${field} h-8 text-xs`}
+                            value={a.pageDistribution ?? "ad"}
+                            onChange={(e) => patchAcc(a.adAccountId, { pageDistribution: e.target.value as PoolDistributionMode })}
+                          >
+                            <option value="ad">Rodízio por anúncio (alterna a cada anúncio)</option>
+                            <option value="adset">Rodízio por conjunto (1 página por conjunto)</option>
+                          </Select>
+                          {selectedPool && (
+                            <span className="text-xs text-muted-foreground">
+                              {activePoolPages.length} {activePoolPages.length === 1 ? "página ativa" : "páginas ativas"} no rodízio
+                            </span>
+                          )}
+                        </div>
+                        {a.pagePoolId && selectedPool && activePoolPages.length === 0 && (
+                          <p className="text-xs text-[rgb(234,81,83)]">
+                            Este pool não possui páginas ativas (fora da blacklist e aptas) nesta conexão.
+                          </p>
+                        )}
+                        {a.pagePoolId && !selectedPool && (
+                          <p className="text-xs text-[rgb(234,81,83)]">O pool selecionado neste rascunho não existe mais.</p>
+                        )}
+                        {semPagina && !a.pagePoolId && (
+                          <p className="text-xs text-[rgb(234,81,83)]">Selecione um Pool de Páginas</p>
+                        )}
+                      </div>
+                    )}
                   </li>
                 );
               })}

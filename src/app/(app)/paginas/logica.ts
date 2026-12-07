@@ -1,15 +1,14 @@
 // lógica pura da tela Páginas (testada em tests/paginas.test.ts)
 import type { SortDir } from "@/lib/table";
 
-// opções do filtro de Status na ordem da referência. O AdsForge só guarda can_advertise:
-// "Sem permissão de anunciante" filtra por ele; as outras dependem de saúde e bloqueio por conta, que o sync ainda não traz.
-// "Blacklist" é só visual (indisponível): a opção aparece desligada e nunca é escolhida
+// opções do filtro de Status na ordem da referência. O AdsForge guarda can_advertise e blacklisted:
+// "Blacklist" filtra por blacklisted e "Sem permissão de anunciante" por can_advertise; as outras dependem de saúde por conta, que o sync ainda não traz.
 export const STATUS_OPCOES: readonly { value: string; label: string; dot: string; indisponivel?: true }[] = [
   { value: "ok", label: "Sem problemas conhecidos", dot: "bg-emerald-500" },
   { value: "alguns", label: "Alguns problemas", dot: "bg-amber-500" },
   { value: "risco", label: "Em risco", dot: "bg-orange-500" },
   { value: "suspensa", label: "Suspensas", dot: "bg-red-500" },
-  { value: "blacklist", label: "Blacklist", dot: "bg-red-900", indisponivel: true },
+  { value: "blacklist", label: "Blacklist", dot: "bg-red-900" },
   { value: "restrita", label: "Restritas pela Meta", dot: "bg-red-500" },
   { value: "sem_permissao", label: "Sem permissão de anunciante", dot: "bg-amber-500" },
   { value: "fora_lista", label: "Fora da lista da conta", dot: "bg-orange-500" },
@@ -18,8 +17,9 @@ export const STATUS_OPCOES: readonly { value: string; label: string; dot: string
   { value: "derrubada", label: "Derrubadas pela Meta", dot: "bg-red-500" },
 ];
 
-export function casaStatus(filtro: string, canAdvertise: boolean): boolean {
+export function casaStatus(filtro: string, canAdvertise: boolean, blacklisted = false): boolean {
   if (!filtro) return true;
+  if (filtro === "blacklist") return blacklisted;
   if (filtro === "sem_permissao") return !canAdvertise;
   return false; // shortcut: sem dado de saúde/bloqueio por conta, nenhuma página casa; trocar quando o sync guardar isso
 }

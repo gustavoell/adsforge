@@ -1,5 +1,6 @@
 import { dateParts, renderName, type NameVars } from "@/lib/naming";
 import { toMinorUnits } from "@/lib/meta/money";
+import { filterActivePoolPages, pickPoolPage, sortPoolPages } from "@/lib/paginas-pools";
 import { appendProtectionTag } from "@/lib/protecao";
 import { wallToIso } from "@/lib/tz";
 import { CATALOGO, ENGAGEMENT_DESTINO, planShape, POSICAO_VAZIA, targetsEU, type BulkConfig } from "./schema";
@@ -15,6 +16,16 @@ export type PlannedItem = {
   payload: Record<string, unknown>;
 };
 
+export type ExpandPoolPage = {
+  fbPageId: string;
+  name: string;
+  blacklisted?: boolean;
+  canAdvertise?: boolean;
+  connectionId?: string;
+  position?: number;
+  igId?: string | null;
+};
+
 export type ExpandCtx = {
   accountNames: Record<string, string>;
   accountCurrencies: Record<string, string>;
@@ -27,6 +38,10 @@ export type ExpandCtx = {
   accountFbIds?: Record<string, string>; // {conta_id}: últimos 6 dígitos
   jobId?: string; // {lote}: 8 primeiros caracteres; na prévia (sem job) vira "lote"
   pageNames?: Record<string, string>; // {pagina} e {{pagina}}: nome da página (chave = id da página no Facebook); sem isto fica ""
+  accountConnections?: Record<string, string | null>; // connection_id de cada conta (filtra páginas compatíveis de um pool)
+  pagePools?: Record<string, ExpandPoolPage[]>; // páginas do pool (chave = poolId)
+  pagePoolNames?: Record<string, string>; // nomes dos pools para mensagens de erro
+  blacklistedPages?: { fbPageId: string; name?: string; connectionId?: string | null }[]; // páginas em blacklist para recusa explícita
 };
 
 const SINGLE_TZ = "America/Sao_Paulo";
@@ -107,6 +122,31 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
     const conta = ctx.accountRealNames?.[id] ?? ctx.accountNames[id] ?? id;
     const apelido = ctx.accountNicknames?.[id] ?? conta;
     const contaId = (ctx.accountFbIds?.[id] ?? id).replace(/\D/g, "").slice(-6);
+    const accConnId = ctx.accountConnections?.[id];
+    let poolPages: ExpandPoolPage[] = [];
+    if (acc.pagePoolId) {
+      const rawPool = ctx.pagePools?.[acc.pagePoolId];
+      const poolLabel = ctx.pagePoolNames?.[acc.pagePoolId] ?? acc.pagePoolId;
+      if (!rawPool) throw new Error(`Pool de páginas "${poolLabel}" não encontrado para a conta ${conta}.`);
+      poolPages = filterActivePoolPages(sortPoolPages(rawPool), {
+        connectionId: accConnId ?? undefined,
+        requireCanAdvertise: true,
+      });
+      if (!poolPages.length) {
+        throw new Error(`Pool de páginas "${poolLabel}" não possui páginas ativas disponíveis para a conta ${conta}.`);
+      }
+    } else if (acc.pageId && ctx.blacklistedPages?.length) {
+      const bl = ctx.blacklistedPages.find(
+        (p) => p.fbPageId === acc.pageId && (!accConnId || !p.connectionId || p.connectionId === accConnId),
+      );
+      if (bl) {
+        throw new Error(`A página "${bl.name ?? acc.pageId}" selecionada na conta ${conta} está na blacklist.`);
+      }
+    }
+    const defaultPageId = acc.pageId ?? poolPages[0]?.fbPageId ?? "";
+    const defaultPageName = (acc.pageId ? ctx.pageNames?.[acc.pageId] : poolPages[0]?.name) ?? "";
+    let adsetPoolIdx = 0;
+    let adPoolIdx = 0;
     if (sch?.tz === "account" && (sch.start || sch.end) && !ctx.accountTimezones[id]) warnings.push(`${conta}: sem fuso cadastrado, usando ${tzMembro}.`);
     const taxa = taxaFx(config.fx, currency);
     const money = (v: number) => toMinorUnits(v * taxa, currency); // toMinorUnits arredonda à unidade menor (centavo)
@@ -126,11 +166,16 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
       ...(config.bidStrategy === "LOWEST_COST_WITH_MIN_ROAS" && config.roasGoal ? { bid_constraints: { roas_average_floor: Math.round(config.roasGoal * 10000) } } : {}),
     });
 
-    const push = (level: PlannedItem["level"], template: string, v: Pick<NameVars, "campanha_n" | "conjunto_n" | "anuncio_n" | "criativo" | "criativos">, rest: Omit<PlannedItem, "level" | "name" | "adAccountId">) => {
+    const push = (
+      level: PlannedItem["level"],
+      template: string,
+      v: Pick<NameVars, "campanha_n" | "conjunto_n" | "anuncio_n" | "criativo" | "criativos"> & { pagina?: string },
+      rest: Omit<PlannedItem, "level" | "name" | "adAccountId">,
+    ) => {
       counters[level]++;
       const { name, truncated } = renderName(template, {
         ...v, conta, apelido, conta_id: contaId, data, agora: ctx.now, n: counters[level], objetivo: config.objective, pais, paises: countriesAll,
-        orcamento: mode, estrutura, seq_global: ++seqGlobal[level], pixel: acc.pixelId ?? "", lote, pagina: ctx.pageNames?.[acc.pageId] ?? "", timeZone: config.fusoMembro ?? ctx.accountTimezones[id],
+        orcamento: mode, estrutura, seq_global: ++seqGlobal[level], pixel: acc.pixelId ?? "", lote, pagina: v.pagina ?? defaultPageName, timeZone: config.fusoMembro ?? ctx.accountTimezones[id],
         seqStart: config.naming.seqStart, custom: config.naming.custom,
       });
       if (truncated) warnings.push(`Nome truncado em 400 bytes (${level === "ad" ? "anúncio" : level === "adset" ? "conjunto" : "campanha"} ${rest.key}, conta ${conta}).`);
@@ -153,6 +198,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
       if (ex) items[items.length - 1].name = ex.name; // nome real da campanha, sem template
       camp.adsets.forEach((set, si) => {
         const skey = `${ckey}:s${si + 1}`;
+        const currentAdsetIdx = adsetPoolIdx++;
         const creative = set.creative ?? camp.creative;
         const targeting: Record<string, unknown> = semMessengerVelho(stripGeoCountry(structuredClone(config.targeting)));
         for (const [key, ids] of [["custom_audiences", acc.customAudienceIds], ["excluded_custom_audiences", acc.excludedAudienceIds]] as const) {
@@ -177,24 +223,34 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
         const cj = String(si + 1).padStart(2, "0");
         const semUrl = (config.objective === "OUTCOME_LEADS" && !!config.leadForm) || config.objective === "OUTCOME_APP_PROMOTION";
         set.ads.forEach((cid, ai) => {
+          const currentAdIdx = adPoolIdx++;
+          const picked = acc.pagePoolId
+            ? pickPoolPage(poolPages, {
+                mode: acc.pageDistribution ?? "ad",
+                adsetIndex: currentAdsetIdx,
+                adIndex: currentAdIdx,
+              })
+            : null;
+          const adPageId = picked ? picked.fbPageId : defaultPageId;
+          const adPageName = picked ? picked.name : (ctx.pageNames?.[adPageId] ?? defaultPageName);
           let tags: string | undefined;
           if (config.urlTags) {
             const h = (agora ??= dateParts(ctx.now, ctx.accountTimezones[id] ?? tzMembro));
             tags = urlVars(config.urlTags, {
               conta_nome: conta, conta_apelido: apelido, conta_id: contaId, criativo: cname(cid), criativos: `[${cname(cid)}]`, budget: mode,
-              pixel: acc.pixelId ?? "", estrutura, objetivo: config.objective, pagina: ctx.pageNames?.[acc.pageId] ?? "", catalogo_nome: config.catalog?.name ?? "", conjunto_de_produtos: config.catalog?.productSetName ?? "",
+              pixel: acc.pixelId ?? "", estrutura, objetivo: config.objective, pagina: adPageName, catalogo_nome: config.catalog?.name ?? "", conjunto_de_produtos: config.catalog?.productSetName ?? "",
               fila: lote, index: cj, conjunto: cj, adset: cj, sequencial: ai + 1, ano: h.AAAA, mes: h.MM, dia: h.DD, hora: h.HH, minuto: h.mm,
             });
           }
           if (config.protection?.antiSpy && !semUrl) {
             tags = appendProtectionTag(tags, config.protection.tokenPrefix) || undefined;
           }
-          push("ad", config.naming.ad.trim() || "{criativo}", { campanha_n: ci + 1, conjunto_n: si + 1, anuncio_n: ai + 1, criativo: cname(cid), criativos: `[${cname(cid)}]` }, {
+          push("ad", config.naming.ad.trim() || "{criativo}", { campanha_n: ci + 1, conjunto_n: si + 1, anuncio_n: ai + 1, criativo: cname(cid), criativos: `[${cname(cid)}]`, pagina: adPageName }, {
             key: `${skey}:a${ai + 1}`,
             parentKey: skey,
             creativeId: cid === CATALOGO ? undefined : cid,
             payload: {
-              name: "", status, pageId: acc.pageId, ...(acc.instagramId ? { instagramId: acc.instagramId } : {}),
+              name: "", status, pageId: adPageId, ...(acc.instagramId ? { instagramId: acc.instagramId } : {}),
               // o worker monta o criativo pelo tipo: catálogo (template), formulário instantâneo, app ou link comum com a mídia
               ...(config.catalog ? { catalog: { productSetId: config.catalog.productSetId } } : { creativeId: cid }),
               ...(config.objective === "OUTCOME_LEADS" && config.leadForm ? { leadFormId: acc.leadFormId } : {}),

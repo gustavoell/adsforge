@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { buildTargeting, groupsOf } from "@/lib/bulk/plan";
 import { targetsEU } from "@/lib/bulk/schema";
 import { agoraEm, coerceBid, createLabel, stepIssues, structureSummary } from "@/lib/bulk/wizard";
+import { filterActivePoolPages, findBlacklistedDraftPages } from "@/lib/paginas-pools";
 import { cn } from "@/lib/utils";
 import { previewJob, publishJob, saveDraft, verificarTokens, type Preview } from "./actions";
 import { Stepper } from "./stepper";
@@ -120,6 +121,14 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
     // rascunho de "Reutilizar configuração" com outro perfil: avisa o que não tinha equivalente lá
     const sem = initialUI.semEquivalente;
     if (sem?.length) toast.warning("Itens sem equivalente no novo perfil", { id: "sem-equivalente", description: `${sem.join(", ")}. Selecione de novo no assistente.` });
+    const conns = new Map(lk.accounts.map((x) => [x.id, x.connectionId]));
+    const blHits = findBlacklistedDraftPages(initial.accounts ?? [], lk.blacklistedPages, conns);
+    if (blHits.length) {
+      toast.warning("Página em blacklist no rascunho", {
+        id: "rascunho-blacklist",
+        description: `${blHits.map((h) => h.name).join(", ")}. Substitua no passo Anúncios antes de publicar.`,
+      });
+    }
     if (!jobInicial) {
       let restaurado = false;
       let soCriativos = false; // "Criar campanha" da Biblioteca sem formulário guardado grava só {cfg:{creatives}}: ainda é campanha nova
@@ -210,7 +219,22 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
   // hora atual no fuso de cada conta (início no passado / mínimo de 24 h)
   const agoras = (cfg.accounts ?? []).map((a) => agoraEm(now, cfg.schedule?.tz === "single" ? lk.fusoMembro : lk.accounts.find((x) => x.id === a.adAccountId)?.timezone));
   // como na referência, o passo 1 nunca trava: sem criativo quem fica apagado é o "Continuar" dos passos seguintes
-  const pendencias = step === 0 ? [] : !nCriativos && !cfg.catalog ? [SEM_CRIATIVO] : stepIssues(step, cfg, !!ui.existingOn && !cfg.existingCampaign, agoras);
+  const basePendencias = step === 0 ? [] : !nCriativos && !cfg.catalog ? [SEM_CRIATIVO] : stepIssues(step, cfg, !!ui.existingOn && !cfg.existingCampaign, agoras);
+  const extraPendencias: string[] = [];
+  if (step === 3) {
+    const conns = new Map(lk.accounts.map((x) => [x.id, x.connectionId]));
+    if (findBlacklistedDraftPages(cfg.accounts ?? [], lk.blacklistedPages, conns).length > 0) {
+      extraPendencias.push("Há página na blacklist selecionada; escolha outra página ou um pool.");
+    }
+    const poolVazio = (cfg.accounts ?? []).some((a) => {
+      if (!a.pagePoolId) return false;
+      const pl = lk.pagePools.find((x) => x.id === a.pagePoolId);
+      const conn = conns.get(a.adAccountId);
+      return !pl || filterActivePoolPages(pl.items, { connectionId: conn, requireCanAdvertise: true }).length === 0;
+    });
+    if (poolVazio) extraPendencias.push("Há um pool de páginas sem páginas ativas disponíveis nesta conexão.");
+  }
+  const pendencias = [...basePendencias, ...extraPendencias];
   // o plano recalculando não trava o "Criar Campanha" (a referência não muda o botão): a revisão espera por ele
   const issues = pendencias.length ? pendencias : last && preview && !preview.ok ? preview.errors : [];
   const issue = issues.length > 0;
