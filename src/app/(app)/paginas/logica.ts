@@ -27,6 +27,11 @@ export function casaStatus(filtro: string, canAdvertise: boolean): boolean {
 // filtro "Aptas na conta": sem conta escolhida (null) passa tudo; com conta, só as páginas que a Meta lista em promote_pages
 export const casaApta = (aptas: ReadonlySet<string> | null, fbId: string) => !aptas || aptas.has(fbId);
 
+// colunas da tabela de Páginas no menu Colunas (na ordem de exibição; "ig" vem escondida por padrão)
+export const COLUNAS_PAGINAS = ["pagina", "slots", "status", "categoria", "acesso", "conexao", "origem", "ig"] as const;
+export type ColunaPaginaId = (typeof COLUNAS_PAGINAS)[number];
+export const COLUNAS_PADRAO: readonly ColunaPaginaId[] = COLUNAS_PAGINAS.filter((c) => c !== "ig");
+
 export { POR_PAGINA } from "@/lib/table";
 
 type Store = Pick<Storage, "getItem" | "setItem">;

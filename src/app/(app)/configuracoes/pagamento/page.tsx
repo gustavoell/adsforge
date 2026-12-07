@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode, SVGProps } from "react";
-import { IconBolt, IconCalendar, IconChevronDown, IconCopy, IconCreditCard, IconExternalLink, IconLayoutGrid, IconPackage, IconPhoto, IconPlus, IconRefresh, IconShoppingBag, IconSparkles } from "@/components/icons/tabler";
+import { IconBolt, IconCalendar, IconChevronDown, IconCopy, IconCreditCard, IconExternalLink, IconPackage, IconPhoto, IconPlus, IconRefresh, IconShoppingBag, IconSparkles } from "@/components/icons/tabler";
 import { IconActivity, IconArrowUpRight, IconBox, IconEyeOff, IconGauge } from "@/components/icons/tabler-configuracoes";
 import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ const GRANDES: [string, string, Icone][] = [
   ["Biblioteca de Mídia", "/midia", IconPhoto],
 ];
 // os da referência que servem para driblar a Meta: só no visual
-const PEQUENOS: [string, Icone][] = [["Auto Reaprovação", IconRefresh], ["Anti-Spy", IconEyeOff], ["Anti-Clone", IconCopy], ["Pools de Fanpages", IconLayoutGrid]];
+const PEQUENOS: [string, Icone][] = [["Auto Reaprovação", IconRefresh], ["Anti-Spy", IconEyeOff], ["Anti-Clone", IconCopy]];
 
 
 // Financeiro da referência (/settings/billing): no AdsForge não há plano nem cobrança, então a tela é só visual,
@@ -72,7 +72,7 @@ export default async function PagamentoPage() {
               </li>
             ))}
           </ul>
-          <ul className="grid grid-cols-1 gap-3 @xs:grid-cols-2 @3xl:grid-cols-4">
+          <ul className="grid grid-cols-1 gap-3 @xs:grid-cols-2 @3xl:grid-cols-3">
             {PEQUENOS.map(([nome, Icon]) => (
               <li key={nome} title={INDISPONIVEL} className="relative flex min-h-[58px] min-w-0 cursor-not-allowed items-center gap-3 rounded-xl border border-border/50 bg-card px-3.5 py-2.5 opacity-60">
                 <span className="flex size-[30px] shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"><Icon className="size-4" /></span>

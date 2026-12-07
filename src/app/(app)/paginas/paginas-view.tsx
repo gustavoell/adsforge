@@ -2,7 +2,7 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Popover } from "@base-ui/react/popover";
 import { Loader2 } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useTransition, type ReactElement, type ReactNode } from "react";
 import { toast } from "sonner";
 import { sincronizarTodas } from "@/app/(app)/contas/actions";
@@ -10,15 +10,15 @@ import { Facebook } from "@/components/app/facebook-icon";
 import { Select } from "@/components/app/select";
 import { Dica } from "@/components/dica";
 import {
-  IconBan, IconChevronDown, IconCircleCheck, IconCopy, IconExternalLink, IconEye, IconFilter, IconInfoCircle, IconLayoutGrid, IconListDetails,
+  IconBan, IconCircleCheck, IconCopy, IconExternalLink, IconEye, IconFilter, IconInfoCircle,
   IconRefresh, IconSearch, IconTrash,
 } from "@/components/icons/tabler";
 import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
-import { IconBrandPagekit, IconCloudDownload, IconHelpCircle, IconLayersSubtract, IconPuzzle, IconShieldLock } from "./icones";
+import { IconBrandPagekit, IconCloudDownload, IconHelpCircle, IconPuzzle, IconShieldLock } from "./icones";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { apagarPaginas, paginasAptas } from "./actions";
-import { casaApta, casaStatus, STATUS_OPCOES } from "./logica";
+import { casaApta, casaStatus, COLUNAS_PADRAO, COLUNAS_PAGINAS, STATUS_OPCOES, type ColunaPaginaId } from "./logica";
 import { Tabela, type Coluna } from "./tabela";
 
 export type PaginaRow = {
@@ -29,12 +29,9 @@ export type PaginaRow = {
 const selo = "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium";
 // dica de duas linhas da referência: título 12/500 e explicação 12/400 logo abaixo
 const dica2 = (titulo: string, texto: string) => <><p className="font-medium">{titulo}</p><p className="mt-1 opacity-70">{texto}</p></>;
-// recursos da referência só no visual (Slots, Pools, Blacklist): desligados sem o atributo disabled, para a dica abrir; clique sem efeito
+// recursos da referência só no visual (Slots, Blacklist): desligados sem o atributo disabled, para a dica abrir; clique sem efeito
 const off = { "aria-disabled": true, onClick: (e: { preventDefault(): void }) => e.preventDefault() } as const;
 const offCls = "cursor-not-allowed opacity-50";
-const aba = "inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-[8px] px-3 text-sm font-medium transition-[color,box-shadow]";
-const abaOn = "bg-primary text-primary-foreground hover:bg-primary/90";
-const abaOff = "border border-input bg-input/30 shadow-xs hover:bg-input/50";
 
 function SelectBtn({ label, w, icon, value, onChange, children }: { label: string; w: string; icon: ReactNode; value: string; onChange: (v: string) => void; children: ReactNode }) {
   return (
@@ -91,39 +88,8 @@ function Confirmar({ open, onOpenChange, titulo, texto, sim, perigo, onSim }: { 
   );
 }
 
-// sub-aba "Pools de Fanpages" (?tab=pools): layout da referência com tudo desligado; nada é lido nem salvo
-function PoolsIndisponivel() {
-  const item = "inline-flex h-8 items-center gap-2 border border-input px-3 text-sm font-medium shadow-xs";
-  return (
-    <div className="flex-1 px-6 py-5">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold">Visão geral dos pools<SeloIndisponivel /></h2>
-          <p className="text-sm text-muted-foreground">Compatibilidade por perfil e organização das páginas em grupos.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="Visualização" className="flex">
-            <Dica text={INDISPONIVEL}><button type="button" {...off} aria-pressed className={`${item} rounded-l-[8px] bg-accent ${offCls}`}><IconListDetails className="size-4" />Lista</button></Dica>
-            <Dica text={INDISPONIVEL}><button type="button" {...off} aria-pressed={false} className={`${item} rounded-r-[8px] border-l-0 bg-transparent ${offCls}`}><IconLayoutGrid className="size-4" />Cards</button></Dica>
-          </div>
-          <Dica text={INDISPONIVEL}><Button {...off} className={`h-9 border-0 px-4 py-2 hover:bg-primary ${offCls}`}>Gerenciar Pools</Button></Dica>
-        </div>
-      </div>
-      <div className="rounded-[16px] border border-dashed border-border bg-muted/25 px-6 py-12 text-center">
-        <p className="text-base font-medium">Nenhum pool criado ainda</p>
-        <p className="mt-1 text-sm text-muted-foreground">{INDISPONIVEL}</p>
-        <Dica text={INDISPONIVEL}><Button {...off} className={`mt-4 h-9 border-0 px-4 py-2 hover:bg-primary ${offCls}`}>Criar pool</Button></Dica>
-      </div>
-    </div>
-  );
-}
-
 export function PaginasView({ rows, perfis, contas, dono }: { rows: PaginaRow[]; perfis: { id: string; name: string }[]; contas: { id: string; name: string }[]; dono: boolean }) {
   const router = useRouter();
-  const sp = useSearchParams();
-  const pools = sp.get("tab") === "pools";
-  // troca de sub-aba só na URL, como a referência (sem pedir a página de novo ao servidor)
-  const irPara = (p: boolean) => window.history.pushState(null, "", p ? "?tab=pools" : window.location.pathname);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [origem, setOrigem] = useState("");
@@ -175,9 +141,9 @@ export function PaginasView({ rows, perfis, contas, dono }: { rows: PaginaRow[];
   });
 
   const fbUrl = (r: PaginaRow) => `https://facebook.com/${r.fbId}`;
-  const colunas: Coluna<PaginaRow>[] = [
-    {
-      id: "pagina", header: "Página", sortValue: (r) => r.name, size: 320, min: 200, max: 450,
+  const definicoes: Record<ColunaPaginaId, Omit<Coluna<PaginaRow>, "id" | "defaultVisible">> = {
+    pagina: {
+      header: "Página", sortValue: (r) => r.name, size: 320, min: 200, max: 450,
       cell: (r) => (
         <div className="flex max-w-[320px] items-center gap-3">
           {r.picture
@@ -191,8 +157,8 @@ export function PaginasView({ rows, perfis, contas, dono }: { rows: PaginaRow[];
         </div>
       ),
     },
-    {
-      id: "slots", header: "Slots Disponíveis", size: 170, min: 140, max: 220,
+    slots: {
+      header: "Slots Disponíveis", size: 170, min: 140, max: 220,
       extra: <><Dica text={INDISPONIVEL}><span aria-disabled aria-label="Extensão de Slots" tabIndex={0} className="inline-flex cursor-not-allowed text-muted-foreground"><IconInfoCircle className="size-3.5" /></span></Dica><SeloIndisponivel /></>,
       cell: () => (
         <div className={`min-w-[120px] ${offCls}`} title={INDISPONIVEL}>
@@ -201,8 +167,8 @@ export function PaginasView({ rows, perfis, contas, dono }: { rows: PaginaRow[];
         </div>
       ),
     },
-    {
-      id: "status", header: "Status", sortValue: (r) => Number(r.canAdvertise), size: 220, min: 120, max: 320,
+    status: {
+      header: "Status", sortValue: (r) => Number(r.canAdvertise), size: 220, min: 120, max: 320,
       cell: (r) => r.canAdvertise
         ? (
           <Dica delay={300} className="max-w-[280px] text-center" text={dica2("O status desta página nunca foi verificado", "O AdsForge ainda não confirmou a saúde desta página com o Facebook. Isso não impede anunciar com ela.")}>
@@ -211,9 +177,9 @@ export function PaginasView({ rows, perfis, contas, dono }: { rows: PaginaRow[];
         )
         : <span className={`${selo} border-amber-500/20 bg-amber-500/10 text-amber-500`}><IconShieldLock className="size-3" />Sem permissão de anunciante</span>,
     },
-    { id: "categoria", header: "Categoria", sortValue: (r) => r.category, size: 150, cell: (r) => <span className="text-sm text-muted-foreground">{r.category ?? "—"}</span> },
-    {
-      id: "acesso", header: "Tipo de Acesso", sortValue: (r) => r.access, size: 100, min: 80, max: 120,
+    categoria: { header: "Categoria", sortValue: (r) => r.category, size: 150, cell: (r) => <span className="text-sm text-muted-foreground">{r.category ?? "—"}</span> },
+    acesso: {
+      header: "Tipo de Acesso", sortValue: (r) => r.access, size: 100, min: 80, max: 120,
       cell: (r) => {
         const cor = r.access === "Perfil" ? "border-purple-500/20 bg-purple-500/10 text-purple-500" : "border-blue-500/20 bg-blue-500/10 text-blue-500";
         const s = <span className={`${selo} cursor-help ${cor}`}><span className={`size-1.5 animate-pulse rounded-full ${r.access === "Perfil" ? "bg-purple-500" : "bg-blue-500"}`} />{r.access}</span>;
@@ -221,8 +187,8 @@ export function PaginasView({ rows, perfis, contas, dono }: { rows: PaginaRow[];
         return r.access === "Perfil" ? <Dica delay={300} className="max-w-[280px] text-center" text={dica2("Acesso via Perfil", "Acesso administrativo direto pelo seu perfil pessoal do Facebook")}>{s}</Dica> : s;
       },
     },
-    {
-      id: "conexao", header: "Origem / Acesso", menu: "Nome do Perfil", sortValue: (r) => r.connection, size: 200, min: 150, max: 300,
+    conexao: {
+      header: "Origem / Acesso", menu: "Nome do Perfil", sortValue: (r) => r.connection, size: 200, min: 150, max: 300,
       cell: (r) => (
         <Dica delay={300} text="Perfil do Facebook que tem acesso a esta página">
           <span className="flex cursor-help items-center gap-2">
@@ -232,17 +198,19 @@ export function PaginasView({ rows, perfis, contas, dono }: { rows: PaginaRow[];
         </Dica>
       ),
     },
-    {
-      id: "origem", header: "Origem", size: 120, min: 100, max: 160,
+    origem: {
+      header: "Origem", size: 120, min: 100, max: 160,
       cell: () => (
         <Dica delay={300} text="Importada via Facebook API (pode ter limitações)">
           <span className={`${selo} cursor-help border-blue-500/20 bg-blue-500/10 text-blue-500`}><IconCloudDownload className="size-3" />API</span>
         </Dica>
       ),
     },
-    { id: "pools", header: "Pools", size: 180, min: 120, max: 250, extra: <SeloIndisponivel />, cell: () => <span className="text-sm text-muted-foreground" title={INDISPONIVEL}>—</span> },
     // opcional da referência ("IG @"), escondida por padrão
-    { id: "ig", header: "IG @", defaultVisible: false, sortValue: (r) => r.ig, cell: (r) => <span className="text-sm text-muted-foreground">{r.ig ?? "—"}</span> },
+    ig: { header: "IG @", sortValue: (r) => r.ig, cell: (r) => <span className="text-sm text-muted-foreground">{r.ig ?? "—"}</span> },
+  };
+  const colunas: Coluna<PaginaRow>[] = [
+    ...COLUNAS_PAGINAS.map((id) => ({ id, ...definicoes[id], ...(!COLUNAS_PADRAO.includes(id) ? { defaultVisible: false } : {}) })),
     {
       id: "acoes", header: "", fixa: true, size: 170,
       cell: (r) => (
@@ -250,7 +218,6 @@ export function PaginasView({ rows, perfis, contas, dono }: { rows: PaginaRow[];
         <div className="flex justify-end gap-1 pr-1 opacity-0 transition-opacity group-hover/linha:opacity-100 focus-within:opacity-100 has-[[data-popup-open]]:opacity-100">
           <LinkPop url={fbUrl(r)} label="Página no Facebook"><Facebook className="size-4 text-[#1877F2]" /></LinkPop>
           <LinkPop url={`https://business.facebook.com/latest/home?asset_id=${r.fbId}`} label="Página no Meta Business Suite"><IconEye className="size-4" /></LinkPop>
-          <Dica text={INDISPONIVEL}><Button variant="ghost" {...off} aria-label="Pools" className={`size-8 p-0 hover:bg-transparent ${offCls}`}><IconLayersSubtract className="size-4 text-muted-foreground" /></Button></Dica>
           <Dica text={INDISPONIVEL}><Button variant="ghost" {...off} aria-label="Adicionar à Blacklist" className={`size-8 p-0 text-red-500 hover:bg-transparent hover:text-red-500 ${offCls}`}><IconBan className="size-4" /></Button></Dica>
         </div>
       ),
@@ -268,9 +235,6 @@ export function PaginasView({ rows, perfis, contas, dono }: { rows: PaginaRow[];
         <Button variant="outline" className="h-7 border-blue-500/20 bg-blue-500/5 px-2.5 text-xs text-blue-600 hover:bg-blue-500/10 hover:text-blue-600" onClick={() => escolhidas.forEach((r) => window.open(fbUrl(r), "_blank", "noopener,noreferrer"))}>
           <IconExternalLink className="mr-1 size-3" />Abrir no Facebook ({escolhidas.length})
         </Button>
-        <Dica text={INDISPONIVEL}>
-          <Button variant="outline" {...off} className={`h-8 gap-1.5 px-2.5 text-sm ${offCls}`}><IconLayersSubtract className="size-3.5" />Pools <span className="text-muted-foreground">({escolhidas.length})</span></Button>
-        </Dica>
         <Dica text={INDISPONIVEL}>
           <Button variant="outline" {...off} className={`h-7 border-red-500/20 bg-red-500/5 px-2.5 text-xs text-red-600 hover:bg-red-500/5 hover:text-red-600 ${offCls}`}><IconBan className="mr-1 size-3" />Blacklist</Button>
         </Dica>
@@ -308,13 +272,6 @@ export function PaginasView({ rows, perfis, contas, dono }: { rows: PaginaRow[];
           )}
         </div>
       </div>
-      <div className="border-b border-border px-6 py-3">
-        <div role="tablist" className="flex items-center gap-2">
-          <button type="button" role="tab" aria-selected={!pools} onClick={() => irPara(false)} className={cn(aba, pools ? abaOff : abaOn)}>Todas as fanpages</button>
-          <button type="button" role="tab" aria-selected={pools} onClick={() => irPara(true)} className={cn(aba, pools ? abaOn : abaOff)}>Pools de Fanpages<SeloIndisponivel /></button>
-        </div>
-      </div>
-      {pools ? <PoolsIndisponivel /> : <>
       <div className="border-b border-border bg-muted/20 px-6 py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SelectBtn label="Status" w="w-[180px]" icon={<IconFilter className="size-4" />} value={status} onChange={setStatus}>
@@ -333,11 +290,6 @@ export function PaginasView({ rows, perfis, contas, dono }: { rows: PaginaRow[];
             <option value="">Aptas na conta</option>
             {contas.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </SelectBtn>
-          <Dica text={INDISPONIVEL}>
-            <Button variant="outline" {...off} aria-label="Pool de Fanpages" className={`h-9 gap-2 px-3 ${offCls}`}>
-              <IconLayersSubtract className="size-3.5 text-muted-foreground" /><span className="max-w-[180px] truncate">Todas as fanpages</span><IconChevronDown className="size-3 text-muted-foreground" />
-            </Button>
-          </Dica>
           <label className="relative w-full sm:ml-auto sm:w-auto">
             <IconSearch className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <input
@@ -359,7 +311,6 @@ export function PaginasView({ rows, perfis, contas, dono }: { rows: PaginaRow[];
           </div>
         )}
       />
-      </>}
       <Confirmar
         open={conf === "buscar"} onOpenChange={(o) => !o && setConf("")} sim="Buscar via API" onSim={buscar}
         titulo="Buscar páginas via API?" texto="As páginas de todos os perfis serão importadas de novo pela API do Facebook."

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { casaApta, casaStatus, lerOrdem, proximaOrdem, salvarOrdem, STATUS_OPCOES } from "@/app/(app)/paginas/logica";
+import { casaApta, casaStatus, COLUNAS_PADRAO, COLUNAS_PAGINAS, lerOrdem, proximaOrdem, salvarOrdem, STATUS_OPCOES } from "@/app/(app)/paginas/logica";
+import { loadVisible, saveVisible } from "@/lib/table";
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
 
@@ -46,5 +47,20 @@ describe("Páginas: ordenação", () => {
     s.setItem("adsforge:ordem:paginas", "{ruim");
     expect(lerOrdem(s, "paginas", ["status"])).toBeNull();
     expect(lerOrdem(null, "paginas", ["status"])).toBeNull();
+  });
+});
+
+describe("Páginas: colunas", () => {
+  it("não expõe coluna pools e descarta preferência antiga salva no navegador", () => {
+    const atuais = [...COLUNAS_PAGINAS];
+    const padrao = [...COLUNAS_PADRAO];
+    expect(atuais).not.toContain("pools");
+    expect(padrao).not.toContain("ig");
+
+    const s = mem();
+    saveVisible(s, "paginas", ["pagina", "status", "pools"], [...atuais, "pools"]);
+    expect(loadVisible(s, "paginas", atuais, padrao)).toEqual(["pagina", "status"]);
+    salvarOrdem(s, "paginas", { col: "pools", dir: "asc" });
+    expect(lerOrdem(s, "paginas", atuais)).toBeNull();
   });
 });
