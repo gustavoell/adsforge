@@ -1,6 +1,7 @@
 import type { TForm } from "@/lib/bulk/plan";
 import type { BulkConfig } from "@/lib/bulk/schema";
 
+export type { LanguagesConfig, LanguageTranslation, MetaLocaleCode } from "@/lib/bulk/languages";
 export type Draft = Partial<BulkConfig>;
 // estado só da tela, guardado dentro do rascunho (o zod descarta ao publicar); semEquivalente: o que "Reutilizar configuração" com outro
 // perfil não achou lá (o assistente avisa ao abrir)

@@ -4,6 +4,7 @@ import {
   resolveConnectionCredentials,
   type AppCredential,
 } from "@/lib/meta/connection-apps";
+import { buildMultilingualAssetFeedSpec, type LanguagesConfig } from "@/lib/bulk/languages";
 import { errorKindOf } from "@/lib/bulk/queue";
 import type { BulkItem, BulkJob } from "@/lib/db-types";
 import { detalheDoErro, type WorkerDb } from "./db";
@@ -32,6 +33,7 @@ type AdPayload = {
   status?: string; creativeId?: string; pageId: string; instagramId?: string; url: string; urlTags?: string;
   creativeFeatures?: Record<string, boolean>; multiAdvertiser?: boolean; // ausentes em itens anteriores a estes campos
   texts: { primaryTexts: string[]; headlines: string[]; descriptions: string[]; cta: string; displayLink?: string };
+  languages?: LanguagesConfig;
   creative_fb_id?: string; video_waits?: number;
   // tipos de anúncio (ausentes = link comum): formulário instantâneo, app e catálogo (sem mídia)
   leadFormId?: string; app?: { applicationId: string; storeUrl: string }; catalog?: { productSetId: string };
@@ -315,6 +317,19 @@ export function creativeSpec(p: AdPayload, m: { hash: string } | { video_id: str
   const multi = !unico && (t.primaryTexts.length > 1 || t.headlines.length > 1 || t.descriptions.length > 1);
   const tags = p.urlTags && !unico ? { url_tags: p.urlTags } : {}; // parâmetros de URL não se aplicam ao formulário nem à loja do app
   const recursos = recursosDe(p);
+  if (!unico && p.languages?.enabled && p.languages.translations.length > 0) {
+    return {
+      ...tags,
+      ...recursos,
+      object_story_spec: story,
+      asset_feed_spec: buildMultilingualAssetFeedSpec({
+        media: "hash" in m ? { kind: "image", hash: m.hash } : { kind: "video", videoId: m.video_id, thumbnailUrl: m.picture },
+        defaultLocale: p.languages.defaultLocale,
+        defaultTexts: { ...t, url: p.url },
+        translations: p.languages.translations,
+      }),
+    };
+  }
   if (!multi) {
     const [message, headline, description] = [t.primaryTexts[0], t.headlines[0], t.descriptions[0]];
     return {
