@@ -3,8 +3,8 @@ import { env } from "@/lib/env";
 import type { BulkItem, BulkJob, ConnectionAppSecret, Media, MediaUpload } from "@/lib/db-types";
 import type { MetaError } from "@/lib/meta/client";
 import { loadConnectionAppsWithSecrets, markAppFailure, markAppUsed, type ConnectionAppsDb } from "@/lib/meta/connection-apps";
-import { loadConnectionProxyById, type ProxyDbLike } from "@/lib/proxy/resolve";
-import type { ProxyConfig } from "@/lib/proxy/types";
+import { resolveConnectionProxy, type ProxyDbLike } from "@/lib/proxy/resolve";
+import type { ConnectionProxyColumns, ProxyConfig } from "@/lib/proxy/types";
 
 export type ItemPatch = Partial<Pick<BulkItem, "status" | "fb_id" | "error" | "error_kind" | "attempts" | "next_attempt_at" | "needs_check" | "payload"
   | "error_code" | "error_subcode" | "error_user_title" | "error_user_msg" | "error_raw">>;
@@ -61,6 +61,15 @@ export interface WorkerDb {
   insertActivity(row: { user_id: string | null; actor_name?: string | null; action: string; target_type: string; target_id: string; result: "ok" | "erro"; detail: unknown }): Promise<void>;
 }
 
+type Conexao = NonNullable<Awaited<ReturnType<WorkerDb["getAccount"]>>["connection"]>;
+type LinhaConexao = ConnectionProxyColumns & { id: string; name: string; kind: string; token_enc: string; app_secret_enc: string | null; app_id: string | null };
+
+const COLUNAS_CONEXAO =
+  "id,name,kind,token_enc,app_secret_enc,app_id,proxy_mode,proxy_id,custom_proxy_protocol,custom_proxy_host,custom_proxy_port,custom_proxy_username_enc,custom_proxy_password_enc,custom_proxy_country,block_ip_leak";
+
+// teto do cache mesmo sem mudança de versão: tokens ficam cifrados, mas o proxy guarda credenciais decifradas
+export const CONEXAO_TTL_MS = 60_000;
+
 const BUCKET = "media";
 const ok = <T>(r: { data: T; error: { message: string } | null }): T => {
   if (r.error) throw new Error(r.error.message);
@@ -73,6 +82,31 @@ export function supabaseWorkerDb(): WorkerDb {
   });
   // falha em massa (cascata, conexão, conta): sem detalhe próprio da Meta
   const falha = (error: string, error_kind: string) => ({ status: "failed", error, error_kind, ...detalheDoErro() });
+
+  // cache por conexão, válido enquanto a versão (worker_conta, migração 0029) não muda e dentro do TTL
+  const conexoes = new Map<string, { em: number; versao: string; conn: Conexao }>();
+  // leitura iniciada antes de uma invalidação não entra no cache: poderia trazer um app que acabou de falhar
+  let geracao = 0;
+  const invalidar = () => {
+    geracao++;
+    conexoes.clear();
+  };
+  async function conexao(id: string, versao: string): Promise<Conexao | null> {
+    const agora = Date.now();
+    for (const [k, c] of conexoes) if (agora - c.em >= CONEXAO_TTL_MS) conexoes.delete(k);
+    const cache = conexoes.get(id);
+    if (cache?.versao === versao) return cache.conn;
+    const ger = geracao;
+    const row = ok(await sb.from("connections").select(COLUNAS_CONEXAO).eq("id", id).maybeSingle()) as LinhaConexao | null;
+    if (!row) return null;
+    const [proxy, apps] = await Promise.all([
+      resolveConnectionProxy(sb as unknown as ProxyDbLike, row),
+      loadConnectionAppsWithSecrets(sb as unknown as ConnectionAppsDb, row.id),
+    ]);
+    const conn: Conexao = { id: row.id, name: row.name, kind: row.kind, token_enc: row.token_enc, app_secret_enc: row.app_secret_enc, app_id: row.app_id, proxy, apps };
+    if (ger === geracao) conexoes.set(id, { em: agora, versao, conn });
+    return conn;
+  }
   const db: WorkerDb = {
     async claimNext(exclude) {
       const rows = ok(await sb.rpc("claim_bulk_item", { p_exclude: exclude })) as BulkItem[] | null;
@@ -105,32 +139,29 @@ export function supabaseWorkerDb(): WorkerDb {
       }
     },
     async failPendingByConnection(connectionId, error, errorKind = "conexao") {
-      const accs = (ok(await sb.from("ad_accounts").select("id").eq("connection_id", connectionId)) as { id: string }[]).map((a) => a.id);
-      if (!accs.length) return [];
-      const rows = ok(await gravar(falha(error, errorKind), (p) => sb.from("bulk_items").update(p).in("ad_account_id", accs).eq("status", "pending").select("job_id"))) as { job_id: string }[];
-      return [...new Set(rows.map((r) => r.job_id))];
+      const rows = ok(await sb.rpc("fail_pending_by_connection", { p_connection: connectionId, p_error: error, p_error_kind: errorKind })) as { job_id: string }[] | null;
+      return (rows ?? []).map((r) => r.job_id);
     },
     async failPendingByAccount(adAccountId, error, errorKind = "permissao") {
       const rows = ok(await gravar(falha(error, errorKind), (p) => sb.from("bulk_items").update(p).eq("ad_account_id", adAccountId).eq("status", "pending").select("job_id"))) as { job_id: string }[];
       return [...new Set(rows.map((r) => r.job_id))];
     },
     async getAccount(id) {
-      const a = ok(await sb.from("ad_accounts").select("fb_account_id, connection_id").eq("id", id).single()) as { fb_account_id: string; connection_id: string | null };
-      const rawConn = a.connection_id
-        ? (ok(await sb.from("connections").select("id,name,kind,token_enc,app_secret_enc,app_id").eq("id", a.connection_id).maybeSingle()) as { id: string; name: string; kind: string; token_enc: string; app_secret_enc: string | null; app_id: string | null } | null)
-        : null;
-      const proxy = rawConn ? await loadConnectionProxyById(sb as unknown as ProxyDbLike, rawConn.id) : null;
-      const apps = rawConn ? await loadConnectionAppsWithSecrets(sb as unknown as ConnectionAppsDb, rawConn.id) : [];
-      return { fb_account_id: a.fb_account_id, connection: rawConn ? { ...rawConn, proxy, apps } : null };
+      const a = ok(await sb.rpc("worker_conta", { p_account: id }).single()) as { fb_account_id: string; connection_id: string | null; versao: string | null };
+      return { fb_account_id: a.fb_account_id, connection: a.connection_id ? await conexao(a.connection_id, a.versao ?? "") : null };
     },
     async markConnectionExpired(id, error) {
       ok(await sb.from("connections").update({ status: "expired", last_error: error }).eq("id", id));
     },
     async markConnectionAppUsed(id, at) {
       await markAppUsed(sb as unknown as ConnectionAppsDb, id, at).catch(() => {});
+      // o rodízio escolhe o app usado há mais tempo: o cache acompanha o last_used_at gravado
+      for (const { conn } of conexoes.values()) for (const app of conn.apps ?? []) if (app.id === id) Object.assign(app, { last_used_at: at, last_error: null });
     },
     async markConnectionAppError(id, kind, error, at) {
       await markAppFailure(sb as unknown as ConnectionAppsDb, id, kind, error, at).catch(() => {});
+      // rate_limit só muda last_used_at, que fica fora da versão: sem isto o rodízio voltaria a pôr este app na frente
+      invalidar();
     },
     async getMedia(id) {
       return ok(await sb.from("media").select("id,kind,storage_path").eq("id", id).maybeSingle()) as Pick<Media, "id" | "kind" | "storage_path"> | null;
