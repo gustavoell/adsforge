@@ -3,9 +3,9 @@ import { connection } from "next/server";
 import Link from "next/link";
 import type { ComponentType, ReactNode, SVGProps } from "react";
 import { IconKey, IconRocket } from "@/components/icons/tabler-dashboard";
-import { IconAlertTriangle, IconBan, IconChartBar, IconCheck, IconChevronRight, IconClock, IconCreditCard, IconList, IconLoader2, IconUsers, IconX } from "@/components/icons/tabler";
+import { IconAlertTriangle, IconBan, IconBrandPagekit, IconChartBar, IconCheck, IconChevronRight, IconClock, IconCreditCard, IconLoader2, IconUsers, IconX } from "@/components/icons/tabler";
 import { requireMember } from "@/lib/auth/require-member";
-import { ACTIVE_JOB, hasActiveJob } from "@/lib/bulk/queue";
+import { hasActiveJob } from "@/lib/bulk/queue";
 import { contasComProblema, diaSP, montarAlertas, serieDiaria } from "@/lib/dashboard";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,7 @@ import { carregarFila } from "../fila/dados";
 import { FilaView } from "../fila/fila-view";
 import { CreatedChart } from "./chart";
 import { Kpi } from "./kpi";
+import { cartaoSlots, somarSlots, type LinhaSlots } from "./slots";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -47,7 +48,18 @@ export default async function DashboardPage() {
   // itens de lotes fora da lixeira
   const itens = (level: "ad" | "campaign", status = "done") =>
     sb.from("bulk_items").select("id,bulk_jobs!inner(deleted_at)", { count: "exact", head: true }).is("bulk_jobs.deleted_at", null).eq("level", level).eq("status", status);
-  const [{ data: contas }, { data: conexoes }, { data: perDay }, { data: recentes }, campHoje, adsHoje, campSemana, okQ, falhaQ, filaQ, falhos24hQ, { data: falhasRows }, fila] = await Promise.all([
+  // o PostgREST corta em ~1000 linhas por resposta: busca em páginas (até 20 mil linhas); a RLS limita às páginas que o membro vê
+  const paginasSincronizadas = async () => {
+    const out: LinhaSlots[] = [];
+    for (let p = 0; p < 20; p++) {
+      const { data } = await sb.from("pages").select("fb_page_id,blacklisted,ads_limit,ads_running,ads_volume_synced_at")
+        .eq("blacklisted", false).not("ads_volume_synced_at", "is", null).order("id").range(p * 1000, p * 1000 + 999);
+      out.push(...((data ?? []) as LinhaSlots[]));
+      if ((data?.length ?? 0) < 1000) break;
+    }
+    return out;
+  };
+  const [{ data: contas }, { data: conexoes }, { data: perDay }, { data: recentes }, campHoje, adsHoje, campSemana, okQ, falhaQ, paginas, falhos24hQ, { data: falhasRows }, fila] = await Promise.all([
     sb.from("ad_accounts").select("id,status,payment_state,archived"),
     sb.from("connections").select("id,status"),
     sb.rpc("created_per_day", { p_days: 90 }),
@@ -58,7 +70,7 @@ export default async function DashboardPage() {
     itens("campaign").gte("started_at", desde(7)),
     itens("ad"),
     itens("ad", "failed"),
-    sb.from("bulk_jobs").select("id", { count: "exact", head: true }).in("status", [...ACTIVE_JOB]),
+    paginasSincronizadas(),
     sb.from("bulk_jobs").select("id", { count: "exact", head: true }).is("deleted_at", null).gt("failed", 0).gte("created_at", desde(1)),
     sb.from("bulk_items").select("started_at,bulk_jobs!inner(deleted_at)").is("bulk_jobs.deleted_at", null).eq("level", "ad").eq("status", "failed").gte("started_at", desde(90)).limit(5000),
     carregarFila(me, sb),
@@ -78,6 +90,7 @@ export default async function DashboardPage() {
   // taxa de aprovação da referência: sucesso dos anúncios processados (concluídos e com falha)
   const ok = okQ.count ?? 0, falhas = falhaQ.count ?? 0, proc = ok + falhas;
   const taxa = proc ? Math.round((ok / proc) * 100) : 0;
+  const slots = cartaoSlots(somarSlots(paginas));
 
   return (
     <div className="space-y-6">
@@ -85,7 +98,7 @@ export default async function DashboardPage() {
         <Kpi label="Contas ativas" icon={IconUsers} value={n(ativas)} sub={vivas.length ? `/ ${n(vivas.length)}` : undefined} alert={comProblema ? `${n(comProblema)} com problemas` : undefined} />
         <Kpi highlight label="Produtividade" icon={IconRocket} value={n(campHoje.count ?? 0)} sub={`${n(adsHoje.count ?? 0)} ads`} trend={`${n(campSemana.count ?? 0)} esta semana`} />
         <Kpi label="Taxa de aprovação" icon={IconChartBar} value={`${taxa}%`} sub={proc ? `${n(proc)} proc.` : undefined} trend={falhas ? `${n(falhas)} ${falhas === 1 ? "falha" : "falhas"}` : undefined} />
-        <Kpi label="Lotes na fila" icon={IconList} value={n(filaQ.count ?? 0)} trend={<Link href="/fila" className="text-primary hover:underline">Abrir a fila</Link>} />
+        <Kpi label="Slots de página" icon={IconBrandPagekit} value={slots.value} sub={slots.sub} trend={slots.trend} />
       </div>
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3 lg:gap-6">

@@ -107,7 +107,7 @@ pools de páginas e o status Testada/Aquecida das contas (notas "AdsForge:" abai
 ## Dashboard
 - "Bem-vindo, Nome" + data por extenso.
 - KPIs: Contas ativas (x / y), Produtividade (anúncios criados, esta semana),
-  Taxa de aprovação, (Slots não entra).
+  Taxa de aprovação, Slots de página (livres / limite das páginas sincronizadas fora da blacklist).
 - Gráfico "Campanhas criadas" com 90 / 30 / 7 dias.
 - Painel de alertas ("Tudo certo! Nenhum alerta no momento").
 - Atividade recente (Ver todas).
