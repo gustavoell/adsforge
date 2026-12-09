@@ -4,8 +4,10 @@ import { z } from "zod";
 import type { Role } from "@/lib/auth/permissions";
 import { hashChave, lerBearer } from "./chave";
 import { ErroFerramenta, listarCampanhas, listarContas, listarLotes, resumoDashboard, verLote, type Membro } from "./dados";
+import { alterarOrcamento, mudarStatus } from "./escrita";
 
-export type Sessao = { keyId: string; me: Membro };
+export type Escopo = "leitura" | "escrita";
+export type Sessao = { keyId: string; me: Membro; escopos: Escopo[] };
 // tabela ainda não criada (migração 0022 pendente): PostgREST responde PGRST205 (ou 42P01 do Postgres)
 const SEM_TABELA = new Set(["PGRST205", "42P01"]);
 
@@ -13,7 +15,9 @@ const SEM_TABELA = new Set(["PGRST205", "42P01"]);
 export async function autenticar(db: SupabaseClient, authorization: string | null): Promise<Sessao | null | "sem-migracao"> {
   const chave = lerBearer(authorization);
   if (!chave) return null;
-  const { data: k, error } = await db.from("api_keys").select("id,user_id").eq("key_hash", hashChave(chave)).is("revoked_at", null).maybeSingle();
+  const buscar = (cols: string) => db.from("api_keys").select(cols).eq("key_hash", hashChave(chave)).is("revoked_at", null).maybeSingle<{ id: string; user_id: string; scopes?: Escopo[] }>();
+  let { data: k, error } = await buscar("id,user_id,scopes");
+  if (error?.code === "42703") ({ data: k, error } = await buscar("id,user_id")); // migração 0030 pendente: toda chave só lê
   if (error) return SEM_TABELA.has(error.code) ? "sem-migracao" : null;
   if (!k) return null;
   const [{ data: m }, { data: contas }] = await Promise.all([
@@ -21,7 +25,11 @@ export async function autenticar(db: SupabaseClient, authorization: string | nul
     db.from("member_accounts").select("ad_account_id").eq("user_id", k.user_id),
   ]);
   if (!m) return null;
-  return { keyId: k.id, me: { userId: k.user_id, role: m.role as Role, allowedAccountIds: new Set((contas ?? []).map((r) => r.ad_account_id as string)) } };
+  return {
+    keyId: k.id,
+    me: { userId: k.user_id, role: m.role as Role, allowedAccountIds: new Set((contas ?? []).map((r) => r.ad_account_id as string)) },
+    escopos: k.scopes?.includes("escrita") ? ["leitura", "escrita"] : ["leitura"],
+  };
 }
 
 // falha no registro nunca derruba a resposta
@@ -50,9 +58,12 @@ export async function executar(db: SupabaseClient, keyId: string, tool: string, 
 
 const STATUS_LOTE = ["draft", "publishing", "queued", "running", "done", "partial", "failed", "canceled"] as const;
 const leitura = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+// mudam o estado de objetos na Meta (entrega e gasto): repetir com os mesmos argumentos não muda mais nada
+const escrita = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true };
+const idFacebook = z.string().regex(/^\d{5,25}$/, "Use o id do Facebook (só dígitos).");
 
-// um servidor por requisição, preso à chave que chamou; nesta versão só ferramentas de leitura
-export function criarServidor(db: SupabaseClient, { keyId, me }: Sessao): McpServer {
+// um servidor por requisição, preso à chave que chamou; as ferramentas de escrita só existem para chaves com escopo "escrita"
+export function criarServidor(db: SupabaseClient, { keyId, me, escopos }: Sessao): McpServer {
   const server = new McpServer({ name: "adsforge", version: "1.0.0" });
   const rodar = (tool: string, fn: () => Promise<unknown>) => executar(db, keyId, tool, fn);
 
@@ -97,6 +108,41 @@ export function criarServidor(db: SupabaseClient, { keyId, me }: Sessao): McpSer
     inputSchema: z.object({}),
     annotations: leitura,
   }, async () => rodar("resumo_dashboard", () => resumoDashboard(db, me)));
+
+  if (!escopos.includes("escrita")) return server;
+  const ctx = { db, me, keyId };
+  const objeto = idFacebook.describe("id do Facebook da campanha, do conjunto ou do anúncio publicado pelo AdsForge (veja listar_campanhas e ver_lote).");
+
+  server.registerTool("pausar_objeto", {
+    title: "Pausar campanha, conjunto ou anúncio",
+    description: "Pausa na Meta uma campanha, um conjunto ou um anúncio publicado pelo AdsForge. Exige permissão de ação na conta.",
+    inputSchema: z.object({ id: objeto }),
+    annotations: escrita,
+  }, async ({ id }) => rodar("pausar_objeto", () => mudarStatus(ctx, id, "PAUSED")));
+
+  server.registerTool("ativar_objeto", {
+    title: "Ativar campanha, conjunto ou anúncio",
+    description: "Ativa na Meta uma campanha, um conjunto ou um anúncio publicado pelo AdsForge; ativar começa a gastar. Só roda com confirmar: true, depois de o usuário confirmar explicitamente.",
+    inputSchema: z.object({
+      id: objeto,
+      confirmar: z.boolean().optional().describe("Precisa ser true: confirma que o usuário pediu para ativar este objeto."),
+    }),
+    annotations: escrita,
+  }, async ({ id, confirmar }) => rodar("ativar_objeto", async () => {
+    if (confirmar !== true) throw new ErroFerramenta("Ativar começa a gastar: confirme com o usuário e chame de novo com confirmar: true. Nada foi alterado.");
+    return mudarStatus(ctx, id, "ACTIVE");
+  }));
+
+  server.registerTool("alterar_orcamento", {
+    title: "Alterar orçamento",
+    description: "Troca o orçamento diário ou vitalício de uma campanha com orçamento de campanha (CBO) ou de um conjunto com orçamento próprio (ABO), na moeda da conta.",
+    inputSchema: z.object({
+      id: idFacebook.describe("id do Facebook da campanha ou do conjunto publicado pelo AdsForge."),
+      tipo: z.enum(["daily", "lifetime"]).describe("daily = diário, lifetime = vitalício; precisa ser o tipo que o objeto já usa."),
+      valor: z.number().positive().describe("Novo orçamento na moeda da conta (ex.: 50.5 = R$ 50,50)."),
+    }),
+    annotations: escrita,
+  }, async ({ id, tipo, valor }) => rodar("alterar_orcamento", () => alterarOrcamento(ctx, id, tipo, valor)));
 
   return server;
 }

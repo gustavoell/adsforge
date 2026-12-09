@@ -5,7 +5,7 @@ import { admin } from "@/lib/supabase/admin";
 // Servidor MCP do AdsForge (Streamable HTTP). Público no proxy: autentica por "Authorization: Bearer <chave>",
 // que é comparada pelo sha256 com api_keys. Atende clientes 2026-07-28 e, sem estado, os da era 2025.
 const handler = createMcpHandler(({ authInfo }) => criarServidor(admin(), authInfo?.extra?.sessao as Sessao), {
-  responseMode: "json", // só leituras rápidas: sem notificações no meio da chamada, sem SSE
+  responseMode: "json", // sem notificações no meio da chamada, sem SSE
   onerror: (e) => console.error("mcp:", e.message),
 });
 
@@ -19,7 +19,7 @@ async function atender(request: Request): Promise<Response> {
   if (!sessao) return negado(401, "Chave de acesso ausente, inválida ou revogada.");
   await marcarUso(db, sessao.keyId);
   // o token do AuthInfo é o id da chave, nunca a chave
-  return handler.fetch(request, { authInfo: { token: sessao.keyId, clientId: sessao.keyId, scopes: ["leitura"], extra: { sessao } } });
+  return handler.fetch(request, { authInfo: { token: sessao.keyId, clientId: sessao.keyId, scopes: sessao.escopos, extra: { sessao } } });
 }
 
 export const POST = atender;
