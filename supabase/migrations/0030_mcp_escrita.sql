@@ -9,6 +9,3 @@ create policy api_keys_insert on api_keys for insert with check (
   is_member() and user_id = auth.uid() and revoked_at is null and last_used_at is null
   and (is_dono() or not ('escrita' = any(scopes)))
 );
-
--- as ferramentas de escrita acham a conta do objeto pelo id do Facebook
-create index if not exists bulk_items_fb_id on bulk_items (fb_id) where fb_id is not null;
