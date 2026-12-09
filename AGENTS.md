@@ -15,7 +15,7 @@ Ferramenta interna em português (`pt-BR`) para criação em massa e gestão de 
 ## Stack e configuração
 
 - **Framework web:** Next.js `16.4.6` (App Router, Turbopack, `cacheComponents: true`, `partialPrefetching: true`, `experimental.authInterrupts` e `staleTimes.dynamic: 30` em `next.config.ts`) + React `19.3.0` + TypeScript (`strict: true`, alias `@/*` → `./src/*`).
-- **Database (`supabase/migrations/`):** migrações `0001_init.sql` a `0024_protecao.sql`.
+- **Database (`supabase/migrations/`):** migrações `0001_init.sql` a `0027_contas_testada_aquecida.sql`.
 - **UI:** Tailwind CSS v4 (`@tailwindcss/turbopack`), `shadcn` (`style: "base-nova"`, `@base-ui/react`, tokens em `src/app/globals.css`), `lucide-react`, ícones em `src/components/icons/`, `recharts` e `sonner`.
 - **Validação e integrações:** `zod` v4, `@anthropic-ai/sdk` (opcional, "Gerar com IA" via `ANTHROPIC_API_KEY`) e `@modelcontextprotocol/server` (servidor MCP somente leitura em `src/app/api/mcp/route.ts`).
 - **Testes e lint:** Vitest `5.1.1` com `@electric-sql/pglite` para testar migrações em memória (`vitest.config.mts`) e ESLint `9` (`eslint-config-next/core-web-vitals` + `eslint-config-next/typescript` em `eslint.config.mjs`).
@@ -26,16 +26,17 @@ Ferramenta interna em português (`pt-BR`) para criação em massa e gestão de 
 - `src/proxy.ts`: proxy de sessão (Next 16) que renova cookies do Supabase e restringe acesso fora da lista explícita `PUBLIC`.
 - `src/lib/`: regras de negócio e integrações:
   - `auth/`: `requireMember()`, `canView()`, `canAct()` (`Role = "dono" | "gestor" | "visualizador"`).
-  - `bulk/`: expansão de lotes, fila, regras do wizard de criação de campanha (`criar-campanha`).
-  - `meta/`: cliente Graph API `v27.0` (`client.ts`), OAuth (`oauth.ts`), System User (`system-user.ts`), sincronização (`sync.ts`, `run-sync.ts`), persistência (`store.ts`), `signed-request.ts`, `erros.ts`.
+  - `bulk/`: expansão de lotes, fila, regras do wizard de criação de campanha (`criar-campanha`) e idiomas multilíngues (`languages.ts`).
+  - `paginas-pools.ts` (blacklist e pools de páginas) e `contas.ts` (status Testada/Aquecida e campanhas de teste controladas).
+  - `meta/`: cliente Graph API `v27.0` (`client.ts`), OAuth (`oauth.ts`), System User (`system-user.ts`), múltiplos apps por perfil (`connection-apps.ts`, `account-token.ts`), anúncios rejeitados (`rejeitados.ts`), sincronização (`sync.ts`, `run-sync.ts`), persistência (`store.ts`), `signed-request.ts`, `erros.ts`.
   - `mcp/`: autenticação Bearer por SHA-256 em `api_keys` e ferramentas MCP somente leitura (`servidor.ts`, `dados.ts`).
   - `proxy/` (`src/lib/proxy/`): parser multi-protocolo (`http`, `https`, `socks4`, `socks5`), dispatcher `undici`/`socks` com DNS remoto, proteção SSRF e modo anti-vazamento de IP (`block_ip_leak`).
   - `supabase/`: `server.ts` (cookie/sessão), `browser.ts` e `admin.ts` (`SUPABASE_SERVICE_ROLE_KEY`).
   - Utilitários críticos: `crypto.ts` (AES-256-GCM), `ssrf.ts` + `url-import.ts`, `csv.ts`, `env.ts`.
 - `src/components/`: componentes compartilhados, `ui/`, `icons/` e `indisponivel.tsx`.
 - `worker/`: processador de fila (`index.ts` com `TOTAL=6`, `PER_ACCOUNT=2`, `MIN_GAP_MS=1000`), `process-item.ts`, `db.ts` e `meta-simulada.ts` (`META_SIMULADO=1`).
-- `supabase/migrations/`: migrações `0001_init.sql` a `0024_protecao.sql`.
-- `tests/`: suíte Vitest (`vitest.config.mts` define `include: ["tests/**/*.test.ts"]` e fornece variáveis fictícias para `env.ts`; atenção: `src/app/(app)/campanhas/range.test.ts` existe fora de `tests/`).
+- `supabase/migrations/`: migrações `0001_init.sql` a `0027_contas_testada_aquecida.sql`.
+- `tests/`: suíte Vitest (`vitest.config.mts` define `include: ["tests/**/*.test.ts"]` e fornece variáveis fictícias para `env.ts`); os testes de migração ficam em `tests/migration-XXXX.test.ts`.
 - `docs/`: `DEPLOY.md`, `conformidade-meta.md`, `criar-campanha-referencia.md`, `mapa-funcionalidades.md`.
 
 ## Comandos e ambiente
@@ -47,7 +48,7 @@ As variáveis de ambiente obrigatórias estão documentadas em `.env.example` (`
 - `npm start` — inicia a aplicação web em produção.
 - `npm run worker` — inicia o worker (`tsx worker/index.ts`; tenta carregar `.env.local` e importa módulos dinamicamente após o carregamento do ambiente).
 - `npm test` — executa `vitest run` sobre `tests/**/*.test.ts`.
-- `npx next typegen && npx tsc --noEmit` — validação completa de tipos (`src/app/layout.tsx` usa `LayoutProps<"/">`, que depende dos tipos gerados em `.next/types/`).
+- `npm run typecheck` (`next typegen && tsc --noEmit`) — validação completa de tipos (`src/app/layout.tsx` usa `LayoutProps<"/">`, que depende dos tipos gerados em `.next/types/`).
 - `npm run lint` — executa o ESLint no projeto.
 
 ## Convenções e invariantes do projeto
@@ -61,4 +62,8 @@ As variáveis de ambiente obrigatórias estão documentadas em `.env.example` (`
   - Importação de mídia por link (`src/lib/url-import.ts` + `src/lib/ssrf.ts`) aceita apenas `https:` na porta `443` e bloqueia endereços privados/reservados no `dns.lookup`.
   - Exportações CSV devem passar por `toCsv()` (`src/lib/csv.ts`) para manter separador `;`, BOM e proteção contra injeção de fórmulas (`=`, `+`, `-`, `@`, `\t`, `\r`).
 - **Publicação na Meta (`worker/process-item.ts`):** campanhas, conjuntos e anúncios são criados como **`PAUSED` por padrão** (`ACTIVE` apenas quando explicitamente selecionado no payload). Preserve a proteção contra duplicação e o controle de concorrência/ritmo por conta (`worker/index.ts`, projetado para **1 instância** no Railway).
+- **Múltiplos apps por perfil (`connection_apps`, migração `0025`):** cada conexão pode ter vários apps (App ID, segredo e token cifrados); só o `dono` gerencia. As chamadas usam o app ativo menos usado recentemente e, em erro `auth` ou `rate_limit`, o worker e as Server Actions passam para o próximo app ativo (`withAppFallback` em `src/lib/meta/connection-apps.ts`, `worker/process-item.ts`). Ao mexer nessa lógica, preserve o ritmo por conta e o recuo exponencial de `src/lib/meta/client.ts`.
+- **Páginas (migração `0026`):** blacklist por página (dono/gestor) e pools de páginas com rodízio determinístico por anúncio ou por conjunto na criação em massa (`pickPoolPage`); páginas na blacklist, sem permissão para anunciar ou de outra conexão ficam fora do rodízio.
+- **Contas Testada/Aquecida (migração `0027`):** marcação manual com nota (`tested_at`, `warmed_at`), filtro na fila e campanhas de teste controladas (`[TESTE]` / `[AQUECIMENTO]`, objetivos Tráfego/Reconhecimento/Engajamento), sempre `PAUSED` e com `bulk_jobs.is_warmup_test = true`.
+- **Anúncios rejeitados:** a correção é **manual** (o usuário edita texto, criativo e URL) e cria um anúncio novo `PAUSED` no mesmo conjunto (`corrigirERepublicarAnuncio`); não há reenvio automático.
 - **Recursos marcados como indisponíveis:** itens puramente visuais herdados da referência (ex.: cobrança/planos, recursos de burla como *cloaking*, troca pós-aprovação ou auto-reaprovação) não devem ser implementados; use os componentes de `src/components/indisponivel.tsx` e `src/app/(app)/configuracoes/indisponiveis.tsx`. Proxies cadastrados pelo próprio usuário (`HTTP`, `HTTPS`, `SOCKS4`, `SOCKS5`) são suportados em `/conexoes` com proteção anti-vazamento de IP. **Proteção Anti-Spy / Anti-Clone** para páginas de destino próprias (trava de domínio, redirecionamento de clones, detecção de scrapers preservando crawlers da Meta e parâmetro defensivo `af_p` em `url_tags`, sem *cloaking* nem ocultação da Meta Ad Library) é suportada em `/configuracoes/protecao` e vinculável em `/criar-campanha`.

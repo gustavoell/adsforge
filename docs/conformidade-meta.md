@@ -12,6 +12,12 @@ para garantir é que a ferramenta não faz nada proibido e não "força" a API.
 - **Limites de uso:** lê os cabeçalhos `x-business-use-case-usage`, `x-ad-account-usage`
   (usa `reset_time_duration`) e `x-app-usage`; a partir de 75% de uso espera antes de continuar.
   Em erro de limite (códigos 4, 17, 32, 613, 80000–80014) espera com recuo exponencial.
+- **Vários apps por perfil:** um perfil pode ter mais de um app cadastrado. As chamadas usam o
+  app ativo menos usado recentemente; se um app devolve erro de token (`auth`) ou de limite
+  (`rate_limit`), ele é marcado e a chamada segue pelo próximo app ativo do perfil.
+  **Ponto de atenção:** trocar de app por causa de limite de chamadas reparte o uso entre apps
+  em vez de esperar a cota voltar; a Meta pode ver isso como forma de contornar o rate limit.
+  A troca por token vencido não tem esse problema.
 - **Ritmo:** no máximo 2 itens ao mesmo tempo por conta (6 no total) e 1 segundo entre itens da
   mesma conta (a Meta tem limite por segundo para criar/editar campanha, conjunto e anúncio).
 - **Sem insistência:** escrita que pode ter dado certo não é repetida às cegas (confere antes);
@@ -27,9 +33,16 @@ para garantir é que a ferramenta não faz nada proibido e não "força" a API.
 - **Roteamento por proxy próprio (opcional):** permite cadastrar servidores proxy próprios
   (`HTTP`, `HTTPS`, `SOCKS4`, `SOCKS5`) por perfil e ativar bloqueio estrito contra vazamento
   de IP (`block_ip_leak`) sem fallback para o IP do servidor.
+- **Páginas:** blacklist manual e pools de páginas com distribuição determinística por anúncio
+  ou por conjunto na criação em massa. Páginas na blacklist ou sem permissão para anunciar ficam
+  fora; o rodízio não reage a bloqueios (não troca de página quando uma é restringida).
+- **Contas Testada/Aquecida:** marcação manual com nota, filtro na fila e campanha de teste
+  controlada (`[TESTE]` / `[AQUECIMENTO]`), criada sempre **pausada**.
+- **Anúncios rejeitados:** correção manual (texto, criativo, URL) que cria um anúncio novo
+  pausado; nada é reenviado automaticamente.
 - **Não existe no AdsForge** (proibido pelas políticas da Meta):
-  troca de criativo depois de aprovado ("white"/cloaking), teste/aquecimento para driblar a
-  revisão, rodízio de páginas para fugir de bloqueio, troca automática de reprovados.
+  troca de criativo depois de aprovado ("white"/cloaking), ocultação de anúncios da Biblioteca
+  de Anúncios, troca automática de reprovados.
 
 ## O que configurar no painel da Meta (developers.facebook.com)
 

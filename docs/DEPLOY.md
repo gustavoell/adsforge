@@ -33,7 +33,7 @@ O endereço público (`APP_URL`) só existe depois que o Railway gera o domínio
 
 ### Aplicar as migrations (na ordem!)
 
-As migrations ficam na pasta `supabase/migrations/` do projeto. Elas criam as tabelas (como `members`, `connections`, `ad_accounts`, `bulk_jobs`, `bulk_items`, `member_settings`, `tutorial_ratings`, `tutorial_comments`, `help_article_feedback`, `relatorios`, `api_keys`, `api_key_activity`, `proxies`, `proxy_settings`, entre outras), as regras de segurança (RLS), o bucket privado `media` (já com os tipos aceitos: JPG, PNG, WEBP, MP4 e MOV) e as funções do banco (`claim_first_dono`, `claim_bulk_item`, `touch_bulk_item`, `recompute_bulk_job`, `created_per_day`, `account_volume`, `minhas_sessoes`, `encerrar_sessao`, entre outras).
+As migrations ficam na pasta `supabase/migrations/` do projeto. Elas criam as tabelas (como `members`, `connections`, `ad_accounts`, `bulk_jobs`, `bulk_items`, `member_settings`, `tutorial_ratings`, `tutorial_comments`, `help_article_feedback`, `relatorios`, `api_keys`, `api_key_activity`, `proxies`, `proxy_settings`, `connection_apps`, `page_pools`, `page_pool_items`, entre outras), as regras de segurança (RLS), o bucket privado `media` (já com os tipos aceitos: JPG, PNG, WEBP, MP4 e MOV) e as funções do banco (`claim_first_dono`, `claim_bulk_item`, `touch_bulk_item`, `recompute_bulk_job`, `created_per_day`, `account_volume`, `minhas_sessoes`, `encerrar_sessao`, entre outras).
 
 No Supabase, abra **SQL Editor → New query**. Para **cada arquivo abaixo, nesta ordem exata**, abra o arquivo no seu computador (Bloco de Notas), copie todo o conteúdo, cole no editor e clique em **Run**. Espere aparecer "Success" antes de passar ao próximo.
 
@@ -61,6 +61,9 @@ No Supabase, abra **SQL Editor → New query**. Para **cada arquivo abaixo, nest
 22. `0022_integracoes.sql`
 23. `0023_proxies.sql`
 24. `0024_protecao.sql`
+25. `0025_connection_apps.sql`
+26. `0026_paginas_pools_blacklist.sql`
+27. `0027_contas_testada_aquecida.sql`
 
 Se algum der erro, **pare**, não pule para o próximo e peça ajuda com a mensagem de erro. Rodar o mesmo arquivo duas vezes costuma dar erro de "já existe": isso indica que ele já tinha sido aplicado.
 

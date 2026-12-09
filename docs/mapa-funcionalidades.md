@@ -1,9 +1,11 @@
 # Mapa de funcionalidades (referência: DirectAds, 2026-11-22)
 
 Levantado navegando a conta DirectAds do dono, só olhando (nada salvo). Serve de
-**ideia de fluxo**: o AdsForge usa nomes, textos e desenho próprios. Funções de
-burla (white, anti-spy, aquecimento, slots/pools de página) ficam fora. O suporte a
-proxies cadastrados pelo próprio usuário entra com bloqueio opcional contra vazamento de IP.
+**ideia de fluxo**: o AdsForge usa nomes, textos e desenho próprios. O "white" (cloaking)
+fica fora. Entraram, com regras próprias: proxies cadastrados pelo usuário (com bloqueio
+opcional contra vazamento de IP), proteção Anti-Spy/Anti-Clone defensiva das páginas de
+destino, vários apps por perfil, blacklist e pools de páginas e o status Testada/Aquecida
+das contas (notas "AdsForge:" abaixo).
 
 ## Padrões gerais de tela
 - Tema escuro azul-marinho; cartão grande por tela com ícone + título + subtítulo
@@ -31,6 +33,8 @@ proxies cadastrados pelo próprio usuário entra com bloqueio opcional contra va
     (gerado no Graph API Explorer), com links de ajuda para developers.facebook.com.
   - Botão final "Validar credenciais e sincronizar".
   - Passo inicial de Proxy: escolher entre proxy cadastrado, proxy personalizado (`HTTP`, `HTTPS`, `SOCKS4`, `SOCKS5`) ou sem proxy.
+- AdsForge: cada perfil aceita **vários apps** (adicionar, validar, trocar token, definir
+  padrão, ativar/desativar, remover); as chamadas alternam entre os apps ativos.
 
 ## Contas de anúncio
 - KPIs: Total de contas, Total investido.
@@ -38,7 +42,9 @@ proxies cadastrados pelo próprio usuário entra com bloqueio opcional contra va
 - Filtros: busca (nome, ID, apelido), status, moeda, origem (própria/cliente).
 - Colunas: Conta (+ nome da BM e aviso "Pagamento não verificado"), ID, Apelido, Origem,
   Status, Setup, Moeda, Fuso, Gasto total, Gasto hoje, Gasto ontem, Teto de gastos,
-  Saldo, Última sincronização. (Testada/Aquecida não entram.)
+  Saldo, Última sincronização.
+- AdsForge: status **Testada** / **Aquecida** marcado à mão (com nota), filtro por esse status
+  e campanha de teste controlada sempre pausada.
 - Ações: Importar apelidos (CSV), recarregar, Conectar.
 
 ## Campanhas
@@ -52,7 +58,9 @@ proxies cadastrados pelo próprio usuário entra com bloqueio opcional contra va
 ## Páginas
 - Filtros: busca, status, origem, "aptas na conta"; Buscar via API (sincronizar).
 - Colunas: Página (+ID e foto), Status (verificada), Categoria, Tipo de acesso
-  (perfil/BM), Origem/Acesso (qual conexão), Origem (API). (Slots/pools não entram.)
+  (perfil/BM), Origem/Acesso (qual conexão), Origem (API).
+- AdsForge: **blacklist** de páginas e **pools de páginas**; no passo Anúncios do criador dá
+  para usar um pool com rodízio por anúncio ou por conjunto.
 
 ## Fila de processamento
 - KPIs: Anúncios na fila, Processando, Criados, Com falha.
