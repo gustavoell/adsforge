@@ -5,12 +5,13 @@ import { Button } from "@/components/ui/button";
 import { paginate } from "@/lib/bulk/wizard";
 import type { Preview } from "../actions";
 import type { Draft } from "../types";
+import { PreviaAnuncio } from "./previa-anuncio";
 import { Section } from "./ui";
 
 const PAGE = 50;
 const NIVEL = { campaign: "Campanha", adset: "Conjunto", ad: "Anúncio" } as const;
 
-export function Resumo({ preview, busy, cfg, onRefresh }: { preview: Preview | null; busy: boolean; cfg: Draft; onRefresh: () => void }) {
+export function Resumo({ preview, busy, cfg, config, onRefresh }: { preview: Preview | null; busy: boolean; cfg: Draft; config: () => Draft; onRefresh: () => void }) {
   const [aberto, setAberto] = useState(false);
   const [pg, setPg] = useState(0);
   const lista = preview?.ok ? preview.names : [];
@@ -20,6 +21,7 @@ export function Resumo({ preview, busy, cfg, onRefresh }: { preview: Preview | n
     <Section title="Resumo antes de publicar">
       <div className="flex items-center gap-2">
         <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onRefresh}><RefreshCw className={busy ? "animate-spin" : ""} /> {busy ? "Calculando…" : "Atualizar resumo"}</Button>
+        <PreviaAnuncio config={config} disabled={busy || !preview?.ok} />
         <span className="text-[11px] text-muted-foreground">{cfg.activateOnPublish ? "Será publicado ATIVO." : "Será publicado pausado."}</span>
       </div>
       {preview && !preview.ok && <ul className="list-disc space-y-1 pl-5 text-[14px] text-destructive">{preview.errors.map((e) => <li key={e}>{e}</li>)}</ul>}
