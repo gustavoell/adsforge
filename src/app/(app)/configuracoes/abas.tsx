@@ -15,7 +15,7 @@ const ABAS = [
   { id: "equipe", href: "/configuracoes?aba=equipe", label: "Equipe", icon: IconUsers, dono: true },
   { id: "notificacoes", href: "/configuracoes?aba=notificacoes", label: "Notificações", icon: IconBell },
   { id: "protecao", href: "/configuracoes/protecao", label: "Proteção", icon: IconShield },
-  { id: "automacao", href: "/configuracoes/automacao", label: "Automação", icon: IconShieldCheck, off: true },
+  { id: "automacao", href: "/configuracoes/automacao", label: "Automação", icon: IconShieldCheck },
   { id: "integracoes", href: "/configuracoes/integracoes", label: "Integrações/MCP", icon: IconPlugConnected },
 ];
 

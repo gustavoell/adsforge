@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode, SVGProps } from "react";
-import { IconBolt, IconCalendar, IconChevronDown, IconCopy, IconCreditCard, IconExternalLink, IconPackage, IconPhoto, IconPlus, IconRefresh, IconShoppingBag, IconSparkles } from "@/components/icons/tabler";
+import { IconBolt, IconCalendar, IconChevronDown, IconCopy, IconCreditCard, IconExternalLink, IconPackage, IconPhoto, IconPlus, IconShoppingBag, IconSparkles } from "@/components/icons/tabler";
 import { IconActivity, IconArrowUpRight, IconBox, IconEyeOff, IconGauge } from "@/components/icons/tabler-configuracoes";
-import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
+import { SeloIndisponivel } from "@/components/indisponivel";
 import { Button } from "@/components/ui/button";
 import { requireMember } from "@/lib/auth/require-member";
 import { createClient } from "@/lib/supabase/server";
@@ -23,8 +23,6 @@ const GRANDES: [string, string, Icone][] = [
   ["Anti-Spy", "/configuracoes/protecao", IconEyeOff],
   ["Anti-Clone", "/configuracoes/protecao", IconCopy],
 ];
-// os da referência que servem para driblar a Meta: só no visual
-const PEQUENOS: [string, Icone][] = [["Auto Reaprovação", IconRefresh]];
 
 
 // Financeiro da referência (/settings/billing): no AdsForge não há plano nem cobrança, então a tela é só visual,
@@ -71,16 +69,6 @@ export default async function PagamentoPage() {
                   <span className="min-w-0 break-words text-[15px] leading-tight font-semibold">{nome}</span>
                   <IconArrowUpRight className="pointer-events-none absolute top-2.5 right-2.5 size-3.5 text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
                 </Link>
-              </li>
-            ))}
-          </ul>
-          <ul className="grid grid-cols-1 gap-3">
-            {PEQUENOS.map(([nome, Icon]) => (
-              <li key={nome} title={INDISPONIVEL} className="relative flex min-h-[58px] min-w-0 cursor-not-allowed items-center gap-3 rounded-xl border border-border/50 bg-card px-3.5 py-2.5 opacity-60">
-                <span className="flex size-[30px] shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"><Icon className="size-4" /></span>
-                <span className="min-w-0 flex-1 break-words text-[13.5px] leading-tight font-medium">{nome}</span>
-                {/* no canto, como a seta da referência: fora do fluxo, para o item manter os 58 px */}
-                <SeloIndisponivel className="absolute -top-2 right-2" />
               </li>
             ))}
           </ul>
