@@ -3,10 +3,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, use, useEffect, useState } from "react";
 import { ChevronDown, PanelLeft, X } from "lucide-react";
-import { IconChevronDown, IconCirclePlusFilled, IconHelpCircle, IconSchool } from "@/components/icons/tabler";
-import { IconKey } from "@/components/icons/tabler-dashboard";
+import { IconCirclePlusFilled, IconHelpCircle, IconSchool } from "@/components/icons/tabler";
 import { IconActivityHeartbeat } from "@/components/icons/tabler-moldura";
-import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
 import { Logo } from "@/components/logo";
 import { Novidades } from "@/components/novidades";
 import { MENU_GROUPS, menuItems, type MenuItem } from "@/lib/menu";
@@ -185,13 +183,6 @@ export function Sidebar({ isDono }: { isDono: boolean }) {
               {b.nodes}
             </div>
           ))}
-          {/* Extensão de Slots: só visual, não abre o painel de pareamento */}
-          <div className="mt-6 flex flex-col gap-1 px-2">
-            <p className="-mb-1 flex h-8 items-center gap-2 px-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">Extensão de Slots<SeloIndisponivel className="ml-auto" /></p>
-            <button type="button" aria-disabled="true" title={INDISPONIVEL} className="flex h-8 w-full cursor-not-allowed items-center gap-2 rounded-[8px] px-2 py-1.5 text-sm text-sidebar-foreground opacity-60">
-              <IconKey className="size-4 shrink-0" /><span className="flex-1 truncate text-left">Pareamento com Extensão</span><IconChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-            </button>
-          </div>
           <div className="mt-auto flex flex-col px-3 pt-6">
             <p className="mb-2 flex h-8 items-center gap-2 px-2 text-[11px] font-semibold tracking-wider text-muted-foreground/70 uppercase">Links Rápidos</p>
             <div className="flex flex-col gap-0.5">

@@ -15,7 +15,7 @@ import {
   IconRefresh, IconSearch, IconStack2, IconTrash,
 } from "@/components/icons/tabler";
 import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
-import { IconBrandPagekit, IconCloudDownload, IconHelpCircle, IconPuzzle, IconShieldLock } from "./icones";
+import { IconBrandPagekit, IconCloudDownload, IconHelpCircle, IconShieldLock } from "./icones";
 import { Button } from "@/components/ui/button";
 import type { PagePoolWithItems } from "@/lib/paginas-pools";
 import { cn } from "@/lib/utils";
@@ -666,7 +666,6 @@ export function PaginasView({
               </Dica>
             )}
             <Dica text={INDISPONIVEL}><Button {...off} className={`h-9 gap-2 px-2.5 hover:bg-primary ${offCls}`}><IconRefresh className="size-4" />Sincronizar Slots<SeloIndisponivel /></Button></Dica>
-            <Dica text={INDISPONIVEL}><Button {...off} className={`h-9 gap-2 px-2.5 hover:bg-primary ${offCls}`}><IconPuzzle className="size-4" />Baixar Extensão de Slots<SeloIndisponivel /></Button></Dica>
             {dono && rows.length > 0 && (
               <Dica text="Remover todas as páginas deste perfil">
                 <Button
