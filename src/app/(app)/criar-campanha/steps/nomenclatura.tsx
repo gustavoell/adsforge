@@ -53,7 +53,7 @@ const GROUPS: { title: string; chips: Chip[] }[] = [
     title: "Campanha",
     chips: [chip("Orçamento", "orcamento", IconCurrencyDollar), chip("Estrutura", "estrutura", IconSitemap), chip("Sequencial global", "seq_global", IconDatabase), chip("Pixel", "pixel", IconTarget), chip("Objetivo", "objetivo", IconTarget), chip("Página", "pagina", Facebook), chip("ID da Fila", "lote", IconHash), chip("País", "pais", IconDatabase), chip("Países", "paises", IconDatabase)],
   },
-  // "Criativos" = todos os nomes ([N1][N2]); "Criativo" = o do anúncio. Catálogo e Conjunto de Produtos ficam de fora: o AdsForge não tem catálogo
+  // "Criativos" = todos os nomes ([N1][N2]); "Criativo" = o do anúncio. Catálogo e Conjunto de Produtos ficam de fora: os nomes não têm essas variáveis (só os parâmetros de URL, em expand.ts)
   { title: "Criativos", chips: [chip("Criativos", "criativos", IconStack2), chip("Criativo", "criativo", IconStack2)] },
 ];
 // níveis da referência (no painel e nas listas); as demais valem em todos
