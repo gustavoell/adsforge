@@ -3,6 +3,7 @@ import { toMinorUnits } from "@/lib/meta/money";
 import { filterActivePoolPages, pickPoolPage, sortPoolPages } from "@/lib/paginas-pools";
 import { appendProtectionTag } from "@/lib/protecao";
 import { wallToIso } from "@/lib/tz";
+import { targetingParaMeta } from "./plan";
 import { CATALOGO, ENGAGEMENT_DESTINO, planShape, POSICAO_VAZIA, targetsEU, unicoTexto, type BulkConfig } from "./schema";
 
 export type PlannedItem = {
@@ -202,7 +203,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
         const skey = `${ckey}:s${si + 1}`;
         const currentAdsetIdx = adsetPoolIdx++;
         const creative = set.creative ?? camp.creative;
-        const targeting: Record<string, unknown> = semMessengerVelho(stripGeoCountry(structuredClone(config.targeting)));
+        const targeting: Record<string, unknown> = targetingParaMeta(semMessengerVelho(stripGeoCountry(structuredClone(config.targeting))), config);
         for (const [key, ids] of [["custom_audiences", acc.customAudienceIds], ["excluded_custom_audiences", acc.excludedAudienceIds]] as const) {
           if (ids?.length) targeting[key] = [...((targeting[key] as { id: string }[] | undefined) ?? []), ...ids.map((x) => ({ id: x }))];
         }

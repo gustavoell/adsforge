@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { expand } from "@/lib/bulk/expand";
-import { buildTargeting, defaultTForm, propagatePixel } from "@/lib/bulk/plan";
+import { buildTargeting, defaultTForm, propagatePixel, temExclusoesDetalhadas } from "@/lib/bulk/plan";
 import { bulkConfigSchema, targetsEU, type BulkConfig } from "@/lib/bulk/schema";
 import { stepIssue } from "@/lib/bulk/wizard";
 import { wallToIso } from "@/lib/tz";
@@ -160,16 +160,16 @@ describe("buildTargeting: controles e avançadas", () => {
   it("padrão não ganha chaves novas", () => {
     expect(Object.keys(T({})).sort()).toEqual(["age_max", "age_min", "geo_locations", "targeting_automation"]);
   });
-  it("exclusão de local, idiomas e interesses excluídos", () => {
+  it("exclusão de local e idiomas; interesses excluídos de rascunho antigo são ignorados (a Meta descontinuou as exclusões detalhadas)", () => {
     const t = T({ excludedGeo: [{ type: "region", key: "3847", name: "SP" }, { type: "country", key: "PT", name: "Portugal" }], locales: [{ id: 6, name: "Inglês" }, { id: 24, name: "Português" }], excludedInterests: [{ id: "1", name: "Moda" }] });
     expect(t.excluded_geo_locations).toEqual({ countries: ["PT"], regions: [{ key: "3847", name: "SP" }] });
     expect(t.locales).toEqual([6, 24]);
-    expect(t.exclusions).toEqual({ interests: [{ id: "1", name: "Moda" }] });
+    expect(t).not.toHaveProperty("exclusions");
   });
   it("comportamentos junto dos interesses; grupos de países em country_groups (só os conferidos sem UE dispensam o DSA)", () => {
     const t = T({ interests: [{ id: "1", name: "Moda" }], behaviors: [{ id: "7", name: "Frequent Travelers" }], excludedBehaviors: [{ id: "8", name: "X" }], geo: [{ type: "country_group", key: "europe", name: "Europa" }, { type: "country", key: "BR", name: "Brasil" }] });
     expect(t.flexible_spec).toEqual([{ interests: [{ id: "1", name: "Moda" }], behaviors: [{ id: "7", name: "Frequent Travelers" }] }]);
-    expect(t.exclusions).toEqual({ behaviors: [{ id: "8", name: "X" }] });
+    expect(t).not.toHaveProperty("exclusions");
     expect(t.geo_locations).toEqual({ countries: ["BR"], country_groups: ["europe"] });
     expect(targetsEU(t)).toBe(true);
     expect(targetsEU(T({ geo: [{ type: "country_group", key: "worldwide", name: "No mundo todo" }] }))).toBe(true);
@@ -190,6 +190,38 @@ describe("buildTargeting: controles e avançadas", () => {
     const wifi = T({ wifiOnly: true });
     expect([wifi.device_platforms, wifi.wireless_carrier]).toEqual([["mobile"], ["Wifi"]]);
     expect(T({ os: "all" })).not.toHaveProperty("user_os");
+  });
+  it("aviso de exclusões descontinuadas só com interesses ou comportamentos excluídos", () => {
+    expect(temExclusoesDetalhadas(defaultTForm)).toBe(false);
+    expect(temExclusoesDetalhadas({ ...defaultTForm, excludedInterests: [] })).toBe(false);
+    expect(temExclusoesDetalhadas({ ...defaultTForm, excludedBehaviors: [{ id: "8", name: "X" }] })).toBe(true);
+  });
+});
+
+describe("expand: segmentação na v27", () => {
+  const alvo = (targeting: Record<string, unknown>, o: Partial<BulkConfig> = {}) => adsets({ targeting: { geo_locations: { countries: ["BR"] }, ...targeting }, ...o })[0].payload.targeting as Record<string, unknown>;
+  it("rascunho ou público salvo antigo com exclusions não as envia; excluded_custom_audiences continua", () => {
+    const t = adsets({ targeting: { geo_locations: { countries: ["BR"] }, exclusions: { interests: [{ id: "1", name: "Moda" }] } }, accounts: [acc("act_1", { excludedAudienceIds: ["77"] })] })[0].payload.targeting as Record<string, unknown>;
+    expect(t).not.toHaveProperty("exclusions");
+    expect(t.excluded_custom_audiences).toEqual([{ id: "77" }]);
+  });
+  it("vendas com sistema ou dispositivo restrito desliga a expansão de dispositivo, mantendo o resto do targeting_automation", () => {
+    const ios = buildTargeting({ ...defaultTForm, advantage: true, os: "ios" });
+    expect(alvo(ios).targeting_automation).toEqual({ advantage_audience: 1, individual_setting: { device: 0 } });
+    expect(alvo({ device_platforms: ["mobile"], targeting_automation: { advantage_audience: 0, individual_setting: { age: 1 } } }).targeting_automation)
+      .toEqual({ advantage_audience: 0, individual_setting: { age: 1, device: 0 } });
+  });
+  it("sem restrição de sistema/dispositivo, fora de vendas ou com categoria especial não manda device", () => {
+    const semDevice = (t: Record<string, unknown>) => expect((t.targeting_automation as { individual_setting?: unknown } | undefined)?.individual_setting).toBeUndefined();
+    semDevice(alvo(buildTargeting(defaultTForm)));
+    semDevice(alvo({ user_os: [], targeting_automation: { advantage_audience: 0 } }));
+    semDevice(alvo(buildTargeting({ ...defaultTForm, devices: ["desktop"] }))); // a expansão é para outros dispositivos móveis
+    semDevice(alvo({ user_os: ["iOS"] }, { objective: "OUTCOME_TRAFFIC" }));
+    semDevice(alvo({ user_os: ["iOS"] }, { specialAdCategories: ["HOUSING"], specialAdCategoryCountry: ["BR"] }));
+  });
+  it("escolha explícita de device no público salvo é respeitada", () => {
+    expect(alvo({ user_os: ["Android"], targeting_automation: { individual_setting: { device: 1 } } }).targeting_automation).toEqual({ individual_setting: { device: 1 } });
+    expect(alvo({ user_os: ["Android"], targeting_automation: { individual_setting: "x" } }).targeting_automation).toEqual({ individual_setting: { device: 0 } }); // lixo de rascunho não derruba o lote
   });
 });
 

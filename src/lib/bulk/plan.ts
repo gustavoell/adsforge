@@ -49,8 +49,10 @@ export type TForm = {
   geo: Geo[]; ageMin: number; ageMax: number; gender: "all" | "1" | "2";
   interests: { id: string; name: string }[]; advantage: boolean; platforms: string[]; // platforms vazio = posicionamentos automáticos
   // opcionais: rascunhos e públicos antigos não os têm
-  excludedGeo?: Geo[]; locales?: { id: number; name: string }[]; excludedInterests?: { id: string; name: string }[];
-  behaviors?: { id: string; name: string }[]; excludedBehaviors?: { id: string; name: string }[]; // comportamentos (aba ao lado de Interesses)
+  excludedGeo?: Geo[]; locales?: { id: number; name: string }[];
+  behaviors?: { id: string; name: string }[]; // comportamentos (aba ao lado de Interesses)
+  // só de rascunhos e públicos antigos: a Meta descontinuou as exclusões detalhadas e o buildTargeting as ignora
+  excludedInterests?: { id: string; name: string }[]; excludedBehaviors?: { id: string; name: string }[];
   ageRange?: [number, number]; // faixa sugerida: só vale com Advantage+
   devices?: ("mobile" | "desktop")[]; // ausente/vazio = todos
   os?: "all" | "android" | "ios"; wifiOnly?: boolean; // sistema e Wi-Fi só existem em celular
@@ -89,7 +91,6 @@ export function buildTargeting(t: TForm): Record<string, unknown> {
     ...(t.locales?.length ? { locales: t.locales.map((l) => l.id) } : {}),
     // interesses e comportamentos no mesmo bloco do flexible_spec (dentro do bloco a Meta junta com OU)
     ...(t.interests.length || t.behaviors?.length ? { flexible_spec: [lista(t.interests, t.behaviors)] } : {}),
-    ...(t.excludedInterests?.length || t.excludedBehaviors?.length ? { exclusions: lista(t.excludedInterests, t.excludedBehaviors) } : {}),
     targeting_automation: { advantage_audience: t.advantage ? 1 : 0 },
     // manual: plataformas e as posições de cada uma (*_positions; sem nada marcado vai [] e a validação barra); sem `positions`, só as plataformas
     ...(t.positions
@@ -99,6 +100,27 @@ export function buildTargeting(t: TForm): Record<string, unknown> {
     ...(t.os === "android" ? { user_os: ["Android"] } : t.os === "ios" ? { user_os: ["iOS"] } : {}),
     ...(t.wifiOnly ? { wireless_carrier: ["Wifi"] } : {}),
   };
+}
+
+export const temExclusoesDetalhadas = (t: TForm) => !!(t.excludedInterests?.length || t.excludedBehaviors?.length);
+
+// Ajustes do conjunto para a Meta, aplicados também a rascunhos e públicos salvos antigos (o targeting deles não passa pelo buildTargeting):
+// - `exclusions` (interesses/comportamentos excluídos) foi removido pela Meta e dá erro ao criar o conjunto; excluded_custom_audiences continua valendo;
+// - desde a v27, conjunto novo de vendas restrito a sistema/dispositivo móvel liga "Alcançar mais pessoas em outros dispositivos móveis" quando
+//   individual_setting.device falta; `device: 0` mantém a restrição escolhida. Só vendas sem categoria especial: nos demais a Meta não liga a
+//   expansão e a configuração não existe para categorias especiais, então mandar o campo só arriscaria erro.
+export function targetingParaMeta(t: Record<string, unknown>, c: { objective: string; specialAdCategories?: string[] }): Record<string, unknown> {
+  const out = { ...t };
+  delete out.exclusions;
+  const lista = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+  const plataformas = lista(out.device_platforms);
+  const restrito = lista(out.user_os).length > 0 || (plataformas.length > 0 && plataformas.every((p) => p === "mobile"));
+  if (!restrito || c.objective !== "OUTCOME_SALES" || c.specialAdCategories?.length) return out;
+  const objeto = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+  const auto = objeto(out.targeting_automation);
+  const individual = objeto(auto.individual_setting);
+  if ("device" in individual) return out; // escolha explícita (ex.: público salvo com device: 1) é respeitada
+  return { ...out, targeting_automation: { ...auto, individual_setting: { ...individual, device: 0 } } };
 }
 
 // pré-seleciona o pixel nas outras contas (ainda sem pixel) cuja lista contém o mesmo pixel
