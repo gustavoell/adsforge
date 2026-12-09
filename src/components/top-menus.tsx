@@ -256,7 +256,7 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
               {role === "dono" && link("/configuracoes?aba=equipe", IconUsers, "Equipe")}
               {link("/configuracoes?aba=notificacoes", IconBell, "Notificações")}
               {link("/configuracoes/integracoes", IconPlugConnected, "Integrações/MCP")}
-              {link("/configuracoes/automacao", IconShieldCheck, "Automação", true)}
+              {link("/configuracoes/automacao", IconShieldCheck, "Automação")}
               {link("/conexoes", Facebook, "Perfis Facebook")}
             </Menu.Group>
             <Menu.Separator className={sep} />

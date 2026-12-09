@@ -40,6 +40,11 @@ para garantir é que a ferramenta não faz nada proibido e não "força" a API.
   controlada (`[TESTE]` / `[AQUECIMENTO]`), criada sempre **pausada**.
 - **Anúncios rejeitados:** correção manual (texto, criativo, URL) que cria um anúncio novo
   pausado; nada é reenviado automaticamente.
+- **Regras automáticas** (`/configuracoes/automacao`): regras oficiais da Meta
+  (`/act_{id}/adrules_library`, as mesmas do Gerenciador de Anúncios), criadas a partir de modelos
+  — pausar por custo por resultado alto ou gasto sem resultado, aumentar orçamento de conjunto até um
+  teto e notificar anúncios reprovados (`NOTIFICATION`). Nascem desativadas salvo escolha explícita;
+  nenhuma regra reenvia, reaprova ou troca criativo.
 - **Não existe no AdsForge** (proibido pelas políticas da Meta):
   troca de criativo depois de aprovado ("white"/cloaking), ocultação de anúncios da Biblioteca
   de Anúncios, troca automática de reprovados.
