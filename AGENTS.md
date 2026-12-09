@@ -15,9 +15,9 @@ Ferramenta interna em português (`pt-BR`) para criação em massa e gestão de 
 ## Stack e configuração
 
 - **Framework web:** Next.js `16.4.6` (App Router, Turbopack, `cacheComponents: true`, `partialPrefetching: true`, `experimental.authInterrupts` e `staleTimes.dynamic: 30` em `next.config.ts`) + React `19.3.0` + TypeScript (`strict: true`, alias `@/*` → `./src/*`).
-- **Database (`supabase/migrations/`):** migrações `0001_init.sql` a `0028_paginas_slots.sql`.
+- **Database (`supabase/migrations/`):** migrações `0001_init.sql` a `0030_mcp_escrita.sql`.
 - **UI:** Tailwind CSS v4 (`@tailwindcss/turbopack`), `shadcn` (`style: "base-nova"`, `@base-ui/react`, tokens em `src/app/globals.css`), `lucide-react`, ícones em `src/components/icons/`, `recharts` e `sonner`.
-- **Validação e integrações:** `zod` v4, `@anthropic-ai/sdk` (opcional, "Gerar com IA" via `ANTHROPIC_API_KEY`) e `@modelcontextprotocol/server` (servidor MCP somente leitura em `src/app/api/mcp/route.ts`).
+- **Validação e integrações:** `zod` v4, `@anthropic-ai/sdk` (opcional, "Gerar com IA" via `ANTHROPIC_API_KEY`) e `@modelcontextprotocol/server` (servidor MCP em `src/app/api/mcp/route.ts`: leitura para toda chave, escrita só com o escopo `escrita`).
 - **Testes e lint:** Vitest `5.1.1` com `@electric-sql/pglite` para testar migrações em memória (`vitest.config.mts`) e ESLint `9` (`eslint-config-next/core-web-vitals` + `eslint-config-next/typescript` em `eslint.config.mjs`).
 
 ## Estrutura do repositório
@@ -26,16 +26,16 @@ Ferramenta interna em português (`pt-BR`) para criação em massa e gestão de 
 - `src/proxy.ts`: proxy de sessão (Next 16) que renova cookies do Supabase e restringe acesso fora da lista explícita `PUBLIC`.
 - `src/lib/`: regras de negócio e integrações:
   - `auth/`: `requireMember()`, `canView()`, `canAct()` (`Role = "dono" | "gestor" | "visualizador"`).
-  - `bulk/`: expansão de lotes, fila, regras do wizard de criação de campanha (`criar-campanha`) e idiomas multilíngues (`languages.ts`).
+  - `bulk/`: expansão de lotes, fila, regras do wizard de criação de campanha (`criar-campanha`), idiomas multilíngues (`languages.ts`) e checagem do limite de anúncios por página antes de enfileirar (`limite-anuncios.ts`).
   - `paginas-pools.ts` (blacklist e pools de páginas) e `contas.ts` (status Testada/Aquecida e campanhas de teste controladas).
-  - `meta/`: cliente Graph API `v27.0` (`client.ts`), OAuth (`oauth.ts`), System User (`system-user.ts`), múltiplos apps por perfil (`connection-apps.ts`, `account-token.ts`), anúncios rejeitados (`rejeitados.ts`), sincronização (`sync.ts`, `run-sync.ts`), persistência (`store.ts`), `signed-request.ts`, `erros.ts`.
-  - `mcp/`: autenticação Bearer por SHA-256 em `api_keys` e ferramentas MCP somente leitura (`servidor.ts`, `dados.ts`).
+  - `meta/`: cliente Graph API `v27.0` (`client.ts`), OAuth (`oauth.ts`), System User (`system-user.ts`), múltiplos apps por perfil (`connection-apps.ts`, `account-token.ts`), anúncios rejeitados (`rejeitados.ts`), regras automáticas (`regras.ts`), limite de anúncios por página (`ads-volume.ts`), sincronização (`sync.ts`, `run-sync.ts`), persistência (`store.ts`), `signed-request.ts`, `erros.ts`.
+  - `mcp/`: autenticação Bearer por SHA-256 em `api_keys`, ferramentas de leitura (`servidor.ts`, `dados.ts`) e de escrita para chaves com escopo `escrita` (`escrita.ts`).
   - `proxy/` (`src/lib/proxy/`): parser multi-protocolo (`http`, `https`, `socks4`, `socks5`), dispatcher `undici`/`socks` com DNS remoto, proteção SSRF e modo anti-vazamento de IP (`block_ip_leak`).
   - `supabase/`: `server.ts` (cookie/sessão), `browser.ts` e `admin.ts` (`SUPABASE_SERVICE_ROLE_KEY`).
   - Utilitários críticos: `crypto.ts` (AES-256-GCM), `ssrf.ts` + `url-import.ts`, `csv.ts`, `env.ts`.
 - `src/components/`: componentes compartilhados, `ui/`, `icons/` e `indisponivel.tsx`.
 - `worker/`: processador de fila (`index.ts` com `TOTAL=6`, `PER_ACCOUNT=2`, `MIN_GAP_MS=1000`), `process-item.ts`, `db.ts` e `meta-simulada.ts` (`META_SIMULADO=1`).
-- `supabase/migrations/`: migrações `0001_init.sql` a `0028_paginas_slots.sql`.
+- `supabase/migrations/`: migrações `0001_init.sql` a `0030_mcp_escrita.sql`.
 - `tests/`: suíte Vitest (`vitest.config.mts` define `include: ["tests/**/*.test.ts"]` e fornece variáveis fictícias para `env.ts`); os testes de migração ficam em `tests/migration-XXXX.test.ts`.
 - `docs/`: `DEPLOY.md`, `conformidade-meta.md`, `criar-campanha-referencia.md`, `mapa-funcionalidades.md`.
 
@@ -66,5 +66,9 @@ As variáveis de ambiente obrigatórias estão documentadas em `.env.example` (`
 - **Páginas (migração `0026`):** blacklist por página (dono/gestor) e pools de páginas com rodízio determinístico por anúncio ou por conjunto na criação em massa (`pickPoolPage`); páginas na blacklist, sem permissão para anunciar ou de outra conexão ficam fora do rodízio.
 - **Slots por página (migração `0028`):** a coluna "Slots Disponíveis" usa o limite oficial de anúncios por página da Marketing API (`/act_{id}/ads_volume?show_breakdown_by_actor=true`, `src/lib/meta/ads-volume.ts`); só o `dono` sincroniza (`sincronizarSlots`), o servidor grava pelo `admin()` e `authenticated` não altera essas colunas. Não há extensão de navegador nem pareamento.
 - **Contas Testada/Aquecida (migração `0027`):** marcação manual com nota (`tested_at`, `warmed_at`), filtro na fila e campanhas de teste controladas (`[TESTE]` / `[AQUECIMENTO]`, objetivos Tráfego/Reconhecimento/Engajamento), sempre `PAUSED` e com `bulk_jobs.is_warmup_test = true`.
+- **Índices e cache do worker (migração `0029`):** a RPC `worker_conta` devolve a conta do item e uma versão da conexão, dos apps e do proxy; `worker/db.ts` guarda conexão, proxy e apps em cache enquanto essa versão não muda (teto de 60 s) e invalida o cache quando um app falha. `fail_pending_by_connection` filtra pela conexão no SQL. Aplique a `0029` antes de publicar o worker.
+- **MCP com escrita (migração `0030`):** `api_keys.scopes` vale `{leitura}` por padrão; só o `dono` cria chave com `escrita`, e o escopo não muda depois. As ferramentas `pausar_objeto`, `ativar_objeto` (exige `confirmar: true`) e `alterar_orcamento` só alteram objetos publicados pelo AdsForge (`bulk_items.fb_id`), conferem papel e `canAct()` e registram em `activity_log` com `origem: "mcp"`.
+- **Regras automáticas (`/configuracoes/automacao`):** regras oficiais da Meta em `/act_{id}/adrules_library` (CPA alto, gasto sem resultado, escalar orçamento com teto, notificar reprovados), criadas desativadas por padrão; escrita exige não-`visualizador` e `canAct()`. Não existe reenvio nem troca de criativo.
+- **Segmentação v27:** não envie `targeting.exclusions` de interesses ou comportamentos (removidas pela Meta; `excluded_custom_audiences` continua valendo). Em vendas com segmentação por SO ou só dispositivo móvel, envie `targeting_automation.individual_setting.device: 0`; criativos levam `creative_features_spec.product_extensions` com `OPT_OUT`.
 - **Anúncios rejeitados:** a correção é **manual** (o usuário edita texto, criativo e URL) e cria um anúncio novo `PAUSED` no mesmo conjunto (`corrigirERepublicarAnuncio`); não há reenvio automático.
 - **Recursos marcados como indisponíveis:** itens puramente visuais herdados da referência (ex.: cobrança/planos, recursos de burla como *cloaking*, troca pós-aprovação ou auto-reaprovação) não devem ser implementados; use os componentes de `src/components/indisponivel.tsx` e `src/app/(app)/configuracoes/indisponiveis.tsx`. Proxies cadastrados pelo próprio usuário (`HTTP`, `HTTPS`, `SOCKS4`, `SOCKS5`) são suportados em `/conexoes` com proteção anti-vazamento de IP. **Proteção Anti-Spy / Anti-Clone** para páginas de destino próprias (trava de domínio, redirecionamento de clones, detecção de scrapers preservando crawlers da Meta e parâmetro defensivo `af_p` em `url_tags`, sem *cloaking* nem ocultação da Meta Ad Library) é suportada em `/configuracoes/protecao` e vinculável em `/criar-campanha`.

@@ -33,7 +33,7 @@ O endereço público (`APP_URL`) só existe depois que o Railway gera o domínio
 
 ### Aplicar as migrations (na ordem!)
 
-As migrations ficam na pasta `supabase/migrations/` do projeto. Elas criam as tabelas (como `members`, `connections`, `ad_accounts`, `bulk_jobs`, `bulk_items`, `member_settings`, `tutorial_ratings`, `tutorial_comments`, `help_article_feedback`, `relatorios`, `api_keys`, `api_key_activity`, `proxies`, `proxy_settings`, `connection_apps`, `page_pools`, `page_pool_items`, entre outras), as regras de segurança (RLS), o bucket privado `media` (já com os tipos aceitos: JPG, PNG, WEBP, MP4 e MOV) e as funções do banco (`claim_first_dono`, `claim_bulk_item`, `touch_bulk_item`, `recompute_bulk_job`, `created_per_day`, `account_volume`, `minhas_sessoes`, `encerrar_sessao`, entre outras).
+As migrations ficam na pasta `supabase/migrations/` do projeto. Elas criam as tabelas (como `members`, `connections`, `ad_accounts`, `bulk_jobs`, `bulk_items`, `member_settings`, `tutorial_ratings`, `tutorial_comments`, `help_article_feedback`, `relatorios`, `api_keys`, `api_key_activity`, `proxies`, `proxy_settings`, `connection_apps`, `page_pools`, `page_pool_items`, entre outras), as regras de segurança (RLS), o bucket privado `media` (já com os tipos aceitos: JPG, PNG, WEBP, MP4 e MOV) e as funções do banco (`claim_first_dono`, `claim_bulk_item`, `touch_bulk_item`, `recompute_bulk_job`, `created_per_day`, `account_volume`, `minhas_sessoes`, `encerrar_sessao`, `worker_conta`, `fail_pending_by_connection`, entre outras).
 
 No Supabase, abra **SQL Editor → New query**. Para **cada arquivo abaixo, nesta ordem exata**, abra o arquivo no seu computador (Bloco de Notas), copie todo o conteúdo, cole no editor e clique em **Run**. Espere aparecer "Success" antes de passar ao próximo.
 
@@ -65,8 +65,12 @@ No Supabase, abra **SQL Editor → New query**. Para **cada arquivo abaixo, nest
 26. `0026_paginas_pools_blacklist.sql`
 27. `0027_contas_testada_aquecida.sql`
 28. `0028_paginas_slots.sql`
+29. `0029_indices_desempenho.sql`
+30. `0030_mcp_escrita.sql`
 
 Se algum der erro, **pare**, não pule para o próximo e peça ajuda com a mensagem de erro. Rodar o mesmo arquivo duas vezes costuma dar erro de "já existe": isso indica que ele já tinha sido aplicado.
+
+**Atualizando uma instalação que já existe:** aplique só as migrations novas, na ordem, **antes** de publicar a versão nova do web e do worker. A partir da `0029` o worker usa as funções `worker_conta` e `fail_pending_by_connection` e falha sem elas.
 
 Confirme também em **Project Settings → API** (ou **Data API**) que a opção de expor as tabelas novas à API / os *default grants* está **ligada**. Se estiver desligada, o app não consegue ler as tabelas criadas pelas migrations.
 
@@ -212,7 +216,10 @@ Estas verificações não puderam ser feitas durante o desenvolvimento, porque d
 9. **Conta não liberada:** entre como gestor sem acesso a uma conta, abra a conta pelo endereço (URL) ou tente chamar uma ação dela; deve aparecer nada ou erro 403.
 10. **Token vencido no meio do lote:** com um lote de teste rodando, revogue (ou deixe vencer) o token do perfil; os itens pendentes devem mostrar "Reconecte…". Reconecte em Conexões e use **Tentar de novo**: os itens devem ser criados.
 11. **Worker parado no meio:** com um lote de teste rodando, pare o worker, espere **mais de 10 minutos**, reinicie e confira no Gerenciador de Anúncios que **não há duplicados** (isso exercita a busca por nome).
-12. **Fila:** acompanhe o lote na tela Fila; se travar, veja os logs do serviço worker no Railway.
+12. **Regras automáticas:** em Configurações → Automação, crie uma regra de cada modelo numa conta de teste (deixe desativada) e confira no Gerenciador de Anúncios → Regras que a Meta aceitou.
+13. **Pré-visualização:** no Resumo do assistente, clique em **Pré-visualizar** e confira as abas Feed, Stories e Reels.
+14. **MCP com escrita:** como dono, crie uma chave com "Permitir escrita" em Configurações → Integrações; pause e reative (com `confirmar: true`) uma campanha de teste criada pelo AdsForge.
+15. **Fila:** acompanhe o lote na tela Fila; se travar, veja os logs do serviço worker no Railway.
 
 ## Problemas comuns
 
