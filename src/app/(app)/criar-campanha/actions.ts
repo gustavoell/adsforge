@@ -7,11 +7,13 @@ import { loadCtx } from "@/lib/bulk/ctx";
 import { expand, taxaFx, type ExpandCtx } from "@/lib/bulk/expand";
 import { cambioDoDia } from "@/lib/bulk/fx";
 import { verifyExistingCampaign } from "@/lib/bulk/existing";
+import { novosPorPagina, verificarLimiteAnuncios } from "@/lib/bulk/limite-anuncios";
 import { accountBlock, buildItemRows, formatBudget } from "@/lib/bulk/plan";
 import { runPublish, type PublishStore } from "@/lib/bulk/publish";
 import { bulkConfigSchema, type BulkConfig } from "@/lib/bulk/schema";
-import { graph, MetaError } from "@/lib/meta/client";
-import { accountToken } from "@/lib/meta/account-token";
+import { graph, graphPaged, MetaError } from "@/lib/meta/client";
+import { accountToken, withAccountTokenFallback } from "@/lib/meta/account-token";
+import { ADS_VOLUME_FIELDS, type AdsVolumeRow } from "@/lib/meta/ads-volume";
 import { mensagemCatalogo } from "@/lib/meta/catalog-rules";
 import { connectionAuth, listBusinesses, listCatalogs, listProductSets } from "@/lib/meta/catalogs";
 import { gerarTextos, iaInputSchema, type IaResultado } from "@/lib/ia";
@@ -163,7 +165,7 @@ export async function previewJob(config: Partial<BulkConfig>): Promise<Preview> 
 }
 
 // ---------- publicar ----------
-export async function publishJob(jobId: string, confirm: { activateOnPublish: boolean; confirmActivate?: boolean; isWarmupTest?: boolean }): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function publishJob(jobId: string, confirm: { activateOnPublish: boolean; confirmActivate?: boolean; isWarmupTest?: boolean }): Promise<{ ok: true; avisos?: string[] } | { ok: false; error: string }> {
   const me = await getWriter();
   if (!me) return { ok: false, error: SEM_PERMISSAO };
   const fail = async (error: string, detail?: unknown) => {
@@ -202,6 +204,7 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
   }
 
   let rows: ReturnType<typeof buildItemRows> & { all: number };
+  let limite: Awaited<ReturnType<typeof verificarLimiteAnuncios>>;
   try {
     const ctx = { ...(await loadCtx(sb, config)), jobId };
     const semMembro = await aplicarMembro(sb, me.userId, config, ctx);
@@ -210,8 +213,20 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
     if (prot.error) return fail(prot.error);
     const r = expand(config, ctx);
     rows = { all: r.items.length, ...buildItemRows(jobId, r.items) };
+    limite = await verificarLimiteAnuncios({
+      contas: ids.map((id) => ({ id, nome: accts?.find((x) => x.id === id)?.name ?? id })),
+      novos: novosPorPagina(r.items),
+      nomesPaginas: ctx.pageNames ?? {},
+      lerVolume: (id) => lerVolumeAnuncios(id, me),
+      contarPendentes: contarAnunciosNaFila,
+      ativar: config.activateOnPublish,
+    });
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Não foi possível montar os itens.");
+  }
+  if (limite.bloqueios.length) {
+    const b = limite.bloqueios;
+    return fail(b.slice(0, 8).join(" · ") + (b.length > 8 ? ` · e mais ${b.length - 8}` : ""));
   }
 
   // trava draft -> publishing, grava campanhas, conjuntos e anúncios, e só então enfileira
@@ -237,7 +252,36 @@ export async function publishJob(jobId: string, confirm: { activateOnPublish: bo
   const res = await runPublish(store, jobId, rows, rows.all);
   if (!res.ok) return fail(res.error, res.detail);
   await logActivity({ action: "lote.publicar", targetType: "bulk_job", targetId: jobId, result: "ok", detail: { total: rows.all, contas: ids.length, ativar: config.activateOnPublish } });
-  return { ok: true };
+  return limite.avisos.length ? { ok: true, avisos: limite.avisos } : { ok: true };
+}
+
+async function lerVolumeAnuncios(accountId: string, me: Parameters<typeof accountToken>[1]): Promise<AdsVolumeRow[] | string> {
+  const t = await accountToken(accountId, me);
+  if (typeof t === "string") return t;
+  return withAccountTokenFallback(t, (cred) => graphPaged<AdsVolumeRow>(
+    cred.token, `act_${t.fb.replace(/^act_/, "")}/ads_volume`,
+    { show_breakdown_by_actor: true, fields: ADS_VOLUME_FIELDS, limit: 100 },
+    { appSecret: cred.appSecret, proxy: cred.proxy },
+  ));
+}
+
+// anúncios desta ferramenta que vão nascer ativos e ainda não existem na Meta (sem fb_id; pendentes ou em execução, de lotes que o
+// worker vai processar), por página; os pausados não contam no limite. Conta de todas as contas porque o limite é da página.
+// Só a contagem sai daqui, então o admin() não expõe linhas de outras contas
+async function contarAnunciosNaFila(pageIds: string[]): Promise<Map<string, number>> {
+  const db = admin();
+  const out = new Map<string, number>();
+  for (let i = 0; i < pageIds.length; i += 10) {
+    await Promise.all(pageIds.slice(i, i + 10).map(async (p) => {
+      const { count, error } = await db.from("bulk_items").select("id,bulk_jobs!inner(id)", { count: "exact", head: true })
+        .eq("level", "ad").in("status", ["pending", "running"]).eq("payload->>pageId", p)
+        .eq("payload->>status", "ACTIVE").is("fb_id", null)
+        .neq("bulk_jobs.status", "canceled").is("bulk_jobs.deleted_at", null);
+      if (error) throw new Error(error.message);
+      out.set(p, count ?? 0);
+    }));
+  }
+  return out;
 }
 
 // ---------- "Verificando tokens..." ao sair do passo 1 ----------

@@ -205,6 +205,7 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
     setBusy(false);
     // falhou: o rascunho fica gravado, então a URL passa a apontar para ele (F5 não perde o formulário)
     if (!r.ok) { if (!jobId) router.replace(`/criar-campanha?rascunho=${id}`); setRevisao(false); return setMsg(r.error); }
+    if (r.avisos?.length) toast.warning("Limite de anúncios por página", { duration: 10000, description: r.avisos.slice(0, 3).join(" · ") + (r.avisos.length > 3 ? ` · e mais ${r.avisos.length - 3}` : "") });
     localStorage.removeItem(LOCAL);
     router.push(`/fila?job=${id}`);
   }
