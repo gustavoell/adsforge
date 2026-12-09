@@ -146,6 +146,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
     }
     const defaultPageId = acc.pageId ?? poolPages[0]?.fbPageId ?? "";
     const defaultPageName = (acc.pageId ? ctx.pageNames?.[acc.pageId] : poolPages[0]?.name) ?? "";
+    const instagramIds = acc.instagramIds?.length ? acc.instagramIds : acc.instagramId ? [acc.instagramId] : [];
     let adsetPoolIdx = 0;
     let adPoolIdx = 0;
     if (sch?.tz === "account" && (sch.start || sch.end) && !ctx.accountTimezones[id]) warnings.push(`${conta}: sem fuso cadastrado, usando ${tzMembro}.`);
@@ -236,6 +237,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
             : null;
           const adPageId = picked ? picked.fbPageId : defaultPageId;
           const adPageName = picked ? picked.name : (ctx.pageNames?.[adPageId] ?? defaultPageName);
+          const adInstagramId = instagramIds.length ? instagramIds[currentAdIdx % instagramIds.length] : undefined;
           let tags: string | undefined;
           if (config.urlTags) {
             const h = (agora ??= dateParts(ctx.now, ctx.accountTimezones[id] ?? tzMembro));
@@ -253,7 +255,7 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
             parentKey: skey,
             creativeId: cid === CATALOGO ? undefined : cid,
             payload: {
-              name: "", status, pageId: adPageId, ...(acc.instagramId ? { instagramId: acc.instagramId } : {}),
+              name: "", status, pageId: adPageId, ...(adInstagramId ? { instagramId: adInstagramId } : {}),
               // o worker monta o criativo pelo tipo: catálogo (template), formulário instantâneo, app ou link comum com a mídia
               ...(config.catalog ? { catalog: { productSetId: config.catalog.productSetId } } : { creativeId: cid }),
               ...(config.objective === "OUTCOME_LEADS" && config.leadForm ? { leadFormId: acc.leadFormId } : {}),

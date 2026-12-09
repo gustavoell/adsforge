@@ -3,6 +3,7 @@ import { httpUrl, namingPresetSchema, targetingPresetSchema, textPresetSchema } 
 import { languagesConfigSchema } from "./languages";
 
 export const MAX_ADS_PER_JOB = 5000;
+export const MAX_INSTAGRAM_PER_ACCOUNT = 10;
 
 export const SPECIAL_CATEGORIES = ["FINANCIAL_PRODUCTS_SERVICES", "EMPLOYMENT", "HOUSING", "ISSUES_ELECTIONS_POLITICS", "ONLINE_GAMBLING_AND_GAMING"] as const;
 
@@ -44,7 +45,8 @@ export const bulkConfigSchema = z
           pageId: z.string().optional(),
           pagePoolId: z.string().min(1).optional(),
           pageDistribution: z.enum(["ad", "adset"]).optional(),
-          instagramId: z.string().optional(),
+          instagramId: z.string().optional(), // rascunhos e lotes antigos: um perfil só; instagramIds tem prioridade
+          instagramIds: z.array(z.string().min(1)).max(MAX_INSTAGRAM_PER_ACCOUNT, `Máximo de ${MAX_INSTAGRAM_PER_ACCOUNT} perfis do Instagram por conta`).optional(), // rodízio por anúncio
           pixelId: z.string().optional(),
           url: z.union([z.literal(""), httpUrl]).optional(),
           nameOverride: z.string().optional(),

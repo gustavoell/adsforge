@@ -139,7 +139,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
     const a = lk.accounts.find((x) => x.id === id)!;
     const page = lk.pages.find((p) => p.connectionId === a.connectionId);
     const px = lk.pixels.find((p) => p.adAccountId === id);
-    return { adAccountId: id, pageId: page?.fbPageId ?? "", ...(page?.igId ? { instagramId: page.igId } : {}), ...(px ? { pixelId: px.fbPixelId } : {}) };
+    return { adAccountId: id, pageId: page?.fbPageId ?? "", ...(page?.igId ? { instagramIds: [page.igId] } : {}), ...(px ? { pixelId: px.fbPixelId } : {}) };
   };
   // campanha existente só vale com exatamente 1 conta: qualquer outra seleção a descarta
   const setAccounts = (list: typeof accounts) => {

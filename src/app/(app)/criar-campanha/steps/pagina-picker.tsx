@@ -4,6 +4,7 @@ import { Check, ChevronDown, Search } from "lucide-react";
 import { IconChevronDown, IconStack2 } from "@/components/icons/tabler";
 import { useRef, useState } from "react";
 import { Facebook } from "@/components/app/facebook-icon";
+import { MAX_INSTAGRAM_PER_ACCOUNT } from "@/lib/bulk/schema";
 import { filterActivePoolPages } from "@/lib/paginas-pools";
 import { cn } from "@/lib/utils";
 import type { PageOpt, PagePoolOpt } from "../types";
@@ -166,36 +167,41 @@ export function PoolPicker({
   );
 }
 
-// perfil do Instagram (escolha única; vazio = o Instagram da página): caixa de 320px com busca e lista de até 240px
-export function InstagramPicker({ pages, value, onChange }: { pages: PageOpt[]; value?: string; onChange: (id?: string) => void }) {
+// perfis do Instagram (vários, em rodízio por anúncio; vazio = o Instagram da página): caixa de 320px com busca e lista de até 240px
+export function InstagramPicker({ pages, value, onChange }: { pages: PageOpt[]; value: string[]; onChange: (ids: string[]) => void }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const busca = useRef<HTMLInputElement>(null);
   const perfis = [...new Map(pages.filter((p) => p.igId).map((p) => [p.igId!, p.igUser])).entries()]; // um por perfil
   const f = q.trim().toLowerCase().replace(/^@/, "");
   const vis = perfis.filter(([id, user]) => !f || id.includes(f) || (user ?? "").toLowerCase().includes(f));
-  const sel = perfis.find(([id]) => id === value);
+  const nome = (id: string) => `@${perfis.find(([x]) => x === id)?.[1] ?? id}`;
+  const cheio = value.length >= MAX_INSTAGRAM_PER_ACCOUNT;
   const abrir = (o: boolean) => { setOpen(o); if (!o) setQ(""); };
   return (
     <Popover.Root open={open} onOpenChange={abrir}>
       {/* como na referência: a borda não muda aberta nem no foco, o fundo do hover troca na hora e o texto e a seta (a 50%) ficam brancos */}
       <Popover.Trigger aria-label="Perfis do Instagram" className={cn(gatilho, "shadow-xs text-muted-foreground transition-[color,box-shadow] hover:text-foreground focus-visible:border-input")}>
         <Instagram className="size-3.5 shrink-0 text-pink-600" />
-        <span className="min-w-0 flex-1 truncate">{sel ? `@${sel[1] ?? sel[0]}` : value || "Automático (Instagram da página)"}</span>
+        <span className="min-w-0 flex-1 truncate">{value.length ? value.map(nome).join(", ") : "Automático (Instagram da página)"}</span>
+        {value.length > 1 && <span className="shrink-0 text-[11px]">{value.length} em rodízio</span>}
         <IconChevronDown className="size-3.5 shrink-0 opacity-50" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
           <Popover.Popup initialFocus={busca} className={cn(caixa, "w-[320px] max-w-[var(--available-width)]")}>
-            <div className="border-b border-border p-2"><Busca semLupa ref={busca} value={q} onChange={setQ} placeholder="Buscar por @username ou ID..." /></div>
+            <div className="space-y-2 border-b border-border p-2">
+              <Busca semLupa ref={busca} value={q} onChange={setQ} placeholder="Buscar por @username ou ID..." />
+              <p className="text-xs text-muted-foreground">{value.length}/{MAX_INSTAGRAM_PER_ACCOUNT} selecionados · nenhum = automático</p>
+            </div>
             {!vis.length ? <p className="p-3 text-xs text-muted-foreground">Nenhum perfil do Instagram vinculado a esta conta de anúncio na BM</p> : (
-              <ul role="listbox" aria-label="Perfis do Instagram" className="max-h-60 space-y-1 overflow-y-auto p-1">
+              <ul role="listbox" aria-label="Perfis do Instagram" aria-multiselectable className="max-h-60 space-y-1 overflow-y-auto p-1">
                 {vis.map(([id, user]) => {
-                  const on = id === value;
+                  const on = value.includes(id);
                   return (
                     <li key={id} role="option" aria-selected={on}>
-                      {/* clicar no escolhido volta ao automático */}
-                      <button type="button" onClick={() => { onChange(on ? undefined : id); abrir(false); }} className={cn("flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left transition-colors", on ? "bg-primary/10" : "hover:bg-accent")}>
+                      {/* a lista fica aberta para marcar vários; a ordem de marcação é a ordem do rodízio */}
+                      <button type="button" disabled={!on && cheio} title={!on && cheio ? `Máximo de ${MAX_INSTAGRAM_PER_ACCOUNT} perfis por conta` : undefined} onClick={() => onChange(on ? value.filter((x) => x !== id) : [...value, id])} className={cn("flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50", on ? "bg-primary/10" : "hover:bg-accent")}>
                         <Instagram className="size-4 shrink-0 text-pink-500" />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[14px]">@{user ?? id}</span>
