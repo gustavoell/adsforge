@@ -8,7 +8,7 @@ import { Facebook } from "@/components/app/facebook-icon";
 import { Select } from "@/components/app/select";
 import { IconBan, IconBuilding, IconBulb, IconChecks, IconChevronDown, IconDeviceDesktop, IconDeviceFloppy, IconDeviceMobile, IconInfoCircle, IconLanguage, IconMapPin, IconMessageCircle, IconPlus, IconRefresh, IconSettings, IconSparkles, IconTargetArrow, IconUserMinus, IconUserPlus, IconUsers, IconWifi } from "@/components/icons/tabler";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { buildTargeting, type Geo, type TForm } from "@/lib/bulk/plan";
+import { buildTargeting, temExclusoesDetalhadas, type Geo, type TForm } from "@/lib/bulk/plan";
 import { targetsEU } from "@/lib/bulk/schema";
 import { GRUPOS, paraForm } from "@/lib/publicos";
 import { cn } from "@/lib/utils";
@@ -185,12 +185,9 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
   // grupos, depois países, estados e cidades, como na referência; o globo do grupo fica branco (ficha azul)
   const geoItems = (l: Geo[], excluido?: boolean) => [...l].sort((a, b) => ORDEM_GEO[a.type] - ORDEM_GEO[b.type]).map((g) => { const I = excluido ? IconBan : ICONE[g.type]; return { k: g.type + g.key, l: g.name, icon: <I className={cn("mr-1 size-3 shrink-0", !excluido && g.type !== "country_group" && "text-muted-foreground")} /> }; });
   const exGeo = t.excludedGeo ?? [];
-  const exInt = t.excludedInterests ?? [];
   const comps = t.behaviors ?? [];
-  const exComp = t.excludedBehaviors ?? [];
   const locales = t.locales ?? [];
   const [exGeoOpen, setExGeoOpen] = useState(false);
-  const [exIntOpen, setExIntOpen] = useState(false);
   const [advOpen, setAdvOpen] = useState(true);
   // "Limitar ainda mais o alcance" (só com Advantage+): uma lista só, com idade e gênero como sugestão ou limite
   const [limitar, setLimitar] = useState(false);
@@ -219,10 +216,10 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
       ))}
     </div>
   );
-  // `excluir`: listas de exclusão; a aba decide se vai para interesses ou comportamentos
-  const segmentacao = (excluir?: boolean) => {
+  // a aba decide se vai para interesses ou comportamentos
+  const segmentacao = () => {
     const comp = aba === "comportamentos";
-    const campo = comp ? (excluir ? "excludedBehaviors" : "behaviors") : excluir ? "excludedInterests" : "interests";
+    const campo = comp ? "behaviors" : "interests";
     const lista = t[campo] ?? [];
     return {
       topo: abas, chave: aba, width: 340, busca: comp ? "Buscar comportamentos..." : "Buscar interesses...", resultados: comp ? "Comportamentos" : "Interesses", negrito: true,
@@ -333,20 +330,17 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
       <Escolher {...segmentacao()} className={grande}><IconPlus className="mr-2 size-4" />Adicionar interesse ou comportamento</Escolher>
     </Box>
   );
-  // o link vira a caixa tracejada "Excluir Segmentação", que não fecha
-  const excluirInteresses = exIntOpen || exInt.length > 0 || exComp.length > 0 ? (
-    <div className="space-y-2 rounded-[10px] border border-dashed border-red-800/30 bg-red-900/10 p-3">
-      <Titulo icon={IconBan} iconClassName="text-destructive" className="text-xs text-destructive">Excluir Segmentação</Titulo>
-      {(exInt.length > 0 || exComp.length > 0) && (
-        <div className="flex flex-wrap gap-2">
-          <Fichas className="contents" tom="exclusao" prefixo="Remover exclusão de" items={exInt.map((i) => ({ k: i.id, l: i.name, icon: icInteresse }))} onRemove={(k) => edit({ excludedInterests: exInt.filter((i) => i.id !== k) })} />
-          <Fichas className="contents" tom="exclusao" prefixo="Remover exclusão de" items={exComp.map((i) => ({ k: i.id, l: i.name, icon: icComp }))} onRemove={(k) => edit({ excludedBehaviors: exComp.filter((i) => i.id !== k) })} />
-        </div>
-      )}
-      <Escolher {...segmentacao(true)} className={cn(grande, "text-destructive")}><IconPlus className="mr-2 size-4" />Adicionar exclusão</Escolher>
-    </div>
-  ) : (
-    <button type="button" onClick={() => setExIntOpen(true)} className="flex items-center gap-1 px-3 text-xs text-muted-foreground transition-colors hover:text-destructive"><IconBan className="size-3" />Excluir interesses ou comportamentos</button>
+  // rascunho ou público salvo antigo com exclusões detalhadas: o buildTargeting e o expand as descartam; dispensar tira também do targeting salvo
+  const dispensarExclusoes = () => {
+    setUI({ tform: { ...t, excludedInterests: undefined, excludedBehaviors: undefined } });
+    if (cfg.targeting && "exclusions" in cfg.targeting) { const resto = { ...cfg.targeting }; delete resto.exclusions; set({ targeting: resto }); }
+  };
+  const exclusoesDescontinuadas = temExclusoesDetalhadas(t) && (
+    <p role="status" className="flex items-start gap-2 rounded-lg bg-amber-400/10 px-3 py-2 text-xs text-amber-400">
+      <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+      <span className="flex-1">Exclusões de interesses e comportamentos foram descontinuadas pela Meta e serão ignoradas.</span>
+      <button type="button" aria-label="Dispensar aviso" onClick={dispensarExclusoes} className="shrink-0 hover:text-foreground"><X className="size-3.5" /></button>
+    </p>
   );
   const incluirInfo = "Com o Advantage+ ligado, a Meta usa estes públicos como sugestão e também alcança pessoas fora deles quando for provável melhorar a performance.";
 
@@ -406,7 +400,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
               <Publicos {...audProps} tom={neutra} icon={IconUserPlus} title="Incluir Públicos Personalizados" info={incluirInfo} field="customAudienceIds" />
               <Publicos {...audProps} tom={neutra} icon={IconUserMinus} title="Excluir Públicos Personalizados" field="excludedAudienceIds" />
               {interesses(neutra)}
-              {excluirInteresses}
+              {exclusoesDescontinuadas}
               {idiomas(false)}
             </div>
             <button type="button" onClick={() => setLimitar(false)} className={cn(grande, "justify-center text-primary")}><IconSparkles className="mr-2 size-3.5" />Mudar para configuração recomendada</button>
@@ -450,7 +444,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
                 </>
               )}
               {interesses(azul)}
-              {excluirInteresses}
+              {exclusoesDescontinuadas}
             </Recolhivel>
 
             {t.advantage && (

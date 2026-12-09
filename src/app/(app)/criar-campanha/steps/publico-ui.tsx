@@ -85,14 +85,13 @@ export const Titulo = ({ icon: Icon, iconClassName, className, children }: { ico
 );
 
 // fichas: a ficha inteira remove, sem corte no nome (22px; estica até a altura do botão ao lado); foco com borda ciano, anel de 3px e contorno. vermelha (locais, idiomas, públicos);
-// grupo (continente/grupo de países); azul (interesses); roxo (comportamentos); exclusao (interesse excluído); exclusaoLocal (local excluído)
+// grupo (continente/grupo de países); azul (interesses); roxo (comportamentos); exclusaoLocal (local excluído)
 export type Ficha = { k: string; l: string; icon?: ReactNode };
 const TONS = {
   vermelha: "py-0.5 bg-[rgb(234,81,83)] font-medium text-white hover:bg-[rgba(234,81,83,0.2)] hover:text-[rgb(234,81,83)]",
   grupo: "py-0.5 bg-primary/90 font-medium text-white",
   azul: "h-[22px] bg-blue-900/30 text-blue-300 hover:bg-[rgba(234,81,83,0.2)] hover:text-[rgb(234,81,83)]",
   roxo: "h-[22px] bg-purple-900/30 text-purple-300 hover:bg-[rgba(234,81,83,0.2)] hover:text-[rgb(234,81,83)]",
-  exclusao: "h-[22px] bg-[rgba(234,81,83,0.6)] font-medium text-white",
   exclusaoLocal: "py-0.5 bg-[rgba(234,81,83,0.6)] font-medium text-white hover:bg-[rgba(234,81,83,0.8)]",
 };
 export function Fichas({ items, onRemove, tom = "vermelha", prefixo = "Remover", className }: { items: Ficha[]; onRemove: (k: string) => void; tom?: keyof typeof TONS; prefixo?: string; className?: string }) {
