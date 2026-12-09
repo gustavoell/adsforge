@@ -445,6 +445,43 @@ describe("processItem", () => {
     expect(get(t.s, d.id).status).toBe("done");
   });
 
+  it("vídeo com capa envia a imagem da capa a /adimages e usa video_data.image_hash sem image_url", async () => {
+    const t = setup({
+      "POST act_1/advideos": () => ({ id: "v1" }), "GET v1": () => ({ status: { video_status: "ready" }, picture: "https://pic.test/p.jpg" }),
+      "POST act_1/adimages": () => ({ images: { bytes: { hash: "hcapa" } } }),
+    });
+    t.s.media.find((m) => m.id === "MV")!.thumbnail_media_id = "M1";
+    tree(t.s, "A1", { creativeId: "MV" });
+    await t.run();
+    expect(t.s.downloads).toEqual(["m/1.jpg"]);
+    expect(t.s.uploads).toContainEqual({ media_id: "M1", ad_account_id: "A1", fb_hash: "hcapa", fb_video_id: null });
+    expect(t.calls.find((x) => x.path === "act_1/adcreatives")!.params.object_story_spec).toEqual({ page_id: "PG1", video_data: {
+      video_id: "v1", image_hash: "hcapa", message: "Texto", title: "Título", link_description: "Desc",
+      call_to_action: { type: "SHOP_NOW", value: { link: "https://loja.test" } },
+    } });
+  });
+
+  it("capa já enviada à conta não sobe de novo; com vários textos vai como thumbnail_hash", async () => {
+    const t = setup({ "GET v1": () => ({ status: { video_status: "ready" }, picture: "https://pic.test/p.jpg" }) });
+    t.s.media.find((m) => m.id === "MV")!.thumbnail_media_id = "M1";
+    t.s.uploads.push({ media_id: "M1", ad_account_id: "A1", fb_hash: "h1", fb_video_id: null }, { media_id: "MV", ad_account_id: "A1", fb_hash: null, fb_video_id: "v1" });
+    tree(t.s, "A1", { creativeId: "MV", texts: { primaryTexts: ["T1", "T2"], headlines: ["H1"], descriptions: [], cta: "LEARN_MORE" } });
+    await t.run();
+    expect(posts(t.calls)).not.toContain("act_1/adimages");
+    expect(t.s.downloads).toEqual([]);
+    expect((t.calls.find((x) => x.path === "act_1/adcreatives")!.params.asset_feed_spec as { videos: unknown }).videos).toEqual([{ video_id: "v1", thumbnail_hash: "h1" }]);
+  });
+
+  it("capa apagada depois de lido o vídeo: volta para a miniatura da Meta sem enviar imagem", async () => {
+    const t = setup({ "POST act_1/advideos": () => ({ id: "v1" }), "GET v1": () => ({ status: { video_status: "ready" }, picture: "https://pic.test/p.jpg" }) });
+    t.s.media.find((m) => m.id === "MV")!.thumbnail_media_id = "APAGADA";
+    tree(t.s, "A1", { creativeId: "MV" });
+    await t.run();
+    expect(posts(t.calls)).not.toContain("act_1/adimages");
+    expect(t.calls.find((x) => x.path === "act_1/adcreatives")!.params.object_story_spec).toMatchObject({ video_data: { video_id: "v1", image_url: "https://pic.test/p.jpg" } });
+    expect((t.calls.find((x) => x.path === "act_1/adcreatives")!.params.object_story_spec as { video_data: object }).video_data).not.toHaveProperty("image_hash");
+  });
+
   it("vídeo que nunca fica pronto falha depois de 40 esperas", async () => {
     const t = setup({ "POST act_1/advideos": () => ({ id: "v1" }), "GET v1": () => ({ status: { video_status: "processing" } }) });
     const [, , d] = tree(t.s, "A1", { creativeId: "MV" });

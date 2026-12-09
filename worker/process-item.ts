@@ -268,27 +268,17 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
       if (!p.creativeId) throw new Fail("Mídia não encontrada na biblioteca.");
       const media = await db.getMedia(p.creativeId);
       if (!media) throw new Fail("Mídia não encontrada na biblioteca.");
-      const isVideo = media.kind === "video";
-      let up = await db.getMediaUpload(media.id, item.ad_account_id);
-      if (!(isVideo ? up?.fb_video_id : up?.fb_hash)) {
-        if (isVideo) {
+      let midia: Midia;
+      if (media.kind === "video") {
+        let up = await db.getMediaUpload(media.id, item.ad_account_id);
+        if (!up?.fb_video_id) {
           const url = await db.signedMediaUrl(media.storage_path, 3600);
           await own();
           const r = await g<{ id: string }>(token, `${act}/advideos`, { method: "POST", params: { file_url: url } });
           up = { media_id: media.id, ad_account_id: item.ad_account_id, fb_hash: up?.fb_hash ?? null, fb_video_id: r.id };
-        } else {
-          const bytes = (await db.downloadMedia(media.storage_path)).toString("base64");
-          await own();
-          const r = await g<{ images?: Record<string, { hash: string }> }>(token, `${act}/adimages`, { method: "POST", params: { bytes } });
-          const hash = Object.values(r.images ?? {})[0]?.hash;
-          if (!hash) throw new Fail("A Meta não devolveu o hash da imagem.");
-          up = { media_id: media.id, ad_account_id: item.ad_account_id, fb_hash: hash, fb_video_id: up?.fb_video_id ?? null };
+          await db.saveMediaUpload(up);
         }
-        await db.saveMediaUpload(up);
-      }
-      let picture: string | undefined;
-      if (isVideo) {
-        const v = await g<{ status?: string | { video_status?: string }; picture?: string }>(token, up!.fb_video_id!, { params: { fields: "status,picture" } });
+        const v = await g<{ status?: string | { video_status?: string }; picture?: string }>(token, up.fb_video_id!, { params: { fields: "status,picture" } });
         const vs = typeof v.status === "string" ? v.status : v.status?.video_status;
         // sem miniatura ainda também é "não pronto": o criativo de vídeo precisa dela
         if (vs !== "ready" || !v.picture) {
@@ -297,14 +287,29 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
           await finish({ status: "pending", next_attempt_at: new Date(now().getTime() + VIDEO_WAIT_MS).toISOString(), payload: { ...item.payload, video_waits: waits + 1 } });
           return null;
         }
-        picture = v.picture;
-      }
-      creativeId = await criarCriativo(creativeSpec(p, isVideo ? { video_id: up!.fb_video_id!, picture } : { hash: up!.fb_hash! }));
+        // capa apagada depois do getMedia do vídeo: segue com a miniatura da Meta
+        const capa = media.thumbnail_media_id ? await db.getMedia(media.thumbnail_media_id) : null;
+        midia = { video_id: up.fb_video_id!, picture: v.picture, ...(capa ? { imageHash: await hashDaImagem(capa) } : {}) };
+      } else midia = { hash: await hashDaImagem(media) };
+      creativeId = await criarCriativo(creativeSpec(p, midia));
       // guarda já: um retry do anúncio não recria o criativo
       item.payload = { ...item.payload, creative_fb_id: creativeId };
       await finish({ payload: item.payload });
     }
     return { name: item.name, adset_id: adsetId, creative: { creative_id: creativeId }, status: statusOf(item.payload) };
+
+    // uma vez por conta (cache em media_uploads): vale para a imagem do anúncio e para a capa do vídeo
+    async function hashDaImagem(m: { id: string; storage_path: string }): Promise<string> {
+      const up = await db.getMediaUpload(m.id, item.ad_account_id);
+      if (up?.fb_hash) return up.fb_hash;
+      const bytes = (await db.downloadMedia(m.storage_path)).toString("base64");
+      await own();
+      const r = await g<{ images?: Record<string, { hash: string }> }>(token, `${act}/adimages`, { method: "POST", params: { bytes } });
+      const hash = Object.values(r.images ?? {})[0]?.hash;
+      if (!hash) throw new Fail("A Meta não devolveu o hash da imagem.");
+      await db.saveMediaUpload({ media_id: m.id, ad_account_id: item.ad_account_id, fb_hash: hash, fb_video_id: up?.fb_video_id ?? null });
+      return hash;
+    }
 
     // a criação do criativo é o único passo que leva a página: ali, recusa de permissão (ou erro que o classificador
     // rotula como permissão de página) é da página, e não deve parar a conta inteira
@@ -347,7 +352,10 @@ const recursosDe = (p: AdPayload) => ({
 });
 const storyOf = (p: AdPayload) => ({ page_id: p.pageId, ...(p.instagramId ? { instagram_user_id: p.instagramId } : {}) });
 
-export function creativeSpec(p: AdPayload, m: { hash: string } | { video_id: string; picture?: string }) {
+// imageHash: capa escolhida na biblioteca, no lugar da miniatura (picture) gerada pela Meta
+type Midia = { hash: string } | { video_id: string; picture?: string; imageHash?: string };
+
+export function creativeSpec(p: AdPayload, m: Midia) {
   const t = p.texts;
   const story = storyOf(p);
   // formulário: o value leva o lead_gen_form_id (no vídeo também o link, que não tem campo próprio); app: INSTALL_MOBILE_APP com o app e a loja
@@ -364,7 +372,7 @@ export function creativeSpec(p: AdPayload, m: { hash: string } | { video_id: str
       ...recursos,
       object_story_spec: story,
       asset_feed_spec: buildMultilingualAssetFeedSpec({
-        media: "hash" in m ? { kind: "image", hash: m.hash } : { kind: "video", videoId: m.video_id, thumbnailUrl: m.picture },
+        media: "hash" in m ? { kind: "image", hash: m.hash } : { kind: "video", videoId: m.video_id, ...(m.imageHash ? { thumbnailHash: m.imageHash } : { thumbnailUrl: m.picture }) },
         defaultLocale: p.languages.defaultLocale,
         defaultTexts: { ...t, url: p.url },
         translations: p.languages.translations,
@@ -378,7 +386,7 @@ export function creativeSpec(p: AdPayload, m: { hash: string } | { video_id: str
       ...recursos,
       object_story_spec: "hash" in m
         ? { ...story, link_data: { image_hash: m.hash, link: p.url, message, name: headline, description, call_to_action: cta } }
-        : { ...story, video_data: { video_id: m.video_id, image_url: m.picture, message, title: headline, link_description: description, call_to_action: cta } },
+        : { ...story, video_data: { video_id: m.video_id, ...(m.imageHash ? { image_hash: m.imageHash } : { image_url: m.picture }), message, title: headline, link_description: description, call_to_action: cta } },
     };
   }
   const texts = (l: string[]) => (l.length ? l.map((text) => ({ text })) : undefined);
@@ -391,7 +399,7 @@ export function creativeSpec(p: AdPayload, m: { hash: string } | { video_id: str
       titles: texts(t.headlines),
       descriptions: texts(t.descriptions),
       link_urls: [{ website_url: p.url, ...(t.displayLink ? { display_url: t.displayLink } : {}) }],
-      ...("hash" in m ? { images: [{ hash: m.hash }] } : { videos: [{ video_id: m.video_id, thumbnail_url: m.picture }] }),
+      ...("hash" in m ? { images: [{ hash: m.hash }] } : { videos: [{ video_id: m.video_id, ...(m.imageHash ? { thumbnail_hash: m.imageHash } : { thumbnail_url: m.picture }) }] }),
       call_to_action_types: [t.cta],
       ad_formats: ["hash" in m ? "SINGLE_IMAGE" : "SINGLE_VIDEO"],
       optimization_type: "DEGREES_OF_FREEDOM",

@@ -127,6 +127,18 @@ describe("previaAnuncio", () => {
     expect((estado.chamadas[1].opts.params as { creative: { object_story_spec: { link_data: { image_hash: string } } } }).creative.object_story_spec.link_data.image_hash).toBe("novo-hash");
   });
 
+  it("vídeo com capa na biblioteca: sobe a capa em adimages e a prévia usa video_data.image_hash, como o worker", async () => {
+    const CAPA = "00000000-0000-4000-8000-0000000000bb";
+    estado.tabelas.media = [{ id: MEDIA, kind: "video", storage_path: "v.mp4", status: "ready", thumbnail_media_id: CAPA }, { id: CAPA, kind: "image", storage_path: "capa.jpg", status: "ready" }];
+    estado.tabelas.media_uploads = [{ media_id: MEDIA, ad_account_id: C, fb_hash: null, fb_video_id: "v1" }];
+    estado.resposta = (path) => (path === "v1" ? { status: "ready", picture: "https://pic.test/p.jpg" } : path.endsWith("/adimages") ? { images: { "capa.jpg": { hash: "hcapa" } } } : { data: [{ body: IFRAME }] });
+    expect((await previaAnuncio(cfg)).ok).toBe(true);
+    expect(estado.chamadas.slice(0, 2).map((c) => c.path)).toEqual(["v1", "act_123/adimages"]);
+    const vd = (estado.chamadas[2].opts.params as { creative: { object_story_spec: { video_data: Record<string, unknown> } } }).creative.object_story_spec.video_data;
+    expect(vd).toMatchObject({ video_id: "v1", image_hash: "hcapa" });
+    expect(vd).not.toHaveProperty("image_url");
+  });
+
   it("visualizador vê a conta mas não sobe mídia nova", async () => {
     estado.me = { userId: "u", role: "visualizador", allowedAccountIds: new Set([C]) };
     estado.tabelas.media_uploads = [];

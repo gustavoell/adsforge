@@ -163,29 +163,55 @@ export async function corrigirERepublicarAnuncio(
         error = "Não foi possível identificar a Página do Facebook deste anúncio. Selecione uma página.";
       }
 
+      // imagem da biblioteca (do anúncio ou capa do vídeo): hash da conta, enviada por /adimages só na primeira vez
+      const hashDaBiblioteca = async (m: { id: string; storage_path: string }): Promise<string | { error: string }> => {
+        const sbAdmin = admin();
+        const { data: upRow } = await sbAdmin
+          .from("media_uploads")
+          .select("fb_hash,fb_video_id")
+          .eq("media_id", m.id)
+          .eq("ad_account_id", d.accountId)
+          .maybeSingle();
+        if (upRow?.fb_hash) return upRow.fb_hash as string;
+        const { data: blob, error: dlErr } = await sbAdmin.storage.from("media").download(m.storage_path);
+        if (dlErr || !blob) return { error: "Não foi possível baixar a imagem da biblioteca." };
+        const bytes = Buffer.from(await blob.arrayBuffer()).toString("base64");
+        const upRes = await graph<{ images?: Record<string, { hash: string }> }>(t.token, `${act}/adimages`, {
+          method: "POST",
+          appSecret: t.appSecret,
+          proxy: t.proxy,
+          params: { bytes },
+        });
+        const hash = Object.values(upRes.images ?? {})[0]?.hash;
+        if (!hash) return { error: "A Meta não devolveu o hash da imagem." };
+        await sbAdmin.from("media_uploads").upsert(
+          { media_id: m.id, ad_account_id: d.accountId, fb_hash: hash, fb_video_id: (upRow?.fb_video_id as string | null | undefined) ?? null },
+          { onConflict: "media_id,ad_account_id" },
+        );
+        return hash;
+      };
+
       let media: ResolvedMedia | null = null;
       if (!error && d.mediaId) {
         const sb = await createClient();
         const { data: item } = await sb
           .from("media")
-          .select("id,kind,storage_path,status")
+          .select("id,kind,storage_path,status,thumbnail_media_id")
           .eq("id", d.mediaId)
           .maybeSingle();
         if (!item || item.status !== "ready") {
           error = "Mídia não encontrada ou indisponível na biblioteca.";
         } else {
-          const isVideo = item.kind === "video";
-          const sbAdmin = admin();
-          const { data: upRow } = await sbAdmin
-            .from("media_uploads")
-            .select("media_id,ad_account_id,fb_hash,fb_video_id")
-            .eq("media_id", item.id)
-            .eq("ad_account_id", d.accountId)
-            .maybeSingle();
-          let fbHash = upRow?.fb_hash as string | null | undefined;
-          let fbVideoId = upRow?.fb_video_id as string | null | undefined;
-
-          if (isVideo) {
+          if (item.kind === "video") {
+            const sbAdmin = admin();
+            const { data: upRow } = await sbAdmin
+              .from("media_uploads")
+              .select("media_id,ad_account_id,fb_hash,fb_video_id")
+              .eq("media_id", item.id)
+              .eq("ad_account_id", d.accountId)
+              .maybeSingle();
+            const fbHash = upRow?.fb_hash as string | null | undefined;
+            let fbVideoId = upRow?.fb_video_id as string | null | undefined;
             if (!fbVideoId) {
               const { data: signed, error: signErr } = await sbAdmin.storage.from("media").createSignedUrl(item.storage_path, 3600);
               if (signErr || !signed?.signedUrl) {
@@ -214,39 +240,26 @@ export async function corrigirERepublicarAnuncio(
               if (vs !== "ready" || !v.picture) {
                 error = "O vídeo ainda está processando na Meta. Aguarde alguns segundos e clique em Corrigir e republicar novamente.";
               } else {
-                media = { kind: "video", videoId: fbVideoId, picture: v.picture };
+                // capa da biblioteca, como no worker; apagada no meio, segue com a miniatura da Meta
+                const { data: capa } = item.thumbnail_media_id
+                  ? await sb.from("media").select("id,storage_path").eq("id", item.thumbnail_media_id).maybeSingle()
+                  : { data: null };
+                const h = capa ? await hashDaBiblioteca(capa) : null;
+                if (h && typeof h !== "string") error = h.error;
+                else media = { kind: "video", videoId: fbVideoId, picture: v.picture, ...(h ? { imageHash: h } : {}) };
               }
             }
           } else {
-            if (!fbHash) {
-              const { data: blob, error: dlErr } = await sbAdmin.storage.from("media").download(item.storage_path);
-              if (dlErr || !blob) {
-                error = "Não foi possível baixar a imagem da biblioteca.";
-              } else {
-                const bytes = Buffer.from(await blob.arrayBuffer()).toString("base64");
-                const upRes = await graph<{ images?: Record<string, { hash: string }> }>(t.token, `${act}/adimages`, {
-                  method: "POST",
-                  appSecret: t.appSecret,
-                  proxy: t.proxy,
-                  params: { bytes },
-                });
-                fbHash = Object.values(upRes.images ?? {})[0]?.hash;
-                if (!fbHash) {
-                  error = "A Meta não devolveu o hash da imagem.";
-                } else {
-                  await sbAdmin.from("media_uploads").upsert(
-                    { media_id: item.id, ad_account_id: d.accountId, fb_hash: fbHash, fb_video_id: fbVideoId ?? null },
-                    { onConflict: "media_id,ad_account_id" },
-                  );
-                }
-              }
-            }
-            if (!error && fbHash) media = { kind: "image", hash: fbHash };
+            const h = await hashDaBiblioteca(item);
+            if (typeof h === "string") media = { kind: "image", hash: h };
+            else error = h.error;
           }
         }
       } else if (!error) {
         if (orig.originalImageHash) {
           media = { kind: "image", hash: orig.originalImageHash };
+        } else if (orig.originalVideoId && orig.originalThumbnailHash) {
+          media = { kind: "video", videoId: orig.originalVideoId, imageHash: orig.originalThumbnailHash };
         } else if (orig.originalVideoId) {
           let picture = orig.originalPicture;
           if (!picture) {

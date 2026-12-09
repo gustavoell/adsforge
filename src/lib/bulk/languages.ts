@@ -86,7 +86,7 @@ export type LanguagesConfig = z.infer<typeof languagesConfigSchema>;
 
 export type MultilingualMediaInput =
   | { kind: "image"; hash: string }
-  | { kind: "video"; videoId: string; thumbnailUrl?: string };
+  | { kind: "video"; videoId: string; thumbnailUrl?: string; thumbnailHash?: string };
 
 export type MultilingualFeedInput = {
   media: MultilingualMediaInput;
@@ -106,7 +106,7 @@ export type MultilingualAssetFeedSpec = {
   ad_formats: ("SINGLE_IMAGE" | "SINGLE_VIDEO")[];
   optimization_type: "LANGUAGE";
   images?: { hash: string }[];
-  videos?: { video_id: string; thumbnail_url?: string }[];
+  videos?: { video_id: string; thumbnail_url?: string; thumbnail_hash?: string }[];
   bodies?: { text: string; adlabels: { name: string }[] }[];
   titles?: { text: string; adlabels: { name: string }[] }[];
   descriptions?: { text: string; adlabels: { name: string }[] }[];
@@ -202,7 +202,7 @@ export function buildMultilingualAssetFeedSpec(input: MultilingualFeedInput): Mu
     optimization_type: "LANGUAGE",
     ...(media.kind === "image"
       ? { images: [{ hash: media.hash }] }
-      : { videos: [{ video_id: media.videoId, ...(media.thumbnailUrl ? { thumbnail_url: media.thumbnailUrl } : {}) }] }),
+      : { videos: [{ video_id: media.videoId, ...(media.thumbnailHash ? { thumbnail_hash: media.thumbnailHash } : media.thumbnailUrl ? { thumbnail_url: media.thumbnailUrl } : {}) }] }),
     ...(bodies.length ? { bodies } : {}),
     ...(titles.length ? { titles } : {}),
     ...(descriptions.length ? { descriptions } : {}),

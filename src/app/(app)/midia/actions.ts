@@ -21,7 +21,7 @@ async function requireWriter() {
   return m;
 }
 
-const COLS = "id,folder_id,name,kind,storage_path,size_bytes,width,height,mime_type,duration_sec,status,error";
+const COLS = "id,folder_id,name,kind,storage_path,size_bytes,width,height,mime_type,duration_sec,status,error,thumbnail_media_id";
 const BUCKET = "media";
 const id = z.uuid();
 const folderId = id.nullable();
@@ -278,6 +278,44 @@ export async function renomearMidia(mediaId: string, nome: string): Promise<{ ok
   const { error } = await admin().from("media").update({ name: p.data.nome }).eq("id", p.data.id);
   await logActivity({ action: "midia.renomear", targetType: "media", targetId: p.data.id, result: error ? "erro" : "ok", detail: { name: p.data.nome } });
   if (error) return { ok: false, error: "Não foi possível renomear." };
+  revalidatePath("/midia");
+  return { ok: true };
+}
+
+// ---------- capa do vídeo ----------
+
+export type ImagemCapa = { id: string; name: string; url: string | null };
+
+// janela "Definir capa": até 50 imagens prontas por busca (só ao abrir; a página da lista não carrega a biblioteca inteira)
+export async function imagensParaCapa(busca: string): Promise<ImagemCapa[]> {
+  await requireWriter();
+  const q = z.string().trim().max(80).catch("").parse(busca);
+  const db = admin();
+  let mq = db.from("media").select("id,name,storage_path").eq("kind", "image").eq("status", "ready").order("name").order("id").limit(50);
+  if (q) mq = mq.ilike("name", `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+  const { data } = await mq;
+  const imgs = data ?? [];
+  const { data: urls } = imgs.length ? await db.storage.from(BUCKET).createSignedUrls(imgs.map((m) => m.storage_path), 3600) : { data: [] };
+  const url = new Map((urls ?? []).map((u) => [u.path, u.signedUrl]));
+  return imgs.map((m) => ({ id: m.id, name: m.name, url: url.get(m.storage_path) ?? null }));
+}
+
+// capa null = remover (o criativo volta a usar a miniatura gerada pela Meta)
+export async function definirCapa(videoId: string, capaId: string | null): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireWriter();
+  const p = z.object({ video: id, capa: id.nullable() }).safeParse({ video: videoId, capa: capaId });
+  if (!p.success) return { ok: false, error: "Dados inválidos." };
+  const { video, capa } = p.data;
+  const db = admin();
+  if (capa) {
+    // o banco só recusa capa que não é imagem; pronta também, porque o worker baixa o arquivo do Storage
+    const { data } = await db.from("media").select("kind,status").eq("id", capa).maybeSingle();
+    if (data?.kind !== "image" || data.status !== "ready") return { ok: false, error: "Escolha uma imagem pronta da Biblioteca de Mídia." };
+  }
+  const { data, error } = await db.from("media").update({ thumbnail_media_id: capa }).eq("id", video).eq("kind", "video").select("id");
+  const falhou = !!error || !data?.length;
+  await logActivity({ action: capa ? "midia.capa.definir" : "midia.capa.remover", targetType: "media", targetId: video, result: falhou ? "erro" : "ok", detail: { capa } });
+  if (falhou) return { ok: false, error: capa ? "Não foi possível definir a capa." : "Não foi possível remover a capa." };
   revalidatePath("/midia");
   return { ok: true };
 }

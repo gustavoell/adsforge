@@ -154,6 +154,7 @@ export type Media = {
   duration_sec: number | null;
   status: "processing" | "ready" | "error";
   error: string | null;
+  thumbnail_media_id: string | null; // capa do vídeo (0031): imagem da biblioteca
 };
 
 export type MediaUpload = {

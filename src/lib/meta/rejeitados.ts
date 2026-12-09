@@ -79,7 +79,7 @@ export type RawCreative = {
     link_urls?: { website_url?: string }[];
     call_to_action_types?: string[];
     images?: { hash?: string }[];
-    videos?: { video_id?: string; thumbnail_url?: string }[];
+    videos?: { video_id?: string; thumbnail_url?: string; thumbnail_hash?: string }[];
   };
 };
 
@@ -93,6 +93,7 @@ export type AdCreativeDraft = {
   originalImageHash?: string;
   originalVideoId?: string;
   originalPicture?: string;
+  originalThumbnailHash?: string; // capa da biblioteca (#40): sem ela o criativo traz só a URL da miniatura
   pageId?: string;
   instagramId?: string;
   urlTags?: string;
@@ -138,6 +139,7 @@ export function extractAdCopyFromCreative(adName: string, creative?: RawCreative
   const originalImageHash = ld?.image_hash ?? afs?.images?.[0]?.hash ?? undefined;
   const originalVideoId = vd?.video_id ?? afs?.videos?.[0]?.video_id ?? undefined;
   const originalPicture = vd?.image_url ?? afs?.videos?.[0]?.thumbnail_url ?? undefined;
+  const originalThumbnailHash = vd?.image_hash ?? afs?.videos?.[0]?.thumbnail_hash ?? undefined;
 
   return {
     name: suggestedCorrectedName(adName),
@@ -149,6 +151,7 @@ export function extractAdCopyFromCreative(adName: string, creative?: RawCreative
     ...(originalImageHash ? { originalImageHash } : {}),
     ...(originalVideoId ? { originalVideoId } : {}),
     ...(originalPicture ? { originalPicture } : {}),
+    ...(originalThumbnailHash ? { originalThumbnailHash } : {}),
     ...(oss?.page_id ? { pageId: oss.page_id } : {}),
     ...(oss?.instagram_user_id ? { instagramId: oss.instagram_user_id } : {}),
     ...(creative?.url_tags ? { urlTags: creative.url_tags } : {}),
@@ -157,7 +160,7 @@ export function extractAdCopyFromCreative(adName: string, creative?: RawCreative
 
 export type ResolvedMedia =
   | { kind: "image"; hash: string }
-  | { kind: "video"; videoId: string; picture?: string };
+  | { kind: "video"; videoId: string; picture?: string; imageHash?: string };
 
 export function buildCorrectedCreativeSpec(input: {
   pageId: string;
@@ -200,7 +203,7 @@ export function buildCorrectedCreativeSpec(input: {
       ...story,
       video_data: {
         video_id: input.media.videoId,
-        ...(input.media.picture ? { image_url: input.media.picture } : {}),
+        ...(input.media.imageHash ? { image_hash: input.media.imageHash } : input.media.picture ? { image_url: input.media.picture } : {}),
         message: input.primaryText,
         ...(input.headline ? { title: input.headline } : {}),
         ...(input.description ? { link_description: input.description } : {}),

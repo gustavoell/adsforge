@@ -56,7 +56,7 @@ export interface WorkerDb {
   markConnectionExpired(id: string, error: string): Promise<void>;
   markConnectionAppUsed?(id: string, at: string): Promise<void>;
   markConnectionAppError?(id: string, kind: "auth" | "rate_limit" | "error", error: string, at: string): Promise<void>;
-  getMedia(id: string): Promise<Pick<Media, "id" | "kind" | "storage_path"> | null>;
+  getMedia(id: string): Promise<Pick<Media, "id" | "kind" | "storage_path" | "thumbnail_media_id"> | null>;
   downloadMedia(path: string): Promise<Buffer>;
   signedMediaUrl(path: string, seconds: number): Promise<string>;
   getMediaUpload(mediaId: string, adAccountId: string): Promise<MediaUpload | null>;
@@ -205,7 +205,7 @@ export function supabaseWorkerDb(): WorkerDb {
       invalidar();
     },
     async getMedia(id) {
-      return ok(await sb.from("media").select("id,kind,storage_path").eq("id", id).maybeSingle()) as Pick<Media, "id" | "kind" | "storage_path"> | null;
+      return ok(await sb.from("media").select("id,kind,storage_path,thumbnail_media_id").eq("id", id).maybeSingle()) as Pick<Media, "id" | "kind" | "storage_path" | "thumbnail_media_id"> | null;
     },
     async downloadMedia(path) {
       const blob = ok(await sb.storage.from(BUCKET).download(path)) as Blob;

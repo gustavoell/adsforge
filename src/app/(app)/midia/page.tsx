@@ -10,7 +10,7 @@ import { envioEUso } from "./uso";
 
 export const metadata: Metadata = { title: "Biblioteca de Mídia" };
 
-const COLS = "id,folder_id,name,kind,storage_path,size_bytes,width,height,mime_type,duration_sec,status,error";
+const COLS = "id,folder_id,name,kind,storage_path,size_bytes,width,height,mime_type,duration_sec,status,error,thumbnail_media_id";
 
 export default async function MidiaPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await connection(); // dados por requisição
@@ -46,16 +46,22 @@ export default async function MidiaPage({ searchParams }: { searchParams: Promis
   // URLs assinadas de 1h dos arquivos prontos da página (miniatura das imagens; o vídeo toca na janela de detalhes)
   const thumbs: Record<string, string> = {};
   const prontas = itens.filter((m) => m.status === "ready");
-  const [{ data: urls }, { envio, uso }] = await Promise.all([
+  // nome da capa de cada vídeo da página (a imagem pode estar em outra pasta ou página)
+  const capaIds = [...new Set(itens.flatMap((m) => (m.kind === "video" && m.thumbnail_media_id ? [m.thumbnail_media_id] : [])))];
+  const [{ data: urls }, { envio, uso }, { data: cs }] = await Promise.all([
     prontas.length ? admin().storage.from("media").createSignedUrls(prontas.map((m) => m.storage_path), 3600) : Promise.resolve({ data: [] }),
     envioEUso(itens.map((m) => m.id)),
+    capaIds.length ? sb.from("media").select("id,name").in("id", capaIds) : Promise.resolve({ data: [] }),
   ]);
   for (const s of urls ?? []) if (s.signedUrl && s.path) thumbs[s.path] = s.signedUrl;
+  const nomeCapa = new Map((cs ?? []).map((c) => [c.id, c.name]));
+  const capas: Record<string, string> = {};
+  for (const m of itens) if (m.thumbnail_media_id && nomeCapa.has(m.thumbnail_media_id)) capas[m.id] = nomeCapa.get(m.thumbnail_media_id)!;
 
   return (
     <MidiaView
       key={`${atual}|${sem}|${sub}|${q}|${tipo}|${pagina}|${por}`} // recomeça (seleção zerada) a cada pasta/página/filtro
-      pastas={pastas} atual={atual} sem={sem} sub={sub} itens={itens} thumbs={thumbs} envio={envio} uso={uso} q={q} tipo={tipo} pagina={pagina} por={por} total={total}
+      pastas={pastas} atual={atual} sem={sem} sub={sub} itens={itens} thumbs={thumbs} capas={capas} envio={envio} uso={uso} q={q} tipo={tipo} pagina={pagina} por={por} total={total}
       paginas={Math.max(1, Math.ceil(total / por))} podeEditar={me.role !== "visualizador"} erro={sp.erro}
       totais={{ arquivos: all.count ?? 0, imagens: imgs.count ?? 0, videos: vids.count ?? 0 }}
     />
