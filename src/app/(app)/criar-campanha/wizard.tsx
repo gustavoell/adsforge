@@ -352,10 +352,10 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
           >
             <div className="px-6 pb-3 pt-5 pr-12">
               <Dialog.Title className="text-lg font-semibold leading-none">Revise antes de criar</Dialog.Title>
-              <Dialog.Description className="mt-2 text-sm text-muted-foreground">Confira contas, estrutura, orçamento e nomes. Nada é enviado à Meta até você clicar em {rotuloFinal}.</Dialog.Description>
+              <Dialog.Description className="mt-2 text-sm text-muted-foreground">Confira contas, estrutura, orçamento e nomes. Nada é publicado na Meta até você clicar em {rotuloFinal}.</Dialog.Description>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-4">
-              <Resumo preview={preview} busy={previewBusy} cfg={cfg} onRefresh={() => setPreview(null)} />
+              <Resumo preview={preview} busy={previewBusy} cfg={cfg} config={buildConfig} onRefresh={() => setPreview(null)} />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
               <div className="flex flex-wrap items-center gap-2">
