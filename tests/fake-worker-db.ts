@@ -25,7 +25,7 @@ export function fakeDb(now: () => Date) {
       const t = now().getTime();
       const jobOf = (i: BulkItem) => s.jobs.find((j) => j.id === i.job_id)!;
       const ok = s.items
-        .filter((i) => !exclude.includes(i.ad_account_id) && !["canceled", "draft"].includes(jobOf(i).status))
+        .filter((i) => !exclude.includes(i.ad_account_id) && !["canceled", "draft", "publishing"].includes(jobOf(i).status))
         .filter((i) => !i.parent_id || item(i.parent_id).status === "done")
         .filter((i) =>
           (i.status === "pending" && (!i.next_attempt_at || Date.parse(i.next_attempt_at) <= t)) ||
@@ -71,6 +71,26 @@ export function fakeDb(now: () => Date) {
       const hit = s.items.filter((i) => i.status === "pending" && i.ad_account_id === adAccountId);
       for (const i of hit) Object.assign(i, { status: "failed", error, error_kind: errorKind, ...detalheDoErro() });
       return [...new Set(hit.map((i) => i.job_id))];
+    },
+    async failPendingByPage(adAccountId, pageId, error, errorKind = "pagina_permissao") {
+      const hit = s.items.filter((i) => i.status === "pending" && i.level === "ad" && i.ad_account_id === adAccountId && (i.payload as { pageId?: string }).pageId === pageId);
+      for (const i of hit) Object.assign(i, { status: "failed", error, error_kind: errorKind, ...detalheDoErro() });
+      return { jobs: [...new Set(hit.map((i) => i.job_id))], parents: [...new Set(hit.flatMap((i) => (i.parent_id ? [i.parent_id] : [])))] };
+    },
+    async failEmptyParents(parentIds, error, errorKind = "cascata") {
+      const jobs = new Set<string>();
+      let ids = [...new Set(parentIds)];
+      while (ids.length) {
+        const proximos = new Set<string>();
+        for (const p of s.items.filter((i) => ids.includes(i.id) && i.status === "pending" && s.jobs.find((j) => j.id === i.job_id)?.status !== "publishing")) {
+          if (s.items.some((c) => c.parent_id === p.id && ["pending", "running", "done"].includes(c.status))) continue;
+          Object.assign(p, { status: "failed", error, error_kind: errorKind, ...detalheDoErro() });
+          jobs.add(p.job_id);
+          if (p.parent_id) proximos.add(p.parent_id);
+        }
+        ids = [...proximos];
+      }
+      return [...jobs];
     },
     async getAccount(id) {
       const a = s.accounts.find((x) => x.id === id)!;

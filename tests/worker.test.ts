@@ -518,3 +518,118 @@ describe("processItem", () => {
     expect(app.length).toBeGreaterThan(0);
   });
 });
+
+// #36: a recusa da página só para os anúncios dela; não troca de página (docs/conformidade-meta.md)
+describe("página recusada na criação do criativo", () => {
+  const recusa = (bloqueada: string, erro: () => MetaError) => (params: Record<string, unknown>) => {
+    if ((params.object_story_spec as { page_id?: string }).page_id === bloqueada) throw erro();
+    return { id: "cr" };
+  };
+  // conta A1 com o anúncio da árvore (PG1) e dois anúncios pendentes em outro conjunto já criado: um na PG1 e outro na PG2
+  function cenario(t: ReturnType<typeof setup>) {
+    t.s.uploads.push({ media_id: "M1", ad_account_id: "A1", fb_hash: "h1", fb_video_id: null });
+    const [camp, , ad] = tree(t.s, "A1");
+    const set2 = mkItem({ job_id: "J1", ad_account_id: "A1", level: "adset", parent_id: camp.id, status: "done", fb_id: "set2", payload: { name: "set2" } });
+    const mesmaPagina = mkItem({ job_id: "J1", ad_account_id: "A1", level: "ad", parent_id: set2.id, payload: adPayload({ pageId: "PG1" }) });
+    const outraPagina = mkItem({ job_id: "J1", ad_account_id: "A1", level: "ad", parent_id: set2.id, payload: adPayload({ pageId: "PG2" }) });
+    t.s.items.push(set2, mesmaPagina, outraPagina);
+    return { ad, mesmaPagina, outraPagina };
+  }
+  const pageDe = (calls: Call[]) => calls.filter((c) => c.path === "act_1/adcreatives").map((c) => (c.params.object_story_spec as { page_id: string }).page_id);
+
+  it("permissão recusada para os anúncios da mesma página e deixa a conta seguir com as outras páginas, sem trocar de página", async () => {
+    const t = setup({ "POST act_1/adcreatives": recusa("PG1", () => new MetaError("x", 200, "permission", "Sem acesso à página")) });
+    const { ad, mesmaPagina, outraPagina } = cenario(t);
+    await t.run();
+    expect(get(t.s, ad.id)).toMatchObject({ status: "failed", error_kind: "permissao" });
+    expect(get(t.s, ad.id).error).toContain("A Meta recusou a página ou outro ativo do criativo");
+    expect(get(t.s, mesmaPagina.id)).toMatchObject({ status: "failed", error_kind: "permissao" });
+    expect(get(t.s, outraPagina.id).status).toBe("done");
+    expect(new Set(pageDe(t.calls))).toEqual(new Set(["PG1", "PG2"])); // nenhuma página fora das escolhidas
+    expect(pageDe(t.calls).filter((p) => p === "PG1")).toHaveLength(1); // o 2º anúncio da PG1 nem chega à Meta
+  });
+
+  it("erro que o classificador rotula como permissão de página (100/1487169) segue a mesma regra", async () => {
+    const t = setup({ "POST act_1/adcreatives": recusa("PG1", () => new MetaError("x", 100, "invalid", "Sem permissão na página", 1487169)) });
+    const { ad, mesmaPagina, outraPagina } = cenario(t);
+    await t.run();
+    expect(get(t.s, ad.id)).toMatchObject({ status: "failed", error_kind: "pagina_permissao" });
+    expect(get(t.s, mesmaPagina.id)).toMatchObject({ status: "failed", error_kind: "pagina_permissao" });
+    expect(get(t.s, outraPagina.id).status).toBe("done");
+    expect(pageDe(t.calls).filter((p) => p === "PG1")).toHaveLength(1);
+  });
+
+  it("página única: conjuntos e campanhas pendentes que ficam sem anúncios não são criados vazios", async () => {
+    const t = setup({ "POST act_1/adcreatives": recusa("PG1", () => new MetaError("x", 200, "permission", "Sem acesso à página")) });
+    t.s.uploads.push({ media_id: "M1", ad_account_id: "A1", fb_hash: "h1", fb_video_id: null });
+    const [camp, , ad] = tree(t.s, "A1");
+    const set2 = mkItem({ job_id: "J1", ad_account_id: "A1", level: "adset", parent_id: camp.id, payload: { name: "set2", status: "PAUSED" } });
+    const ad2 = mkItem({ job_id: "J1", ad_account_id: "A1", level: "ad", parent_id: set2.id, payload: adPayload() });
+    const camp2 = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", payload: { name: "camp2", status: "PAUSED" } });
+    const set3 = mkItem({ job_id: "J1", ad_account_id: "A1", level: "adset", parent_id: camp2.id, payload: { name: "set3", status: "PAUSED" } });
+    const ad3 = mkItem({ job_id: "J1", ad_account_id: "A1", level: "ad", parent_id: set3.id, payload: adPayload() });
+    t.s.items.push(set2, ad2, camp2, set3, ad3);
+    await t.run();
+    expect(get(t.s, ad.id).status).toBe("failed");
+    for (const i of [ad2, ad3]) expect(get(t.s, i.id)).toMatchObject({ status: "failed", error_kind: "permissao" });
+    for (const i of [set2, set3, camp2]) expect(get(t.s, i.id)).toMatchObject({ status: "failed", error_kind: "cascata" });
+    expect(posts(t.calls)).toEqual(["act_1/campaigns", "act_1/adsets", "act_1/adcreatives"]);
+  });
+
+  it("a limpeza só alcança os pais dos anúncios parados: campanha de teste e lote em gravação na mesma conta ficam intactos", async () => {
+    const t = setup({ "POST act_1/adcreatives": recusa("PG1", () => new MetaError("x", 200, "permission", "Sem acesso à página")) });
+    t.s.uploads.push({ media_id: "M1", ad_account_id: "A1", fb_hash: "h1", fb_video_id: null });
+    const [, , ad] = tree(t.s, "A1");
+    // campanha de teste controlada: só a campanha, sem filhos, em outro lote da mesma conta
+    t.s.jobs.push({ id: "JT", name: "[TESTE]", config: {}, status: "queued", total: 1, done: 0, failed: 0, created_by: "U1", created_at: JOB_AT });
+    const teste = mkItem({ job_id: "JT", ad_account_id: "A1", level: "campaign", payload: { name: "[TESTE]", status: "PAUSED" } });
+    // lote ainda gravando os itens: o conjunto já existe, o anúncio dele já foi gravado e outros ainda vão chegar
+    t.s.jobs.push({ id: "JP", name: "Gravando", config: {}, status: "publishing", total: 3, done: 0, failed: 0, created_by: "U1", created_at: JOB_AT });
+    const campP = mkItem({ job_id: "JP", ad_account_id: "A1", level: "campaign", status: "done", fb_id: "cp", payload: { name: "cp" } });
+    const setP = mkItem({ job_id: "JP", ad_account_id: "A1", level: "adset", parent_id: campP.id, payload: { name: "sp", status: "PAUSED" } });
+    const adP = mkItem({ job_id: "JP", ad_account_id: "A1", level: "ad", parent_id: setP.id, payload: adPayload() });
+    t.s.items.push(teste, campP, setP, adP);
+    // para logo depois de tratar a recusa: é o que a limpeza decide (o recálculo do lote depois é outro assunto)
+    for (let i = 0; i < 20 && get(t.s, ad.id).status !== "failed"; i++) {
+      const it = await t.db.claimNext([]);
+      if (!it) break;
+      await processItem(it, t.deps);
+    }
+    expect(get(t.s, ad.id).status).toBe("failed");
+    expect(get(t.s, teste.id).status).not.toBe("failed");
+    expect(get(t.s, adP.id).status).toBe("failed"); // anúncio da página recusada, como os de qualquer lote
+    expect(get(t.s, setP.id).status).toBe("pending"); // lote em gravação: os outros filhos ainda podem chegar
+  });
+
+  it("criativo de catálogo segue a mesma regra: para a página recusada, a conta segue com a outra", async () => {
+    const t = setup({ "POST act_1/adcreatives": recusa("PG1", () => new MetaError("x", 200, "permission", "Sem acesso à página")) });
+    const catalogo = { creativeId: undefined, catalog: { productSetId: "99" } };
+    const [camp, , ad] = tree(t.s, "A1", catalogo);
+    const set2 = mkItem({ job_id: "J1", ad_account_id: "A1", level: "adset", parent_id: camp.id, status: "done", fb_id: "set2", payload: { name: "set2" } });
+    const mesmaPagina = mkItem({ job_id: "J1", ad_account_id: "A1", level: "ad", parent_id: set2.id, payload: adPayload({ ...catalogo, pageId: "PG1" }) });
+    const outraPagina = mkItem({ job_id: "J1", ad_account_id: "A1", level: "ad", parent_id: set2.id, payload: adPayload({ ...catalogo, pageId: "PG2" }) });
+    t.s.items.push(set2, mesmaPagina, outraPagina);
+    await t.run();
+    expect(get(t.s, ad.id)).toMatchObject({ status: "failed", error_kind: "permissao" });
+    expect(get(t.s, mesmaPagina.id)).toMatchObject({ status: "failed", error_kind: "permissao" });
+    expect(get(t.s, outraPagina.id).status).toBe("done");
+    expect(pageDe(t.calls).filter((p) => p === "PG1")).toHaveLength(1);
+  });
+
+  it("instabilidade da Meta no criativo reagenda sem parar os outros anúncios da página", async () => {
+    const t = setup({ "POST act_1/adcreatives": new MetaError("x", 2, "temporary", "Instável") });
+    const { ad, mesmaPagina } = cenario(t);
+    await t.run();
+    expect(get(t.s, ad.id).status).toBe("pending");
+    expect(get(t.s, mesmaPagina.id).status).toBe("pending");
+  });
+
+  it("permissão recusada no conjunto continua parando a conta inteira", async () => {
+    const t = setup({ "POST act_1/adsets": new MetaError("x", 200, "permission", "Sem acesso à conta") });
+    const { ad, outraPagina } = cenario(t);
+    await t.run();
+    expect(get(t.s, ad.id).status).toBe("failed");
+    expect(get(t.s, outraPagina.id)).toMatchObject({ status: "failed", error_kind: "permissao" });
+    expect(t.calls.some((c) => c.path === "act_1/adcreatives")).toBe(false);
+  });
+});
