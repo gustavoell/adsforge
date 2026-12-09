@@ -17,7 +17,7 @@ export async function carregarFila(me: Awaited<ReturnType<typeof requireMember>>
   const pairs: (ItemRow & { job_id: string })[] = [];
   const allItems = async () => {
     for (let p = 0; p < 20 && ids.length; p++) {
-      const { data: page } = await sb.from("bulk_items").select("job_id,ad_account_id,level,status,error_kind,started_at,page_id:payload->>pageId").in("job_id", ids).order("id").range(p * 1000, p * 1000 + 999);
+      const { data: page } = await sb.from("bulk_items").select("job_id,ad_account_id,level,status,error_kind,started_at,next_attempt_at,page_id:payload->>pageId").in("job_id", ids).order("id").range(p * 1000, p * 1000 + 999);
       pairs.push(...((page ?? []) as (ItemRow & { job_id: string })[]));
       if ((page?.length ?? 0) < 1000) break;
     }
@@ -49,7 +49,7 @@ export async function carregarFila(me: Awaited<ReturnType<typeof requireMember>>
       // filtro Tipo (CBO/ABO): com campanha existente vale o tipo dela
       deleted: !!j.deleted_at, existing: !!cfg.existingCampaign, bid: cfg.bidStrategy ?? null, budgetMode: cfg.existingCampaign?.budgetMode ?? cfg.budget?.mode ?? null,
       connectionIds: cids, connectionName: (c?.name as string) ?? null, connectionKind: (c?.kind as string) ?? null,
-      levels: sum.levels, pages: sum.pages, kinds: sum.kinds, durationMs: sum.durationMs, endedAt: sum.endedAt, note: (j.internal_note as string | null) ?? null,
+      levels: sum.levels, pages: sum.pages, kinds: sum.kinds, durationMs: sum.durationMs, endedAt: sum.endedAt, retomaEm: sum.retomaEm, note: (j.internal_note as string | null) ?? null,
       isWarmupTest: Boolean((j as { is_warmup_test?: boolean }).is_warmup_test),
       // resumo para a aba Configuração do painel
       cfg: {

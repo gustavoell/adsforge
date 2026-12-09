@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { encrypt } from "@/lib/crypto";
 import { MetaError } from "@/lib/meta/client";
 import type { BulkItem } from "@/lib/db-types";
+import { summarizeItems } from "@/lib/fila";
 import { processItem } from "../worker/process-item";
 import { fakeDb, mkItem } from "./fake-worker-db";
 
@@ -431,6 +432,21 @@ describe("processItem", () => {
       call_to_action: { type: "SHOP_NOW", value: { link: "https://loja.test" } },
     } });
     expect(get(t.s, d.id).status).toBe("done");
+  });
+
+  it("espera do vídeo depois de um limite da Meta limpa o erro: a Fila não mostra o item aguardando a Meta", async () => {
+    let limitar = true;
+    const t = setup({
+      "POST act_1/advideos": () => ({ id: "v1" }),
+      "GET v1": () => { if (limitar) { limitar = false; throw new MetaError("x", 17, "rate_limit", "Limite"); } return { status: { video_status: "processing" } }; },
+    });
+    const [, , d] = tree(t.s, "A1", { creativeId: "MV" });
+    await t.run();
+    expect(get(t.s, d.id)).toMatchObject({ status: "pending", error_kind: "limite", error_code: 17 });
+    t.advance(30_000);
+    await t.run();
+    expect(get(t.s, d.id)).toMatchObject({ status: "pending", error: null, error_kind: null, error_code: null, payload: expect.objectContaining({ video_waits: 1 }) });
+    expect(summarizeItems([get(t.s, d.id)], t.deps.now().getTime()).retomaEm).toBeNull();
   });
 
   it("vídeo pronto mas sem miniatura ainda espera, sem falhar", async () => {
