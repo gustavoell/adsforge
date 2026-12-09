@@ -5,6 +5,14 @@ import { gerarChave, hashChave, lerBearer, nomeChave } from "@/lib/mcp/chave";
 import { comandoClaudeCode, configMcp } from "@/lib/mcp/config";
 import { listarCampanhas, listarContas, listarLotes, resumoDashboard, verLote, type Membro } from "@/lib/mcp/dados";
 import { autenticar, executar } from "@/lib/mcp/servidor";
+import { alterarOrcamento, mudarStatus } from "@/lib/mcp/escrita";
+import { encrypt } from "@/lib/crypto";
+import { MetaError } from "@/lib/meta/client";
+
+// Meta e proxy falsos: a escrita sai pelo proxy da conexão, nunca direto
+const meta = vi.hoisted(() => ({ graph: vi.fn(), proxy: { target: { protocol: "socks5", host: "proxy.exemplo", port: 1080 }, requireRemoteDns: true } }));
+vi.mock("@/lib/meta/client", async (original) => ({ ...(await original<typeof import("@/lib/meta/client")>()), graph: meta.graph }));
+vi.mock("@/lib/proxy/resolve", () => ({ loadConnectionProxyById: vi.fn(async () => meta.proxy) }));
 
 // ---------- Supabase falso: filtra linhas em memória; caminho "a.b" entra no recurso embutido (como o !inner do PostgREST) ----------
 type Linha = Record<string, unknown>;
@@ -56,7 +64,8 @@ const A1 = "a0000000-0000-4000-8000-000000000001", A2 = "a0000000-0000-4000-8000
 const J1 = "b0000000-0000-4000-8000-000000000001", J2 = "b0000000-0000-4000-8000-000000000002", J3 = "b0000000-0000-4000-8000-000000000003", J4 = "b0000000-0000-4000-8000-000000000004";
 const K1 = "c0000000-0000-4000-8000-000000000001", K2 = "c0000000-0000-4000-8000-000000000002";
 const AGORA = new Date("2026-12-05T15:00:00Z");
-const CHAVE = `afk_${"x".repeat(43)}`, REVOGADA = `afk_${"y".repeat(43)}`;
+const K3 = "c0000000-0000-4000-8000-000000000003";
+const CHAVE = `afk_${"x".repeat(43)}`, REVOGADA = `afk_${"y".repeat(43)}`, ESCRITA = `afk_${"w".repeat(43)}`;
 const eu = (userId: string, role: Membro["role"], contas: string[] = []): Membro => ({ userId, role, allowedAccountIds: new Set(contas) });
 
 function popular() {
@@ -79,21 +88,38 @@ function popular() {
   banco.semTabela = new Set();
   banco.tabelas = {
     ad_accounts: [
-      { id: A1, name: "Conta Um", nickname: "Loja", fb_account_id: "act_1", currency: "BRL", timezone: "America/Sao_Paulo", status: "ativa", payment_state: "Cartão", archived: false, last_sync_at: null },
-      { id: A2, name: "Conta Dois", nickname: null, fb_account_id: "act_2", currency: "USD", timezone: null, status: "desativada", payment_state: null, archived: false, last_sync_at: null },
+      { id: A1, connection_id: "x1", name: "Conta Um", nickname: "Loja", fb_account_id: "act_1", currency: "BRL", timezone: "America/Sao_Paulo", status: "ativa", payment_state: "Cartão", archived: false, last_sync_at: null },
+      { id: A2, connection_id: "x1", name: "Conta Dois", nickname: null, fb_account_id: "act_2", currency: "USD", timezone: null, status: "desativada", payment_state: null, archived: false, last_sync_at: null },
     ],
-    connections: [{ id: "x1", status: "ok", token_enc: "SEGREDO" }],
+    connections: [{ id: "x1", kind: "profile", name: "Perfil", status: "ok", token_enc: "SEGREDO" }],
+    connection_apps: [
+      { id: "app-a", connection_id: "x1", label: "APP 1", app_id: null, app_secret_enc: null, token_enc: encrypt("tok-a"), is_default: true, active: true, status: "ok", last_error: null, last_used_at: null, created_at: "2026-12-01T00:00:00Z" },
+      { id: "app-b", connection_id: "x1", label: "APP 2", app_id: null, app_secret_enc: null, token_enc: encrypt("tok-b"), is_default: false, active: true, status: "ok", last_error: null, last_used_at: "2026-12-02T00:00:00Z", created_at: "2026-12-01T00:00:00Z" },
+    ],
+    activity_log: [],
     bulk_jobs: jobs, bulk_items: itens,
-    members: [{ user_id: DONO, role: "dono" }, { user_id: GESTOR, role: "gestor" }, { user_id: VISU, role: "visualizador" }],
+    members: [{ user_id: DONO, role: "dono", name: "Dona" }, { user_id: GESTOR, role: "gestor", name: "Gil" }, { user_id: VISU, role: "visualizador", name: "Vera" }],
     member_accounts: [{ user_id: GESTOR, ad_account_id: A1 }, { user_id: VISU, ad_account_id: A1 }],
     api_keys: [
       { id: K1, user_id: GESTOR, key_hash: hashChave(CHAVE), revoked_at: null, last_used_at: null },
       { id: K2, user_id: GESTOR, key_hash: hashChave(REVOGADA), revoked_at: "2026-12-01T00:00:00Z", last_used_at: null },
+      { id: K3, user_id: DONO, key_hash: hashChave(ESCRITA), revoked_at: null, last_used_at: null, scopes: ["leitura", "escrita"] },
     ],
     api_key_activity: [],
   };
 }
-beforeEach(popular);
+beforeEach(() => {
+  popular();
+  meta.graph.mockReset();
+  // GET devolve o nó como a Meta: conta, campo do nível e orçamento; POST confirma
+  meta.graph.mockImplementation(async (_token: string, id: string, o?: { method?: string }) => {
+    if (o?.method === "POST") return { success: true };
+    if (id === "111") return { account_id: "1", objective: "OUTCOME_SALES", status: "PAUSED", daily_budget: "5000" };
+    if (id === "112") return { account_id: "1", adset_id: "999", status: "ACTIVE" };
+    if (id === "221") return { account_id: "2", objective: "OUTCOME_SALES", status: "ACTIVE", daily_budget: "1000" };
+    throw new Error(`nó inesperado ${id}`);
+  });
+});
 
 describe("chave de acesso", () => {
   it("gera afk_ + 43 caracteres, guarda o sha256 hex e o prefixo; cada chave é diferente", () => {
@@ -125,7 +151,8 @@ describe("chave de acesso", () => {
 describe("autenticar", () => {
   it("chave certa vira a sessão do dono da chave, com papel e contas", async () => {
     const s = await autenticar(falso(), `Bearer ${CHAVE}`);
-    expect(s).toEqual({ keyId: K1, me: { userId: GESTOR, role: "gestor", allowedAccountIds: new Set([A1]) } });
+    expect(s).toEqual({ keyId: K1, me: { userId: GESTOR, role: "gestor", allowedAccountIds: new Set([A1]) }, escopos: ["leitura"] });
+    expect(await autenticar(falso(), `Bearer ${ESCRITA}`)).toMatchObject({ keyId: K3, escopos: ["leitura", "escrita"] });
   });
   it("sem chave, chave errada, revogada ou de ex-membro: null", async () => {
     expect(await autenticar(falso(), null)).toBeNull();
@@ -258,5 +285,103 @@ describe("rota /api/mcp", () => {
     expect(JSON.parse(res.content[0].text).lotes.map((l: { id: string }) => l.id)).toEqual([J1, J3]); // a chave é do gestor (A1)
     expect(banco.tabelas.api_key_activity).toEqual([{ key_id: K1, tool: "listar_lotes", result: "ok" }]);
     expect(banco.tabelas.api_keys.find((k) => k.id === K1)!.last_used_at).toEqual(expect.any(String));
+  });
+});
+
+// ---------- escrita: só chaves com escopo "escrita"; papel, canAct e a conta segundo a Meta antes de mudar algo ----------
+const posts = () => meta.graph.mock.calls.filter((c) => c[2]?.method === "POST");
+
+describe("ferramentas de escrita", () => {
+  const ctx = (me: Membro) => ({ db: falso(), me, keyId: K3 });
+
+  it("pausar: confere o nó na Meta pelo proxy da conexão, manda PAUSED e registra no histórico com origem mcp", async () => {
+    expect(await mudarStatus(ctx(eu(GESTOR, "gestor", [A1])), "112", "PAUSED")).toEqual({ id_facebook: "112", status: "PAUSED" });
+    expect(meta.graph.mock.calls).toEqual([
+      ["tok-a", "112", { params: { fields: "account_id,adset_id,status" }, appSecret: undefined, proxy: meta.proxy }],
+      ["tok-a", "112", { method: "POST", params: { status: "PAUSED" }, appSecret: undefined, proxy: meta.proxy }],
+    ]);
+    expect(banco.tabelas.activity_log).toEqual([{
+      user_id: GESTOR, actor_name: "Gil", action: "campanha.status", target_type: "ad", target_id: "112", result: "ok",
+      detail: { accountId: A1, status: "PAUSED", origem: "mcp", chave: K3 },
+    }]);
+  });
+
+  it("dono de chave visualizador, conta sem canAct ou objeto que o AdsForge não publicou: recusa sem chamar a Meta", async () => {
+    await expect(mudarStatus(ctx(eu(VISU, "visualizador", [A1])), "111", "PAUSED")).rejects.toThrow("Você não tem permissão para esta ação.");
+    await expect(mudarStatus(ctx(eu(GESTOR, "gestor", [A1])), "221", "PAUSED")).rejects.toThrow(/Objeto não encontrado/); // A2 não liberada
+    await expect(mudarStatus(ctx(eu(DONO, "dono")), "77777", "PAUSED")).rejects.toThrow(/Objeto não encontrado/);
+    expect(meta.graph).not.toHaveBeenCalled();
+    expect(banco.tabelas.activity_log.map((l) => [l.user_id, l.result])).toEqual([[VISU, "erro"], [GESTOR, "erro"], [DONO, "erro"]]);
+  });
+
+  it("objeto de lote de teste/aquecimento não é ativado, mas pode ser pausado", async () => {
+    banco.tabelas.bulk_items.find((i) => i.id === "i1")!.bulk_jobs = { deleted_at: null, is_warmup_test: true };
+    await expect(mudarStatus(ctx(eu(DONO, "dono")), "111", "ACTIVE")).rejects.toThrow(/teste\/aquecimento/);
+    expect(meta.graph).not.toHaveBeenCalled();
+    await mudarStatus(ctx(eu(DONO, "dono")), "111", "PAUSED");
+    expect(posts()).toEqual([["tok-a", "111", { method: "POST", params: { status: "PAUSED" }, appSecret: undefined, proxy: meta.proxy }]]);
+  });
+
+  it("objeto que a Meta diz ser de outra conta ou de outro nível não é alterado", async () => {
+    meta.graph.mockImplementation(async (_t: string, _id: string, o?: { method?: string }) => (o?.method === "POST" ? {} : { account_id: "2", objective: "OUTCOME_SALES" }));
+    await expect(mudarStatus(ctx(eu(DONO, "dono")), "111", "ACTIVE")).rejects.toThrow("Este objeto não pertence à conta registrada no AdsForge.");
+    meta.graph.mockImplementation(async (_t: string, _id: string, o?: { method?: string }) => (o?.method === "POST" ? {} : { account_id: "1", status: "PAUSED" }));
+    await expect(mudarStatus(ctx(eu(DONO, "dono")), "111", "ACTIVE")).rejects.toThrow("O objeto não é do tipo registrado no AdsForge.");
+    expect(posts()).toEqual([]);
+  });
+
+  it("orçamento: manda em unidades menores da moeda da conta; tipo que o objeto não usa, anúncio ou valor inválido são recusados", async () => {
+    expect(await alterarOrcamento(ctx(eu(DONO, "dono")), "111", "daily", 50.5)).toEqual({ id_facebook: "111", tipo: "daily", valor: 50.5, unidades_menores: 5050 });
+    expect(posts()).toEqual([["tok-a", "111", { method: "POST", params: { daily_budget: 5050 }, appSecret: undefined, proxy: meta.proxy }]]);
+    expect(banco.tabelas.activity_log[0]).toMatchObject({ action: "campanha.orcamento", target_type: "campaign", result: "ok", detail: { kind: "daily", amount: 50.5, origem: "mcp" } });
+    await expect(alterarOrcamento(ctx(eu(DONO, "dono")), "111", "lifetime", 50)).rejects.toThrow("Este item usa orçamento diário, não vitalício.");
+    await expect(alterarOrcamento(ctx(eu(DONO, "dono")), "111", "daily", 0)).rejects.toThrow("Informe um valor maior que zero.");
+    await expect(alterarOrcamento(ctx(eu(DONO, "dono")), "112", "daily", 10)).rejects.toThrow("Só campanhas e conjuntos têm orçamento.");
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("rate limit no app menos usado passa para o próximo app ativo (withAppFallback)", async () => {
+    const base = meta.graph.getMockImplementation()!;
+    meta.graph.mockImplementation(async (token: string, id: string, o?: { method?: string }) => {
+      if (token === "tok-a") throw new MetaError("limite", 17, "rate_limit", "limite");
+      return base(token, id, o);
+    });
+    await mudarStatus(ctx(eu(DONO, "dono")), "111", "PAUSED");
+    expect(posts().map((c) => c[0])).toEqual(["tok-b"]);
+    expect(banco.tabelas.connection_apps.find((a) => a.id === "app-a")!.last_error).toMatch(/rate limit/);
+  });
+});
+
+describe("rota /api/mcp: escrita", () => {
+  const chamar = async (auth: string, name: string, args: unknown) => {
+    const { POST } = await import("@/app/api/mcp/route");
+    return (await corpo(await POST(rpc({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, auth)))).result;
+  };
+
+  it("chave só de leitura não tem as ferramentas de escrita; a com escrita tem, anotadas como escrita", async () => {
+    const { POST } = await import("@/app/api/mcp/route");
+    const ferramentas = async (auth: string) => (await corpo(await POST(rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, auth)))).result.tools as { name: string; annotations: Record<string, boolean> }[];
+    expect((await ferramentas(`Bearer ${CHAVE}`)).map((t) => t.name)).not.toContain("pausar_objeto");
+    const escrita = (await ferramentas(`Bearer ${ESCRITA}`)).filter((t) => ["pausar_objeto", "ativar_objeto", "alterar_orcamento"].includes(t.name));
+    expect(escrita).toHaveLength(3);
+    for (const t of escrita) expect(t.annotations).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true });
+    const r = await chamar(`Bearer ${CHAVE}`, "pausar_objeto", { id: "120000000000111" });
+    expect(r?.isError ?? true).toBe(true); // ferramenta inexistente para esta chave
+    expect(meta.graph).not.toHaveBeenCalled();
+  });
+
+  it("ativar_objeto sem confirmar: true explica e não chama a Meta; com confirmar ativa", async () => {
+    const ID = "120000000000111"; // a ferramenta só aceita ids no formato do Facebook
+    banco.tabelas.bulk_items.find((i) => i.id === "i1")!.fb_id = ID;
+    const base = meta.graph.getMockImplementation()!;
+    meta.graph.mockImplementation(async (t: string, id: string, o?: { method?: string }) => base(t, id === ID ? "111" : id, o));
+    const sem = await chamar(`Bearer ${ESCRITA}`, "ativar_objeto", { id: ID });
+    expect(sem.isError).toBe(true);
+    expect(sem.content[0].text).toMatch(/confirmar: true/);
+    expect(meta.graph).not.toHaveBeenCalled();
+    const com = await chamar(`Bearer ${ESCRITA}`, "ativar_objeto", { id: ID, confirmar: true });
+    expect(JSON.parse(com.content[0].text)).toEqual({ id_facebook: ID, status: "ACTIVE" });
+    expect(posts()).toEqual([["tok-a", ID, { method: "POST", params: { status: "ACTIVE" }, appSecret: undefined, proxy: meta.proxy }]]);
+    expect(banco.tabelas.api_key_activity).toEqual([{ key_id: K3, tool: "ativar_objeto", result: "erro" }, { key_id: K3, tool: "ativar_objeto", result: "ok" }]);
   });
 });

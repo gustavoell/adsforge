@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { btn } from "../settings-card";
 import { atividadeChave, criarChave, renomearChave, revogarChave, type Chamada } from "./actions";
 
-export type ChaveLinha = { id: string; nome: string; prefixo: string; criada: string; ultimoUso: string | null; revogada: boolean; minha: boolean; autor: string | null };
+export type ChaveLinha = { id: string; nome: string; prefixo: string; criada: string; ultimoUso: string | null; revogada: boolean; escrita: boolean; minha: boolean; autor: string | null };
 
 const cartao = "flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground shadow-sm";
 const campo = "h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
@@ -35,19 +35,20 @@ function Copiavel({ texto, rotulo }: { texto: string; rotulo: string }) {
   );
 }
 
-export function IntegracoesView({ chaves, url, semMigracao, erro }: { chaves: ChaveLinha[]; url: string; semMigracao: boolean; erro: boolean }) {
+export function IntegracoesView({ chaves, url, semMigracao, erro, podeEscrita, semEscrita }: { chaves: ChaveLinha[]; url: string; semMigracao: boolean; erro: boolean; podeEscrita: boolean; semEscrita: boolean }) {
   const router = useRouter();
   const [janela, setJanela] = useState<Janela | null>(null);
   const [nome, setNome] = useState("");
+  const [escrita, setEscrita] = useState(false);
   const [falha, setFalha] = useState<string | null>(null);
   const [nova, setNova] = useState<string | null>(null); // chave recém-criada: só nesta tela, até sair dela
   const [busy, start] = useTransition();
 
-  const abrir = (j: Janela) => { setFalha(null); setNome(j.tipo === "editar" ? j.chave.nome : ""); setJanela(j); };
+  const abrir = (j: Janela) => { setFalha(null); setNome(j.tipo === "editar" ? j.chave.nome : ""); setEscrita(false); setJanela(j); };
   const fechar = () => !busy && setJanela(null);
   const enviar = () => start(async () => {
     if (!janela) return;
-    const r = janela.tipo === "nova" ? await criarChave(nome) : janela.tipo === "editar" ? await renomearChave(janela.chave.id, nome) : janela.tipo === "revogar" ? await revogarChave(janela.chave.id) : null;
+    const r = janela.tipo === "nova" ? await criarChave(nome, escrita) : janela.tipo === "editar" ? await renomearChave(janela.chave.id, nome) : janela.tipo === "revogar" ? await revogarChave(janela.chave.id) : null;
     if (!r) return setJanela(null);
     if (!r.ok) return setFalha(r.error);
     if ("chave" in r) setNova(r.chave as string);
@@ -78,7 +79,7 @@ export function IntegracoesView({ chaves, url, semMigracao, erro }: { chaves: Ch
         <div className="px-6">
           <div role="note" className="mb-4 grid grid-cols-[calc(var(--spacing)*4)_1fr] items-start gap-x-3 rounded-lg border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-500">
             <IconAlertTriangle className="size-4 translate-y-0.5" />
-            <p>{semMigracao ? "Aplicar a migração 0022 (supabase/migrations/0022_integracoes.sql) para criar e usar as chaves." : "Recurso em teste e só de leitura: o assistente consulta contas, fila, campanhas e o Dashboard, mas não cria nem altera nada."}</p>
+            <p>{semMigracao ? "Aplicar a migração 0022 (supabase/migrations/0022_integracoes.sql) para criar e usar as chaves." : "Recurso em teste. Por padrão a chave só lê: o assistente consulta contas, fila, campanhas e o Dashboard. Só o dono pode criar chave com escrita (pausar, ativar e alterar orçamento)."}</p>
           </div>
           <div className="relative w-full overflow-x-auto">
             <table className="w-full table-auto caption-bottom text-sm">
@@ -94,7 +95,7 @@ export function IntegracoesView({ chaves, url, semMigracao, erro }: { chaves: Ch
                       <div className="font-medium">{k.nome}</div>
                       <div className="text-xs text-muted-foreground"><code className="font-mono">{k.prefixo}…</code>{k.autor && <> · de {k.autor}</>}</div>
                     </td>
-                    <td className="p-2 align-middle">Leitura</td>
+                    <td className="p-2 align-middle whitespace-nowrap">{k.escrita ? "Leitura e escrita" : "Leitura"}</td>
                     <td className="p-2 align-middle"><span className={cn(selo, k.revogada ? "border-destructive/30 bg-destructive/10 text-destructive" : "border-success/30 bg-success/10 text-success")}>{k.revogada ? "Revogada" : "Ativa"}</span></td>
                     <td className="p-2 align-middle whitespace-nowrap">{quando(k.ultimoUso)}</td>
                     <td className="p-2 align-middle">Nunca</td>
@@ -143,6 +144,20 @@ export function IntegracoesView({ chaves, url, semMigracao, erro }: { chaves: Ch
             <label htmlFor="chave-nome" className="text-sm font-medium">Nome</label>
             <input id="chave-nome" data-autofocus className={campo} maxLength={60} value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Claude Code" />
             <p className="text-xs text-muted-foreground">Só para você reconhecer a chave na lista.</p>
+            {janela.tipo === "nova" && podeEscrita && (
+              <div className="mt-4 grid gap-2 rounded-lg border bg-muted/30 p-3">
+                <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+                  <input type="checkbox" className="mt-1" checked={escrita} disabled={semEscrita} onChange={(e) => setEscrita(e.target.checked)} />
+                  <span>
+                    <strong className="font-medium">Permitir escrita</strong>
+                    <span className="block text-xs text-muted-foreground">{semEscrita ? "Aplique a migração 0030 (supabase/migrations/0030_mcp_escrita.sql) para liberar." : "O assistente poderá pausar, ativar e alterar o orçamento de campanhas, conjuntos e anúncios publicados pelo AdsForge. Para ativar ele precisa mandar confirmar: true, e deve pedir a sua confirmação antes, mas é o assistente quem a envia."}</span>
+                  </span>
+                </label>
+                {escrita && (
+                  <p role="alert" className="flex items-start gap-2 text-xs text-destructive"><IconAlertTriangle className="size-4 shrink-0" />Atenção: as mudanças valem na Meta na hora e afetam a entrega e o gasto real. Quem tiver esta chave age em seu nome em todas as contas; não dá para tirar a escrita depois, só revogar a chave.</p>
+                )}
+              </div>
+            )}
           </form>
         ) : janela?.tipo === "revogar" ? (
           <p className="text-sm">Revogar <strong>{janela.chave.nome}</strong>? O assistente que usa esta chave perde o acesso na hora, e não dá para desfazer.</p>
