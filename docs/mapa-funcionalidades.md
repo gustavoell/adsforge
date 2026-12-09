@@ -2,10 +2,11 @@
 
 Levantado navegando a conta DirectAds do dono, só olhando (nada salvo). Serve de
 **ideia de fluxo**: o AdsForge usa nomes, textos e desenho próprios. O "white" (cloaking)
-fica fora. Entraram, com regras próprias: proxies cadastrados pelo usuário (com bloqueio
-opcional contra vazamento de IP), proteção Anti-Spy/Anti-Clone defensiva das páginas de
-destino, vários apps por perfil, blacklist e pools de páginas e o status Testada/Aquecida
-das contas (notas "AdsForge:" abaixo).
+fica fora: não há tela de Criativos White, filtro "Somente Whites" nem marcação de mídia
+como White (os *placeholders* visuais foram removidos, #13). Entraram, com regras próprias:
+proxies cadastrados pelo usuário (com bloqueio opcional contra vazamento de IP), proteção
+Anti-Spy/Anti-Clone defensiva das páginas de destino, vários apps por perfil, blacklist e
+pools de páginas e o status Testada/Aquecida das contas (notas "AdsForge:" abaixo).
 
 ## Padrões gerais de tela
 - Tema escuro azul-marinho; cartão grande por tela com ícone + título + subtítulo

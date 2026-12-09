@@ -23,9 +23,6 @@ import { Select } from "@/components/app/select";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { IconCalendar, IconCheck, IconEye, IconFolder, IconHome, IconInfoCircle, IconPhoto, IconTrash, IconX } from "@/components/icons/tabler";
-import { IconStarFilled } from "@/components/icons/tabler-conexoes";
-import { IconStar } from "@/components/icons/tabler-midia-criar";
-import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
 import { IconEdit, IconFolderPlus, IconFolderSymlink, IconFolderUp, IconPencil, IconRocket, IconSquare, IconVideo } from "@/components/icons/tabler-midia";
 
 export type MidiaProps = {
@@ -322,8 +319,6 @@ export function MidiaView(p: MidiaProps) {
               <option value="image">Imagens</option>
               <option value="video">Vídeos</option>
             </Select>
-            {/* "Somente Whites" da referência: só o visual, sem filtro (o Button desligado ignora o mouse; pointer-events-auto mostra a dica) */}
-            <Button type="button" variant="outline" disabled title={INDISPONIVEL} className="h-8 shrink-0 gap-1.5 px-2.5 disabled:pointer-events-auto disabled:cursor-not-allowed"><IconStarFilled className="size-3.5" /><span className="hidden sm:inline">Somente Whites</span><SeloIndisponivel /></Button>
             <div className="flex overflow-hidden rounded-lg border border-white/8" role="group" aria-label="Modo de exibição">
               {([["grade", "Grade", LayoutGrid], ["lista", "Lista", List]] as const).map(([id, label, Icon]) => (
                 <Button key={id} type="button" size="icon-sm" className="h-8 w-9 rounded-none" title={label} aria-label={label} variant={modo === id ? "default" : "ghost"} aria-pressed={modo === id} onClick={() => setModo(id)}><Icon /></Button>
@@ -351,7 +346,6 @@ export function MidiaView(p: MidiaProps) {
                   {opcoes.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                 </Select>
                 <Button type="button" size="sm" className="h-8 gap-1.5 border-0 text-sm" title="Criar campanha com mídias" aria-label="Criar campanha" disabled={!prontos.length} onClick={() => abrirAssistente(prontos)}><IconRocket className="size-3.5" />Criar campanha</Button>
-                <Button type="button" variant="outline" size="sm" disabled title={INDISPONIVEL} aria-label={`Marcar ${sel.length} como White`} className="h-8 gap-1.5 text-sm disabled:pointer-events-auto disabled:cursor-not-allowed"><IconStar className="size-3.5" /><span className="hidden sm:inline">Marcar {sel.length} como White</span></Button>
                 <ConfirmButton form="lote" formAction={excluirMidia} className="h-8 gap-1.5 border-0 bg-destructive/60 text-sm text-white hover:bg-destructive/90 dark:bg-destructive/60 dark:hover:bg-destructive/90" title={`Excluir ${plural(sel.length, "arquivo", "arquivos")}`} mensagem="Excluir os arquivos selecionados? Isso também remove o arquivo do armazenamento e não pode ser desfeito."><IconTrash className="size-3.5" />Excluir {plural(sel.length, "arquivo", "arquivos")}</ConfirmButton>
               </div>
             </div>
@@ -379,7 +373,7 @@ export function MidiaView(p: MidiaProps) {
             {!p.itens.length ? (
               <EmptyState icon={Images} title={p.q || p.tipo ? "Nada encontrado" : "Nenhum arquivo aqui"} text={p.q || p.tipo ? "Tente outra busca ou tipo." : "Use “Upload” ou “Google Drive” para adicionar arquivos."} />
             ) : modo === "grade" ? (
-              // cartão da referência (o mesmo do passo 1 do assistente); a estrela White é só visual
+              // cartão da referência (o mesmo do passo 1 do assistente)
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(150px,100%),1fr))] gap-2 sm:gap-3">
                 {p.itens.map((m, i) => (
                   <CartaoMidia
@@ -388,7 +382,6 @@ export function MidiaView(p: MidiaProps) {
                     extra={m.status !== "ready" && <span className={cn("absolute bottom-1 right-1 z-[2] rounded px-1.5 text-xs", m.status === "error" ? "bg-destructive text-white" : "bg-background")} title={m.error ?? undefined}>{aviso(m)}</span>}
                     rodape={p.podeEditar && (
                       <>
-                        <Button type="button" size="icon" disabled className="size-8 rounded-[8px] border-0 bg-[#ea5153] text-white hover:bg-[#ea5153]/80 disabled:pointer-events-auto disabled:cursor-not-allowed" title={INDISPONIVEL} aria-label="Marcar como imagem White"><IconStar className="size-4" /></Button>
                         <Button type="button" size="icon" variant="ghost" className="size-7 text-muted-foreground hover:text-foreground" title="Renomear criativo" aria-label={`Renomear ${m.name}`} onClick={() => abrirRen(m)}><IconPencil className="size-4" /></Button>
                         <ConfirmButton icon form={`del-${m.id}`} title="Excluir" className="size-7 text-red-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/20" mensagem={`Excluir "${m.name}"? Isso também remove o arquivo do armazenamento e não pode ser desfeito.`}><IconTrash className="size-4" /></ConfirmButton>
                       </>
@@ -428,12 +421,6 @@ export function MidiaView(p: MidiaProps) {
                             <p className={cn("mt-0.5 truncate text-xs sm:mt-1", m.status === "error" ? "text-destructive" : "text-muted-foreground")} title={m.error ?? undefined}>{aviso(m)}{m.error ? `: ${m.error}` : ""}</p>
                           )}
                         </div>
-                        {p.podeEditar && (
-                          // estrela White da referência: só o visual; o span segura o clique para não marcar a linha
-                          <span onClick={pare} className="contents">
-                            <button type="button" disabled aria-label="Marcar como imagem White" title={INDISPONIVEL} className="flex shrink-0 cursor-not-allowed items-center gap-1 rounded px-1.5 py-1 text-xs text-muted-foreground/50"><IconStar className="size-3.5" /></button>
-                          </span>
-                        )}
                         {p.envio[m.id] && <div className="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground md:flex"><IconCalendar className="size-3" />{fmtCurto.format(new Date(p.envio[m.id]))}</div>}
                         <div onClick={pare} className="flex shrink-0 items-center gap-1">
                           <Button type="button" variant="ghost" size="icon-sm" className="size-8" title="Visualizar" aria-label={`Visualizar ${m.name}`} onClick={() => setDet(opts[i])}><IconEye className="size-4" /></Button>
