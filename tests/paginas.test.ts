@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { casaApta, casaStatus, COLUNAS_PADRAO, COLUNAS_PAGINAS, lerOrdem, proximaOrdem, salvarOrdem, STATUS_OPCOES } from "@/app/(app)/paginas/logica";
-import { loadVisible, saveVisible } from "@/lib/table";
+import { casaApta, casaStatus, COLUNAS_PADRAO, COLUNAS_PAGINAS, lerOrdem, ordemSlots, proximaOrdem, salvarOrdem, slotsDaPagina, STATUS_OPCOES } from "@/app/(app)/paginas/logica";
+import { loadVisible, saveVisible, sortRows } from "@/lib/table";
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
 
@@ -64,5 +64,33 @@ describe("Páginas: colunas", () => {
     expect(loadVisible(s, "paginas", atuais, padrao)).toEqual(["pagina", "status"]);
     salvarOrdem(s, "paginas", { col: "pools", dir: "asc" });
     expect(lerOrdem(s, "paginas", atuais)).toBeNull();
+  });
+});
+
+describe("Páginas: Slots Disponíveis", () => {
+  const lido = "2026-12-09T13:00:00.000Z";
+
+  it("a coluna aparece por padrão logo depois de Página", () => {
+    expect(COLUNAS_PAGINAS.slice(0, 2)).toEqual(["pagina", "slots"]);
+    expect(COLUNAS_PADRAO).toContain("slots");
+  });
+
+  it("livres = limite - em uso; nunca negativo quando a página passou do limite", () => {
+    expect(slotsDaPagina({ ads_limit: 250, ads_running: 40, ads_volume_synced_at: lido })).toEqual({ usados: 40, limite: 250, livres: 210, sincronizadoEm: lido });
+    expect(slotsDaPagina({ ads_limit: 100, ads_running: 130, ads_volume_synced_at: lido })?.livres).toBe(0);
+  });
+
+  it("sem limite informado pela Meta não inventa slots livres; nunca sincronizada não mostra número", () => {
+    expect(slotsDaPagina({ ads_limit: null, ads_running: 7, ads_volume_synced_at: lido })).toEqual({ usados: 7, limite: null, livres: null, sincronizadoEm: lido });
+    expect(slotsDaPagina({ ads_limit: 250, ads_running: 3, ads_volume_synced_at: null })).toBeNull();
+    expect(slotsDaPagina(undefined)).toBeNull(); // banco sem a 0028
+  });
+
+  it("ordena por slots livres: sem limite informado depois de qualquer número, não sincronizada sempre no fim", () => {
+    const pag = (nome: string, ads_limit: number | null, ads_running: number | null) => ({ nome, slots: slotsDaPagina({ ads_limit, ads_running, ads_volume_synced_at: ads_running === null ? null : lido }) });
+    const rows = [pag("nunca", 250, null), pag("sem-limite", null, 4), pag("cheia", 10, 10), pag("folgada", 250, 3)];
+    const ordem = (dir: "asc" | "desc") => sortRows(rows, (r) => ordemSlots(r.slots), dir).map((r) => r.nome);
+    expect(ordem("asc")).toEqual(["cheia", "folgada", "sem-limite", "nunca"]);
+    expect(ordem("desc")).toEqual(["sem-limite", "folgada", "cheia", "nunca"]);
   });
 });

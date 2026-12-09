@@ -64,6 +64,7 @@ No Supabase, abra **SQL Editor → New query**. Para **cada arquivo abaixo, nest
 25. `0025_connection_apps.sql`
 26. `0026_paginas_pools_blacklist.sql`
 27. `0027_contas_testada_aquecida.sql`
+28. `0028_paginas_slots.sql`
 
 Se algum der erro, **pare**, não pule para o próximo e peça ajuda com a mensagem de erro. Rodar o mesmo arquivo duas vezes costuma dar erro de "já existe": isso indica que ele já tinha sido aplicado.
 

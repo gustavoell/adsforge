@@ -118,6 +118,9 @@ export type Page = {
   category: string | null; // migração 0020
   blacklisted?: boolean; // migração 0026
   blacklisted_at?: string | null; // migração 0026
+  ads_limit?: number | null; // migração 0028
+  ads_running?: number | null; // migração 0028
+  ads_volume_synced_at?: string | null; // migração 0028
 };
 
 export type PagePool = {

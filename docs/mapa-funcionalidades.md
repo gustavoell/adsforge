@@ -56,8 +56,9 @@ das contas (notas "AdsForge:" abaixo).
   Impressões, Custo por venda, Gasto, Frequência, CTR, CPC, Cliques, Cliques no link…
 
 ## Páginas
-- Filtros: busca, status, origem, "aptas na conta"; Buscar via API (sincronizar).
-- Colunas: Página (+ID e foto), Status (verificada), Categoria, Tipo de acesso
+- Filtros: busca, status, origem, "aptas na conta"; Buscar via API (sincronizar);
+  Sincronizar Slots (limite oficial de anúncios por página via `ads_volume`, só dono).
+- Colunas: Página (+ID e foto), Slots Disponíveis (livres / limite), Status (verificada), Categoria, Tipo de acesso
   (perfil/BM), Origem/Acesso (qual conexão), Origem (API).
 - AdsForge: **blacklist** de páginas e **pools de páginas**; no passo Anúncios do criador dá
   para usar um pool com rodízio por anúncio ou por conjunto.

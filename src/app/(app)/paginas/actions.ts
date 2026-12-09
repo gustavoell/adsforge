@@ -4,7 +4,8 @@ import { z } from "zod";
 import { logActivity } from "@/lib/activity";
 import { canView } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
-import { accountToken } from "@/lib/meta/account-token";
+import { accountToken, withAccountTokenFallback } from "@/lib/meta/account-token";
+import { ADS_VOLUME_FIELDS, agregarVolume, type AdsVolumeRow } from "@/lib/meta/ads-volume";
 import { graphPaged } from "@/lib/meta/client";
 import { mensagemMeta } from "@/lib/meta/erros";
 import { createPagePool, deletePagePool, setPagesBlacklist, updatePagePool } from "@/lib/paginas-pools";
@@ -48,6 +49,63 @@ export async function paginasAptas(accountId: string): Promise<{ ok: true; ids: 
   } catch (e) {
     return { ok: false, error: mensagemMeta(e, "Não foi possível ler as páginas da conta.") };
   }
+}
+
+// "Sincronizar Slots": uso e limite de anúncios por página, lidos de cada conta na Meta (ads_volume) e guardados em pages.
+// Página que nenhuma conta listou fica com o valor anterior (a data da sincronização mostra quando foi lido)
+export async function sincronizarSlots(): Promise<{ ok: true; paginas: number; avisos: string[] } | { ok: false; error: string }> {
+  const me = await requireMember();
+  if (me.role !== "dono") return { ok: false, error: "Sem permissão" };
+  const { data: contas, error } = await (await createClient()).from("ad_accounts").select("id,name,nickname")
+    .eq("archived", false).not("connection_id", "is", null).order("name");
+  if (error) return { ok: false, error: "Não foi possível ler as contas." };
+  if (!contas?.length) return { ok: false, error: "Nenhuma conta conectada para consultar." };
+
+  const respostas: AdsVolumeRow[][] = [];
+  const avisos: string[] = [];
+  // uma conta por vez, como em sincronizarTodas: o ritmo e o recuo do cliente Graph valem por chamada
+  for (const c of contas) {
+    const nome = (c.nickname || c.name) as string;
+    const t = await accountToken(c.id as string, me, false);
+    if (typeof t === "string") { avisos.push(`${nome}: ${t}`); continue; }
+    try {
+      respostas.push(await withAccountTokenFallback(t, (cred) => graphPaged<AdsVolumeRow>(
+        cred.token, `act_${t.fb.replace(/^act_/, "")}/ads_volume`,
+        { show_breakdown_by_actor: true, fields: ADS_VOLUME_FIELDS, limit: 100 },
+        { appSecret: cred.appSecret, proxy: cred.proxy },
+      )));
+    } catch (e) {
+      avisos.push(`${nome}: ${mensagemMeta(e, "Não foi possível ler o volume de anúncios.")}`);
+    }
+  }
+  const log = (paginas: number, falhas: number) => logActivity({
+    action: "paginas.sincronizar_slots", targetType: "page", result: falhas || !respostas.length ? "erro" : "ok",
+    detail: { contas: contas.length, contas_com_erro: avisos.length, paginas, falhas },
+  });
+  if (!respostas.length) {
+    await log(0, 0);
+    return { ok: false, error: avisos[0] ?? "Não foi possível ler o volume de anúncios." };
+  }
+
+  // update direto por page ID (sem ler pages antes: a leitura viria cortada em ~1000 linhas pelo PostgREST);
+  // página que a Meta listou e o AdsForge não tem só não casa nenhuma linha
+  const volume = [...agregarVolume(respostas)];
+  const sb = admin();
+  const agora = new Date().toISOString();
+  let paginas = 0, falhas = 0;
+  for (let i = 0; i < volume.length; i += 20) {
+    const lote = await Promise.all(volume.slice(i, i + 20).map(([id, v]) =>
+      sb.from("pages").update({ ads_running: v.running, ads_limit: v.limit, ads_volume_synced_at: agora }, { count: "exact" }).eq("fb_page_id", id)));
+    for (const r of lote) {
+      if (r.error) falhas++;
+      else if (r.count) paginas++;
+    }
+  }
+  await log(paginas, falhas);
+  revalidatePath("/paginas");
+  if (falhas && !paginas) return { ok: false, error: "Não foi possível salvar os slots das páginas." };
+  if (falhas) avisos.unshift(`${falhas} ${falhas === 1 ? "página não foi salva" : "páginas não foram salvas"}; sincronize de novo.`);
+  return { ok: true, paginas, avisos };
 }
 
 export async function alterarBlacklistPaginas(

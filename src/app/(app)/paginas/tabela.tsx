@@ -173,6 +173,7 @@ export function Tabela<T>({ id, columns, rows, rowKey, selected, onSelectedChang
                         <button type="button" aria-label={`Ordenar por ${c.header}`} onClick={() => ordenar(c.id)} className="relative cursor-pointer rounded-[4px] p-0.5 transition-colors hover:bg-muted/80">
                           {ativo === "asc" ? <IconArrowUp className="size-4" /> : ativo === "desc" ? <IconArrowDown className="size-4" /> : <IconArrowsUpDown className="size-4 text-muted-foreground opacity-50" />}
                         </button>
+                        {c.extra}
                       </div>
                     ) : c.extra ? <div className="flex items-center gap-1.5">{c.header}{c.extra}</div> : c.header}
                     {c.min !== undefined && (

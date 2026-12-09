@@ -14,29 +14,28 @@ import {
   IconBan, IconCircleCheck, IconCopy, IconExternalLink, IconEye, IconFilter, IconInfoCircle,
   IconRefresh, IconSearch, IconStack2, IconTrash,
 } from "@/components/icons/tabler";
-import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
+import { SeloIndisponivel } from "@/components/indisponivel";
 import { IconBrandPagekit, IconCloudDownload, IconHelpCircle, IconShieldLock } from "./icones";
 import { Button } from "@/components/ui/button";
 import type { PagePoolWithItems } from "@/lib/paginas-pools";
 import { cn } from "@/lib/utils";
 import {
-  alterarBlacklistPaginas, apagarPaginas, atualizarPoolPaginas, criarPoolPaginas, excluirPoolPaginas, paginasAptas,
+  alterarBlacklistPaginas, apagarPaginas, atualizarPoolPaginas, criarPoolPaginas, excluirPoolPaginas, paginasAptas, sincronizarSlots,
 } from "./actions";
-import { casaApta, casaStatus, COLUNAS_PADRAO, COLUNAS_PAGINAS, STATUS_OPCOES, type ColunaPaginaId } from "./logica";
+import { casaApta, casaStatus, COLUNAS_PADRAO, COLUNAS_PAGINAS, ordemSlots, STATUS_OPCOES, type ColunaPaginaId, type Slots } from "./logica";
 import { Tabela, type Coluna } from "./tabela";
 
 export type PaginaRow = {
   id: string; fbId: string; name: string; picture: string | null; canAdvertise: boolean; ig: string | null; category: string | null;
   connectionId: string; connection: string; access: "BM" | "Perfil";
   blacklisted: boolean; blacklistedAt: string | null;
+  slots: Slots | null;
 };
 
 const selo = "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium";
 // dica de duas linhas da referência: título 12/500 e explicação 12/400 logo abaixo
 const dica2 = (titulo: string, texto: string) => <><p className="font-medium">{titulo}</p><p className="mt-1 opacity-70">{texto}</p></>;
-// recursos da referência só no visual (Slots): desligados sem o atributo disabled, para a dica abrir; clique sem efeito
-const off = { "aria-disabled": true, onClick: (e: { preventDefault(): void }) => e.preventDefault() } as const;
-const offCls = "cursor-not-allowed opacity-50";
+const quando = (iso: string) => new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
 
 function SelectBtn({ label, w, icon, value, onChange, children }: { label: string; w: string; icon: ReactNode; value: string; onChange: (v: string) => void; children: ReactNode }) {
   return (
@@ -367,6 +366,7 @@ export function PaginasView({
   const [sel, setSel] = useState<string[]>([]);
   const [conf, setConf] = useState<"" | "buscar" | "apagar">("");
   const [syncing, start] = useTransition();
+  const [syncingSlots, startSlots] = useTransition();
   const [apagando, startApagar] = useTransition();
   const [atualizandoBlacklist, startBlacklist] = useTransition();
 
@@ -419,6 +419,15 @@ export function PaginasView({
     const r = await sincronizarTodas();
     if (r.ok) toast.success(r.msg, { id, duration: 5000 });
     else toast.error(r.error, { id, duration: 10000 });
+    router.refresh();
+  });
+  const sincronizar = () => startSlots(async () => {
+    const id = toast.loading("Lendo os slots das páginas na Meta...");
+    const r = await sincronizarSlots();
+    const msg = r.ok ? `${r.paginas} ${r.paginas === 1 ? "página atualizada" : "páginas atualizadas"}` : "";
+    if (!r.ok) toast.error(r.error, { id, duration: 10000 });
+    else if (r.avisos.length) toast.warning(msg, { id, duration: 10000, description: r.avisos.slice(0, 3).join(" · ") + (r.avisos.length > 3 ? ` · e mais ${r.avisos.length - 3}` : "") });
+    else toast.success(msg, { id });
     router.refresh();
   });
   const apagar = () => startApagar(async () => {
@@ -478,14 +487,30 @@ export function PaginasView({
       ),
     },
     slots: {
-      header: "Slots Disponíveis", size: 170, min: 140, max: 220,
-      extra: <><Dica text={INDISPONIVEL}><span aria-disabled aria-label="Extensão de Slots" tabIndex={0} className="inline-flex cursor-not-allowed text-muted-foreground"><IconInfoCircle className="size-3.5" /></span></Dica><SeloIndisponivel /></>,
-      cell: () => (
-        <div className={`min-w-[120px] ${offCls}`} title={INDISPONIVEL}>
-          <div className="mb-1 flex items-center justify-between text-xs"><span className="font-medium tabular-nums">—</span><span className="text-muted-foreground">/ —</span></div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" />
-        </div>
+      header: "Slots Disponíveis", sortValue: (r) => ordemSlots(r.slots), size: 170, min: 140, max: 220,
+      extra: (
+        <Dica className="max-w-[280px] text-center" text={dica2("Limite de anúncios por página", "Anúncios ativos ou em análise que a Meta permite por página. No limite, anúncios novos não publicam.")}>
+          <span aria-label="Sobre os slots" tabIndex={0} className="inline-flex cursor-help text-muted-foreground"><IconInfoCircle className="size-3.5" /></span>
+        </Dica>
       ),
+      cell: (r) => {
+        const s = r.slots;
+        if (!s) return <span className="text-xs text-muted-foreground">Não sincronizado</span>;
+        const pct = s.limite === null ? 0 : s.limite === 0 ? 100 : Math.min(100, (s.usados / s.limite) * 100);
+        return (
+          <Dica delay={300} text={`${s.usados} em uso${s.limite === null ? ", sem limite informado pela Meta" : ` de ${s.limite}`} · lido em ${quando(s.sincronizadoEm)}`}>
+            <div className="min-w-[120px] cursor-help">
+              <div className="mb-1 flex items-center justify-between text-xs">
+                <span className="font-medium tabular-nums">{s.livres ?? "—"}</span>
+                <span className="text-muted-foreground tabular-nums">/ {s.limite ?? "—"}</span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div className={cn("h-full rounded-full", pct >= 90 ? "bg-red-500" : pct >= 70 ? "bg-amber-500" : "bg-emerald-500")} style={{ width: `${pct}%` }} />
+              </div>
+            </div>
+          </Dica>
+        );
+      },
     },
     status: {
       header: "Status", sortValue: (r) => (r.blacklisted ? 0 : r.canAdvertise ? 2 : 1), size: 220, min: 120, max: 320,
@@ -665,7 +690,13 @@ export function PaginasView({
                 </Button>
               </Dica>
             )}
-            <Dica text={INDISPONIVEL}><Button {...off} className={`h-9 gap-2 px-2.5 hover:bg-primary ${offCls}`}><IconRefresh className="size-4" />Sincronizar Slots<SeloIndisponivel /></Button></Dica>
+            {dono && (
+              <Dica text="Ler na Meta o limite de anúncios de cada página (todas as contas conectadas)">
+                <Button variant="outline" className="h-9 gap-2 px-2.5" disabled={syncingSlots} onClick={sincronizar}>
+                  {syncingSlots ? <Loader2 className="size-4 animate-spin" /> : <IconRefresh className="size-4" />}Sincronizar Slots
+                </Button>
+              </Dica>
+            )}
             {dono && rows.length > 0 && (
               <Dica text="Remover todas as páginas deste perfil">
                 <Button

@@ -32,6 +32,18 @@ export const COLUNAS_PAGINAS = ["pagina", "slots", "status", "categoria", "acess
 export type ColunaPaginaId = (typeof COLUNAS_PAGINAS)[number];
 export const COLUNAS_PADRAO: readonly ColunaPaginaId[] = COLUNAS_PAGINAS.filter((c) => c !== "ig");
 
+// coluna Slots Disponíveis: o que a última sincronização de ads_volume guardou na página (null = nunca sincronizada)
+export type Slots = { usados: number; limite: number | null; livres: number | null; sincronizadoEm: string };
+
+export function slotsDaPagina(p: { ads_limit?: number | null; ads_running?: number | null; ads_volume_synced_at?: string | null } | undefined): Slots | null {
+  if (!p?.ads_volume_synced_at || p.ads_running == null) return null;
+  const limite = p.ads_limit ?? null;
+  return { usados: p.ads_running, limite, livres: limite === null ? null : Math.max(0, limite - p.ads_running), sincronizadoEm: p.ads_volume_synced_at };
+}
+
+// ordenação da coluna: sem limite informado conta como sem restrição; não sincronizada (null) fica sempre no fim
+export const ordemSlots = (s: Slots | null): number | null => (s ? s.livres ?? Infinity : null);
+
 export { POR_PAGINA } from "@/lib/table";
 
 type Store = Pick<Storage, "getItem" | "setItem">;

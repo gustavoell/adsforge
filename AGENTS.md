@@ -15,7 +15,7 @@ Ferramenta interna em português (`pt-BR`) para criação em massa e gestão de 
 ## Stack e configuração
 
 - **Framework web:** Next.js `16.4.6` (App Router, Turbopack, `cacheComponents: true`, `partialPrefetching: true`, `experimental.authInterrupts` e `staleTimes.dynamic: 30` em `next.config.ts`) + React `19.3.0` + TypeScript (`strict: true`, alias `@/*` → `./src/*`).
-- **Database (`supabase/migrations/`):** migrações `0001_init.sql` a `0027_contas_testada_aquecida.sql`.
+- **Database (`supabase/migrations/`):** migrações `0001_init.sql` a `0028_paginas_slots.sql`.
 - **UI:** Tailwind CSS v4 (`@tailwindcss/turbopack`), `shadcn` (`style: "base-nova"`, `@base-ui/react`, tokens em `src/app/globals.css`), `lucide-react`, ícones em `src/components/icons/`, `recharts` e `sonner`.
 - **Validação e integrações:** `zod` v4, `@anthropic-ai/sdk` (opcional, "Gerar com IA" via `ANTHROPIC_API_KEY`) e `@modelcontextprotocol/server` (servidor MCP somente leitura em `src/app/api/mcp/route.ts`).
 - **Testes e lint:** Vitest `5.1.1` com `@electric-sql/pglite` para testar migrações em memória (`vitest.config.mts`) e ESLint `9` (`eslint-config-next/core-web-vitals` + `eslint-config-next/typescript` em `eslint.config.mjs`).
@@ -35,7 +35,7 @@ Ferramenta interna em português (`pt-BR`) para criação em massa e gestão de 
   - Utilitários críticos: `crypto.ts` (AES-256-GCM), `ssrf.ts` + `url-import.ts`, `csv.ts`, `env.ts`.
 - `src/components/`: componentes compartilhados, `ui/`, `icons/` e `indisponivel.tsx`.
 - `worker/`: processador de fila (`index.ts` com `TOTAL=6`, `PER_ACCOUNT=2`, `MIN_GAP_MS=1000`), `process-item.ts`, `db.ts` e `meta-simulada.ts` (`META_SIMULADO=1`).
-- `supabase/migrations/`: migrações `0001_init.sql` a `0027_contas_testada_aquecida.sql`.
+- `supabase/migrations/`: migrações `0001_init.sql` a `0028_paginas_slots.sql`.
 - `tests/`: suíte Vitest (`vitest.config.mts` define `include: ["tests/**/*.test.ts"]` e fornece variáveis fictícias para `env.ts`); os testes de migração ficam em `tests/migration-XXXX.test.ts`.
 - `docs/`: `DEPLOY.md`, `conformidade-meta.md`, `criar-campanha-referencia.md`, `mapa-funcionalidades.md`.
 
@@ -64,6 +64,7 @@ As variáveis de ambiente obrigatórias estão documentadas em `.env.example` (`
 - **Publicação na Meta (`worker/process-item.ts`):** campanhas, conjuntos e anúncios são criados como **`PAUSED` por padrão** (`ACTIVE` apenas quando explicitamente selecionado no payload). Preserve a proteção contra duplicação e o controle de concorrência/ritmo por conta (`worker/index.ts`, projetado para **1 instância** no Railway).
 - **Múltiplos apps por perfil (`connection_apps`, migração `0025`):** cada conexão pode ter vários apps (App ID, segredo e token cifrados); só o `dono` gerencia. As chamadas usam o app ativo menos usado recentemente e, em erro `auth` ou `rate_limit`, o worker e as Server Actions passam para o próximo app ativo (`withAppFallback` em `src/lib/meta/connection-apps.ts`, `worker/process-item.ts`). Ao mexer nessa lógica, preserve o ritmo por conta e o recuo exponencial de `src/lib/meta/client.ts`.
 - **Páginas (migração `0026`):** blacklist por página (dono/gestor) e pools de páginas com rodízio determinístico por anúncio ou por conjunto na criação em massa (`pickPoolPage`); páginas na blacklist, sem permissão para anunciar ou de outra conexão ficam fora do rodízio.
+- **Slots por página (migração `0028`):** a coluna "Slots Disponíveis" usa o limite oficial de anúncios por página da Marketing API (`/act_{id}/ads_volume?show_breakdown_by_actor=true`, `src/lib/meta/ads-volume.ts`); só o `dono` sincroniza (`sincronizarSlots`), o servidor grava pelo `admin()` e `authenticated` não altera essas colunas. Não há extensão de navegador nem pareamento.
 - **Contas Testada/Aquecida (migração `0027`):** marcação manual com nota (`tested_at`, `warmed_at`), filtro na fila e campanhas de teste controladas (`[TESTE]` / `[AQUECIMENTO]`, objetivos Tráfego/Reconhecimento/Engajamento), sempre `PAUSED` e com `bulk_jobs.is_warmup_test = true`.
 - **Anúncios rejeitados:** a correção é **manual** (o usuário edita texto, criativo e URL) e cria um anúncio novo `PAUSED` no mesmo conjunto (`corrigirERepublicarAnuncio`); não há reenvio automático.
 - **Recursos marcados como indisponíveis:** itens puramente visuais herdados da referência (ex.: cobrança/planos, recursos de burla como *cloaking*, troca pós-aprovação ou auto-reaprovação) não devem ser implementados; use os componentes de `src/components/indisponivel.tsx` e `src/app/(app)/configuracoes/indisponiveis.tsx`. Proxies cadastrados pelo próprio usuário (`HTTP`, `HTTPS`, `SOCKS4`, `SOCKS5`) são suportados em `/conexoes` com proteção anti-vazamento de IP. **Proteção Anti-Spy / Anti-Clone** para páginas de destino próprias (trava de domínio, redirecionamento de clones, detecção de scrapers preservando crawlers da Meta e parâmetro defensivo `af_p` em `url_tags`, sem *cloaking* nem ocultação da Meta Ad Library) é suportada em `/configuracoes/protecao` e vinculável em `/criar-campanha`.
