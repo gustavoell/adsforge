@@ -3,8 +3,6 @@ import { Check, Film, Images, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { IconChevronLeft, IconChevronRight, IconLayoutGrid, IconList, IconPhoto, IconSearch, IconUpload, IconX } from "@/components/icons/tabler";
-import { IconStarFilled } from "@/components/icons/tabler-conexoes";
-import { INDISPONIVEL } from "@/components/indisponivel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { paginate } from "@/lib/bulk/wizard";
 import { cn } from "@/lib/utils";
@@ -143,8 +141,6 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
           <Select aria-label="Tipo" value={tipo} onChange={(e) => setFiltros({ tipo: e.target.value as typeof tipo, pg: 0 })} className={cn(field, "w-[130px]")}>
             <option value="">Todos</option><option value="image">Imagens</option><option value="video">Vídeos</option>
           </Select>
-          {/* "Somente Whites" da referência: só o visual, sem filtro */}
-          <button type="button" disabled title={INDISPONIVEL} aria-label="Somente Whites" className="inline-flex h-9 shrink-0 cursor-not-allowed items-center justify-center gap-1.5 rounded-md border border-input bg-background px-3 text-sm font-medium opacity-50 shadow-xs dark:bg-input/30"><IconStarFilled className="size-3.5" /><span className="hidden sm:inline">Somente Whites</span></button>
         </div>
       </div>
 

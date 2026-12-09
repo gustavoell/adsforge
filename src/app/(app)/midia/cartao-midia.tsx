@@ -27,7 +27,7 @@ type Props = {
   url?: string | null; // link de Copiar URL / Download (Biblioteca: também o do vídeo); padrão = miniatura
   marcar?: (shift: boolean) => void; // sem ele (somente leitura) o cartão não tem caixa nem marca no clique
   onVer: () => void; onDetalhes: () => void;
-  rodape?: React.ReactNode; // ações do rodapé (Biblioteca: estrela, renomear, excluir)
+  rodape?: React.ReactNode; // ações do rodapé (Biblioteca: renomear, excluir)
   extra?: React.ReactNode; // sobre a imagem (Biblioteca: "Enviando…" / "Erro")
 } & Omit<React.LiHTMLAttributes<HTMLLIElement>, "onClick">;
 
