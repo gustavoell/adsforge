@@ -18,7 +18,8 @@ import { AccountPicker, caixa } from "../criar-campanha/steps/account-picker";
 import { Switch } from "../criar-campanha/steps/ui";
 import type { AccountOpt } from "../criar-campanha/types";
 import { AtualizarButton, DuplicacoesButton, PeriodPicker, StatusFilter, useAtualizar, Veiculacao, type Duplicacao } from "./filtros-ui";
-import { deleteObject, duplicateCampaign, setBudget, setStatus } from "./actions";
+import { acaoEmMassa, deleteObject, duplicateCampaign, setBudget, setStatus } from "./actions";
+import { resumoMassa, type AcaoMassa, type AjusteOrcamento, type ResultadoItem } from "./massa";
 
 export type Metricas = Record<
   "reach" | "ctr" | "clicks" | "linkClicks" | "cpcLink" | "frequency" | "uniqueClicks" | "outbound" | "cpOutbound" | "pageView" | "cpPageView" | "viewContent" | "cpViewContent"
@@ -72,6 +73,94 @@ function useRodar() {
     });
   };
   return { pending, rodar };
+}
+
+// lotes pequenos: cada chamada termina longe do timeout da plataforma e o resumo junta o que já voltou
+const LOTE = 20;
+function useMassa(level: Level) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const executar = (acao: AcaoMassa, alvo: Row[], o: { confirmText?: string; orcamento?: AjusteOrcamento; ignorados?: number } = {}) => {
+    if (!alvo.length || (o.confirmText && !window.confirm(o.confirmText))) return;
+    start(async () => {
+      const resultados: ResultadoItem[] = [];
+      for (let i = 0; i < alvo.length; i += LOTE) {
+        const itens = alvo.slice(i, i + LOTE).map((r) => ({ accountId: r.accountId, id: r.id, nivel: level }));
+        const r = await acaoEmMassa({ acao, itens, confirmar: !!o.confirmText, orcamento: o.orcamento })
+          .catch(() => ({ ok: false as const, error: `A conexão caiu no lote; ${alvo.length - i} item(ns) podem não ter sido processados. Atualize e confira.` }));
+        if (!r.ok) { toast.error(r.error); break; }
+        resultados.push(...r.resultados);
+      }
+      if (resultados.length) {
+        const { ok, falhas } = resumoMassa(resultados);
+        const nome = new Map(alvo.map((r) => [r.id, r.name]));
+        const extra = o.ignorados ? ` · ${plural(o.ignorados, "ignorado sem orçamento próprio", "ignorados sem orçamento próprio")}` : "";
+        if (!falhas) toast.success(`${plural(ok, "item concluído", "itens concluídos")}${extra}`);
+        else toast.error(`${ok} ok, ${plural(falhas, "falha", "falhas")}${extra}`, { description: resultados.filter((r) => !r.ok).slice(0, 3).map((r) => `${nome.get(r.id) ?? r.id}: ${r.erro}`).join(" · ") });
+      }
+      router.refresh();
+    });
+  };
+  return { pending, executar };
+}
+
+function OrcamentoMassa({ alvo, disabled, className, onAplicar }: { alvo: Row[]; disabled: boolean; className: string; onAplicar: (a: AjusteOrcamento, aplicaveis: Row[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const [modo, setModo] = useState<AjusteOrcamento["modo"]>("percentual");
+  const [value, setValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const aplicaveis = alvo.filter((r) => r.budgetKind);
+  const moedas = new Set(aplicaveis.map((r) => r.currency));
+  const aplicar = () => {
+    const v = Number(value.replace(",", "."));
+    if (modo === "valor" && (!Number.isFinite(v) || v < 1)) return setError("Orçamento mínimo: 1");
+    if (modo === "percentual" && (!Number.isFinite(v) || v === 0 || v < -90 || v > 1000)) return setError("Use de -90% a +1000%, diferente de zero");
+    setOpen(false);
+    onAplicar(modo === "valor" ? { modo, valor: v } : { modo, percentual: v }, aplicaveis);
+  };
+  return (
+    <Popover.Root open={open} onOpenChange={(o) => { setOpen(o); if (o) { setValue(""); setError(null); } }}>
+      <Popover.Trigger disabled={disabled || !aplicaveis.length} title={aplicaveis.length ? undefined : "Nenhum item selecionado tem orçamento próprio"}
+        render={<Button type="button" variant="outline" size="sm" className={className} />}><IconPencil />Orçamento</Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" align="start" sideOffset={6} className="z-50">
+          <Popover.Popup initialFocus={input} className={cn(caixa, "w-80")} onKeyDown={(e) => { if (e.key === "Enter" && e.target === input.current) { e.preventDefault(); aplicar(); } }}>
+            <div className="border-b border-border px-4 py-3">
+              <p className="text-sm font-medium">Alterar orçamento</p>
+              <p className="text-xs text-muted-foreground">
+                {plural(aplicaveis.length, "item com orçamento próprio", "itens com orçamento próprio")}
+                {alvo.length > aplicaveis.length && ` · ${alvo.length - aplicaveis.length} sem (ficam de fora)`}
+              </p>
+            </div>
+            <div className="space-y-2 px-4 py-3">
+              <div className="flex gap-1 rounded-md bg-muted p-0.5">
+                {(["percentual", "valor"] as const).map((m) => (
+                  <button key={m} type="button" aria-pressed={modo === m} onClick={() => { setModo(m); setError(null); }}
+                    className={cn("flex-1 cursor-pointer rounded px-2 py-1 text-xs", modo === m ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                    {m === "percentual" ? "Ajustar em %" : "Valor fixo"}
+                  </button>
+                ))}
+              </div>
+              <input ref={input} type="number" step={modo === "valor" ? "0.01" : "1"} value={value} onChange={(e) => setValue(e.target.value)} aria-invalid={!!error}
+                aria-label={modo === "valor" ? "Novo orçamento" : "Percentual"} placeholder={modo === "valor" ? "Ex.: 50" : "Ex.: 20 ou -15"}
+                className="h-9 w-full rounded-md border border-input bg-input/30 px-3 py-1 text-left text-base tabular-nums shadow-xs outline-none [appearance:textfield] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive md:text-sm [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+              <p className="text-[11px] text-muted-foreground">
+                {modo === "valor"
+                  ? `Mantém o tipo (diário ou vitalício) de cada item${moedas.size > 1 ? "; o valor vale na moeda de cada conta" : ""}.`
+                  : "Parte do orçamento atual na Meta; nunca fica abaixo de 1 na moeda da conta."}
+              </p>
+              {error && <p className="text-xs text-destructive">{error}</p>}
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
+              <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>Cancelar</Button>
+              <Button type="button" size="sm" onClick={aplicar}>Aplicar</Button>
+            </div>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
 }
 
 function BudgetEdit({ row, level }: { row: Row; level: "campaign" | "adset" }) {
@@ -248,7 +337,7 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
 }) {
   const router = useRouter();
   const at = useAtualizar();
-  const { pending: emMassa, rodar } = useRodar();
+  const { pending: emMassa, executar } = useMassa(level);
   const [f, setF] = useState<Filtros>({ ...FILTROS_PADRAO, periodo, contas: selecionadas });
   const [salvas, setSalvas] = useState<VisaoSalva[]>([]);
   // seleção de cada aba; a de campanhas/conjuntos filtra as abas seguintes (vai na URL só ao trocar de aba)
@@ -273,7 +362,7 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
     if (js.length) p.set("conjuntos", js.join(","));
     return `/campanhas?${p}`;
   };
-  const go = (o: Go) => router.push(url(o));
+  const go = (o: Go) => { if (o.aba && o.aba !== level) setSelAd([]); router.push(url(o)); };
 
   // memória entre visitas (como a referência): restaura quando a URL vem limpa, grava a cada mudança
   useEffect(() => {
@@ -325,7 +414,9 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
     { l: "adset", icon: IconLayoutGrid, label: selCamp.length ? `Conjuntos de ${plural(selCamp.length, "campanha", "campanhas")}` : "Conjuntos", n: selConj.length, limpar: () => { setSelConj([]); if (level === "ad") go({ conjuntos: [] }); } },
     { l: "ad", icon: IconBrowserCheck, label: selConj.length ? `Anúncios de ${plural(selConj.length, "conjunto", "conjuntos")}` : selCamp.length ? `Anúncios de ${plural(selCamp.length, "campanha", "campanhas")}` : "Anúncios", n: selAd.length, limpar: () => setSelAd([]) },
   ];
-  const escolhidas = rows.filter((r) => sel.includes(r.id) && r.canAct);
+  // a seleção de campanhas/conjuntos também filtra as abas seguintes e sobrevive aos filtros;
+  // a ação em massa só pega as marcadas que o filtro atual ainda mostra
+  const escolhidas = shown.filter((r) => sel.includes(r.id) && r.canAct);
   const massa = "h-7 text-xs [&_svg]:mr-1 [&_svg]:size-3";
   const abrirMassa = () => {
     const porConta = new Map<string, string[]>();
@@ -425,11 +516,13 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
           // ações em massa da referência, à esquerda do Colunas (só com conta escolhida e linhas marcadas)
           toolbar={sel.length > 0 && selecionadas.length > 0 && <div className="flex flex-wrap items-center gap-1">
             {escolhidas.length > 0 && <>
-              <Button type="button" variant="outline" size="sm" className={massa} disabled={emMassa} onClick={() => rodar(escolhidas.map((r) => () => setStatus(r.accountId, level, r.id, "ACTIVE")), `Ativar ${escolhidas.length} item(ns)? Eles voltam a gastar orçamento.`)}><IconPlayerPlay />Ativar</Button>
-              <Button type="button" variant="outline" size="sm" className={massa} disabled={emMassa} onClick={() => rodar(escolhidas.map((r) => () => setStatus(r.accountId, level, r.id, "PAUSED")))}><IconPlayerPause />Pausar</Button>
-              <Button type="button" variant="outline" size="sm" className={cn(massa, "text-red-500 hover:text-red-600")} disabled={emMassa} onClick={() => { rodar(escolhidas.map((r) => () => deleteObject(r.accountId, level, r.id)), `Excluir ${escolhidas.length} item(ns) na Meta? Isso não pode ser desfeito.`); }}><IconTrash />Excluir</Button>
+              {emMassa && <IconLoader2 className="mx-1 size-3.5 animate-spin text-muted-foreground" />}
+              <Button type="button" variant="outline" size="sm" className={massa} disabled={emMassa} onClick={() => executar("ativar", escolhidas, { confirmText: `Ativar ${escolhidas.length} item(ns)? Eles voltam a gastar orçamento.` })}><IconPlayerPlay />Ativar</Button>
+              <Button type="button" variant="outline" size="sm" className={massa} disabled={emMassa} onClick={() => executar("pausar", escolhidas)}><IconPlayerPause />Pausar</Button>
+              {level !== "ad" && <OrcamentoMassa alvo={escolhidas} disabled={emMassa} className={massa} onAplicar={(orcamento, aplicaveis) => executar("orcamento", aplicaveis, { orcamento, ignorados: escolhidas.length - aplicaveis.length })} />}
+              <Button type="button" variant="outline" size="sm" className={cn(massa, "text-red-500 hover:text-red-600")} disabled={emMassa} onClick={() => executar("excluir", escolhidas, { confirmText: `Excluir ${escolhidas.length} item(ns) na Meta? Isso não pode ser desfeito.` })}><IconTrash />Excluir</Button>
               <div className="mx-1 h-4 w-px bg-border" />
-              {level === "campaign" && <Button type="button" variant="outline" size="sm" className={massa} disabled={emMassa} onClick={() => rodar(escolhidas.map((r) => () => duplicateCampaign(r.accountId, r.id)), `Duplicar ${escolhidas.length} campanha(s) com tudo dentro? As cópias nascem pausadas.`)}><IconCopy />Duplicar</Button>}
+              {level === "campaign" && <Button type="button" variant="outline" size="sm" className={massa} disabled={emMassa} onClick={() => executar("duplicar", escolhidas, { confirmText: `Duplicar ${escolhidas.length} campanha(s) com tudo dentro? As cópias nascem pausadas.` })}><IconCopy />Duplicar</Button>}
             </>}
             <Button type="button" variant="outline" size="sm" className={massa} title="Copia os nomes selecionados separados por vírgula, prontos pra colar no tracker"
               onClick={() => { const ns = rows.filter((r) => sel.includes(r.id)).map((r) => r.name); copiar(ns.join(", "), ns.length === 1 ? "1 nome copiado" : `${ns.length} nomes copiados`); }}><IconClipboardCopy />Copiar nomes</Button>
