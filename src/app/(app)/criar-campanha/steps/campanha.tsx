@@ -184,13 +184,13 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
         </div>
 
         <div className="space-y-3 px-4 pb-3.5 pt-2">
-          {/* Leads: só "Conversão no site" existe no AdsForge; o formulário instantâneo fica "Em breve" */}
+          {/* Leads: formulário instantâneo (escolhido por página no passo Anúncios) ou conversão no site */}
           {leads && (
             <div className="space-y-1.5 rounded-[8px] border border-border p-3">
               <p id="local-conversao" className="text-xs font-medium">Local de conversão (obrigatório)</p>
               <p className="text-[11px] text-muted-foreground">Onde o lead será capturado. A escolha define o resto da configuração: formulário dentro do Facebook ou pixel e evento no seu site.</p>
               <div role="radiogroup" aria-labelledby="local-conversao" onKeyDown={setas} className="grid gap-2 pt-1 sm:grid-cols-2">
-                {/* "Em breve" ao lado do título: o cartão fica com a altura da referência */}
+                {/* tall: os dois cartões ficam com a altura da referência */}
                 <OptCard tall on={leadForm} tab={!leadSite && !leadForm} onClick={() => set({ leadForm: true })} icon={TextCursorInput} title="Formulário instantâneo"><span className={desc}>O lead preenche um formulário dentro do próprio Facebook, sem sair do anúncio.</span>{leadForm && <span className={desc}>Escolha o formulário de cada página no passo Anúncios.</span>}</OptCard>
                 <OptCard tall on={leadSite} tab={!leadSite && !leadForm} onClick={() => { set({ leadForm: undefined }); setUI({ leadLocal: "site" }); }} icon={Globe} title="Conversão no site"><span className={desc}>O anúncio leva ao seu site e a campanha otimiza por um evento do pixel, como Contato ou Lead.</span></OptCard>
               </div>

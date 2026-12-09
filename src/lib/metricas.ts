@@ -35,3 +35,32 @@ export function agregar(contas: ContaInsights[]): Bloco[] {
     };
   });
 }
+
+export type PontoDia = { dia: string; investimento: number; impressoes: number; cliques: number; resultados: number };
+export type SerieDiaria = { resultado: "Compras" | "Cadastros" | null; pontos: PontoDia[] };
+
+const somaDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+// Gráfico do modal da conta. A Meta omite dias sem entrega: viram 0 para a linha não ligar pontos distantes.
+// Intervalo: os `dias` que terminam ontem (como os presets last_Nd), estendido se a Meta devolver dia fora dele.
+export function serieDiaria(rows: InsRow[], dias: number, hoje: string): SerieDiaria {
+  const tipo = RESULT_ACTIONS.find((t) => rows.some((r) => r.actions?.some((a) => a.action_type === t))) ?? null;
+  const por = new Map<string, PontoDia>();
+  const ponto = (dia: string) => por.get(dia) ?? por.set(dia, { dia, investimento: 0, impressoes: 0, cliques: 0, resultados: 0 }).get(dia)!;
+  for (const r of rows) {
+    if (!r.date_start) continue;
+    const p = ponto(r.date_start);
+    p.investimento += Number(r.spend) || 0;
+    p.impressoes += Number(r.impressions) || 0;
+    p.cliques += Number(r.clicks) || 0;
+    for (const a of r.actions ?? []) if (a.action_type === tipo) p.resultados += Number(a.value) || 0;
+  }
+  const vistos = [...por.keys()].sort();
+  const inicio = vistos[0] && vistos[0] < somaDias(hoje, -dias) ? vistos[0] : somaDias(hoje, -dias);
+  const fim = vistos.length && vistos[vistos.length - 1] > somaDias(hoje, -1) ? vistos[vistos.length - 1] : somaDias(hoje, -1);
+  for (let d = inicio; d <= fim; d = somaDias(d, 1)) ponto(d);
+  return {
+    resultado: !tipo ? null : tipo.includes("purchase") ? "Compras" : "Cadastros",
+    pontos: [...por.values()].sort((a, b) => a.dia.localeCompare(b.dia)),
+  };
+}

@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { Modal } from "@/components/app/modal";
 import { Select } from "@/components/app/select";
@@ -10,8 +11,10 @@ import { IconShieldCheck } from "@/components/icons/tabler-conexoes";
 import { IconChartHistogram, IconFlame, IconTestPipe } from "@/components/icons/tabler-contas";
 import { Button } from "@/components/ui/button";
 import { MAX_OPERATIONAL_NOTE, type ControlledTestObjective, type StatusOperacionalKind } from "@/lib/contas";
+import type { PontoDia } from "@/lib/metricas";
 import { cn } from "@/lib/utils";
 import { atualizarStatusOperacionalContas, editarConta, enfileirarCampanhaTesteContas, verificarERegistrarTesteContas } from "./actions";
+import { desempenhoConta } from "./desempenho-actions";
 import { metricasConta, volumeConta } from "./ferramentas-actions";
 import type { ContaRow } from "./contas-view";
 import { compacto } from "./gasto";
@@ -34,10 +37,10 @@ export function EditarApelido({ conta, onClose }: { conta: ContaRow | null; onCl
   );
 }
 
-type Lido<T> = { id: string; n: number; r: T } | null;
+type Lido<T> = { id: string; n: number | string; r: T } | null;
 
 // lê ao abrir (e no "Tentar novamente"); trocar de conta descarta a leitura anterior
-function useLeitura<T>(id: string | null, n: number, load: (id: string) => Promise<T>) {
+function useLeitura<T>(id: string | null, n: number | string, load: (id: string) => Promise<T>) {
   const [res, setRes] = useState<Lido<T>>(null);
   useEffect(() => {
     if (!id) return;
@@ -46,6 +49,75 @@ function useLeitura<T>(id: string | null, n: number, load: (id: string) => Promi
     return () => { vivo = false; };
   }, [id, n, load]);
   return res && res.id === id && res.n === n ? res.r : null;
+}
+
+const DIAS_DESEMPENHO = [7, 14, 30] as const;
+type DiasDesempenho = (typeof DIAS_DESEMPENHO)[number];
+type MetricaDia = Exclude<keyof PontoDia, "dia">;
+const diaCurto = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+
+function Desempenho({ contaId, moeda }: { contaId: string; moeda: (n: number) => string }) {
+  const [dias, setDias] = useState<DiasDesempenho>(30);
+  const [metrica, setMetrica] = useState<MetricaDia>("investimento");
+  const [tentativa, setTentativa] = useState(0);
+  // falha de rede/deploy rejeita a promessa; sem o catch o esqueleto ficaria preso, sem "Tentar novamente"
+  const load = useCallback((id: string) => desempenhoConta(id, dias).catch(() => ({ ok: false as const, error: "Falha ao carregar." })), [dias]);
+  const d = useLeitura(contaId, `${dias}:${tentativa}`, load);
+  const metricas: [MetricaDia, string][] = [
+    ["investimento", "Investimento"], ["impressoes", "Impressões"], ["cliques", "Cliques"],
+    ...(d?.ok && d.resultado ? [["resultados", d.resultado] as [MetricaDia, string]] : []),
+  ];
+  const atual = metricas.find(([k]) => k === metrica) ?? metricas[0];
+  const valor = (n: number) => (atual[0] === "investimento" ? moeda(n) : n.toLocaleString("pt-BR"));
+  const vazio = d?.ok && d.pontos.every((p) => !p.investimento && !p.impressoes && !p.cliques && !p.resultados);
+  const caixa = "flex h-56 flex-col items-center justify-center gap-3 rounded-md border border-dashed border-border text-center text-sm text-muted-foreground";
+  return (
+    <div className="flex flex-col gap-6 rounded-xl border border-border bg-card py-6 shadow-sm">
+      <div className="grid grid-cols-[1fr_auto] items-start gap-2 px-6">
+        <h3 className="text-sm font-semibold">Performance ao Longo do Tempo</h3>
+        <Select aria-label="Período do gráfico" value={dias} onChange={(e) => setDias(Number(e.target.value) as DiasDesempenho)} className="row-span-2 h-8 w-36 rounded-md border border-input bg-transparent px-3 text-sm dark:bg-input/30">
+          {DIAS_DESEMPENHO.map((n) => <option key={n} value={n}>Últimos {n} dias</option>)}
+        </Select>
+        <p className="text-xs text-muted-foreground">Visualize a evolução das suas métricas nos últimos {dias} dias</p>
+      </div>
+      <div className="space-y-3 px-6">
+        {!d ? <div className="h-56 animate-pulse rounded bg-muted/40" /> : !d.ok ? (
+          <div role="alert" className={caixa}>
+            <p>Não foi possível carregar o gráfico: {d.error}</p>
+            <Button variant="outline" className="h-8 px-3 text-sm" onClick={() => setTentativa((n) => n + 1)}><IconRefresh className="mr-2 size-4" /> Tentar novamente</Button>
+          </div>
+        ) : vazio ? (
+          <div className={caixa}>Sem atividade no período</div>
+        ) : (<>
+          <div role="tablist" className="flex flex-wrap gap-1">
+            {metricas.map(([k, l]) => (
+              <button
+                key={k} role="tab" type="button" aria-selected={atual[0] === k} onClick={() => setMetrica(k)}
+                className={cn("h-7 rounded-md px-2.5 text-xs font-medium transition-colors", atual[0] === k ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground")}
+              >{l}</button>
+            ))}
+          </div>
+          <div className="h-56 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={d.pontos} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="grad-desempenho" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="var(--color-chart-1)" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="var(--color-chart-1)" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--border)" strokeOpacity={0.5} />
+                <XAxis dataKey="dia" tickFormatter={diaCurto} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
+                <YAxis width={48} tickFormatter={(v: number) => compacto(v)} allowDecimals={atual[0] === "investimento"} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} />
+                <Tooltip labelFormatter={(l) => diaCurto(String(l))} formatter={(v) => [valor(Number(v)), atual[1]]} />
+                <Area type="monotone" dataKey={atual[0]} name={atual[1]} stroke="var(--color-chart-1)" strokeWidth={2} fill="url(#grad-desempenho)" />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </>)}
+      </div>
+    </div>
+  );
 }
 
 export function DetalhesConta({ conta, onClose }: { conta: ContaRow | null; onClose: () => void }) {
@@ -110,21 +182,7 @@ export function DetalhesConta({ conta, onClose }: { conta: ContaRow | null; onCl
                 {cartao(IconCurrencyDollar, "CPC Médio", moeda(m.m.cpc))}
               </div>
             </>)}
-            <div className="flex flex-col gap-6 rounded-xl border border-border bg-card py-6 shadow-sm">
-              <div className="grid gap-2 px-6">
-                <h3 className="text-sm font-semibold">Performance ao Longo do Tempo</h3>
-                <p className="text-xs text-muted-foreground">Visualize a evolução das suas métricas nos últimos 30 dias</p>
-              </div>
-              <div className="px-6">
-                <div className="flex h-32 items-center justify-center rounded-md border-2 border-dashed border-muted-foreground/25 text-center">
-                  <div>
-                    <IconChartBar className="mx-auto mb-2 size-8 text-muted-foreground/50" />
-                    <p className="text-sm text-muted-foreground">Em breve</p>
-                    <p className="text-xs text-muted-foreground/70">Gráficos interativos em breve</p>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <Desempenho contaId={c.id} moeda={moeda} />
           </div>
         ) : !vol ? pulso("sm:grid-cols-2") : vol.ok ? <Volume v={vol.v} variante="aba" /> : <div role="alert" className={caixa}>Não foi possível carregar o histórico de volume desta conta.</div>)}
       </div>
