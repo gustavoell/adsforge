@@ -20,6 +20,10 @@ const PARENT_FAILED = "Item pai falhou";
 const VIDEO_TIMEOUT = "O vídeo não terminou de processar na Meta.";
 const GENERIC = "Falha inesperada no worker.";
 const CHECK_DELAY_MS = 3 * 60_000; // listas da Meta demoram a mostrar o que acabou de ser criado
+// busca de homônimos paginada: o filtro por created_time não é documentado nas arestas campaigns/adsets/ads
+const LOOKUP_PAGE_SIZE = 100;
+const LOOKUP_MAX_PAGES = 20;
+const LOOKUP_INCOMPLETO = "Há objetos demais com este nome na Meta para conferir se já foi criado. Confira no Gerenciador de Anúncios.";
 
 class Fail extends Error {}
 // outro claim pegou o item (esta execução ficou velha): para sem gravar nada
@@ -215,15 +219,25 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
     await finish({ status: "done", fb_id: res.id, error: null, error_kind: null, needs_check: false, ...detalheDoErro() });
     return `done ${res.id}`;
 
+    // segue as páginas (cursor `after`) até achar: homônimos antigos podem ocupar a primeira página
     async function lookup(edge: string) {
-      const r = await g<{ data?: { id: string; name: string; created_time: string }[] }>(token, edge, {
-        params: { filtering: [{ field: "name", operator: "EQUAL", value: item.name }], fields: "id,name,created_time", limit: 50 },
-      });
       // created_time da Meta vem em segundos
       const since = Math.floor(Date.parse(job.created_at) / 1000) * 1000;
-      // nomes podem se repetir: não adota o que qualquer outro item (de qualquer lote) já usa
-      const taken = await db.fbIdsTaken((r.data ?? []).map((o) => o.id));
-      return r.data?.find((o) => o.name === item.name && Date.parse(o.created_time) >= since && !taken.includes(o.id))?.id ?? null;
+      let after: string | undefined;
+      for (let i = 0; i < LOOKUP_MAX_PAGES; i++) {
+        const r = await g<{ data?: { id: string; name: string; created_time: string }[]; paging?: { next?: string; cursors?: { after?: string } } }>(token, edge, {
+          params: { filtering: [{ field: "name", operator: "EQUAL", value: item.name }], fields: "id,name,created_time", limit: LOOKUP_PAGE_SIZE, ...(after ? { after } : {}) },
+        });
+        const recentes = (r.data ?? []).filter((o) => o.name === item.name && Date.parse(o.created_time) >= since);
+        // nomes podem se repetir: não adota o que qualquer outro item (de qualquer lote) já usa
+        const taken = await db.fbIdsTaken(recentes.map((o) => o.id));
+        const livre = recentes.find((o) => !taken.includes(o.id));
+        if (livre) return livre.id;
+        after = r.paging?.next ? r.paging.cursors?.after : undefined;
+        if (!after) return null;
+      }
+      // sem conferir tudo não dá para dizer que não existe: criar de novo poderia duplicar
+      throw new Fail(LOOKUP_INCOMPLETO);
     }
   }
 
@@ -298,10 +312,17 @@ const RECURSOS_META: Record<string, string> = {
 
 // Advantage+ Creative e Multi-Advertiser: o que não foi ligado vai OPT_OUT (sem o campo a Meta liga comentários relevantes,
 // descrição dinâmica e multi-anunciante); item criado antes destes campos segue sem eles, como era.
+// Exceção: product_extensions vai sempre OPT_OUT, inclusive em item antigo: a partir da v27.0 a Meta pode ativar sozinha a
+// apresentação de produtos do catálogo ao lado da mídia, e o opt-out documentado é este enroll_status (o wizard não tem a opção)
 // shortcut: productTags e videoEffects ficam no padrão da Meta: a doc não tem chave com esses nomes (chave inválida
 // derruba a criação do criativo); ligar quando a Meta documentar
 const recursosDe = (p: AdPayload) => ({
-  ...(p.creativeFeatures ? { degrees_of_freedom_spec: { creative_features_spec: Object.fromEntries(Object.entries(RECURSOS_META).filter(([k]) => k !== "enhanceCta" || p.creativeFeatures?.[k]).map(([k, chave]) => [chave, { enroll_status: p.creativeFeatures?.[k] ? "OPT_IN" : "OPT_OUT" }])) } } : {}),
+  degrees_of_freedom_spec: {
+    creative_features_spec: {
+      product_extensions: { enroll_status: "OPT_OUT" },
+      ...(p.creativeFeatures ? Object.fromEntries(Object.entries(RECURSOS_META).filter(([k]) => k !== "enhanceCta" || p.creativeFeatures?.[k]).map(([k, chave]) => [chave, { enroll_status: p.creativeFeatures?.[k] ? "OPT_IN" : "OPT_OUT" }])) : {}),
+    },
+  },
   ...(p.multiAdvertiser !== undefined ? { contextual_multi_ads: { enroll_status: p.multiAdvertiser ? "OPT_IN" : "OPT_OUT" } } : {}),
 });
 const storyOf = (p: AdPayload) => ({ page_id: p.pageId, ...(p.instagramId ? { instagram_user_id: p.instagramId } : {}) });

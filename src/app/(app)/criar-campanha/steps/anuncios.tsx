@@ -81,7 +81,7 @@ const Tb = ({ i, className }: { i: Icone; className?: string }) => <svg {...tabl
 
 // Advantage+ Creative da referência sem catálogo: 6 no Preview Avançado e 3 essenciais, tudo desligado; `ia` = selo de IA
 // `breve`: sem chave conferida na Meta (o worker não envia): desligada com "Em breve", fora de "Todas as Otimizações" e da contagem
-// (Tags de Produto e Efeitos de Vídeo não têm chave na doc da Advantage+ Creative da v27.0; product_extensions e video_filtering são outra coisa)
+// (Tags de Produto e Efeitos de Vídeo não têm chave na doc da Advantage+ Creative da v27.0; video_filtering é outra coisa; product_extensions, a apresentação de produtos do catálogo, o worker manda sempre OPT_OUT)
 type Recurso = { k: string; l: string; i: Icone; ia?: boolean; breve?: boolean };
 const AVANCADO: Recurso[] = [
   { k: "stickerCta", l: "Sticker CTA", i: "sticker", ia: true }, { k: "textImprovements", l: "Melhorias de Texto", i: "texto", ia: true },

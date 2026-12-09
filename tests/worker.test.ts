@@ -201,6 +201,43 @@ describe("processItem", () => {
     expect(get(t.s, c.id)).toMatchObject({ status: "done", fb_id: "achado" });
   });
 
+  it("busca de homônimo segue as páginas além da primeira até achar o objeto deste lote", async () => {
+    const velhos = Array.from({ length: 100 }, (_, i) => ({ id: `velho${i}`, name: "camp", created_time: "2026-11-01T08:00:00-0300" }));
+    const t = setup({
+      "GET act_1/campaigns": (p) => p.after === "C1"
+        ? { data: [{ id: "achado", name: "camp", created_time: "2026-11-22T08:30:00-0300" }] }
+        : { data: velhos, paging: { cursors: { after: "C1" }, next: "https://graph.facebook.com/v27.0/act_1/campaigns?after=C1" } },
+    });
+    const c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", name: "camp", status: "running",
+      started_at: new Date(T0.getTime() - 11 * 60_000).toISOString(), payload: { status: "PAUSED" } });
+    t.s.items.push(c);
+    await t.run();
+    expect(posts(t.calls)).toEqual([]);
+    expect(t.calls.map((x) => x.params.after)).toEqual([undefined, "C1"]);
+    expect(get(t.s, c.id)).toMatchObject({ status: "done", fb_id: "achado" });
+  });
+
+  it("busca de homônimo para no fim das páginas (sem paging.next) e cria uma vez só", async () => {
+    const t = setup({ "GET act_1/campaigns": () => ({ data: [{ id: "velho", name: "camp", created_time: "2026-11-01T08:00:00-0300" }], paging: { cursors: { after: "C1" } } }) });
+    const c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", name: "camp", status: "running",
+      started_at: new Date(T0.getTime() - 11 * 60_000).toISOString(), payload: { status: "PAUSED" } });
+    t.s.items.push(c);
+    await t.run();
+    expect(t.calls.map((x) => `${x.method} ${x.path}`)).toEqual(["GET act_1/campaigns", "POST act_1/campaigns"]);
+    expect(get(t.s, c.id)).toMatchObject({ status: "done", fb_id: "fb1" });
+  });
+
+  it("busca de homônimo que esgota o limite de páginas falha sem criar (não dá para descartar duplicata)", async () => {
+    const t = setup({ "GET act_1/campaigns": () => ({ data: [{ id: "velho", name: "camp", created_time: "2026-11-01T08:00:00-0300" }], paging: { cursors: { after: "C" }, next: "https://graph.facebook.com/v27.0/act_1/campaigns?after=C" } }) });
+    const c = mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", name: "camp", status: "running",
+      started_at: new Date(T0.getTime() - 11 * 60_000).toISOString(), payload: { status: "PAUSED" } });
+    t.s.items.push(c);
+    await t.run();
+    expect(posts(t.calls)).toEqual([]);
+    expect(t.calls).toHaveLength(20);
+    expect(get(t.s, c.id)).toMatchObject({ status: "failed", needs_check: true });
+  });
+
   it("não adota objeto homônimo que outro item do lote já usa", async () => {
     const t = setup({ "GET act_1/campaigns": () => ({ data: [{ id: "irmao", name: "camp", created_time: "2026-11-22T08:30:00-0300" }] }) });
     t.s.items.push(mkItem({ job_id: "J1", ad_account_id: "A1", level: "campaign", name: "camp", status: "done", fb_id: "irmao" }));
@@ -358,6 +395,7 @@ describe("processItem", () => {
     const cr = t.calls.find((x) => x.path === "act_1/adcreatives")!;
     expect(cr.params).toEqual({
       name: expect.any(String),
+      degrees_of_freedom_spec: { creative_features_spec: { product_extensions: { enroll_status: "OPT_OUT" } } },
       object_story_spec: { page_id: "PG1", link_data: {
         image_hash: "h1", link: "https://loja.test", message: "Texto", name: "Título", description: "Desc",
         call_to_action: { type: "SHOP_NOW", value: { link: "https://loja.test" } },
@@ -433,6 +471,7 @@ describe("processItem", () => {
     const cr = t.calls.find((x) => x.path === "act_1/adcreatives")!;
     expect(cr.params).toEqual({
       name: expect.any(String),
+      degrees_of_freedom_spec: { creative_features_spec: { product_extensions: { enroll_status: "OPT_OUT" } } },
       object_story_spec: { page_id: "PG1" },
       asset_feed_spec: {
         bodies: [{ text: "T1" }, { text: "T2" }], titles: [{ text: "H1" }],

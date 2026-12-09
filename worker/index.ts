@@ -14,6 +14,7 @@ async function main() {
   const { supabaseWorkerDb } = await import("./db");
   const { processItem } = await import("./process-item");
   const { comMetaSimulada } = await import("./meta-simulada");
+  const { contasEmEspera } = await import("./ritmo");
   const db = supabaseWorkerDb();
   // META_SIMULADO=1: a conta de teste (token falso) recebe respostas simuladas; as reais seguem para a Meta
   const simulado = process.env.META_SIMULADO === "1";
@@ -36,7 +37,7 @@ async function main() {
       const count = new Map<string, number>();
       for (const acc of inflight.values()) count.set(acc, (count.get(acc) ?? 0) + 1);
       const now = Date.now();
-      const cooling = [...lastStart].filter(([, t]) => now - t < MIN_GAP_MS).map(([a]) => a);
+      const cooling = contasEmEspera(lastStart, now, MIN_GAP_MS);
       const full = [...new Set([...[...count].filter(([, n]) => n >= PER_ACCOUNT).map(([a]) => a), ...cooling])];
       try {
         item = await db.claimNext(full);
