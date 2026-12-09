@@ -1,10 +1,16 @@
 import http from "node:http";
 import net from "node:net";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { ProxyAgent } from "undici";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { graph, MetaError } from "@/lib/meta/client";
-import { ProxyError, testProxyTarget, withProxyFetch } from "@/lib/proxy/dispatcher";
+import { fecharDispatchersEmCache, ProxyError, testProxyTarget, withProxyFetch } from "@/lib/proxy/dispatcher";
 
 const servers: Array<{ close: (cb?: () => void) => void }> = [];
+afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  await fecharDispatchersEmCache();
+});
 afterAll(async () => {
   await Promise.all(servers.map((s) => new Promise<void>((r) => s.close(() => r()))));
 });
@@ -223,5 +229,63 @@ describe("proxy dispatcher e anti-vazamento", () => {
     expect((err as MetaError).kind).toBe("invalid");
     expect((err as MetaError).userMessage).toContain("vazamento de IP");
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe("cache de dispatcher por proxy", () => {
+  const cfg = (port: number, password = "p1") =>
+    ({ target: { protocol: "http" as const, host: "127.0.0.1", port, username: "u1", password }, requireRemoteDns: true });
+  const pedir = (port: number, alvo: number, password?: string) =>
+    withProxyFetch(cfg(port, password), async (f) => (await f(`http://127.0.0.1:${alvo}/ok`)).json(), { allowPrivateHostForTests: true });
+
+  it("mesma configuração reaproveita o túnel; outra senha abre dispatcher novo", async () => {
+    const alvo = await startTargetHttpServer();
+    const proxy = await startHttpConnectProxy();
+    await pedir(proxy.port, alvo.port);
+    await new Promise((r) => setImmediate(r)); // o undici devolve o socket ao pool num tique depois da resposta
+    await pedir(proxy.port, alvo.port);
+    expect(proxy.seenHosts).toHaveLength(1);
+    await pedir(proxy.port, alvo.port, "outra");
+    expect(proxy.seenHosts).toHaveLength(2);
+  });
+
+  it("fecha o dispatcher depois de 60 s ocioso", async () => {
+    const close = vi.spyOn(ProxyAgent.prototype, "close");
+    const alvo = await startTargetHttpServer();
+    const proxy = await startHttpConnectProxy();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await pedir(proxy.port, alvo.port);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(close).not.toHaveBeenCalled();
+    await pedir(proxy.port, alvo.port); // uso renova o prazo
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(close).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    // close() sem callback chama a si mesmo com callback: conta instâncias, não chamadas
+    expect(new Set(close.mock.contexts).size).toBe(1);
+  });
+
+  it("em uso contínuo, troca o dispatcher depois de 10 min (o proxy volta a ser resolvido e checado)", async () => {
+    const close = vi.spyOn(ProxyAgent.prototype, "close");
+    const alvo = await startTargetHttpServer();
+    const proxy = await startHttpConnectProxy();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    await pedir(proxy.port, alvo.port);
+    for (let t = 0; t < 20; t++) {
+      await vi.advanceTimersByTimeAsync(30_000);
+      await pedir(proxy.port, alvo.port);
+    }
+    expect(close).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(30_000);
+    await pedir(proxy.port, alvo.port);
+    expect(new Set(close.mock.contexts).size).toBe(1);
+  });
+
+  it("proxy bloqueado pela checagem anti-SSRF não fica em cache", async () => {
+    for (let i = 0; i < 2; i++) {
+      await expect(
+        withProxyFetch({ target: { protocol: "http", host: "10.0.0.5", port: 8080 }, requireRemoteDns: true }, async (f) => f("https://example.com")),
+      ).rejects.toMatchObject({ name: "ProxyError", kind: "blocked" });
+    }
   });
 });

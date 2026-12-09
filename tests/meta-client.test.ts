@@ -185,7 +185,64 @@ describe("limites de tempo", () => {
   });
 });
 
+describe("rate limit: espera pelos cabeçalhos de uso da resposta de erro", () => {
+  const buc = (min: number) => ({ "x-business-use-case-usage": JSON.stringify({ "123": [{ call_count: 100, estimated_time_to_regain_access: min }] }) });
+
+  it("espera de verdade o estimated_time_to_regain_access antes de repetir (relógio falso)", async () => {
+    vi.useFakeTimers();
+    try {
+      const { fetchImpl, fetchSpy } = setup([json({ error: { message: "m", code: 80004 } }, 400, buc(1)), json({ ok: 1 })]);
+      const p = graph(TOKEN, "act_1/insights", { fetchImpl });
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(fetchSpy).toHaveBeenCalledTimes(1); // o recuo fixo (2 s) já teria repetido
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await p).toEqual({ ok: 1 });
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["x-ad-account-usage com reset_time_duration (s)", 17, { "x-ad-account-usage": JSON.stringify({ acc_id_util_pct: 100, reset_time_duration: 30 }) }, 30_000],
+    ["x-app-usage estourado (sem prazo: 60 s)", 4, { "x-app-usage": JSON.stringify({ call_count: 100 }) }, 60_000],
+    ["cabeçalho menor que o recuo fica com o recuo", 17, { "x-ad-account-usage": JSON.stringify({ acc_id_util_pct: 100, reset_time_duration: 1 }) }, 2_000],
+  ])("%s", async (_n, code, headers, esperado) => {
+    const { fetchImpl, sleep } = setup([json({ error: { message: "m", code } }, 400, headers), json({ ok: 1 })]);
+    expect(await graph(TOKEN, "me", { fetchImpl, sleep })).toEqual({ ok: 1 });
+    expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([esperado]);
+  });
+
+  it("liberação distante (30 min) falha na hora em vez de prender a chamada ou repetir antes do prazo", async () => {
+    const { fetchImpl, fetchSpy, sleep } = setup([json({ error: { message: "m", code: 80004 } }, 400, buc(30)), json({ ok: 1 })]);
+    const e = await graph<never>(TOKEN, "me", { fetchImpl, sleep }).catch((x) => x as MetaError);
+    expect(e.kind).toBe("rate_limit");
+    expect(sleep).not.toHaveBeenCalled();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("erro temporário com uso alto continua no recuo fixo", async () => {
+    const { fetchImpl, sleep } = setup([json({ error: { message: "m", code: 2 } }, 500, buc(5)), json({ ok: 1 })]);
+    await graph(TOKEN, "me", { fetchImpl, sleep });
+    expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([2_000]);
+  });
+});
+
 describe("graphPaged", () => {
+  it("lista que para no teto de páginas sai marcada como incompleta", async () => {
+    const pagina = () => json({ data: [1], paging: { next: "https://graph.facebook.com/v27.0/x?after=A" } });
+    const { fetchImpl, fetchSpy, sleep } = setup(Array.from({ length: 101 }, pagina));
+    const r = await graphPaged<number>(TOKEN, "x", {}, { fetchImpl, sleep });
+    expect(r).toHaveLength(100);
+    expect(r.incompleto).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(100);
+  });
+
+  it("lista lida até o fim não é incompleta", async () => {
+    const { fetchImpl, sleep } = setup([json({ data: [1] })]);
+    expect((await graphPaged<number>(TOKEN, "x", {}, { fetchImpl, sleep })).incompleto).toBeUndefined();
+  });
+
   it("segue paging.next e concatena", async () => {
     const { fetchImpl, fetchSpy, sleep } = setup([
       json({ data: [1, 2], paging: { next: "https://graph.facebook.com/v27.0/x?after=A" } }),

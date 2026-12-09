@@ -15,7 +15,9 @@ export async function checarServico(
   proxy?: ProxyConfig | null,
 ): Promise<Status> {
   const url = `https://graph.facebook.com/${META_API_VERSION}/me`;
-  const ping = (f: typeof fetch) => f(url, { signal: AbortSignal.timeout(PRAZO_MS), cache: "no-store" }).then((r) => r.status < 500, () => false);
+  // o corpo é descartado: sem isso a conexão do dispatcher de proxy (reaproveitado) fica presa à resposta
+  const ping = (f: typeof fetch) => f(url, { signal: AbortSignal.timeout(PRAZO_MS), cache: "no-store" })
+    .then((r) => { r.body?.cancel().catch(() => {}); return r.status < 500; }, () => false);
   const meta = async () => {
     if (proxy && "blocked" in proxy) return false;
     if (proxy) return withProxyFetch(proxy, ping).catch(() => false);

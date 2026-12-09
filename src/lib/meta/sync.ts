@@ -1,6 +1,6 @@
 import { decrypt } from "@/lib/crypto";
 import { appSecretOf } from "./app-secret";
-import { graph, graphPaged, MetaError } from "./client";
+import { graph, graphPaged, MetaError, type Paginado } from "./client";
 import { mensagemMeta } from "./erros";
 import { toMinorUnits } from "./money";
 import type { AccountRow, PageRow, Store } from "./store";
@@ -10,6 +10,7 @@ export type SyncDeps = { graph: typeof graph; graphPaged: typeof graphPaged; db:
 const ACCT_FIELDS = "name,currency,timezone_name,account_status,amount_spent,balance,funding_source_details,business{id,name}";
 const PAGE_FIELDS = "name,category,picture{url},instagram_business_account{id,username},tasks";
 const LIMIT = 100; // itens por página da Meta (o padrão é 25)
+const CONCORRENCIA = 4;
 
 type RawAcct = {
   id: string;
@@ -43,6 +44,27 @@ export function accountStatusLabel(code: number | undefined): string | null {
 
 export const AVISO_PARCIAL = "Sincronizado em parte: o Facebook não liberou parte das listas. Nada foi apagado; sincronize de novo mais tarde.";
 
+// fn em cada item com no máximo `limite` em andamento; resultados na ordem de xs.
+// No primeiro erro para de iniciar novas, espera as que já saíram e rejeita com esse erro.
+export async function mapLimit<T, R>(xs: readonly T[], limite: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(xs.length);
+  let prox = 0;
+  let falha: { erro: unknown } | undefined;
+  const trabalhador = async () => {
+    while (!falha && prox < xs.length) {
+      const i = prox++;
+      try {
+        out[i] = await fn(xs[i]);
+      } catch (erro) {
+        falha ??= { erro };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, limite), xs.length) }, trabalhador));
+  if (falha) throw falha.erro;
+  return out;
+}
+
 const num = (s?: string) => (s === undefined || s === "" || Number.isNaN(Number(s)) ? null : Number(s));
 
 export async function syncConnection(connectionId: string, deps: Partial<SyncDeps> = {}) {
@@ -66,18 +88,19 @@ export async function syncConnection(connectionId: string, deps: Partial<SyncDep
         if (e instanceof MetaError && e.kind === "permission") { incompleto = true; return [] as T[]; }
         throw e;
       });
-    const list = <T>(path: string, params: Record<string, unknown> = {}) => tolerant(gp<T>(token, path, params));
+    // lista cortada no teto de páginas também não prova que o resto sumiu
+    const marca = <T>(xs: Paginado<T>) => { if (xs.incompleto) incompleto = true; return xs; };
+    const list = <T>(path: string, params: Record<string, unknown> = {}) => tolerant(gp<T>(token, path, params).then(marca));
 
     let businesses: { id: string; name: string }[];
     const rawAccts: RawAcct[] = [];
     // usuário do sistema: só o que foi liberado a ele (contas e páginas atribuídas), não a BM inteira
-    rawAccts.push(...(await gp<RawAcct>(token, "me/adaccounts", { fields: ACCT_FIELDS })));
-    const pages = await gp<RawPage>(token, "me/accounts", { fields: PAGE_FIELDS });
+    rawAccts.push(...marca(await gp<RawAcct>(token, "me/adaccounts", { fields: ACCT_FIELDS })));
+    const pages = marca(await gp<RawPage>(token, "me/accounts", { fields: PAGE_FIELDS }));
     if (conn.kind !== "system_user") {
-      businesses = await gp<{ id: string; name: string }>(token, "me/businesses", { fields: "id,name" });
-      for (const b of businesses) {
-        for (const edge of ["owned_ad_accounts", "client_ad_accounts"]) rawAccts.push(...(await list<RawAcct>(`${b.id}/${edge}`, { fields: ACCT_FIELDS })));
-      }
+      businesses = marca(await gp<{ id: string; name: string }>(token, "me/businesses", { fields: "id,name" }));
+      const edges = businesses.flatMap((b) => ["owned_ad_accounts", "client_ad_accounts"].map((edge) => `${b.id}/${edge}`));
+      for (const lidas of await mapLimit(edges, CONCORRENCIA, (path) => list<RawAcct>(path, { fields: ACCT_FIELDS }))) rawAccts.push(...lidas);
     } else {
       const bms = new Map<string, string>();
       for (const a of rawAccts) if (a.business?.id) bms.set(a.business.id, a.business.name ?? a.business.id);
@@ -123,30 +146,31 @@ export async function syncConnection(connectionId: string, deps: Partial<SyncDep
     const ids = [...accounts.keys()];
     for (let i = 0; i < ids.length; i += 50) {
       const lote = ids.slice(i, i + 50);
-      const r = await g<Record<string, { adspixels?: { data?: { id: string; name?: string }[] } }>>(token, "", { params: { ids: lote.join(","), fields: `adspixels.limit(${LIMIT}){id,name}` } })
+      const r = await g<Record<string, { adspixels?: { data?: { id: string; name?: string }[]; paging?: { next?: string } } }>>(token, "", { params: { ids: lote.join(","), fields: `adspixels.limit(${LIMIT}){id,name}` } })
         .catch((e) => { if (e instanceof MetaError && (e.kind === "permission" || e.kind === "invalid")) return null; throw e; });
-      for (const id of lote) {
-        const lidos = r ? r[id]?.adspixels?.data ?? [] : await list<{ id: string; name?: string }>(`${id}/adspixels`, { fields: "id,name" });
-        for (const px of lidos) pixels.push({ fb_account_id: id, fb_pixel_id: px.id, name: px.name ?? px.id });
-      }
+      // conta com mais pixels que o limite do lote (paging.next) também é lida inteira, uma chamada só para ela
+      const lidos = await mapLimit(lote, CONCORRENCIA, async (id) => {
+        const doLote = r?.[id]?.adspixels;
+        return r && !doLote?.paging?.next ? doLote?.data ?? [] : list<{ id: string; name?: string }>(`${id}/adspixels`, { fields: "id,name" });
+      });
+      lote.forEach((id, k) => { for (const px of lidos[k]) pixels.push({ fb_account_id: id, fb_pixel_id: px.id, name: px.name ?? px.id }); });
     }
 
     // gasto de hoje/ontem (no fuso da conta) e criação das BMs, em lote à parte: são só números de exibição,
     // então lote recusado fica sem valor (null) e não derruba a sincronização nem cai para uma chamada por conta
     const exibicao = (e: unknown) => { if (e instanceof MetaError && e.kind !== "auth") return null; throw e; };
     const lotes = <T>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / 50) }, (_, i) => xs.slice(i * 50, i * 50 + 50));
-    for (const [preset, campo] of [["today", "spend_today"], ["yesterday", "spend_yesterday"]] as const) {
-      for (const lote of lotes(ids)) {
-        const r = await g<Record<string, { insights?: { data?: { spend?: string }[] } }>>(token, "", { params: { ids: lote.join(","), fields: `insights.date_preset(${preset}){spend}` } }).catch(exibicao);
-        if (!r) continue;
-        for (const id of lote) {
-          const a = accounts.get(id)!;
-          // conta sem linha de insights no período gastou 0
-          a[campo] = toMinorUnits(Number(r[id]?.insights?.data?.[0]?.spend ?? 0) || 0, a.currency ?? "BRL");
-          a.spend_read_at = now;
-        }
+    const gastos = ([["today", "spend_today"], ["yesterday", "spend_yesterday"]] as const).flatMap(([preset, campo]) => lotes(ids).map((lote) => ({ preset, campo, lote })));
+    await mapLimit(gastos, CONCORRENCIA, async ({ preset, campo, lote }) => {
+      const r = await g<Record<string, { insights?: { data?: { spend?: string }[] } }>>(token, "", { params: { ids: lote.join(","), fields: `insights.date_preset(${preset}){spend}` } }).catch(exibicao);
+      if (!r) return;
+      for (const id of lote) {
+        const a = accounts.get(id)!;
+        // conta sem linha de insights no período gastou 0
+        a[campo] = toMinorUnits(Number(r[id]?.insights?.data?.[0]?.spend ?? 0) || 0, a.currency ?? "BRL");
+        a.spend_read_at = now;
       }
-    }
+    });
     // created_time fora do business{} de adaccounts: um erro de permissão ali derrubaria a lista inteira
     const bmIds = [...new Set([...accounts.values()].map((a) => a.fb_business_id).filter((b): b is string => !!b))];
     for (const lote of lotes(bmIds)) {
