@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { encrypt } from "@/lib/crypto";
 import { MetaError } from "@/lib/meta/client";
-import { accountStatusLabel, AVISO_PARCIAL, syncConnection } from "@/lib/meta/sync";
+import { accountStatusLabel, AVISO_PARCIAL, mapLimit, syncConnection } from "@/lib/meta/sync";
 import type { Store } from "@/lib/meta/store";
 
 const acct = (id: string, extra = {}) => ({ id, name: id, currency: "BRL", timezone_name: "America/Sao_Paulo", account_status: 1, amount_spent: "1500", balance: "20", ...extra });
@@ -32,7 +32,10 @@ function setup(lists: Record<string, unknown>, kind: "profile" | "system_user" =
     if (v instanceof Error) throw v;
     const out: Record<string, unknown> = {};
     for (const id of o.params!.ids.split(",")) {
-      if (chave === "?ids") out[id] = { adspixels: { data: (lists[`${id}/adspixels`] as unknown[]) ?? [] } };
+      if (chave === "?ids") {
+        const px = (lists[`${id}/adspixels`] as unknown[]) ?? [];
+        out[id] = { adspixels: lists[`${id}/adspixels#mais`] ? { data: px.slice(0, 1), paging: { next: "https://graph.facebook.com/x" } } : { data: px } };
+      }
       else if (chave === "?bm") out[id] = { created_time: (v as Record<string, string> | undefined)?.[id] };
       else { const spend = (v as Record<string, string> | undefined)?.[id]; out[id] = spend === undefined ? { id } : { insights: { data: [{ spend }] } }; }
     }
@@ -80,6 +83,23 @@ describe("syncConnection", () => {
     expect(db.patchConnection).toHaveBeenLastCalledWith("c1", expect.objectContaining({ status: "ok", last_error: AVISO_PARCIAL }));
   });
 
+  it.each(["me/accounts", "me/adaccounts", "me/businesses", "b1/client_ad_accounts"])("lista %s cortada no teto de páginas: não marca sumidas nem apaga", async (cortada) => {
+    const lists: Record<string, unknown> = { "me/businesses": [{ id: "b1", name: "B1" }], "me/adaccounts": [acct("act_1")], "me/accounts": [{ id: "p1" }] };
+    lists[cortada] = Object.assign([...((lists[cortada] as unknown[]) ?? [])], { incompleto: true });
+    const { deps, db, saved } = setup(lists);
+    const r = await syncConnection("c1", deps);
+    expect(r.incompleto).toBe(true);
+    expect(db.markMissing).not.toHaveBeenCalled();
+    expect(saved.prune).toEqual([]);
+    expect(saved.accounts.map((a) => a.fb_account_id)).toEqual(["act_1"]);
+  });
+
+  it("conta com mais pixels que o lote traz (paging.next) é lida inteira à parte", async () => {
+    const { deps, saved } = setup({ "me/adaccounts": [acct("act_1")], "act_1/adspixels": [{ id: "px1" }, { id: "px2" }], "act_1/adspixels#mais": true });
+    expect((await syncConnection("c1", deps)).incompleto).toBe(false);
+    expect(saved.prune).toEqual([expect.objectContaining({ pixels: ["px1", "px2"] })]);
+  });
+
   it("leitura completa apaga o que não voltou (páginas, BMs, pixels)", async () => {
     const { deps, saved } = setup({ "me/businesses": [{ id: "b1", name: "B1" }], "me/adaccounts": [acct("act_1")], "act_1/adspixels": [{ id: "px1" }], "me/accounts": [{ id: "p1" }] });
     await syncConnection("c1", deps);
@@ -124,6 +144,43 @@ describe("syncConnection", () => {
     await expect(syncConnection("c1", deps)).rejects.toThrow();
     expect(db.patchConnection).toHaveBeenCalledWith("c1", { status: "error", last_error: "O Facebook não respondeu agora. Tente de novo em alguns minutos." });
   });
+});
+
+describe("mapLimit", () => {
+  const adiado = () => { let ok!: () => void; const p = new Promise<void>((r) => { ok = r; }); return { p, ok }; };
+
+  it("nunca passa do limite, chega nele e devolve na ordem da entrada", async () => {
+    let ativos = 0, pico = 0;
+    const r = await mapLimit([5, 1, 4, 2, 3, 0, 6], 3, async (ms) => {
+      pico = Math.max(pico, ++ativos);
+      await new Promise((ok) => setTimeout(ok, ms));
+      ativos--;
+      return ms * 10;
+    });
+    expect(pico).toBe(3);
+    expect(r).toEqual([50, 10, 40, 20, 30, 0, 60]);
+  });
+
+  it("no primeiro erro não inicia novas, espera as em andamento e rejeita com ele", async () => {
+    const lento = adiado();
+    const iniciados: number[] = [];
+    let lentoTerminou = false;
+    const p = mapLimit([0, 1, 2, 3], 2, async (i) => {
+      iniciados.push(i);
+      if (i === 0) { await lento.p; lentoTerminou = true; return i; }
+      throw new Error(`falhou ${i}`);
+    });
+    let resolvido = false;
+    p.catch(() => {}).finally(() => { resolvido = true; });
+    await new Promise((ok) => setTimeout(ok, 5));
+    expect(resolvido).toBe(false); // ainda espera o item 0
+    lento.ok();
+    await expect(p).rejects.toThrow("falhou 1");
+    expect(lentoTerminou).toBe(true);
+    expect(iniciados).toEqual([0, 1]);
+  });
+
+  it("lista vazia", async () => expect(await mapLimit([], 4, async () => 1)).toEqual([]));
 });
 
 describe("accountStatusLabel", () => {

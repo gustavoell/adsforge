@@ -11,6 +11,8 @@ const DEFAULT_WAIT_MS = 60_000;
 // o worker considera abandonado um item parado há 10 min: nenhuma chamada pode passar perto disso
 const MAX_SLEEP_MS = 120_000; // cada espera (throttle/backoff)
 const MAX_TOTAL_SLEEP_MS = 240_000; // soma das esperas numa chamada
+// limite de chamadas com liberação mais distante que isso: falha já (fila reagenda, outro app assume) em vez de prender a chamada
+const MAX_RATE_LIMIT_WAIT_MS = 60_000;
 const TIMEOUT_MS = 90_000; // por requisição
 
 export type MetaErrorKind = "auth" | "rate_limit" | "permission" | "invalid" | "temporary" | "unknown";
@@ -112,6 +114,7 @@ async function request<T>(url: string, init: RequestInit | undefined, opts: Grap
   };
   for (let attempt = 0; ; attempt++) {
     let err: MetaError;
+    let headerWait = 0;
     try {
       const { res, text } = await runOnce(doFetch);
       let parsed: ({ error?: Record<string, unknown> } & Record<string, unknown>) | undefined = {};
@@ -130,6 +133,7 @@ async function request<T>(url: string, init: RequestInit | undefined, opts: Grap
         if (wait > 0) await nap(wait);
         return body as T;
       }
+      headerWait = usageWait(res.headers);
       const e = body.error ?? {};
       const code = Number(e.code ?? 0);
       const msg = typeof e.message === "string" ? e.message : "";
@@ -165,8 +169,9 @@ async function request<T>(url: string, init: RequestInit | undefined, opts: Grap
     const idempotent = (init?.method ?? "GET") === "GET";
     const retryable = err.kind === "rate_limit" || (err.kind === "temporary" && idempotent);
     const backoff = Math.min(2000 * 2 ** attempt, MAX_SLEEP_MS);
-    if (!retryable || attempt >= MAX_RETRIES || backoff > budget) throw err;
-    await nap(backoff);
+    if (!retryable || attempt >= MAX_RETRIES || backoff > budget || (err.kind === "rate_limit" && headerWait > MAX_RATE_LIMIT_WAIT_MS)) throw err;
+    // no limite de chamadas, a Meta diz nos cabeçalhos quanto falta para liberar
+    await nap(err.kind === "rate_limit" ? Math.max(backoff, headerWait) : backoff);
   }
 }
 
@@ -205,13 +210,16 @@ export function graph<T>(token: string, path: string, opts: GraphOpts = {}): Pro
   }, opts);
 }
 
+// incompleto: parou no teto de MAX_PAGES com mais páginas na Meta (a lista não serve para concluir que algo sumiu)
+export type Paginado<T> = T[] & { incompleto?: true };
+
 export async function graphPaged<T>(
   token: string,
   path: string,
   params: Record<string, unknown> = {},
   opts: Omit<GraphOpts, "method" | "params"> = {},
-): Promise<T[]> {
-  const out: T[] = [];
+): Promise<Paginado<T>> {
+  const out: Paginado<T> = [];
   let url: string | undefined = `${BASE}${path}?${toParams(token, params, opts.appSecret)}`;
   for (let i = 0; url && i < MAX_PAGES; i++) {
     const page: { data?: T[]; paging?: { next?: string } } = await request(url, undefined, opts);
@@ -225,5 +233,6 @@ export async function graphPaged<T>(
       }
     }
   }
+  if (url) out.incompleto = true;
   return out;
 }
