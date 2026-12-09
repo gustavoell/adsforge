@@ -317,9 +317,9 @@ export async function verificarSetup(accountId: string): Promise<{ ok: true; ite
     const { data: a } = await sb.from("ad_accounts").select("connection_id").eq("id", accountId).maybeSingle();
     const { count } = await sb.from("pages").select("id", { count: "exact", head: true }).eq("connection_id", a?.connection_id ?? "");
     const [acc, pixels] = await Promise.all([
-      graph<Omit<SetupData, "pixels" | "pages">>(t.token, t.act, { appSecret: t.appSecret, params: { fields: "account_status,disable_reason,funding_source_details,currency,timezone_name,spend_cap,amount_spent" } }),
+      graph<Omit<SetupData, "pixels" | "pages">>(t.token, t.act, { appSecret: t.appSecret, proxy: t.proxy, params: { fields: "account_status,disable_reason,funding_source_details,currency,timezone_name,spend_cap,amount_spent" } }),
       // pixel sem permissão vira "não foi possível consultar", não derruba o resto
-      graph<{ data?: unknown[] }>(t.token, `${t.act}/adspixels`, { appSecret: t.appSecret, params: { fields: "id", limit: 25 } }).then((r) => r.data?.length ?? 0).catch(() => null),
+      graph<{ data?: unknown[] }>(t.token, `${t.act}/adspixels`, { appSecret: t.appSecret, proxy: t.proxy, params: { fields: "id", limit: 25 } }).then((r) => r.data?.length ?? 0).catch(() => null),
     ]);
     const items = buildSetupChecklist({ ...acc, pixels, pages: count ?? 0 });
     // guarda o resumo para a coluna Setup (canView já conferido em leitura)

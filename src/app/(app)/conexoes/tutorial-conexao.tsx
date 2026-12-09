@@ -4,16 +4,28 @@ import { useEffect, useId, useRef, useState, useTransition, type ReactNode } fro
 import { createPortal } from "react-dom";
 import { IconAlertTriangle, IconCopy, IconExternalLink, IconInfoCircle, IconPlayerPlay, IconSparkles } from "@/components/icons/tabler";
 import { IconPlugConnected, IconRocket } from "@/components/icons/tabler-ajuda";
-import { IconAdjustmentsHorizontal, IconAppWindow, IconRoute, IconRouter, IconShieldCheck, IconUserCheck, IconUserCog, IconWorld } from "@/components/icons/tabler-conexoes";
+import { IconAdjustmentsHorizontal, IconAppWindow, IconRoute, IconShieldCheck, IconUserCheck, IconUserCog } from "@/components/icons/tabler-conexoes";
 import { copyText } from "@/lib/copy";
+import type { ProxySettingsRow } from "@/lib/db-types";
+import type { ProxySelectionInput } from "@/lib/proxy/types";
 import { cn } from "@/lib/utils";
 import { adicionarApp, adicionarUsuarioSistema } from "./actions";
 import { campo } from "./conectar-modal";
+import { defaultProxyDraft, erroProxyDraft, ProxySelector, toProxySelection, type ProxyDraft, type ProxyOption } from "./proxy";
 import { INICIO, OBRIGATORIAS, PASSOS, PERMISSOES, partes, passoValido, pct, podeSeguir, type Passo, type Ramo } from "./tutorial-passos";
 
-const CHAVE = "conexoes-tutorial"; // progresso e App ID (nunca o token nem a chave secreta)
-type Salvo = { ramo: Ramo | null; passo: number; marcadas: string[]; bm: string; perfil: string; appId: string };
+const CHAVE = "conexoes-tutorial"; // progresso e App ID (nunca o token, a chave secreta nem o proxy)
+export type Salvo = { ramo: Ramo | null; passo: number; marcadas: string[]; bm: string; perfil: string; appId: string };
 const VAZIO: Salvo = { ramo: null, passo: 0, marcadas: [], bm: "", perfil: "", appId: "" };
+
+export const estadoSalvo = (s: Salvo) => Object.fromEntries(Object.keys(VAZIO).map((k) => [k, s[k as keyof Salvo]])) as Salvo;
+
+export function enviarConexao(s: Salvo, cred: Cred, proxy: ProxySelectionInput) {
+  const nome = cred.apelido.trim() || (s.ramo === "system_user" ? s.bm : s.perfil).trim() || undefined;
+  return s.ramo === "system_user"
+    ? adicionarUsuarioSistema({ token: cred.token, nome, proxy })
+    : adicionarApp({ appId: s.appId, appSecret: cred.appSecret, token: cred.token, nome, proxy });
+}
 const VIDEO = "/tutoriais/visao-geral.webm";
 
 function ler(): Salvo {
@@ -22,6 +34,12 @@ function ler(): Salvo {
     return { ...s, passo: passoValido(s.ramo, s.passo) };
   } catch { return VAZIO; }
 }
+
+// o proxy não é salvo no navegador: ao retomar o tutorial, o passo final mostra qual vai ser usado
+const proxyEscolhido = (d: ProxyDraft, proxies: ProxyOption[]) =>
+  d.mode === "none" ? "Sem proxy"
+    : d.mode === "pool" ? (d.proxyId ? proxies.find((x) => x.id === d.proxyId)?.name : "Proxy cadastrado (automático)")
+      : `Proxy personalizado ${d.host.trim()}:${d.port}`;
 
 // botões da referência (shadcn): fantasma, link azul e o degradê roxo→azul
 const fantasma = "inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-sm font-medium whitespace-nowrap transition-[color,box-shadow] outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 dark:hover:bg-accent/50";
@@ -35,12 +53,6 @@ const BOAS_VINDAS = [
   { title: "Escolher o proxy", text: "É só escolher uma opção.", icon: IconShieldCheck, cor: "bg-purple-500", tom: "bg-purple-500/10 text-purple-500" },
   { title: "Escolher a forma de conexão", text: "Veja qual combina com você.", icon: IconAdjustmentsHorizontal, cor: "bg-blue-500", tom: "bg-blue-500/10 text-blue-500" },
   { title: "Criar o acesso e conectar", text: "Você cria no Facebook e cola aqui.", icon: IconUserCheck, cor: "bg-cyan-500", tom: "bg-cyan-500/10 text-cyan-500" },
-];
-// passo do proxy informativo no tutorial (explica os 3 modos disponíveis na aba Proxies e no modal de conexão)
-const PROXIES = [
-  { title: "Proxy cadastrado", text: "Cadastre vários proxies (HTTP, HTTPS, SOCKS4 ou SOCKS5) na aba Proxies e use por perfil ou em pool.", forte: "Recomendado para contas em outros países.", icon: IconShieldCheck, tom: "bg-purple-500/10 text-purple-500", barra: "bg-purple-500", on: true },
-  { title: "Proxy personalizado", text: "Use um servidor de proxy exclusivo neste perfil.", forte: "Suporta bloqueio estrito anti-vazamento de IP.", icon: IconRouter, tom: "bg-blue-500/10 text-blue-500", barra: "bg-blue-500", on: true },
-  { title: "Sem proxy", text: "Para quem usa apenas perfis conectados diretamente pelo servidor.", icon: IconWorld, tom: "bg-cyan-500 text-white", barra: "bg-cyan-500", on: true },
 ];
 const FORMAS = [
   {
@@ -57,9 +69,19 @@ const FORMAS = [
   },
 ];
 
-export function TutorialConexao({ open, nome, onClose, onConectado }: { open: boolean; nome: string; onClose: () => void; onConectado: () => void }) {
+export function TutorialConexao({ open, nome, proxies, proxySettings, onClose, onConectado }: {
+  open: boolean;
+  nome: string;
+  proxies: ProxyOption[];
+  proxySettings: Pick<ProxySettingsRow, "block_ip_leak" | "require_remote_dns">;
+  onClose: () => void;
+  onConectado: () => void;
+}) {
   const [s, setS] = useState<Salvo>(VAZIO);
-  const [cred, setCred] = useState({ token: "", appSecret: "", apelido: "" });
+  const [cred, setCred] = useState<Cred>({ token: "", appSecret: "", apelido: "" });
+  const [proxyDraft, setProxyDraft] = useState<ProxyDraft>(() => defaultProxyDraft(proxySettings, proxies));
+  const [editarProxy, setEditarProxy] = useState(false);
+  const [aberto, setAberto] = useState(false);
   const [painel, setPainel] = useState<null | "video" | "duvida">(null);
   const [verToken, setVerToken] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -76,24 +98,33 @@ export function TutorialConexao({ open, nome, onClose, onConectado }: { open: bo
     const t = setTimeout(() => box.current?.focus(), 0);
     return () => clearTimeout(t);
   }, [open]);
-  const salvar = (n: Salvo) => { setS(n); localStorage.setItem(CHAVE, JSON.stringify(n)); };
+  const salvar = (n: Salvo) => { setS(n); localStorage.setItem(CHAVE, JSON.stringify(estadoSalvo(n))); };
 
+  // o componente fica montado: ao reabrir, o rascunho inválido (bloqueio ligado ou proxy cadastrado depois) volta ao padrão
+  if (open !== aberto) {
+    setAberto(open);
+    if (open) {
+      setEditarProxy(false);
+      if (erroProxyDraft(proxyDraft, proxySettings, proxies)) setProxyDraft(defaultProxyDraft(proxySettings, proxies));
+    }
+  }
   if (!open || typeof document === "undefined") return null;
   const lista = s.ramo ? PASSOS[s.ramo] : [];
   const p = s.passo >= INICIO ? lista[s.passo - INICIO] : undefined;
   const marcadas = new Set(s.marcadas);
-  const seguir = s.passo === 1 || (s.passo === 2 ? !!s.ramo : podeSeguir(p, marcadas));
+  const erroProxy = erroProxyDraft(proxyDraft, proxySettings, proxies);
+  const seguir = s.passo === 1 ? !erroProxy : s.passo === 2 ? !!s.ramo : podeSeguir(p, marcadas);
+  const motivo = s.passo === 1 ? erroProxy : !seguir && p ? "Marque todas as caixas para seguir." : null;
   const fechar = () => { if (!busy) onClose(); };
   const ir = (passo: number) => { setErro(null); setPainel(null); salvar({ ...s, passo }); };
 
   const conectar = () => start(async () => {
     setErro(null);
-    const apelido = cred.apelido.trim() || (s.ramo === "system_user" ? s.bm : s.perfil).trim() || undefined;
-    const r = s.ramo === "system_user"
-      ? await adicionarUsuarioSistema({ token: cred.token, nome: apelido })
-      : await adicionarApp({ appId: s.appId, appSecret: cred.appSecret, token: cred.token, nome: apelido });
+    if (erroProxy) return setErro(erroProxy);
+    const r = await enviarConexao(s, cred, toProxySelection(proxyDraft));
     if (!r.ok) return setErro(r.error);
     setCred({ token: "", appSecret: "", apelido: "" });
+    setProxyDraft(defaultProxyDraft(proxySettings, proxies)); setEditarProxy(false);
     salvar(VAZIO);
     setFeito(true);
     onConectado();
@@ -192,20 +223,7 @@ export function TutorialConexao({ open, nome, onClose, onConectado }: { open: bo
                 <div className="flex justify-start">
                   <p className="inline-flex items-start gap-2 rounded-lg border border-blue-500/20 bg-blue-500/5 px-4 py-2.5 text-xs leading-relaxed text-muted-foreground"><IconInfoCircle className="size-4 shrink-0" /><span>Você pode cadastrar proxies na aba Proxies de Perfis Facebook e ativar o bloqueio anti-vazamento de IP.</span></p>
                 </div>
-                <div role="list" aria-label="Opções de proxy" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  {PROXIES.map((o) => (
-                    <div key={o.title} role="listitem"
-                      className="relative flex flex-col items-center gap-2 rounded-xl border-2 border-muted bg-card p-4 pb-5 text-center text-card-foreground shadow-sm select-none">
-                      <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-full transition-colors", o.tom)}><o.icon className="size-5" /></div>
-                      <div className="flex flex-wrap items-center justify-center gap-2">
-                        <h4 className="text-sm font-semibold">{o.title}</h4>
-                      </div>
-                      <p className="text-xs leading-relaxed text-muted-foreground">{o.text}</p>
-                      {o.forte && <p className="text-xs leading-relaxed font-medium">{o.forte}</p>}
-                      <span aria-hidden className={cn("absolute inset-x-0 bottom-0 h-1 rounded-b-xl", o.barra)} />
-                    </div>
-                  ))}
-                </div>
+                <ProxySelector label="Escolha o proxy" value={proxyDraft} onChange={setProxyDraft} proxies={proxies} settings={proxySettings} />
               </div>
             ) : s.passo === 2 ? (
               <>
@@ -292,6 +310,14 @@ export function TutorialConexao({ open, nome, onClose, onConectado }: { open: bo
                     <input id={`${uid}-ap`} value={cred.apelido} maxLength={80} onChange={(e) => setCred({ ...cred, apelido: e.target.value })} placeholder="Exemplo: Loja do Marcos" className={campo} />
                     <p className={dica}>É o nome que aparece na sua lista de perfis.</p>
                   </div>
+                  {editarProxy || erroProxy ? (
+                    <ProxySelector label="Proxy do perfil" value={proxyDraft} onChange={setProxyDraft} proxies={proxies} settings={proxySettings} />
+                  ) : (
+                    <p className={cn(dica, "flex flex-wrap items-center gap-1.5")}>
+                      Proxy: <span className="font-medium text-foreground">{proxyEscolhido(proxyDraft, proxies)}</span>
+                      <button type="button" disabled={busy} onClick={() => setEditarProxy(true)} className="cursor-pointer text-blue-500 underline-offset-4 hover:underline disabled:pointer-events-none">Alterar</button>
+                    </p>
+                  )}
                   {erro && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{erro}</p>}
                 </div>
               </div>
@@ -330,11 +356,11 @@ export function TutorialConexao({ open, nome, onClose, onConectado }: { open: bo
                 {p?.final ? (
                   <button type="button" disabled={!pronto || busy} onClick={conectar} className={cn(degrade, "gap-2")}><IconPlugConnected className="size-4" />{busy ? "Conectando..." : "Conectar perfil"}</button>
                 ) : (
-                  <span className="inline-flex rounded-md" title={!seguir && p ? "Marque todas as caixas para seguir." : undefined}>
+                  <span className="inline-flex rounded-md" title={motivo ?? undefined}>
                     <button type="button" disabled={!seguir} onClick={() => ir(s.passo + 1)} className={cn(degrade, "gap-1.5")}>Próximo<ArrowRight className="size-4" /></button>
                   </span>
                 )}
-                {!seguir && p && <span className="sr-only">Marque todas as caixas para seguir.</span>}
+                {motivo && <span className="sr-only">{motivo}</span>}
               </>
             )}
           </div>

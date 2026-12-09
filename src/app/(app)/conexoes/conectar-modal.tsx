@@ -7,7 +7,7 @@ import { IconNetwork } from "@/components/icons/tabler-conexoes";
 import type { ProxySettingsRow } from "@/lib/db-types";
 import { cn } from "@/lib/utils";
 import { adicionarApp, adicionarUsuarioSistema, iniciarConexaoPerfil, type Resultado } from "./actions";
-import { defaultProxyDraft, ProxySelector, toProxySelection, type ProxyDraft, type ProxyOption } from "./proxy";
+import { defaultProxyDraft, erroProxyDraft, ProxySelector, toProxySelection, type ProxyDraft, type ProxyOption } from "./proxy";
 
 type Tipo = "profile" | "system_user" | "app";
 export type Preset = { kind?: Tipo };
@@ -18,7 +18,7 @@ const TEMAS = [
   { on: "border-slate-500 ring-slate-400/50 bg-slate-100 dark:border-slate-400 dark:bg-slate-800/60", off: "hover:border-slate-300 hover:bg-slate-50/40 dark:hover:bg-slate-900/20", bola: "bg-slate-600 dark:bg-slate-500", titulo: "text-slate-900 dark:text-slate-100", texto: "text-slate-700 dark:text-slate-300" },
   { on: "border-violet-500 ring-violet-500/40 bg-violet-100/70 dark:border-violet-500 dark:bg-violet-950/50", off: "hover:border-violet-300/50 hover:bg-violet-50/30 dark:hover:bg-violet-950/15", bola: "bg-violet-500 dark:bg-violet-600", titulo: "text-violet-900 dark:text-violet-200", texto: "text-violet-700/80 dark:text-violet-300/70" },
 ];
-// passo 2: forma de conexão (o passo 1 é o de proxy da referência, só visual)
+// passo 2: forma de conexão (o passo 1 é o de proxy)
 const FORMAS: { id: Tipo; title: string; badge?: string; text: string; icon: typeof LogIn }[] = [
   { id: "profile", title: "Login do Facebook", text: "Para quem gerencia anúncios pelo próprio perfil. Você entra no Facebook, libera os acessos e o AdsForge sincroniza contas e páginas.", icon: LogIn },
   { id: "system_user", title: "Usuário do sistema", badge: "Recomendado", text: "Para quem tem a própria BM. Só precisa do token: a BM vem junto com ele.", icon: UserCog },
@@ -304,17 +304,8 @@ export function ConectarModal({
                 <Button
                   type="button"
                   onClick={() => {
-                    if (step === 0) {
-                      if (proxySettings.block_ip_leak && proxyDraft.mode === "none") {
-                        return setError("A proteção global anti-vazamento de IP está ativa. Escolha um proxy cadastrado ou personalizado.");
-                      }
-                      if (proxyDraft.mode === "pool" && !proxyDraft.proxyId && !proxies.some((p) => p.active)) {
-                        return setError("Cadastre e ative ao menos um proxy na aba Proxies ou use Proxy personalizado.");
-                      }
-                      if (proxyDraft.mode === "custom" && (!proxyDraft.host.trim() || !proxyDraft.port.trim())) {
-                        return setError("Informe host e porta do proxy personalizado.");
-                      }
-                    }
+                    const erroProxy = step === 0 ? erroProxyDraft(proxyDraft, proxySettings, proxies) : null;
+                    if (erroProxy) return setError(erroProxy);
                     setError(null);
                     setStep(step + 1);
                   }}

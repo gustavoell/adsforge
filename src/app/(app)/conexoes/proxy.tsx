@@ -1,8 +1,7 @@
 "use client";
-import { AlertTriangle, CheckCircle2, Loader2, ShieldAlert, ShieldCheck, Wand2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, Loader2, ShieldAlert, ShieldCheck, Wand2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { Select } from "@/components/app/select";
-import { INDISPONIVEL } from "@/components/indisponivel";
 import { Button } from "@/components/ui/button";
 import { IconBrowser, IconRouter, IconShieldCheck } from "@/components/icons/tabler-conexoes";
 import type { ProxyMode, ProxyProtocol, ProxyRow, ProxySettingsRow } from "@/lib/db-types";
@@ -11,8 +10,6 @@ import { PROXY_PROTOCOL_LABELS, PROXY_PROTOCOLS, parseProxyString } from "@/lib/
 import type { ProxySelectionInput } from "@/lib/proxy/types";
 import { cn } from "@/lib/utils";
 import { testarProxyAvulso } from "./proxy-actions";
-
-export { INDISPONIVEL };
 
 export type ProxyOption = Pick<ProxyRow, "id" | "name" | "protocol" | "host" | "port" | "country" | "active" | "last_ip" | "last_latency_ms">;
 
@@ -63,6 +60,14 @@ export function defaultProxyDraft(settings: Pick<ProxySettingsRow, "block_ip_lea
     keepPassword: false,
     country: "",
   };
+}
+
+export function erroProxyDraft(d: ProxyDraft, settings: Pick<ProxySettingsRow, "block_ip_leak">, proxies: ProxyOption[]): string | null {
+  if (settings.block_ip_leak && d.mode === "none") return "A proteção global anti-vazamento de IP está ativa. Escolha um proxy cadastrado ou personalizado.";
+  if (d.mode === "pool" && !d.proxyId && !proxies.some((p) => p.active)) return "Cadastre e ative ao menos um proxy na aba Proxies ou use Proxy personalizado.";
+  if (d.mode === "pool" && d.proxyId && !proxies.some((p) => p.id === d.proxyId && p.active)) return "O proxy escolhido não está mais ativo. Escolha outro ou use o automático.";
+  if (d.mode === "custom" && (!d.host.trim() || !d.port.trim())) return "Informe host e porta do proxy personalizado.";
+  return null;
 }
 
 const campo =
@@ -355,6 +360,11 @@ export function ProxySelector({
           </span>
         </label>
       )}
+
+      <p role="note" className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
+        <Info className="mt-0.5 size-3.5 shrink-0" />
+        <span>O proxy só troca o endereço de internet das chamadas. Ele não impede a Meta de ligar perfis e contas pela BM, forma de pagamento, pixel ou criativos em comum.</span>
+      </p>
     </div>
   );
 }
