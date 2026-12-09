@@ -32,7 +32,10 @@ para garantir é que a ferramenta não faz nada proibido e não "força" a API.
   callbacks `/api/meta/data-deletion` e `/api/meta/deauthorize` com assinatura verificada.
 - **Roteamento por proxy próprio (opcional):** permite cadastrar servidores proxy próprios
   (`HTTP`, `HTTPS`, `SOCKS4`, `SOCKS5`) por perfil e ativar bloqueio estrito contra vazamento
-  de IP (`block_ip_leak`) sem fallback para o IP do servidor.
+  de IP (`block_ip_leak`) sem fallback para o IP do servidor. O AdsForge não fornece proxies
+  gerenciados: só usa os que o próprio usuário cadastra. Um proxy de rede só troca o IP das
+  chamadas; ele **não impede** a Meta de ligar perfis e contas pela BM, forma de pagamento,
+  pixel ou criativos em comum.
 - **Páginas:** blacklist manual e pools de páginas com distribuição determinística por anúncio
   ou por conjunto na criação em massa. Páginas na blacklist ou sem permissão para anunciar ficam
   fora; o rodízio não reage a bloqueios (não troca de página quando uma é restringida).

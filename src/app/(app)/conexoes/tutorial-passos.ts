@@ -1,4 +1,4 @@
-// Passos do "Tutorial de conexão": textos, caixas e percentuais da referência (o passo de proxy é só visual).
+// Passos do "Tutorial de conexão": textos, caixas e percentuais da referência.
 // Nas caixas, "[texto](url)" vira um link que abre em outra aba.
 export type Ramo = "system_user" | "app";
 export type Campo = { k: "bm" | "perfil"; label: string; placeholder: string; hint: string };

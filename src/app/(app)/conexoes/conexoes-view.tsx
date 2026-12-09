@@ -409,7 +409,7 @@ export function ConexoesView({
         />
       )}
       <ExcluirModal c={excluir} onClose={() => setExcluir(null)} />
-      <TutorialConexao open={tutorial} nome={nome} onClose={() => setTutorial(false)} onConectado={() => router.refresh()} />
+      <TutorialConexao open={tutorial} nome={nome} proxies={proxies} proxySettings={proxySettings} onClose={() => setTutorial(false)} onConectado={() => router.refresh()} />
     </div>
   );
 }
