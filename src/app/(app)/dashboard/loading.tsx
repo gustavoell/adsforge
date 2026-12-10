@@ -10,7 +10,7 @@ export default function Loading() {
   return (
     <div role="status" aria-label="Carregando" className="space-y-6">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
-        {["Contas ativas", "Produtividade", "Taxa de aprovação", "Lotes na fila"].map((t, i) => (
+        {["Contas ativas", "Produtividade", "Taxa de aprovação", "Slots de página"].map((t, i) => (
           <div key={t} className={`flex min-w-0 flex-col gap-2 rounded-[10px] border p-3 ${i === 1 ? "border-primary/30 bg-primary/5" : "border-border bg-card"}`}>
             <div className="flex items-center gap-2">
               <div className={`size-8 shrink-0 rounded-md ${i === 1 ? "bg-primary/10" : "bg-muted"}`} />
