@@ -68,7 +68,7 @@ Capturas (referência visual):
    Dispositivos (celular/desktop); Sistema (Android e iOS / Android / iOS); Apenas Wi-Fi.
 
 ## Passo 4 — Anúncios
-1. **Páginas**: página (e Instagram opcional) por conta.
+1. **Páginas**: página (e até 10 perfis do Instagram opcionais, em rodízio por anúncio) por conta.
 2. **Nome do anúncio** (se vazio, usa o nome do arquivo) + Gerar.
 3. **Conteúdo do anúncio**: chave "Variações de texto"; Texto principal com contador
    "0/125"; Título; Descrição; URL de destino *; Link de exibição; Botão (CTA) select.

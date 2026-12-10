@@ -282,7 +282,7 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
                             title={form ? "Formulário instantâneo exige página única" : !lk.pagePools.length ? "Crie pools em Páginas para usar aqui" : undefined}
                             onClick={() => {
                               setModoPagina((m) => ({ ...m, [a.adAccountId]: "pool" }));
-                              patchAcc(a.adAccountId, { pageId: "", pageDistribution: a.pageDistribution ?? "ad", instagramId: undefined, leadFormId: undefined });
+                              patchAcc(a.adAccountId, { pageId: "", pageDistribution: a.pageDistribution ?? "ad", instagramId: undefined, instagramIds: undefined, leadFormId: undefined });
                             }}
                             className={cn("rounded-[6px] px-2 py-1 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50", modo === "pool" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
                           >
@@ -319,7 +319,7 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
                             <InfoTip text="Opcional. Sem seleção, a Meta usa o perfil do Instagram conectado à página do anúncio. Com mais de um perfil, os anúncios alternam entre eles." label="Perfis do Instagram" />
                             <span className="inline-flex h-3.5 items-center gap-1 rounded-full bg-[#4ade80]/20 px-1.5 text-[9px] font-bold tracking-wider text-[#4ade80]"><Tb i="frasco" className="mr-0.5 size-3" />BETA</span>
                           </span>
-                          <InstagramPicker pages={pages} value={a.instagramId} onChange={(instagramId) => patchAcc(a.adAccountId, { instagramId })} />
+                          <InstagramPicker pages={pages} value={a.instagramIds ?? (a.instagramId ? [a.instagramId] : [])} onChange={(ids) => patchAcc(a.adAccountId, { instagramIds: ids.length ? ids : undefined, instagramId: undefined })} />
                         </div>
                       </>
                     ) : (
@@ -329,7 +329,7 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
                           connectionId={info?.connectionId}
                           value={a.pagePoolId ?? ""}
                           invalid={semPagina}
-                          onPick={(pagePoolId) => patchAcc(a.adAccountId, { pageId: "", pagePoolId, pageDistribution: a.pageDistribution ?? "ad", instagramId: undefined, leadFormId: undefined })}
+                          onPick={(pagePoolId) => patchAcc(a.adAccountId, { pageId: "", pagePoolId, pageDistribution: a.pageDistribution ?? "ad", instagramId: undefined, instagramIds: undefined, leadFormId: undefined })}
                         />
                         <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                           <Select
