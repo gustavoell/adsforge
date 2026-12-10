@@ -99,6 +99,7 @@ export const IconShield = (p: P) => <svg {...base} {...p}><path d="M12 3a12 12 0
 export const IconBrandPagekit = (p: P) => <svg {...base} {...p}><path d="M12.077 20h-5.077v-16h11v14h-5.077" /></svg>;
 export const IconShoppingBag = (p: P) => <svg {...base} {...p}><path d="M6.331 8h11.339a2 2 0 0 1 1.977 2.304l-1.255 8.152a3 3 0 0 1 -2.966 2.544h-6.852a3 3 0 0 1 -2.965 -2.544l-1.255 -8.152a2 2 0 0 1 1.977 -2.304" /><path d="M9 11v-5a3 3 0 0 1 6 0v5" /></svg>;
 export const IconLoader2 = (p: P) => <svg {...base} {...p}><path d="M12 3a9 9 0 1 0 9 9" /></svg>;
+export const IconMenu2 = (p: P) => <svg {...base} {...p}><path d="M4 6l16 0" /><path d="M4 12l16 0" /><path d="M4 18l16 0" /></svg>;
 export const IconSchool = (p: P) => <svg {...base} {...p}><path d="M22 9l-10 -4l-10 4l10 4l10 -4v6" /><path d="M6 10.6v5.4a6 3 0 0 0 12 0v-5.4" /></svg>;
 export const IconHelpCircle = (p: P) => <svg {...base} {...p}><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /><path d="M12 16v.01" /><path d="M12 13a2 2 0 0 0 .914 -3.782a1.98 1.98 0 0 0 -2.414 .483" /></svg>;
 export const IconCirclePlusFilled = (p: P) => <svg {...base} fill="currentColor" stroke="none" {...p}><path d="M4.929 4.929a10 10 0 1 1 14.141 14.141a10 10 0 0 1 -14.14 -14.14m8.071 4.071a1 1 0 1 0 -2 0v2h-2a1 1 0 1 0 0 2h2v2a1 1 0 1 0 2 0v-2h2a1 1 0 1 0 0 -2h-2v-2z" /></svg>;

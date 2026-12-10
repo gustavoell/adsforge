@@ -17,5 +17,5 @@ const TITULO: Record<string, string> = {
 export function HeaderTitle() {
   const path = usePathname();
   const item = menuItems.find((i) => path.startsWith(i.href));
-  return <h1 className="text-base leading-tight font-semibold">{TITULO[path] ?? TITULO[item?.href ?? ""] ?? item?.label ?? ""}</h1>;
+  return <h1 className="min-w-0 truncate text-base leading-tight font-semibold tracking-tight md:text-xl">{TITULO[path] ?? TITULO[item?.href ?? ""] ?? item?.label ?? ""}</h1>;
 }

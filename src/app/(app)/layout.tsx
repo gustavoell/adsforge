@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { HeaderTitle } from "@/components/header-title";
 import { HelpBubble } from "@/components/help-bubble";
-import { Sidebar, SidebarProvider, SidebarToggle } from "@/components/sidebar";
+import { BarraInferior, Sidebar, SidebarProvider, SidebarToggle } from "@/components/sidebar";
 import { HelpPill, NotificationsBell, TokensExpirados, UsagePill, UserMenu } from "@/components/top-menus";
 import { requireMember } from "@/lib/auth/require-member";
 import { actionLabel, tipoLabel } from "@/lib/labels";
@@ -26,27 +26,28 @@ async function Shell({ children }: { children: React.ReactNode }) {
     title: `${actionLabel(r.action, r.result)} · ${tipoLabel(r.target_type)}`,
     text: (r.actor_name as string | null) ?? "",
   }));
-  // moldura escura com a área de conteúdo "flutuando" arredondada, como no painel de referência:
+  // moldura escura com a área de conteúdo "flutuando" arredondada (≥768px); no celular ocupa a tela e a navegação vai para a barra inferior.
   // altura fixa (não max-h-svh): com a margem de 8px a janela rolaria 16px e ganharia barra, e a trava do Base UI moveria o que é fixo
   // relative: os absolutos de dentro (ex.: sr-only das ajudas) ficam presos à área de rolagem e não esticam o documento
   return (
     <SidebarProvider>
       <div className="flex min-h-screen bg-sidebar">
         <Sidebar isDono={role === "dono"} />
-        <div className="relative flex h-svh min-w-0 flex-1 flex-col overflow-y-auto bg-background shadow-sm md:my-2 md:mr-2 md:h-[calc(100svh-1rem)] md:rounded-[14px]">
-          <header className="sticky top-0 z-50 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background/60 px-3 backdrop-blur md:rounded-t-[14px] md:px-6">
+        <div className="relative flex h-svh min-w-0 flex-1 flex-col overflow-y-auto bg-background md:my-2 md:mr-2 md:h-[calc(100svh-1rem)] md:rounded-[14px] md:border md:border-border">
+          <header className="sticky top-0 z-50 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background/80 px-3 backdrop-blur md:rounded-t-[14px] md:px-6">
             <SidebarToggle />
             <HeaderTitle />
             <span className="flex-1" />
-            <HelpPill />
+            <span className="hidden md:contents"><HelpPill /></span>
             {vencidos > 0 && <TokensExpirados n={vencidos} />}
-            <UsagePill />
+            <span className="hidden md:contents"><UsagePill /></span>
             <NotificationsBell items={notices} />
             <UserMenu name={m?.name ?? ""} email={user?.email ?? ""} role={role} />
           </header>
-          {/* coluna flex como a referência: o cartão de Campanhas (flex-1) estica até o fim da tela */}
-          <main className="flex flex-1 flex-col p-4 lg:p-6">{children}</main>
+          {/* coluna flex: o cartão principal (flex-1) estica até o fim da tela; no celular sobra espaço para a barra inferior */}
+          <main className="flex flex-1 flex-col p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:p-6 2xl:p-8 3xl:p-10">{children}</main>
         </div>
+        <BarraInferior />
         <HelpBubble name={m?.name ?? ""} />
       </div>
     </SidebarProvider>

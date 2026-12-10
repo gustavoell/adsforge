@@ -27,4 +27,8 @@ describe("menuItems", () => {
   it("nenhum item exclusivo do dono (a aba Equipe é que é)", () => {
     expect(menuItems.filter((i) => i.donoOnly).map((i) => i.label)).toEqual([]);
   });
+  it("todo item do menu cabe no trilho de ícones (rótulo curto de até 9 letras)", () => {
+    const longos = menuItems.filter((i) => !i.hidden && !i.primary && (i.curto ?? i.label).length > 9).map((i) => i.label);
+    expect(longos).toEqual([]);
+  });
 });

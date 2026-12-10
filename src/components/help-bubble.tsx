@@ -9,8 +9,9 @@ import { cn } from "@/lib/utils";
 
 // Como na referência, o botão arrasta para qualquer canto (botão a 24px das bordas, painel a 80px, 0,4s até o canto).
 export type Canto = "bottom-right" | "bottom-left" | "top-right" | "top-left";
-const BOTAO: Record<Canto, string> = { "bottom-right": "right-6 bottom-6", "bottom-left": "left-6 bottom-6", "top-right": "right-6 top-6", "top-left": "left-6 top-6" };
-const PAINEL: Record<Canto, string> = { "bottom-right": "right-6 bottom-20", "bottom-left": "left-6 bottom-20", "top-right": "right-6 top-20", "top-left": "left-6 top-20" };
+// no celular (<768px) os cantos de baixo sobem acima da barra inferior
+const BOTAO: Record<Canto, string> = { "bottom-right": "right-4 bottom-24 md:right-6 md:bottom-6", "bottom-left": "left-4 bottom-24 md:left-6 md:bottom-6", "top-right": "right-6 top-6", "top-left": "left-6 top-6" };
+const PAINEL: Record<Canto, string> = { "bottom-right": "right-4 bottom-40 md:right-6 md:bottom-20", "bottom-left": "left-4 bottom-40 md:left-6 md:bottom-20", "top-right": "right-6 top-20", "top-left": "left-6 top-20" };
 const CHAVE = "adsforge:ajuda-canto";
 
 export function cantoMaisProximo(x: number, y: number, largura: number, altura: number): Canto {
@@ -74,7 +75,7 @@ export function HelpBubble({ name }: { name: string }) {
           <div className="h-[204px] shrink-0 bg-[#070c19] bg-[radial-gradient(120%_90%_at_100%_0%,rgba(61,184,245,.3)_0%,rgba(61,184,245,0)_60%),radial-gradient(80%_70%_at_0%_100%,rgba(37,211,102,.12)_0%,rgba(37,211,102,0)_70%)] px-4 pt-4 pb-16">
             <div className="flex items-center justify-between">
               <Logo />
-              <button type="button" aria-label="Minimizar chat" onClick={() => setOpen(false)} className="flex size-[34px] items-center justify-center rounded-[10px] text-white/[.78] transition-colors duration-200 hover:bg-white/[.12] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+              <button type="button" aria-label="Minimizar chat" onClick={() => setOpen(false)} className="flex size-[34px] items-center justify-center rounded-[10px] text-white/[.78] transition-colors duration-200 hover:bg-foreground/[.12] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
                 <ChevronDown className="size-5" />
               </button>
             </div>
