@@ -2,8 +2,8 @@ import type { ComponentType, ReactNode, SVGProps } from "react";
 import { IconAlertTriangle } from "@/components/icons/tabler";
 import { cn } from "@/lib/utils";
 
-// KPI do dashboard (componente "KPI" do Figma): ícone pequeno junto do rótulo, número grande tabular com o secundário ao lado,
-// e embaixo o alerta (vermelho) ou, sem alerta, a linha de tendência
+// dashboard KPI (Figma "KPI" component): small icon next to the label, large tabular number with the secondary value beside it,
+// and below it the alert (red) or, with no alert, the trend line
 export function Kpi({ label, icon: Icon, value, sub, alert, trend, highlight }: {
   label: string; icon: ComponentType<SVGProps<SVGSVGElement>>; value: ReactNode; sub?: ReactNode; alert?: ReactNode; trend?: ReactNode; highlight?: boolean;
 }) {

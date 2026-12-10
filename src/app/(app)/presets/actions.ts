@@ -7,7 +7,7 @@ import { requireMember } from "@/lib/auth/require-member";
 import { presetSchemas } from "@/lib/presets";
 import { admin } from "@/lib/supabase/admin";
 
-// dono e gestor escrevem; visualizador é só leitura (reconferido aqui, além do RLS)
+// owner and manager write; viewer is read-only (checked again here, on top of RLS)
 async function requireWriter() {
   const m = await requireMember();
   if (m.role === "visualizador") throw new Error("Sem permissão");
@@ -16,12 +16,12 @@ async function requireWriter() {
 
 const kindSchema = z.enum(["campaign", "naming", "text", "targeting"]);
 
-function fim(kind: string, erro?: string): never {
+function finish(kind: string, error?: string): never {
   revalidatePath("/presets");
-  redirect(`/presets?aba=${encodeURIComponent(kindSchema.safeParse(kind).data ?? "naming")}${erro ? `&erro=${encodeURIComponent(erro)}` : ""}`);
+  redirect(`/presets?aba=${encodeURIComponent(kindSchema.safeParse(kind).data ?? "naming")}${error ? `&erro=${encodeURIComponent(error)}` : ""}`);
 }
 
-// 200 = limite do assistente (preset-actions.ts); nomenclatura fica em 80 porque o "Sobrescrever" do construtor reenvia o nome ao salvarNamingPreset
+// 200 = the wizard's limit (preset-actions.ts); naming stays at 80 because the name builder's "Sobrescrever" resends the name to saveNamingPreset
 const base = z.object({
   id: z.uuid().optional(),
   kind: z.enum(["naming", "text", "targeting", "campaign"]),
@@ -29,37 +29,37 @@ const base = z.object({
   data: z.string(),
 }).refine((b) => b.kind !== "naming" || b.name.length <= 80);
 
-export async function salvarPreset(fd: FormData) {
+export async function savePreset(fd: FormData) {
   const me = await requireWriter();
   const raw = Object.fromEntries([...fd].filter(([, v]) => v !== ""));
   const b = base.safeParse(raw);
-  if (!b.success) fim(String(raw.kind ?? "naming"), "Informe o nome do preset.");
+  if (!b.success) finish(String(raw.kind ?? "naming"), "Informe o nome do preset.");
   const { id, kind, name } = b.data;
   let json: unknown;
-  try { json = JSON.parse(b.data.data); } catch { fim(kind, "Dados inválidos."); }
+  try { json = JSON.parse(b.data.data); } catch { finish(kind, "Dados inválidos."); }
   const d = presetSchemas[kind].safeParse(json);
-  if (!d.success) fim(kind, "Preencha os campos corretamente (veja o link e o CTA nos textos).");
+  if (!d.success) finish(kind, "Preencha os campos corretamente (veja o link e o CTA nos textos).");
   const db = admin();
   const { data, error } = id
     ? await db.from("presets").update({ name, data: d.data }).eq("id", id).eq("kind", kind).select("id").single()
     : await db.from("presets").insert({ kind, name, data: d.data, created_by: me.userId }).select("id").single();
   await logActivity({ action: id ? "preset.editar" : "preset.criar", targetType: "preset", targetId: data?.id, result: error ? "erro" : "ok", detail: { kind, name } });
-  fim(kind, error ? "Não foi possível salvar o preset." : undefined);
+  finish(kind, error ? "Não foi possível salvar o preset." : undefined);
 }
 
-export async function excluirPreset(fd: FormData) {
+export async function deletePreset(fd: FormData) {
   await requireWriter();
   const p = z.object({ id: z.uuid(), kind: kindSchema }).safeParse(Object.fromEntries(fd));
-  if (!p.success) fim("naming", "Dados inválidos.");
+  if (!p.success) finish("naming", "Dados inválidos.");
   const db = admin();
-  const { data: antes } = await db.from("presets").select("name").eq("id", p.data.id).maybeSingle();
+  const { data: before } = await db.from("presets").select("name").eq("id", p.data.id).maybeSingle();
   const { error } = await db.from("presets").delete().eq("id", p.data.id);
-  await logActivity({ action: "preset.excluir", targetType: "preset", targetId: p.data.id, result: error ? "erro" : "ok", detail: { kind: p.data.kind, name: antes?.name } });
-  fim(p.data.kind, error ? "Não foi possível excluir." : undefined);
+  await logActivity({ action: "preset.excluir", targetType: "preset", targetId: p.data.id, result: error ? "erro" : "ok", detail: { kind: p.data.kind, name: before?.name } });
+  finish(p.data.kind, error ? "Não foi possível excluir." : undefined);
 }
 
-// salva/sobrescreve preset de nomenclatura direto do construtor de nomes (sem redirect)
-export async function salvarNamingPreset(input: { id?: string; name: string; data: unknown }): Promise<{ ok: true; id: string; name: string } | { ok: false; error: string }> {
+// saves/overwrites a naming preset directly from the name builder (no redirect)
+export async function saveNamingPreset(input: { id?: string; name: string; data: unknown }): Promise<{ ok: true; id: string; name: string } | { ok: false; error: string }> {
   let me;
   try { me = await requireWriter(); } catch { return { ok: false, error: "Sem permissão." }; }
   const p = z.object({ id: z.uuid().optional(), name: z.string().trim().min(1).max(80), data: presetSchemas.naming }).safeParse(input);

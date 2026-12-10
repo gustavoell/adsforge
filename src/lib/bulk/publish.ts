@@ -1,21 +1,21 @@
 import type { ItemRow } from "./plan";
 
 export type PublishStore = {
-  lock(jobId: string): Promise<boolean>; // draft -> publishing; false = outra chamada já pegou
-  insert(rows: ItemRow[]): Promise<string | null>; // mensagem de erro ou null
-  deleteItems(ids: string[]): Promise<boolean>; // false = não conseguiu apagar
+  lock(jobId: string): Promise<boolean>; // draft -> publishing; false = another call already took it
+  insert(rows: ItemRow[]): Promise<string | null>; // error message or null
+  deleteItems(ids: string[]): Promise<boolean>; // false = couldn't delete
   finish(jobId: string, total: number): Promise<boolean>; // publishing -> queued
   revert(jobId: string): Promise<void>; // publishing -> draft
 };
 
 export type PublishResult = { ok: true } | { ok: false; error: string; detail?: unknown };
 
-// Pega o lote antes de gravar; em falha apaga só os ids desta chamada e devolve o lote a rascunho.
+// Takes the job before saving; on failure deletes only this call's ids and returns the job to draft.
 export async function runPublish(store: PublishStore, jobId: string, rows: Record<"campaign" | "adset" | "ad", ItemRow[]>, total: number): Promise<PublishResult> {
   if (!(await store.lock(jobId))) return { ok: false, error: "Este lote já está sendo publicado." };
   const mine = [...rows.campaign, ...rows.adset, ...rows.ad].map((r) => r.id);
   const undo = async (error: string, detail?: unknown): Promise<PublishResult> => {
-    // só volta a rascunho se apagou tudo; senão fica em 'publishing' e a Fila oferece "Voltar a rascunho"
+    // only goes back to draft if everything was deleted; otherwise stays 'publishing' and the Queue offers "Voltar a rascunho"
     if (!(await store.deleteItems(mine).catch(() => false))) {
       return { ok: false, error: "Não foi possível desfazer a publicação. O lote ficou em \"publicando\"; use \"Voltar a rascunho\" na Fila.", detail: { error, detail } };
     }

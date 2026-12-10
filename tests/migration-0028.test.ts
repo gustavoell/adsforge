@@ -2,13 +2,13 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "fs";
 import { beforeAll, describe, expect, it } from "vitest";
 
-const DONO = "28000000-0000-0000-0000-000000000001";
-const VISUALIZADOR = "28000000-0000-0000-0000-000000000002";
+const OWNER = "28000000-0000-0000-0000-000000000001";
+const VIEWER = "28000000-0000-0000-0000-000000000002";
 const CONN_ID = "28000000-0000-0000-0000-000000000010";
 const PAGE_1 = "28000000-0000-0000-0000-000000000011";
 let db: PGlite;
 
-async function como<T>(uid: string, sql: string, params: unknown[] = []) {
+async function asUser<T>(uid: string, sql: string, params: unknown[] = []) {
   await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${uid}', false);`);
   try {
     return (await db.query<T>(sql, params)).rows;
@@ -33,29 +33,29 @@ beforeAll(async () => {
     await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   }
   await db.exec(`
-    insert into auth.users(id) values ('${DONO}'), ('${VISUALIZADOR}');
-    insert into members(user_id,name,role) values ('${DONO}','d','dono'), ('${VISUALIZADOR}','v','visualizador');
+    insert into auth.users(id) values ('${OWNER}'), ('${VIEWER}');
+    insert into members(user_id,name,role) values ('${OWNER}','d','dono'), ('${VIEWER}','v','visualizador');
     insert into connections(id,kind,name,token_enc) values ('${CONN_ID}','profile','Perfil 1','tok');
     insert into pages(id,connection_id,fb_page_id,name) values ('${PAGE_1}','${CONN_ID}','1001','Pagina A');
   `);
 });
 
-describe("0028 páginas: slots (ads_volume)", () => {
-  it("páginas existentes começam sem slots e os membros leem as colunas novas", async () => {
-    expect(await como(VISUALIZADOR, "select ads_limit, ads_running, ads_volume_synced_at from pages")).toEqual([
+describe("0028 pages: slots (ads_volume)", () => {
+  it("existing pages start without slots and members read the new columns", async () => {
+    expect(await asUser(VIEWER, "select ads_limit, ads_running, ads_volume_synced_at from pages")).toEqual([
       { ads_limit: null, ads_running: null, ads_volume_synced_at: null },
     ]);
   });
 
-  // só o servidor (cliente admin) grava o que a Meta informou; nem o dono altera pelo cliente do navegador
-  it("authenticated não grava slots, nem o dono", async () => {
-    await expect(como(DONO, "update pages set ads_limit = 999 where id = $1", [PAGE_1])).rejects.toThrow();
-    await expect(como(DONO, "update pages set ads_running = 0, ads_volume_synced_at = now() where id = $1", [PAGE_1])).rejects.toThrow();
-    // a blacklist da 0026 continua liberada
-    expect(await como(DONO, "update pages set blacklisted = true where id = $1 returning id", [PAGE_1])).toEqual([{ id: PAGE_1 }]);
+  // only the server (admin client) writes what Meta reported; not even the owner changes it through the browser client
+  it("authenticated doesn't write slots, not even the owner", async () => {
+    await expect(asUser(OWNER, "update pages set ads_limit = 999 where id = $1", [PAGE_1])).rejects.toThrow();
+    await expect(asUser(OWNER, "update pages set ads_running = 0, ads_volume_synced_at = now() where id = $1", [PAGE_1])).rejects.toThrow();
+    // the 0026 blacklist remains allowed
+    expect(await asUser(OWNER, "update pages set blacklisted = true where id = $1 returning id", [PAGE_1])).toEqual([{ id: PAGE_1 }]);
   });
 
-  it("recusa contagem ou limite negativos", async () => {
+  it("rejects a negative count or limit", async () => {
     await expect(db.query("update pages set ads_limit = -1 where id = $1", [PAGE_1])).rejects.toThrow();
     await expect(db.query("update pages set ads_running = -1 where id = $1", [PAGE_1])).rejects.toThrow();
     await db.query("update pages set ads_limit = 250, ads_running = 12, ads_volume_synced_at = now() where id = $1", [PAGE_1]);

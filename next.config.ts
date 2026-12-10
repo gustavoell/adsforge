@@ -4,9 +4,9 @@ const nextConfig: NextConfig = {
   /* config options here */
   serverExternalPackages: ["undici", "socks"],
   cacheComponents: true,
-  // prefetch do "App Shell" de cada rota pelos <Link> (recomendado pelo Next junto com cacheComponents)
+  // prefetch of each route's "App Shell" through <Link> (recommended by Next alongside cacheComponents)
   partialPrefetching: true,
-  // staleTimes: telas já abertas voltam na hora por 30 s (ações e router.refresh invalidam esse cache)
+  // staleTimes: already opened screens come back instantly for 30 s (actions and router.refresh invalidate this cache)
   experimental: { authInterrupts: true, staleTimes: { dynamic: 30 } },
 
   turbopack: {

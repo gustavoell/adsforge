@@ -5,14 +5,14 @@ import { useRouter } from "next/navigation";
 import { EmptyState } from "@/components/app/empty-state";
 import { Select } from "@/components/app/select";
 import { Button } from "@/components/ui/button";
-import { IconNetwork } from "@/components/icons/tabler-conexoes";
+import { IconNetwork } from "@/components/icons/tabler-connections";
 import type { ProxyProtocol, ProxyRow, ProxySettingsRow } from "@/lib/db-types";
 import type { ProxyTestResult } from "@/lib/proxy/dispatcher";
 import { PROXY_PROTOCOL_LABELS, PROXY_PROTOCOLS, parseProxyString } from "@/lib/proxy/parse";
 import { cn } from "@/lib/utils";
-import { alternarProxy, criarProxy, editarProxy, excluirProxy, salvarConfigProxy, testarProxyAvulso, testarProxySalvo } from "./proxy-actions";
+import { toggleProxy, createProxy, editProxy, deleteProxy, saveProxyConfig, testAdHocProxy, testSavedProxy } from "./proxy-actions";
 
-const campo =
+const field =
   "h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30";
 
 type FormState = {
@@ -30,7 +30,7 @@ type FormState = {
   hasAuth?: boolean;
 };
 
-const VAZIO: FormState = {
+const EMPTY: FormState = {
   name: "",
   protocol: "socks5",
   host: "",
@@ -46,11 +46,11 @@ const VAZIO: FormState = {
 export function ProxyManager({
   proxies,
   settings,
-  emUsoPorProxy,
+  usageByProxy,
 }: {
   proxies: ProxyRow[];
   settings: Pick<ProxySettingsRow, "block_ip_leak" | "require_remote_dns">;
-  emUsoPorProxy: Record<string, number>;
+  usageByProxy: Record<string, number>;
 }) {
   const router = useRouter();
   const [blockIpLeak, setBlockIpLeak] = useState(settings.block_ip_leak);
@@ -68,26 +68,26 @@ export function ProxyManager({
   const [testingId, setTestingId] = useState<string | null>(null);
   const [rowMsg, setRowMsg] = useState<Record<string, { ok: boolean; text: string }>>({});
 
-  const salvarSeguranca = (nextBlock: boolean, nextDns: boolean) => {
+  const saveSecurity = (nextBlock: boolean, nextDns: boolean) => {
     setBlockIpLeak(nextBlock);
     setRequireRemoteDns(nextDns);
     setSecMsg(null);
     startSec(async () => {
-      const r = await salvarConfigProxy({ blockIpLeak: nextBlock, requireRemoteDns: nextDns });
+      const r = await saveProxyConfig({ blockIpLeak: nextBlock, requireRemoteDns: nextDns });
       setSecMsg(r.ok ? { ok: true, text: "Configuração anti-vazamento salva." } : { ok: false, text: r.error });
       if (r.ok) router.refresh();
     });
   };
 
-  const abrirNovo = () => {
+  const openNew = () => {
     setQuick("");
     setQuickErr(null);
     setFormErr(null);
     setTestForm(null);
-    setModal({ ...VAZIO });
+    setModal({ ...EMPTY });
   };
 
-  const abrirEditar = (p: ProxyRow) => {
+  const openEditor = (p: ProxyRow) => {
     setQuick("");
     setQuickErr(null);
     setFormErr(null);
@@ -108,7 +108,7 @@ export function ProxyManager({
     });
   };
 
-  const aplicarQuick = () => {
+  const applyQuick = () => {
     if (!modal) return;
     setQuickErr(null);
     const r = parseProxyString(quick);
@@ -126,11 +126,11 @@ export function ProxyManager({
     setQuick("");
   };
 
-  const testarModal = () => {
+  const testModal = () => {
     if (!modal) return;
     setTestForm(null);
     startTestModal(async () => {
-      const r = await testarProxyAvulso({
+      const r = await testAdHocProxy({
         protocol: modal.protocol,
         host: modal.host,
         port: modal.port,
@@ -141,12 +141,12 @@ export function ProxyManager({
     });
   };
 
-  const salvarModal = () => {
+  const saveModal = () => {
     if (!modal) return;
     setFormErr(null);
     startBusy(async () => {
       const r = modal.id
-        ? await editarProxy({
+        ? await editProxy({
             id: modal.id,
             name: modal.name,
             protocol: modal.protocol,
@@ -159,7 +159,7 @@ export function ProxyManager({
             country: modal.country || null,
             active: modal.active,
           })
-        : await criarProxy({
+        : await createProxy({
             name: modal.name,
             protocol: modal.protocol,
             host: modal.host,
@@ -175,10 +175,10 @@ export function ProxyManager({
     });
   };
 
-  const testarSalvo = (id: string) => {
+  const testSaved = (id: string) => {
     setTestingId(id);
     startBusy(async () => {
-      const r = await testarProxySalvo({ id });
+      const r = await testSavedProxy({ id });
       setRowMsg((m) => ({
         ...m,
         [id]: r.ok
@@ -190,17 +190,17 @@ export function ProxyManager({
     });
   };
 
-  const toggleAtivo = (p: ProxyRow) => {
+  const toggleActive = (p: ProxyRow) => {
     startBusy(async () => {
-      const r = await alternarProxy({ id: p.id, active: !p.active });
+      const r = await toggleProxy({ id: p.id, active: !p.active });
       if (!r.ok) setRowMsg((m) => ({ ...m, [p.id]: { ok: false, text: r.error } }));
       router.refresh();
     });
   };
 
-  const apagar = (p: ProxyRow) => {
+  const remove = (p: ProxyRow) => {
     startBusy(async () => {
-      const r = await excluirProxy({ id: p.id });
+      const r = await deleteProxy({ id: p.id });
       if (!r.ok) setRowMsg((m) => ({ ...m, [p.id]: { ok: false, text: r.error } }));
       router.refresh();
     });
@@ -232,7 +232,7 @@ export function ProxyManager({
               type="checkbox"
               checked={blockIpLeak}
               disabled={savingSec}
-              onChange={(e) => salvarSeguranca(e.target.checked, requireRemoteDns)}
+              onChange={(e) => saveSecurity(e.target.checked, requireRemoteDns)}
               className="mt-0.5 size-4 accent-primary"
             />
             <span className="space-y-0.5 text-xs">
@@ -248,7 +248,7 @@ export function ProxyManager({
               type="checkbox"
               checked={requireRemoteDns}
               disabled={savingSec}
-              onChange={(e) => salvarSeguranca(blockIpLeak, e.target.checked)}
+              onChange={(e) => saveSecurity(blockIpLeak, e.target.checked)}
               className="mt-0.5 size-4 accent-primary"
             />
             <span className="space-y-0.5 text-xs">
@@ -265,7 +265,7 @@ export function ProxyManager({
         <p className="text-[13px] text-muted-foreground">
           {proxies.length} {proxies.length === 1 ? "servidor proxy cadastrado" : "servidores proxy cadastrados"}
         </p>
-        <Button onClick={abrirNovo} className="h-9 gap-1.5 rounded-[10px]">
+        <Button onClick={openNew} className="h-9 gap-1.5 rounded-[10px]">
           <Plus className="size-4" />
           Cadastrar proxy
         </Button>
@@ -276,7 +276,7 @@ export function ProxyManager({
           icon={Network}
           title="Nenhum proxy cadastrado"
           text="Cadastre servidores HTTP, HTTPS, SOCKS4 ou SOCKS5 de diferentes países para usar nos seus perfis."
-          action={<Button onClick={abrirNovo}><Plus className="size-4" />Cadastrar primeiro proxy</Button>}
+          action={<Button onClick={openNew}><Plus className="size-4" />Cadastrar primeiro proxy</Button>}
         />
       ) : (
         <div className="overflow-x-auto rounded-xl border bg-card">
@@ -295,7 +295,7 @@ export function ProxyManager({
             <tbody className="divide-y">
               {proxies.map((p) => {
                 const msg = rowMsg[p.id];
-                const usos = emUsoPorProxy[p.id] ?? 0;
+                const uses = usageByProxy[p.id] ?? 0;
                 return (
                   <tr key={p.id} className="hover:bg-muted/20">
                     <td className="px-4 py-3">
@@ -319,7 +319,7 @@ export function ProxyManager({
                       {p.host}:{p.port}
                       {p.has_auth && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px]">Auth</span>}
                     </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground">{usos}</td>
+                    <td className="px-4 py-3 text-xs text-muted-foreground">{uses}</td>
                     <td className="px-4 py-3 text-xs">
                       {msg ? (
                         <span className={msg.ok ? "text-success" : "text-destructive"}>{msg.text}</span>
@@ -352,16 +352,16 @@ export function ProxyManager({
                           variant="outline"
                           size="sm"
                           disabled={busy}
-                          onClick={() => testarSalvo(p.id)}
+                          onClick={() => testSaved(p.id)}
                           className="h-7 gap-1 px-2 text-xs"
                         >
                           {testingId === p.id ? <Loader2 className="size-3 animate-spin" /> : <CheckCircle2 className="size-3" />}
                           Testar
                         </Button>
-                        <Button type="button" variant="outline" size="icon-sm" disabled={busy} title={p.active ? "Desativar" : "Ativar"} onClick={() => toggleAtivo(p)} className="size-7">
+                        <Button type="button" variant="outline" size="icon-sm" disabled={busy} title={p.active ? "Desativar" : "Ativar"} onClick={() => toggleActive(p)} className="size-7">
                           <Power className="size-3.5" />
                         </Button>
-                        <Button type="button" variant="outline" size="icon-sm" disabled={busy} title="Editar" onClick={() => abrirEditar(p)} className="size-7">
+                        <Button type="button" variant="outline" size="icon-sm" disabled={busy} title="Editar" onClick={() => openEditor(p)} className="size-7">
                           <Pencil className="size-3.5" />
                         </Button>
                         <Button
@@ -370,7 +370,7 @@ export function ProxyManager({
                           size="icon-sm"
                           disabled={busy}
                           title="Excluir"
-                          onClick={() => apagar(p)}
+                          onClick={() => remove(p)}
                           className="size-7 border-destructive/40 text-destructive hover:bg-destructive/15"
                         >
                           <Trash2 className="size-3.5" />
@@ -409,9 +409,9 @@ export function ProxyManager({
                     value={quick}
                     onChange={(e) => { setQuick(e.target.value); setQuickErr(null); }}
                     placeholder="socks5://usuario:senha@198.51.100.10:1080 ou host:porta:usuario:senha"
-                    className={cn(campo, "font-mono text-xs")}
+                    className={cn(field, "font-mono text-xs")}
                   />
-                  <Button type="button" variant="outline" size="sm" onClick={aplicarQuick} disabled={!quick.trim()} className="h-9 shrink-0 gap-1.5">
+                  <Button type="button" variant="outline" size="sm" onClick={applyQuick} disabled={!quick.trim()} className="h-9 shrink-0 gap-1.5">
                     <Wand2 className="size-3.5" />
                     Preencher
                   </Button>
@@ -422,7 +422,7 @@ export function ProxyManager({
               <div className="grid gap-3 sm:grid-cols-3">
                 <label className="space-y-1 text-xs font-medium sm:col-span-2">
                   Nome do proxy
-                  <input value={modal.name} maxLength={80} onChange={(e) => setModal({ ...modal, name: e.target.value })} placeholder="Ex.: EUA Residencial #1" className={campo} />
+                  <input value={modal.name} maxLength={80} onChange={(e) => setModal({ ...modal, name: e.target.value })} placeholder="Ex.: EUA Residencial #1" className={field} />
                 </label>
                 <label className="space-y-1 text-xs font-medium">
                   País (ISO)
@@ -431,7 +431,7 @@ export function ProxyManager({
                     maxLength={2}
                     onChange={(e) => setModal({ ...modal, country: e.target.value.toUpperCase().replace(/[^A-Z]/g, "") })}
                     placeholder="US, BR..."
-                    className={cn(campo, "font-mono uppercase")}
+                    className={cn(field, "font-mono uppercase")}
                   />
                 </label>
               </div>
@@ -448,7 +448,7 @@ export function ProxyManager({
                         ...(e.target.value === "socks4" ? { password: "", keepPassword: false } : {}),
                       })
                     }
-                    className={campo}
+                    className={field}
                   >
                     {PROXY_PROTOCOLS.map((p) => (
                       <option key={p} value={p}>{PROXY_PROTOCOL_LABELS[p]}</option>
@@ -457,11 +457,11 @@ export function ProxyManager({
                 </label>
                 <label className="space-y-1 text-xs font-medium sm:col-span-2">
                   Host ou IP
-                  <input value={modal.host} onChange={(e) => setModal({ ...modal, host: e.target.value })} placeholder="proxy.exemplo.com" className={cn(campo, "font-mono")} />
+                  <input value={modal.host} onChange={(e) => setModal({ ...modal, host: e.target.value })} placeholder="proxy.exemplo.com" className={cn(field, "font-mono")} />
                 </label>
                 <label className="space-y-1 text-xs font-medium">
                   Porta
-                  <input inputMode="numeric" value={modal.port} onChange={(e) => setModal({ ...modal, port: e.target.value.replace(/\D/g, "").slice(0, 5) })} placeholder="1080" className={cn(campo, "font-mono")} />
+                  <input inputMode="numeric" value={modal.port} onChange={(e) => setModal({ ...modal, port: e.target.value.replace(/\D/g, "").slice(0, 5) })} placeholder="1080" className={cn(field, "font-mono")} />
                 </label>
               </div>
 
@@ -473,7 +473,7 @@ export function ProxyManager({
                     onChange={(e) => setModal({ ...modal, username: e.target.value, clearAuth: false })}
                     placeholder={modal.hasAuth && !modal.clearAuth ? "(informe novamente ou limpe)" : ""}
                     autoComplete="off"
-                    className={campo}
+                    className={field}
                   />
                 </label>
                 <label className="space-y-1 text-xs font-medium">
@@ -485,7 +485,7 @@ export function ProxyManager({
                     onChange={(e) => setModal({ ...modal, password: e.target.value, keepPassword: false, clearAuth: false })}
                     placeholder={modal.keepPassword && !modal.clearAuth ? "•••••••• (mantida)" : ""}
                     autoComplete="new-password"
-                    className={cn(campo, "disabled:cursor-not-allowed disabled:opacity-50")}
+                    className={cn(field, "disabled:cursor-not-allowed disabled:opacity-50")}
                   />
                 </label>
               </div>
@@ -515,7 +515,7 @@ export function ProxyManager({
                   type="button"
                   variant="outline"
                   disabled={testingModal || busy || !modal.host.trim() || !modal.port.trim()}
-                  onClick={testarModal}
+                  onClick={testModal}
                   className="gap-1.5"
                 >
                   {testingModal ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
@@ -525,7 +525,7 @@ export function ProxyManager({
                   <Button type="button" variant="outline" disabled={busy} onClick={() => setModal(null)}>
                     Cancelar
                   </Button>
-                  <Button type="button" disabled={busy || !modal.name.trim() || !modal.host.trim() || !modal.port.trim()} onClick={salvarModal}>
+                  <Button type="button" disabled={busy || !modal.name.trim() || !modal.host.trim() || !modal.port.trim()} onClick={saveModal}>
                     {busy ? "Salvando..." : "Salvar proxy"}
                   </Button>
                 </div>

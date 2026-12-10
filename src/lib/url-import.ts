@@ -19,7 +19,7 @@ const EXT: Record<string, string> = {
 };
 const DRIVE_HTML = "O Drive não liberou o download direto. Deixe o arquivo como 'Qualquer pessoa com o link' ou baixe e envie pelo upload.";
 
-// resolve e valida o DNS na mesma chamada que conecta (sem janela para DNS rebinding)
+// resolves and validates DNS in the same call that connects (no window for DNS rebinding)
 const lookup: LookupFunction = (host, opts, cb) => {
   dns.lookup(host, { all: true }, (err, addrs) => {
     if (err) return cb(err, "", 0);
@@ -37,7 +37,7 @@ function get(url: URL): Promise<IncomingMessage> {
   });
 }
 
-// https apenas, porta 443, sem IP interno, redirecionamentos manuais (máx. 3) revalidados a cada salto
+// https only, port 443, no internal IP, manual redirects (max. 3) revalidated on every hop
 async function safeGet(start: string): Promise<{ res: IncomingMessage; url: URL }> {
   let url: URL;
   try { url = new URL(start); } catch { throw new ImportError("Link inválido."); }
@@ -65,7 +65,7 @@ async function safeGet(start: string): Promise<{ res: IncomingMessage; url: URL 
 
 export type Downloaded = { file: string; dir: string; size: number; mime: string; name: string };
 
-// baixa para disco (nunca em memória), abortando ao passar do limite; o chamador apaga `dir`
+// downloads to disk (never into memory), aborting when over the limit; the caller deletes `dir`
 export async function downloadToTemp(link: string): Promise<Downloaded> {
   const { res, url } = await safeGet(link);
   const mime = (res.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
@@ -77,7 +77,7 @@ export async function downloadToTemp(link: string): Promise<Downloaded> {
   if (Number(res.headers["content-length"]) > limit) { res.destroy(); throw tooBig; }
 
   const raw = /filename\*?=(?:UTF-8'')?"?([^";]+)/i.exec(String(res.headers["content-disposition"] ?? ""))?.[1] ?? url.pathname.split("/").pop() ?? "";
-  let decoded = raw; try { decoded = decodeURIComponent(raw); } catch { /* mantém */ }
+  let decoded = raw; try { decoded = decodeURIComponent(raw); } catch { /* keep as is */ }
   const base = decoded.replace(/\.[^.]*$/, "") || "importado";
   const dir = await mkdtemp(path.join(tmpdir(), "adsforge-"));
   const file = path.join(dir, "dl");

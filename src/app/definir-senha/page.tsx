@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { DefinirSenha } from "./form";
+import { SetPasswordForm } from "./form";
 
-// o formulário é de cliente e não exporta metadata: o título "AdsForge | Definir senha" vem desta página
+// the form is a client component and doesn't export metadata: the "AdsForge | Definir senha" title comes from this page
 export const metadata: Metadata = { title: "Definir senha" };
 
-export default function DefinirSenhaPage() {
-  return <DefinirSenha />;
+export default function SetPasswordPage() {
+  return <SetPasswordForm />;
 }

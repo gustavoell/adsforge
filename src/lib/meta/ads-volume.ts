@@ -1,5 +1,5 @@
-// Limite de anúncios por página da Marketing API: GET /act_{id}/ads_volume?show_breakdown_by_actor=true
-// devolve uma linha por página (actor_id é sempre o page ID) com o uso e o limite atuais.
+// Marketing API ads-per-page limit: GET /act_{id}/ads_volume?show_breakdown_by_actor=true
+// returns one row per page (actor_id is always the page ID) with the current usage and limit.
 export type AdsVolumeRow = {
   actor_id?: unknown;
   ads_running_or_in_review_count?: unknown;
@@ -16,30 +16,30 @@ export const ADS_VOLUME_FIELDS = [
   "ads_running_or_in_review_count_subject_to_limit_set_by_page",
 ].join(",");
 
-export type VolumePagina = { running: number; limit: number | null };
+export type PageVolume = { running: number; limit: number | null };
 
-const inteiro = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
-const livres = (v: VolumePagina) => (v.limit === null ? Infinity : v.limit - v.running);
+const toInt = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
+const freeSlots = (v: PageVolume) => (v.limit === null ? Infinity : v.limit - v.running);
 
-// Cada linha pode trazer dois limites, cada um com a própria contagem: o da Meta e o que o admin da página definiu
-// para a BM da conta (a contagem deste vale para o grupo de contas). A mesma página também aparece em várias contas.
-// Fica o par uso/limite que deixa menos slots livres, para nunca mostrar mais do que alguma conta consegue publicar;
-// sem limite em lugar nenhum, fica o maior uso visto e limite null.
-export function agregarVolume(respostas: AdsVolumeRow[][]): Map<string, VolumePagina> {
-  const out = new Map<string, VolumePagina>();
-  for (const linhas of respostas) {
-    for (const l of linhas) {
+// Each row may carry two limits, each with its own count: Meta's and the one the page admin set
+// for the account's BM (the latter's count applies to the group of accounts). The same page also shows up in several accounts.
+// The usage/limit pair leaving the fewest free slots wins, so it never shows more than some account can publish;
+// with no limit anywhere, the highest usage seen wins with a null limit.
+export function aggregateVolume(responses: AdsVolumeRow[][]): Map<string, PageVolume> {
+  const out = new Map<string, PageVolume>();
+  for (const rows of responses) {
+    for (const l of rows) {
       const id = typeof l.actor_id === "string" && /^\d+$/.test(l.actor_id) ? l.actor_id : null;
-      const running = inteiro(l.ads_running_or_in_review_count);
+      const running = toInt(l.ads_running_or_in_review_count);
       if (!id || running === null) continue;
-      const candidatos: VolumePagina[] = [{ running, limit: inteiro(l.limit_on_ads_running_or_in_review) }];
-      const limiteAdmin = inteiro(l.ad_limit_set_by_page_admin);
-      const usoAdmin = inteiro(l.ads_running_or_in_review_count_subject_to_limit_set_by_page);
-      if (limiteAdmin !== null && usoAdmin !== null) candidatos.push({ running: usoAdmin, limit: limiteAdmin });
-      for (const c of candidatos) {
-        const atual = out.get(id);
-        if (!atual) out.set(id, c);
-        else if (livres(c) < livres(atual) || (c.limit === null && atual.limit === null && c.running > atual.running)) out.set(id, c);
+      const candidates: PageVolume[] = [{ running, limit: toInt(l.limit_on_ads_running_or_in_review) }];
+      const adminLimit = toInt(l.ad_limit_set_by_page_admin);
+      const adminUsage = toInt(l.ads_running_or_in_review_count_subject_to_limit_set_by_page);
+      if (adminLimit !== null && adminUsage !== null) candidates.push({ running: adminUsage, limit: adminLimit });
+      for (const c of candidates) {
+        const current = out.get(id);
+        if (!current) out.set(id, c);
+        else if (freeSlots(c) < freeSlots(current) || (c.limit === null && current.limit === null && c.running > current.running)) out.set(id, c);
       }
     }
   }

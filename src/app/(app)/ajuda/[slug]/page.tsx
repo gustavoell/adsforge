@@ -1,101 +1,101 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Dica } from "@/components/dica";
+import { Tip } from "@/components/tip";
 import { IconPlayerPlay } from "@/components/icons/tabler";
-import { IconMoodEmpty } from "@/components/icons/tabler-ajuda";
+import { IconMoodEmpty } from "@/components/icons/tabler-help";
 import { cn } from "@/lib/utils";
-import { BotaoSuporte } from "../ajuda-busca";
-import { artigos, artigosDoTema, minutosDeLeitura, norm, temas } from "../conteudo";
-import { azul, cinza, LinhaArtigo, mono, Pulso, titulo, Trilha, Vazio } from "../partes";
+import { SupportButton } from "../help-search";
+import { articles, topicArticles, readingMinutes, norm, topics } from "../content";
+import { blue, gray, ArticleRow, mono, Pulse, titleFont, Breadcrumbs, EmptyPanel } from "../parts";
 import { Feedback } from "./feedback";
-import { Indice } from "./indice";
+import { TableOfContents } from "./table-of-contents";
 
 export const metadata: Metadata = { title: "Central de Ajuda" };
 
 export function generateStaticParams() {
-  return artigos.map((a) => ({ slug: a.slug }));
+  return articles.map((a) => ({ slug: a.slug }));
 }
 
 type P = { params: Promise<{ slug: string }> };
 
-// esqueleto da referência enquanto o artigo carrega
-const esqueleto = (
+// reference skeleton while the article loads
+const skeleton = (
   <div className="flex flex-col gap-4">
-    <Pulso className="h-3 w-64" />
+    <Pulse className="h-3 w-64" />
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_240px] lg:gap-8">
       <div className="flex flex-col gap-4 rounded-[14px] border px-5 py-6 sm:px-10 sm:pt-8">
-        {["h-9 w-3/4", "h-4 w-2/3", "h-3 w-48", "mt-4 h-4 w-full", "h-4 w-full", "h-4 w-5/6"].map((c) => <Pulso key={c} className={c} />)}
+        {["h-9 w-3/4", "h-4 w-2/3", "h-3 w-48", "mt-4 h-4 w-full", "h-4 w-full", "h-4 w-5/6"].map((c) => <Pulse key={c} className={c} />)}
       </div>
-      <div className="hidden flex-col gap-3 lg:flex"><Pulso className="h-[120px] rounded-[14px]" /><Pulso className="h-[110px] rounded-[14px]" /></div>
+      <div className="hidden flex-col gap-3 lg:flex"><Pulse className="h-[120px] rounded-[14px]" /><Pulse className="h-[110px] rounded-[14px]" /></div>
     </div>
   </div>
 );
 
-// partialPrefetching: o params é lido dentro do Suspense, para a navegação mostrar a casca na hora (aviso "encountered URL data")
-export default function ArtigoPage({ params }: P) {
-  return <Suspense fallback={esqueleto}><Artigo params={params} /></Suspense>;
+// partialPrefetching: params is read inside Suspense so navigation shows the shell immediately ("encountered URL data" warning)
+export default function ArticlePage({ params }: P) {
+  return <Suspense fallback={skeleton}><ArticleContent params={params} /></Suspense>;
 }
 
-const ancora = (t: string) => norm(t).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const anchorId = (t: string) => norm(t).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-async function Artigo({ params }: P) {
+async function ArticleContent({ params }: P) {
   const { slug } = await params;
-  const artigo = artigos.find((a) => a.slug === slug);
-  if (!artigo) return <Vazio icone={IconMoodEmpty} titulo="Artigo não encontrado" />;
-  const tema = temas.find((t) => t.id === artigo.tema)!;
-  const outros = artigosDoTema(tema.id).filter((a) => a.slug !== slug);
+  const article = articles.find((a) => a.slug === slug);
+  if (!article) return <EmptyPanel icon={IconMoodEmpty} title="Artigo não encontrado" />;
+  const topic = topics.find((t) => t.id === article.topic)!;
+  const related = topicArticles(topic.id).filter((a) => a.slug !== slug);
 
-  // agrupa linhas "- " consecutivas numa lista; "## " vira subtítulo com âncora
-  const blocos: ({ p: string } | { ul: string[] } | { h: string; id: string })[] = [];
-  for (const l of artigo.body) {
+  // groups consecutive "- " lines into a list; "## " becomes a subheading with an anchor
+  const blocks: ({ p: string } | { ul: string[] } | { h: string; id: string })[] = [];
+  for (const l of article.body) {
     if (l.startsWith("- ")) {
-      const ult = blocos[blocos.length - 1];
-      if (ult && "ul" in ult) ult.ul.push(l.slice(2));
-      else blocos.push({ ul: [l.slice(2)] });
-    } else if (l.startsWith("## ")) blocos.push({ h: l.slice(3), id: ancora(l.slice(3)) });
-    else blocos.push({ p: l });
+      const last = blocks[blocks.length - 1];
+      if (last && "ul" in last) last.ul.push(l.slice(2));
+      else blocks.push({ ul: [l.slice(2)] });
+    } else if (l.startsWith("## ")) blocks.push({ h: l.slice(3), id: anchorId(l.slice(3)) });
+    else blocks.push({ p: l });
   }
-  const subtitulos = blocos.filter((b) => "h" in b);
+  const subheadings = blocks.filter((b) => "h" in b);
 
   return (
     <div className="flex flex-col gap-4">
-      <Trilha itens={[{ rotulo: "Central de Ajuda", href: "/ajuda" }, { rotulo: tema.titulo, href: `/ajuda/tema/${tema.id}` }]} />
+      <Breadcrumbs items={[{ label: "Central de Ajuda", href: "/ajuda" }, { label: topic.title, href: `/ajuda/tema/${topic.id}` }]} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_240px] lg:gap-8">
         <article className="min-w-0 rounded-[14px] border bg-card px-5 py-6 text-card-foreground sm:px-10 sm:pt-8 sm:pb-9">
-          <h2 className={cn("text-[30px] leading-[1.15] break-words", titulo)}>{artigo.titulo}</h2>
-          <p className="mt-2.5 text-base break-words text-muted-foreground">{artigo.resumo}</p>
-          <div className={cn("mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] tracking-[0.08em]", mono, cinza)}>
-            <span>Atualizado em {artigo.atualizado.split("-").reverse().join("/")}</span>
-            <span>{minutosDeLeitura(artigo)} min de leitura</span>
+          <h2 className={cn("text-[30px] leading-[1.15] break-words", titleFont)}>{article.title}</h2>
+          <p className="mt-2.5 text-base break-words text-muted-foreground">{article.summary}</p>
+          <div className={cn("mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] tracking-[0.08em]", mono, gray)}>
+            <span>Atualizado em {article.updatedAt.split("-").reverse().join("/")}</span>
+            <span>{readingMinutes(article)} min de leitura</span>
           </div>
-          {artigo.video && (
+          {article.video && (
             <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-muted-foreground">
               <IconPlayerPlay className="size-4" />Prefere ver em vídeo?
-              <Link href={`/tutoriais/${artigo.slug}`} className={cn("font-semibold hover:underline", azul)}>Assistir em Tutoriais</Link>
+              <Link href={`/tutoriais/${article.slug}`} className={cn("font-semibold hover:underline", blue)}>Assistir em Tutoriais</Link>
             </p>
           )}
           <div className="mt-6 text-[14.5px] text-muted-foreground [&_strong]:font-bold [&_strong]:text-foreground">
-            {blocos.map((b, i) =>
-              "h" in b ? <h2 key={i} id={b.id} className={cn("mt-7 mb-3 scroll-mt-24 text-[19px] text-foreground first:mt-0", titulo, "tracking-[-0.02em]")}>{b.h}</h2>
+            {blocks.map((b, i) =>
+              "h" in b ? <h2 key={i} id={b.id} className={cn("mt-7 mb-3 scroll-mt-24 text-[19px] text-foreground first:mt-0", titleFont, "tracking-[-0.02em]")}>{b.h}</h2>
               : "p" in b ? <p key={i} className="mb-3 leading-relaxed">{b.p}</p>
               : <ul key={i} className="mb-4 ml-6 list-disc space-y-1">{b.ul.map((x) => <li key={x}>{x}</li>)}</ul>,
             )}
           </div>
-          <Feedback key={artigo.slug} slug={artigo.slug} />
-          {outros.length > 0 && (
+          <Feedback key={article.slug} slug={article.slug} />
+          {related.length > 0 && (
             <section aria-labelledby="ajuda-relacionados" className="mt-5">
-              <h3 id="ajuda-relacionados" className={cn("mb-1.5 text-[11px] tracking-[0.16em]", mono, cinza)}>Relacionados</h3>
-              <ul className="-mx-5">{outros.map((a) => <LinhaArtigo key={a.slug} a={a} />)}</ul>
+              <h3 id="ajuda-relacionados" className={cn("mb-1.5 text-[11px] tracking-[0.16em]", mono, gray)}>Relacionados</h3>
+              <ul className="-mx-5">{related.map((a) => <ArticleRow key={a.slug} a={a} />)}</ul>
             </section>
           )}
         </article>
         <aside className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-18 lg:self-start">
-          {subtitulos.length > 0 && <Indice itens={subtitulos.map((b) => ({ id: b.id, rotulo: b.h }))} />}
+          {subheadings.length > 0 && <TableOfContents items={subheadings.map((b) => ({ id: b.id, label: b.h }))} />}
           <div className="flex flex-col gap-3 rounded-[14px] border bg-card p-[18px] text-card-foreground">
             <p className="text-sm font-bold">Ainda com dúvida?</p>
-            {/* o AdsForge não tem chat que receba o nome do artigo: a dica diz só o que acontece */}
-            <Dica text="Abre o painel de atendimento."><BotaoSuporte className="w-full" /></Dica>
+            {/* AdsForge has no chat that receives the article name: the tip only says what happens */}
+            <Tip text="Abre o painel de atendimento."><SupportButton className="w-full" /></Tip>
           </div>
         </aside>
       </div>

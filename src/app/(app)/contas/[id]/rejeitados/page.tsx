@@ -6,11 +6,11 @@ import { canAct, canView } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
 import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { RejeitadosView, type RejeitadosMediaOpt, type RejeitadosPageOpt } from "./rejeitados-view";
+import { RejectedView, type RejectedMediaOpt, type RejectedPageOpt } from "./rejected-view";
 
 export const metadata: Metadata = { title: "Contas de Anúncio" };
 
-export default async function RejeitadosPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function RejectedAdsPage({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const { id } = await params;
   const me = await requireMember();
@@ -37,17 +37,17 @@ export default async function RejeitadosPage({ params }: { params: Promise<{ id:
     for (const s of data ?? []) if (s.signedUrl && s.path) thumbs.set(s.path, s.signedUrl);
   }
 
-  const media: RejeitadosMediaOpt[] = (mediaRows ?? []).map((m) => ({
+  const media: RejectedMediaOpt[] = (mediaRows ?? []).map((m) => ({
     id: m.id,
     name: m.name,
     kind: m.kind,
     thumb: thumbs.get(m.storage_path) ?? null,
   }));
 
-  const pages: RejeitadosPageOpt[] = (pageRows ?? []).map((p) => ({
+  const pages: RejectedPageOpt[] = (pageRows ?? []).map((p) => ({
     fbPageId: p.fb_page_id,
     name: p.name,
   }));
 
-  return <RejeitadosView id={id} canEdit={canEdit} media={media} pages={pages} />;
+  return <RejectedView id={id} canEdit={canEdit} media={media} pages={pages} />;
 }

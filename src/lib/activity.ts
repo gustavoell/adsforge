@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 
 type Input = { action: string; targetType: string; targetId?: string; result: "ok" | "erro"; detail?: unknown };
 
-// usa a sessão do usuário (RLS exige user_id = auth.uid()); falha de log nunca derruba a ação
+// uses the user's session (RLS requires user_id = auth.uid()); a logging failure never breaks the action
 export async function logActivity(input: Input): Promise<void> {
   try {
     const sb = await createClient();

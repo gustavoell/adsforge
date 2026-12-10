@@ -1,7 +1,7 @@
-// lógica pura da DataTable (testada em tests/table.test.ts)
+// pure DataTable logic (tested in tests/table.test.ts)
 export const PAGE_SIZES = [25, 50, 100] as const;
-// "Por página" das tabelas da referência; 0 = Todas
-export const POR_PAGINA = [50, 250, 1000, 0] as const;
+// the reference tables' "Por página"; 0 = All
+export const PER_PAGE_OPTIONS = [50, 250, 1000, 0] as const;
 
 export function paginate(total: number, page: number, perPage: number) {
   const pages = Math.max(1, Math.ceil(total / perPage));
@@ -13,7 +13,7 @@ export function paginate(total: number, page: number, perPage: number) {
 
 export type SortDir = "asc" | "desc";
 
-// vazio vai sempre para o fim; número compara como número, o resto como texto pt-BR
+// empty always goes last; numbers compare as numbers, the rest as pt-BR text
 export function sortRows<T>(rows: readonly T[], get: (r: T) => unknown, dir: SortDir | null): T[] {
   if (!dir) return [...rows];
   const sign = dir === "asc" ? 1 : -1;
@@ -29,8 +29,8 @@ export function sortRows<T>(rows: readonly T[], get: (r: T) => unknown, dir: Sor
 type Store = Pick<Storage, "getItem" | "setItem">;
 const key = (tableId: string) => `adsforge:colunas:${tableId}`;
 
-// colunas visíveis salvas; ids que não existem mais são descartados; sem nada válido = padrão.
-// Salvo como { v: visíveis, all: colunas que existiam }: coluna padrão criada depois da escolha aparece sozinha (o formato antigo, só a lista, não sabe quais são novas)
+// saved visible columns; ids that no longer exist are dropped; nothing valid = defaults.
+// Saved as { v: visible, all: columns that existed }: a default column added after the choice shows up on its own (the old format, just the list, can't tell which are new)
 export function loadVisible(store: Store | null, tableId: string, all: string[], defaults: string[]): string[] {
   try {
     const raw = JSON.parse(store?.getItem(key(tableId)) ?? "null") as unknown;
@@ -41,10 +41,10 @@ export function loadVisible(store: Store | null, tableId: string, all: string[],
       const ok = all.filter((id) => saved.includes(id) || (seen && !seen.includes(id) && defaults.includes(id)));
       if (ok.length) return ok;
     }
-  } catch { /* JSON ruim: usa o padrão */ }
+  } catch { /* bad JSON: use the defaults */ }
   return defaults;
 }
 
 export function saveVisible(store: Store | null, tableId: string, visible: string[], all?: string[]) {
-  try { store?.setItem(key(tableId), JSON.stringify(all ? { v: visible, all } : visible)); } catch { /* cota/privado: ignora */ }
+  try { store?.setItem(key(tableId), JSON.stringify(all ? { v: visible, all } : visible)); } catch { /* quota/private mode: ignore */ }
 }

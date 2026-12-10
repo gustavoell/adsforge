@@ -2,9 +2,9 @@ import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { IconChevronRight, IconLoader2 } from "@/components/icons/tabler";
 
-// carregamento da referência: a moldura da página aparece na hora, com os cabeçalhos inteiros dos cartões e um spinner em cada KPI, no gráfico e na atividade
+// reference loading state: the page frame appears right away, with the full card headers and a spinner in each KPI, in the chart and in the activity
 const card = "rounded-[14px] border border-border bg-card";
-const Gira = ({ className }: { className: string }) => <IconLoader2 className={`${className} animate-spin text-muted-foreground`} />;
+const Spinner = ({ className }: { className: string }) => <IconLoader2 className={`${className} animate-spin text-muted-foreground`} />;
 
 export default function Loading() {
   return (
@@ -16,13 +16,13 @@ export default function Loading() {
               <div className={`size-8 shrink-0 rounded-md ${i === 1 ? "bg-primary/10" : "bg-muted"}`} />
               <p className="text-[10px] font-semibold uppercase leading-tight tracking-wider text-muted-foreground">{t}</p>
             </div>
-            <div className="flex items-baseline"><Gira className="size-4" /></div>
+            <div className="flex items-baseline"><Spinner className="size-4" /></div>
           </div>
         ))}
       </div>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3 lg:gap-6">
         <div className={`@container/card flex flex-col gap-6 py-6 lg:col-span-2 ${card}`}>
-          {/* mesmo cabeçalho do chart.tsx; o período só vale depois de carregar, então os controles ficam desligados */}
+          {/* same header as chart.tsx; the period only applies after loading, so the controls stay disabled */}
           <div className="grid grid-cols-[1fr_auto] items-start gap-1.5 px-6">
             <h2 className="leading-none font-semibold">Campanhas Criadas</h2>
             <p className="text-sm text-muted-foreground">0 campanhas</p>
@@ -39,7 +39,7 @@ export default function Loading() {
               </div>
             </div>
           </div>
-          <div className="flex h-[280px] items-center justify-center px-6"><Gira className="size-8" /></div>
+          <div className="flex h-[280px] items-center justify-center px-6"><Spinner className="size-8" /></div>
         </div>
         <div className={`flex flex-col gap-6 py-6 ${card}`}>
           <div className="flex items-center justify-between px-6 pb-3">
@@ -48,7 +48,7 @@ export default function Loading() {
               Ver todas <IconChevronRight className="ml-1 size-4" />
             </Link>
           </div>
-          <div className="flex items-center justify-center py-8"><Gira className="size-6" /></div>
+          <div className="flex items-center justify-center py-8"><Spinner className="size-6" /></div>
         </div>
       </div>
     </div>

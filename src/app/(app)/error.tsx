@@ -1,4 +1,4 @@
-"use client"; // limite de erro do Next precisa ser componente de cliente
+"use client"; // Next error boundaries must be client components
 
-// erro numa tela do app: a mesma página, mas o menu continua
+// error on an app screen: the same page, but the menu stays
 export { default } from "../error";

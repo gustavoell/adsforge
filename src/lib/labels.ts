@@ -1,5 +1,5 @@
-// Rótulos pt-BR para códigos que vêm do banco; nunca mostrar o código cru.
-export const TIPOS: Record<string, string> = {
+// pt-BR labels for codes coming from the database; never show the raw code.
+export const TARGET_TYPES: Record<string, string> = {
   bulk_job: "Lote", campaign: "Campanha", adset: "Conjunto", ad: "Anúncio", connection: "Perfil",
   ad_account: "Conta", catalog: "Catálogo", media: "Mídia", media_folder: "Pasta de mídia", preset: "Preset", member: "Membro", pixel: "Pixel", relatorio: "Relatório", landing_protection: "Proteção",
 };
@@ -15,36 +15,36 @@ export const ACTIONS: Record<string, string> = {
   "relatorio.gerar": "Relatório gerado", "relatorio.excluir": "Relatório excluído", "conta.preferencias": "Preferências salvas", "conta.liberar_permissao": "Permissão liberada",
   "protecao.criar": "Proteção criada", "protecao.atualizar": "Proteção atualizada", "protecao.alternar": "Status da proteção alterado", "protecao.excluir": "Proteção excluída", "protecao.limpar_alertas": "Alertas de proteção limpos",
 };
-export const tipoLabel = (t: string | null) => (t ? TIPOS[t] ?? "Outro" : "—");
-// coluna Detalhe do Histórico: o JSON gravado pelo logActivity vira "Itens: 3 · Contas: 1"; chave sem rótulo aparece como está
-const CHAVES: Record<string, string> = {
+export const targetTypeLabel = (t: string | null) => (t ? TARGET_TYPES[t] ?? "Outro" : "—");
+// History's Detail column: the JSON saved by logActivity becomes "Itens: 3 · Contas: 1"; a key without a label shows as is
+const DETAIL_KEYS: Record<string, string> = {
   total: "Itens", done: "Sucesso", failed: "Falhas", contas: "Contas", ativar: "Ativar", status: "Status", error: "Erro", erro: "Erro", erros: "Erros", falha: "Falha",
   detail: "Detalhe", name: "Nome", nome: "Nome", kind: "Tipo", tipo: "Tipo", email: "E-mail", papel: "Papel", origem: "Origem", destino: "Destino", host: "Site",
   perfis: "Perfis", conexoes: "Perfis", conexao: "Perfil", feitas: "Feitas", puladas: "Puladas", parou: "Parou", ok: "Ok", atualizadas: "Atualizadas", nao_encontradas: "Não encontradas",
   acao: "Ação", codigo: "Código", bm: "BM", paths: "Arquivos", ids: "Itens", itens: "Itens", accountId: "Conta", dominios: "Domínios", ativo: "Ativo", capa: "Capa",
 };
-const VALORES: Record<string, Record<string, string>> = {
+const DETAIL_VALUES: Record<string, Record<string, string>> = {
   status: { done: "Concluído", failed: "Com falha", canceled: "Cancelado", partial: "Parcial" },
   kind: { text: "Texto", targeting: "Público", campaign: "Campanha", naming: "Nomenclatura" },
 };
-const UUID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i; // id longo: os 8 primeiros bastam para achar (o id inteiro fica no title do Alvo)
-export function detalheTexto(d: unknown): string {
+const UUID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i; // long id: the first 8 are enough to find it (the full id goes in the Target's title)
+export function detailText(d: unknown): string {
   if (d == null || d === "") return "";
   if (typeof d !== "object") return String(d);
   return Object.entries(d).flatMap(([k, v]) => {
     if (v == null || v === "") return [];
-    const val = typeof v === "boolean" ? (v ? "Sim" : "Não") : Array.isArray(v) ? String(v.length) : typeof v === "object" ? detalheTexto(v) : VALORES[k]?.[String(v)] ?? (UUID.test(String(v)) ? String(v).slice(0, 8) : String(v));
-    return val ? [`${CHAVES[k] ?? k}: ${val}`] : [];
+    const val = typeof v === "boolean" ? (v ? "Sim" : "Não") : Array.isArray(v) ? String(v.length) : typeof v === "object" ? detailText(v) : DETAIL_VALUES[k]?.[String(v)] ?? (UUID.test(String(v)) ? String(v).slice(0, 8) : String(v));
+    return val ? [`${DETAIL_KEYS[k] ?? k}: ${val}`] : [];
   }).join(" · ");
 }
 
-// o rótulo diz que deu certo ("Perfil sincronizado"); com result "erro" a frase muda para não dizer o contrário do que houve
-const FALHAS: Record<string, string> = {
+// the label says it worked ("Perfil sincronizado"); with result "erro" the phrase changes so it doesn't say the opposite of what happened
+const FAILURE_LABELS: Record<string, string> = {
   "conexao.sincronizar": "Falha ao sincronizar o perfil", "conta.sincronizar_criador": "Falha ao sincronizar as contas", "conta.pixels": "Falha ao ler os pixels",
   "lote.publicar": "Falha ao publicar o lote", "bulk.concluir": "Lote concluído com falhas", "midia.enviar": "Falha ao enviar a mídia", "midia.importar": "Falha ao importar a mídia",
   "relatorio.gerar": "Falha ao gerar o relatório", "conta.preferencias": "Falha ao salvar as preferências", "conta.liberar_permissao": "Falha ao liberar a permissão",
 };
 export const actionLabel = (a: string, result?: string | null) => {
   const ok = ACTIONS[a] ?? (a.startsWith("midia.") ? "Ação de mídia" : "Outra ação");
-  return result === "erro" ? FALHAS[a] ?? `Falha: ${ok}` : ok;
+  return result === "erro" ? FAILURE_LABELS[a] ?? `Falha: ${ok}` : ok;
 };

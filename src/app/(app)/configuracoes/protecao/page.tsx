@@ -3,13 +3,13 @@ import { connection } from "next/server";
 import { requireMember } from "@/lib/auth/require-member";
 import { env } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
-import { ProtecaoView, type AlertaLinha, type ProtecaoLinha } from "./protecao-view";
+import { ProtectionView, type AlertRow, type ProtectionRow } from "./protection-view";
 
 export const metadata: Metadata = { title: "Anti-Spy / Anti-Clone" };
 
-const SEM_TABELA = new Set(["PGRST205", "42P01"]);
+const MISSING_TABLE_CODES = new Set(["PGRST205", "42P01"]);
 
-export default async function ProtecaoPage() {
+export default async function ProtectionPage() {
   await connection();
   const me = await requireMember();
   const sb = await createClient();
@@ -26,45 +26,45 @@ export default async function ProtecaoPage() {
       .limit(100),
   ]);
 
-  const semMigracao = (!!error && SEM_TABELA.has(error.code)) || (!!evErr && SEM_TABELA.has(evErr.code));
-  const errOutro = (!!error && !SEM_TABELA.has(error.code)) || (!!evErr && !SEM_TABELA.has(evErr.code));
-  if (error && !SEM_TABELA.has(error.code)) console.error("protecao:", error.message);
-  if (evErr && !SEM_TABELA.has(evErr.code)) console.error("protecao eventos:", evErr.message);
+  const missingMigration = (!!error && MISSING_TABLE_CODES.has(error.code)) || (!!evErr && MISSING_TABLE_CODES.has(evErr.code));
+  const otherError = (!!error && !MISSING_TABLE_CODES.has(error.code)) || (!!evErr && !MISSING_TABLE_CODES.has(evErr.code));
+  if (error && !MISSING_TABLE_CODES.has(error.code)) console.error("protecao:", error.message);
+  if (evErr && !MISSING_TABLE_CODES.has(evErr.code)) console.error("protecao events:", evErr.message);
 
-  const perfis: ProtecaoLinha[] = (rows ?? []).map((r) => ({
+  const profiles: ProtectionRow[] = (rows ?? []).map((r) => ({
     id: r.id,
-    nome: r.name,
+    name: r.name,
     token: r.token,
-    dominios: r.allowed_domains ?? [],
+    domains: r.allowed_domains ?? [],
     redirectUrl: r.redirect_url,
     antiClone: !!r.anti_clone,
     antiSpy: !!r.anti_spy,
     blockCopy: !!r.block_copy,
     blockIframe: !!r.block_iframe,
-    ativo: !!r.active,
-    criadoEm: r.created_at,
+    active: !!r.active,
+    createdAt: r.created_at,
   }));
-  const nomePerfil = new Map(perfis.map((p) => [p.id, p.nome]));
-  const alertas: AlertaLinha[] = (evs ?? []).map((e) => ({
+  const profileNames = new Map(profiles.map((p) => [p.id, p.name]));
+  const alerts: AlertRow[] = (evs ?? []).map((e) => ({
     id: e.id,
     protectionId: e.protection_id,
-    perfilNome: nomePerfil.get(e.protection_id) ?? "Perfil removido",
+    profileName: profileNames.get(e.protection_id) ?? "Perfil removido",
     host: e.detected_host,
     url: e.detected_url,
     kind: e.kind as "clone" | "iframe" | "spy",
     hits: e.hits,
-    vistoEm: e.last_seen_at,
+    seenAt: e.last_seen_at,
   }));
 
   const endpointUrl = `${env.APP_URL.replace(/\/+$/, "")}/api/protecao/alerta`;
   return (
-    <ProtecaoView
-      perfis={perfis}
-      alertas={alertas}
+    <ProtectionView
+      profiles={profiles}
+      alerts={alerts}
       endpointUrl={endpointUrl}
-      podeEditar={me.role !== "visualizador"}
-      semMigracao={semMigracao}
-      erro={errOutro}
+      canEdit={me.role !== "visualizador"}
+      missingMigration={missingMigration}
+      error={otherError}
     />
   );
 }

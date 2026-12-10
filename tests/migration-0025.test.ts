@@ -2,17 +2,17 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "fs";
 import { beforeAll, describe, expect, it } from "vitest";
 
-const DONO = "20000000-0000-0000-0000-000000000001";
-const GESTOR = "20000000-0000-0000-0000-000000000002";
-const VIS = "20000000-0000-0000-0000-000000000003";
-const ESTRANHO = "20000000-0000-0000-0000-000000000004";
+const OWNER = "20000000-0000-0000-0000-000000000001";
+const MANAGER = "20000000-0000-0000-0000-000000000002";
+const VIEWER = "20000000-0000-0000-0000-000000000003";
+const STRANGER = "20000000-0000-0000-0000-000000000004";
 
 const CONN_APP = "30000000-0000-0000-0000-000000000001";
 const CONN_PROF = "30000000-0000-0000-0000-000000000002";
 
 let db: PGlite;
 
-async function como<T>(role: "authenticated" | "anon", uid: string | null, sql: string, params: unknown[] = []) {
+async function asUser<T>(role: "authenticated" | "anon", uid: string | null, sql: string, params: unknown[] = []) {
   await db.exec(
     uid
       ? `set role ${role}; select set_config('request.jwt.claim.sub', '${uid}', false);`
@@ -41,8 +41,8 @@ beforeAll(async () => {
     await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   }
   await db.exec(`
-    insert into auth.users(id) values ('${DONO}'), ('${GESTOR}'), ('${VIS}'), ('${ESTRANHO}');
-    insert into members(user_id,name,role) values ('${DONO}','Dono','dono'), ('${GESTOR}','Gestor','gestor'), ('${VIS}','Vis','visualizador');
+    insert into auth.users(id) values ('${OWNER}'), ('${MANAGER}'), ('${VIEWER}'), ('${STRANGER}');
+    insert into members(user_id,name,role) values ('${OWNER}','Dono','dono'), ('${MANAGER}','Gestor','gestor'), ('${VIEWER}','Vis','visualizador');
     insert into connections(id,kind,name,token_enc,app_id,app_secret_enc,status,last_error) values
       ('${CONN_APP}','app','BM Principal','tok_enc_1','1234567890','sec_enc_1','ok',null),
       ('${CONN_PROF}','profile','Perfil OAuth','tok_enc_2',null,null,'expired','Token vencido');
@@ -50,8 +50,8 @@ beforeAll(async () => {
   await db.exec(readFileSync("supabase/migrations/0025_connection_apps.sql", "utf8"));
 });
 
-describe("0025 connection_apps (backfill, RLS e constraints)", () => {
-  it("faz backfill das conexões existentes preservando app_id, segredos cifrados, status e is_default", async () => {
+describe("0025 connection_apps (backfill, RLS and constraints)", () => {
+  it("backfills existing connections preserving app_id, encrypted secrets, status and is_default", async () => {
     const rows = await db
       .query<{
         connection_id: string;
@@ -93,39 +93,39 @@ describe("0025 connection_apps (backfill, RLS e constraints)", () => {
     ]);
   });
 
-  it("RLS + grants: somente dono lê colunas não-secretas; segredos e escritas diretas bloqueados", async () => {
-    const donoRows = await como<{ connection_id: string; label: string; app_id: string | null; is_default: boolean }>(
+  it("RLS + grants: only the owner reads non-secret columns; secrets and direct writes are blocked", async () => {
+    const ownerRows = await asUser<{ connection_id: string; label: string; app_id: string | null; is_default: boolean }>(
       "authenticated",
-      DONO,
+      OWNER,
       "select connection_id, label, app_id, is_default, active, status, last_error, last_used_at, created_at from connection_apps order by label",
     );
-    expect(donoRows).toHaveLength(2);
+    expect(ownerRows).toHaveLength(2);
 
-    // Gestor, visualizador, estranho e anon não leem nada
-    expect(await como("authenticated", GESTOR, "select id from connection_apps")).toEqual([]);
-    expect(await como("authenticated", VIS, "select id from connection_apps")).toEqual([]);
-    expect(await como("authenticated", ESTRANHO, "select id from connection_apps")).toEqual([]);
-    await expect(como("anon", null, "select id from connection_apps")).rejects.toThrow(/permission denied/);
+    // Manager, viewer, stranger and anon read nothing
+    expect(await asUser("authenticated", MANAGER, "select id from connection_apps")).toEqual([]);
+    expect(await asUser("authenticated", VIEWER, "select id from connection_apps")).toEqual([]);
+    expect(await asUser("authenticated", STRANGER, "select id from connection_apps")).toEqual([]);
+    await expect(asUser("anon", null, "select id from connection_apps")).rejects.toThrow(/permission denied/);
 
-    // Colunas secretas não são selecionáveis nem pelo dono via authenticated
-    await expect(como("authenticated", DONO, "select token_enc from connection_apps")).rejects.toThrow(/permission denied/);
-    await expect(como("authenticated", DONO, "select app_secret_enc from connection_apps")).rejects.toThrow(/permission denied/);
-    await expect(como("authenticated", DONO, "select * from connection_apps")).rejects.toThrow(/permission denied/);
+    // Secret columns cannot be selected even by the owner via authenticated
+    await expect(asUser("authenticated", OWNER, "select token_enc from connection_apps")).rejects.toThrow(/permission denied/);
+    await expect(asUser("authenticated", OWNER, "select app_secret_enc from connection_apps")).rejects.toThrow(/permission denied/);
+    await expect(asUser("authenticated", OWNER, "select * from connection_apps")).rejects.toThrow(/permission denied/);
 
-    // Escrita direta por authenticated é bloqueada
+    // Direct writes by authenticated are blocked
     await expect(
-      como("authenticated", DONO, "insert into connection_apps(connection_id,label,token_enc) values ($1,'X','t')", [CONN_APP]),
+      asUser("authenticated", OWNER, "insert into connection_apps(connection_id,label,token_enc) values ($1,'X','t')", [CONN_APP]),
     ).rejects.toThrow(/permission denied/);
     await expect(
-      como("authenticated", DONO, "update connection_apps set label = 'Hack' where connection_id = $1", [CONN_APP]),
+      asUser("authenticated", OWNER, "update connection_apps set label = 'Hack' where connection_id = $1", [CONN_APP]),
     ).rejects.toThrow(/permission denied/);
     await expect(
-      como("authenticated", DONO, "delete from connection_apps where connection_id = $1", [CONN_APP]),
+      asUser("authenticated", OWNER, "delete from connection_apps where connection_id = $1", [CONN_APP]),
     ).rejects.toThrow(/permission denied/);
   });
 
-  it("valida constraints (um padrão por conexão, label, status) e on delete cascade", async () => {
-    // Segundo app não-padrão é aceito
+  it("validates constraints (one default per connection, label, status) and on delete cascade", async () => {
+    // A second non-default app is accepted
     const [{ id: app2 }] = await db
       .query<{ id: string }>(
         `insert into connection_apps(connection_id,label,app_id,app_secret_enc,token_enc,is_default)
@@ -135,7 +135,7 @@ describe("0025 connection_apps (backfill, RLS e constraints)", () => {
       .then((r) => r.rows);
     expect(app2).toBeTruthy();
 
-    // Segundo is_default = true na mesma conexão é recusado
+    // A second is_default = true on the same connection is rejected
     await expect(
       db.query(
         `insert into connection_apps(connection_id,label,app_id,token_enc,is_default)
@@ -144,7 +144,7 @@ describe("0025 connection_apps (backfill, RLS e constraints)", () => {
       ),
     ).rejects.toThrow();
 
-    // Status inválido e label vazio são recusados
+    // Invalid status and empty label are rejected
     await expect(
       db.query(
         `insert into connection_apps(connection_id,label,token_enc,status) values ($1,'Ok','t','unknown')`,
@@ -158,7 +158,7 @@ describe("0025 connection_apps (backfill, RLS e constraints)", () => {
       ),
     ).rejects.toThrow();
 
-    // Cascade ao apagar conexão
+    // Cascade when deleting the connection
     await db.query("delete from connections where id = $1", [CONN_PROF]);
     const rest = await db
       .query<{ id: string }>("select id from connection_apps where connection_id = $1", [CONN_PROF])

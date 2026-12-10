@@ -1,17 +1,17 @@
 import type { NextRequest } from "next/server";
 import { requireMember } from "@/lib/auth/require-member";
 import { toCsv } from "@/lib/csv";
-import { deQuery, disposicao, linhasCsv, parametrosSchema, primeiroErro } from "@/lib/relatorios";
-import { coletar } from "../../coletar";
+import { fromQuery, contentDisposition, csvRows, paramsSchema, firstError } from "@/lib/reports";
+import { collectReport } from "../../collect";
 
-// CSV da prévia ao vivo: busca de novo na Meta com os mesmos parâmetros
+// CSV of the live preview: fetches from Meta again with the same parameters
 export async function GET(req: NextRequest) {
   const me = await requireMember();
-  const r = parametrosSchema(new Date()).safeParse(deQuery(Object.fromEntries(req.nextUrl.searchParams)));
-  if (!r.success) return new Response(primeiroErro(r.error), { status: 400 });
-  const dados = await coletar(r.data, me);
-  if (typeof dados === "string") return new Response(dados, { status: 400 });
-  return new Response(toCsv(linhasCsv(dados, r.data.metricas)), {
-    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": disposicao(r.data.nome), "Cache-Control": "no-store" },
+  const r = paramsSchema(new Date()).safeParse(fromQuery(Object.fromEntries(req.nextUrl.searchParams)));
+  if (!r.success) return new Response(firstError(r.error), { status: 400 });
+  const result = await collectReport(r.data, me);
+  if (typeof result === "string") return new Response(result, { status: 400 });
+  return new Response(toCsv(csvRows(result, r.data.metricas)), {
+    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": contentDisposition(r.data.nome), "Cache-Control": "no-store" },
   });
 }

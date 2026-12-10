@@ -2,11 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { confirmTarget, parseConfirm } from "@/lib/auth/confirm";
 import { createClient } from "@/lib/supabase/server";
 
-// Os templates de e-mail do Supabase (Authentication > Email Templates) precisam apontar para cá:
-//   convite:    {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite
-//   redefinir:  {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery
-//   trocar e-mail: {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change
-// (o link padrão usa o fluxo implícito, com tokens no hash da URL, que o servidor não enxerga).
+// Supabase email templates (Authentication > Email Templates) must point here:
+//   invite:       {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite
+//   reset:        {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery
+//   change email: {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change
+// (the default link uses the implicit flow, with tokens in the URL hash, which the server can't see).
 export async function GET(request: NextRequest) {
   const parsed = parseConfirm(request.nextUrl.searchParams);
   let ok = false;

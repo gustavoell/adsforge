@@ -2,7 +2,7 @@ import { z } from "zod";
 import { httpUrl } from "@/lib/presets";
 
 /**
- * Locales oficiais suportados pela Meta para anúncios dinâmicos multilíngues
+ * Official locales supported by Meta for multilingual dynamic ads
  * (`asset_feed_spec.asset_customization_rules[].customization_spec.locales`).
  */
 export const META_LOCALES = [
@@ -118,9 +118,9 @@ export type MultilingualAssetFeedSpec = {
 const labelName = (locale: string, slot: "body" | "title" | "desc" | "url") => `lang_${locale}_${slot}`;
 
 /**
- * Monta o `asset_feed_spec` multilíngue oficial da Meta Graph API (v27.0)
- * com `ad_formats`, `optimization_type: "LANGUAGE"` e `asset_customization_rules`
- * mapeando cada `adlabel` para seu respectivo `customization_spec.locales`.
+ * Builds Meta Graph API's (v27.0) official multilingual `asset_feed_spec`
+ * with `ad_formats`, `optimization_type: "LANGUAGE"` and `asset_customization_rules`
+ * mapping each `adlabel` to its `customization_spec.locales`.
  */
 export function buildMultilingualAssetFeedSpec(input: MultilingualFeedInput): MultilingualAssetFeedSpec {
   const { media, defaultLocale, defaultTexts, translations } = input;

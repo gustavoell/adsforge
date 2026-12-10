@@ -2,14 +2,14 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "fs";
 import { beforeAll, describe, expect, it } from "vitest";
 
-const DONO = "00000000-0000-0000-0000-000000000001";
-const GESTOR = "00000000-0000-0000-0000-000000000002";
-const OUTRO = "00000000-0000-0000-0000-000000000003";
-const VIS = "00000000-0000-0000-0000-000000000004";
-const LOTE = "30000000-0000-0000-0000-000000000001";
+const OWNER = "00000000-0000-0000-0000-000000000001";
+const MANAGER = "00000000-0000-0000-0000-000000000002";
+const OTHER = "00000000-0000-0000-0000-000000000003";
+const VIEWER = "00000000-0000-0000-0000-000000000004";
+const JOB = "30000000-0000-0000-0000-000000000001";
 let db: PGlite;
 
-// executa como `authenticated` (ou anon) com o usuário dado; sempre volta ao superuser
+// runs as `authenticated` (or anon) with the given user; always returns to superuser
 async function as<T>(uid: string, sql: string, role = "authenticated"): Promise<T[]> {
   await db.exec(`set role ${role}; select set_config('request.jwt.claim.sub','${uid}',false)`);
   try {
@@ -18,7 +18,7 @@ async function as<T>(uid: string, sql: string, role = "authenticated"): Promise<
     await db.exec("reset role");
   }
 }
-const nota = async () => (await db.query<{ internal_note: string | null }>(`select internal_note from bulk_jobs where id = '${LOTE}'`)).rows[0].internal_note;
+const note = async () => (await db.query<{ internal_note: string | null }>(`select internal_note from bulk_jobs where id = '${JOB}'`)).rows[0].internal_note;
 
 beforeAll(async () => {
   db = new PGlite();
@@ -36,50 +36,50 @@ beforeAll(async () => {
     await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   }
   await db.exec(`
-    insert into auth.users values ('${DONO}','d@x'),('${GESTOR}','g@x'),('${OUTRO}','o@x'),('${VIS}','v@x');
-    insert into members values ('${DONO}','Dono','dono'),('${GESTOR}','Gestor','gestor'),('${OUTRO}','Outro','gestor'),('${VIS}','Vis','visualizador');
-    insert into bulk_jobs(id,name,status,created_by) values ('${LOTE}','lote','done','${GESTOR}');
+    insert into auth.users values ('${OWNER}','d@x'),('${MANAGER}','g@x'),('${OTHER}','o@x'),('${VIEWER}','v@x');
+    insert into members values ('${OWNER}','Dono','dono'),('${MANAGER}','Gestor','gestor'),('${OTHER}','Outro','gestor'),('${VIEWER}','Vis','visualizador');
+    insert into bulk_jobs(id,name,status,created_by) values ('${JOB}','lote','done','${MANAGER}');
   `);
 });
 
-describe("0015 nota interna do lote", () => {
-  it("lote antigo fica sem nota", async () => {
-    expect(await nota()).toBeNull();
+describe("0015 job internal note", () => {
+  it("existing job has no note", async () => {
+    expect(await note()).toBeNull();
   });
 
-  it("criador grava e lê a nota pela API (RLS)", async () => {
-    const r = await as<{ internal_note: string }>(GESTOR, `update bulk_jobs set internal_note = 'Teste A' where id = '${LOTE}' returning internal_note`);
+  it("creator writes and reads the note through the API (RLS)", async () => {
+    const r = await as<{ internal_note: string }>(MANAGER, `update bulk_jobs set internal_note = 'Teste A' where id = '${JOB}' returning internal_note`);
     expect(r).toEqual([{ internal_note: "Teste A" }]);
-    expect(await as(GESTOR, `select internal_note from bulk_jobs where id = '${LOTE}'`)).toEqual([{ internal_note: "Teste A" }]);
+    expect(await as(MANAGER, `select internal_note from bulk_jobs where id = '${JOB}'`)).toEqual([{ internal_note: "Teste A" }]);
   });
 
-  it("dono grava e apaga (null) a nota de lote de outro", async () => {
-    expect(await as(DONO, `update bulk_jobs set internal_note = 'do dono' where id = '${LOTE}' returning id`)).toHaveLength(1);
-    expect(await nota()).toBe("do dono");
-    expect(await as(DONO, `update bulk_jobs set internal_note = null where id = '${LOTE}' returning id`)).toHaveLength(1);
-    expect(await nota()).toBeNull();
+  it("owner writes and clears (null) the note on someone else's job", async () => {
+    expect(await as(OWNER, `update bulk_jobs set internal_note = 'do dono' where id = '${JOB}' returning id`)).toHaveLength(1);
+    expect(await note()).toBe("do dono");
+    expect(await as(OWNER, `update bulk_jobs set internal_note = null where id = '${JOB}' returning id`)).toHaveLength(1);
+    expect(await note()).toBeNull();
   });
 
-  it("gestor que não criou o lote e visualizador não gravam", async () => {
-    expect(await as(OUTRO, `update bulk_jobs set internal_note = 'x' where id = '${LOTE}' returning id`)).toHaveLength(0);
-    expect(await as(VIS, `update bulk_jobs set internal_note = 'x' where id = '${LOTE}' returning id`)).toHaveLength(0);
-    expect(await nota()).toBeNull();
+  it("manager who did not create the job and viewer cannot write", async () => {
+    expect(await as(OTHER, `update bulk_jobs set internal_note = 'x' where id = '${JOB}' returning id`)).toHaveLength(0);
+    expect(await as(VIEWER, `update bulk_jobs set internal_note = 'x' where id = '${JOB}' returning id`)).toHaveLength(0);
+    expect(await note()).toBeNull();
   });
 
-  it("anon não lê nem grava", async () => {
+  it("anon can neither read nor write", async () => {
     await expect(as("", `select internal_note from bulk_jobs`, "anon")).rejects.toThrow(/permission denied/);
     await expect(as("", `update bulk_jobs set internal_note = 'x'`, "anon")).rejects.toThrow(/permission denied/);
   });
 
-  it("aceita 280 caracteres e recusa 281 e texto em branco", async () => {
-    await db.exec(`update bulk_jobs set internal_note = repeat('a', 280) where id = '${LOTE}'`);
-    expect((await nota())?.length).toBe(280);
-    await expect(db.exec(`update bulk_jobs set internal_note = repeat('a', 281) where id = '${LOTE}'`)).rejects.toThrow(/bulk_jobs_internal_note_check/);
-    await expect(db.exec(`update bulk_jobs set internal_note = '   ' where id = '${LOTE}'`)).rejects.toThrow(/bulk_jobs_internal_note_check/);
-    await expect(db.exec(`update bulk_jobs set internal_note = '' where id = '${LOTE}'`)).rejects.toThrow(/bulk_jobs_internal_note_check/);
+  it("accepts 280 characters and rejects 281 and blank text", async () => {
+    await db.exec(`update bulk_jobs set internal_note = repeat('a', 280) where id = '${JOB}'`);
+    expect((await note())?.length).toBe(280);
+    await expect(db.exec(`update bulk_jobs set internal_note = repeat('a', 281) where id = '${JOB}'`)).rejects.toThrow(/bulk_jobs_internal_note_check/);
+    await expect(db.exec(`update bulk_jobs set internal_note = '   ' where id = '${JOB}'`)).rejects.toThrow(/bulk_jobs_internal_note_check/);
+    await expect(db.exec(`update bulk_jobs set internal_note = '' where id = '${JOB}'`)).rejects.toThrow(/bulk_jobs_internal_note_check/);
   });
 
-  it("rodar a migração de novo não quebra", async () => {
+  it("running the migration again does not break", async () => {
     await expect(db.exec(readFileSync("supabase/migrations/0015_fila_nota_interna.sql", "utf8"))).resolves.toBeDefined();
   });
 });

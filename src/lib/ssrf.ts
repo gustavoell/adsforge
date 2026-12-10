@@ -11,7 +11,7 @@ function v4Public(b: number[]): boolean {
   return true;
 }
 
-// expande IPv6 em 8 grupos de 16 bits (aceita "::" e cauda dotted-quad)
+// expands IPv6 into 8 16-bit groups (accepts "::" and a dotted-quad tail)
 function v6Groups(ip: string): number[] | null {
   let s = ip.split("%")[0];
   const tail = s.match(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
@@ -29,7 +29,7 @@ function v6Groups(ip: string): number[] | null {
   return g.length === 8 && g.every((n) => n >= 0 && n <= 0xffff) ? g : null;
 }
 
-// true só para endereço IP público roteável (anti-SSRF); qualquer coisa duvidosa -> false
+// true only for a routable public IP address (anti-SSRF); anything doubtful -> false
 export function isPublicAddress(ip: string): boolean {
   const kind = isIP(ip);
   if (kind === 4) return v4Public(ip.split(".").map(Number));
@@ -38,10 +38,10 @@ export function isPublicAddress(ip: string): boolean {
   if (!g) return false;
   const v4 = [g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255];
   if (g.slice(0, 5).every((n) => n === 0) && g[5] === 0xffff) return v4Public(v4); // ::ffff:a.b.c.d
-  if (g.slice(0, 7).every((n) => n === 0)) return false; // :: e ::1
+  if (g.slice(0, 7).every((n) => n === 0)) return false; // :: and ::1
   if (g[0] === 0x64 && g[1] === 0xff9b) return false; // NAT64
   if ((g[0] & 0xfe00) === 0xfc00 || (g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xff00) === 0xff00) return false;
-  if (g[0] === 0x2001 && g[1] === 0x0db8) return false; // documentação
-  if (g[0] === 0) return false; // ::/16 reservado
+  if (g[0] === 0x2001 && g[1] === 0x0db8) return false; // documentation
+  if (g[0] === 0) return false; // ::/16 reserved
   return true;
 }

@@ -15,7 +15,7 @@ export function normalizeCountry(value?: string | null): string | null {
   return /^[A-Z]{2}$/.test(s) ? s : null;
 }
 
-// Aceita hostname ou IPv4/IPv6 (remove colchetes de IPv6 ao armazenar)
+// Accepts a hostname or IPv4/IPv6 (strips IPv6 brackets when storing)
 export function normalizeHost(raw: string): string | null {
   const s = raw.trim().replace(/^\[(.+)\]$/, "$1");
   if (!s || s.length > 255) return null;
@@ -60,7 +60,7 @@ function parsePort(raw: string): number | null {
 }
 
 /**
- * Interpreta formatos comuns entregues por provedores de proxy:
+ * Parses common formats delivered by proxy providers:
  * - http://user:pass@host:port, https://..., socks5://..., socks5h://..., socks4://..., socks4a://...
  * - user:pass@host:port
  * - host:port:user:pass
@@ -77,7 +77,7 @@ export function parseProxyString(raw: string): { ok: true; data: ParsedProxy } |
     if (!proto) return { ok: false, error: "Protocolo inválido. Use HTTP, HTTPS, SOCKS4 ou SOCKS5." };
     let u: URL;
     try {
-      // Substitui esquema socks* por http para aproveitar o parser WHATWG de URL
+      // Replaces the socks* scheme with http to reuse the WHATWG URL parser
       u = new URL(s.replace(/^([a-zA-Z0-9+.-]+):\/\//, "http://"));
     } catch {
       return { ok: false, error: "Formato de URL de proxy inválido." };
@@ -107,7 +107,7 @@ export function parseProxyString(raw: string): { ok: true; data: ParsedProxy } |
     return { ok: true, data: { host, port, ...(username ? { username } : {}), ...(password ? { password } : {}) } };
   }
 
-  // [ipv6]:porta ou [ipv6]:porta:usuario:senha
+  // [ipv6]:port or [ipv6]:port:user:password
   const v6 = s.match(/^\[([^\]]+)\]:(\d{1,5})(?::([^:]*):(.*))?$/);
   if (v6) {
     const host = normalizeHost(v6[1]);

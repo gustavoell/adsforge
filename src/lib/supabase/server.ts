@@ -11,7 +11,7 @@ export async function createClient() {
         try {
           list.forEach(({ name, value, options }) => store.set(name, value, options));
         } catch {
-          // chamado de Server Component: não pode setar cookie, o refresh fica a cargo do proxy
+          // called from a Server Component: it can't set cookies, the proxy takes care of the refresh
         }
       },
     },

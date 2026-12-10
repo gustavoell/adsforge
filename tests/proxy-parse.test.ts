@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { maskHost, normalizeCountry, parseProxyString, validateProxyInput } from "@/lib/proxy/parse";
 
 describe("parseProxyString", () => {
-  it("interpreta URLs HTTP, HTTPS, SOCKS4/4A e SOCKS5/5H com auth codificada", () => {
+  it("parses HTTP, HTTPS, SOCKS4/4A and SOCKS5/5H URLs with encoded auth", () => {
     expect(parseProxyString("http://alice:p%40ss@proxy.us.com:8080")).toEqual({
       ok: true,
       data: { protocol: "http", host: "proxy.us.com", port: 8080, username: "alice", password: "p@ss" },
@@ -21,7 +21,7 @@ describe("parseProxyString", () => {
     });
   });
 
-  it("interpreta host:porta, host:porta:user:pass, user:pass@host:porta e IPv6", () => {
+  it("parses host:port, host:port:user:pass, user:pass@host:port and IPv6", () => {
     expect(parseProxyString("198.51.100.10:3128")).toEqual({
       ok: true,
       data: { host: "198.51.100.10", port: 3128 },
@@ -40,7 +40,7 @@ describe("parseProxyString", () => {
     });
   });
 
-  it("rejeita entradas inválidas, protocolo desconhecido ou sem porta", () => {
+  it("rejects invalid input, an unknown protocol or a missing port", () => {
     expect(parseProxyString("")).toMatchObject({ ok: false });
     expect(parseProxyString("ftp://1.2.3.4:21")).toMatchObject({ ok: false });
     expect(parseProxyString("http://1.2.3.4")).toMatchObject({ ok: false });
@@ -49,8 +49,8 @@ describe("parseProxyString", () => {
   });
 });
 
-describe("validateProxyInput e helpers", () => {
-  it("normaliza país e host e rejeita senha em SOCKS4", () => {
+describe("validateProxyInput and helpers", () => {
+  it("normalizes country and host and rejects a password on SOCKS4", () => {
     expect(normalizeCountry("us")).toBe("US");
     expect(normalizeCountry("usa")).toBeNull();
     expect(

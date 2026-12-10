@@ -2,17 +2,17 @@ import { fromMinorUnits } from "@/lib/meta/money";
 
 export type NameVars = {
   conta: string;
-  data: Date; // data programada (schedule.start ou agora)
+  data: Date; // scheduled date (schedule.start or now)
   n: number;
   campanha_n: number;
   conjunto_n: number;
   anuncio_n: number;
   criativo: string;
-  criativos?: string; // nomes dos criativos entre colchetes ([N1][N2]); na campanha, o nome do 1º
+  criativos?: string; // creative names in brackets ([N1][N2]); on the campaign, the 1st one's name
   objetivo: string;
   pais: string;
-  timeZone?: string; // fuso da conta; padrão America/Sao_Paulo
-  // novos (opcionais: ausentes viram "")
+  timeZone?: string; // account time zone; default America/Sao_Paulo
+  // new ones (optional: missing ones become "")
   apelido?: string;
   conta_id?: string;
   orcamento?: string;
@@ -21,9 +21,9 @@ export type NameVars = {
   pixel?: string;
   lote?: string;
   paises?: string;
-  pagina?: string; // nome da página da conta
-  agora?: Date; // data atual para {hoje:...}; padrão = data
-  seqStart?: string; // início de {n}; a largura vem do texto ("01" -> 2 dígitos)
+  pagina?: string; // name of the account's page
+  agora?: Date; // current date for {hoje:...}; default = data
+  seqStart?: string; // start of {n}; the width comes from the text ("01" -> 2 digits)
   custom?: Record<string, string>; // {x:nome}
 };
 
@@ -37,16 +37,16 @@ const DATE_FORMATS: readonly string[] = [...DATE_FORMATS_BR, ...DATE_FORMATS_US]
 export const MAX_NAME_BYTES = 400;
 export const CUSTOM_NAME_RE = /^[a-z0-9_]{1,20}$/;
 
-// {nome}, {nome:arg}; arg sem chaves
+// {name}, {name:arg}; arg without braces
 const TOKEN = /\{(\w+)(?::([^{}]*))?\}/g;
 
-// h23: meia-noite sai "00" (com hour12:false alguns motores dão "24")
+// h23: midnight comes out as "00" (with hour12:false some engines give "24")
 export function dateParts(d: Date, timeZone: string) {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value]));
   return { AAAA: p.year, AA: p.year.slice(-2), MM: p.month, DD: p.day, HH: p.hour, mm: p.minute };
 }
-// {hoje:AAAA} … {hoje:mm}: uma parte só da data/hora atual (grupo DATA (ATUAL) da referência)
-const HOJE_PARTES: readonly string[] = ["AAAA", "AA", "MM", "DD", "HH", "mm"];
+// {hoje:AAAA} … {hoje:mm}: a single part of the current date/time (the reference's DATA (ATUAL) group)
+const TODAY_PARTS: readonly string[] = ["AAAA", "AA", "MM", "DD", "HH", "mm"];
 const fmtDate = (d: Date, tz: string, f: string) => { const p = dateParts(d, tz); return f.replace(/AAAA|AA|DD|MM/g, (k) => p[k as keyof typeof p]); };
 
 function resolve(k: string, arg: string | undefined, v: NameVars): string | null {
@@ -54,7 +54,7 @@ function resolve(k: string, arg: string | undefined, v: NameVars): string | null
   if (k === "data" || k === "hoje") {
     const d = k === "hoje" ? (v.agora ?? v.data) : v.data;
     if (arg === undefined) return k === "data" ? fmtDate(d, tz, "DD/MM") : null;
-    if (k === "hoje" && HOJE_PARTES.includes(arg)) return dateParts(d, tz)[arg as keyof ReturnType<typeof dateParts>];
+    if (k === "hoje" && TODAY_PARTS.includes(arg)) return dateParts(d, tz)[arg as keyof ReturnType<typeof dateParts>];
     return DATE_FORMATS.includes(arg) ? fmtDate(d, tz, arg) : null;
   }
   if (k === "x") return arg !== undefined && v.custom && Object.hasOwn(v.custom, arg) ? v.custom[arg] : null;
@@ -68,7 +68,7 @@ function resolve(k: string, arg: string | undefined, v: NameVars): string | null
   return String((v as Record<string, unknown>)[k] ?? "");
 }
 
-const enc = new TextEncoder(); // client-safe (sem Buffer)
+const enc = new TextEncoder(); // client-safe (no Buffer)
 const bytes = (s: string) => enc.encode(s).length;
 
 export function renderName(template: string, vars: NameVars): { name: string; truncated: boolean } {
@@ -76,7 +76,7 @@ export function renderName(template: string, vars: NameVars): { name: string; tr
   if (bytes(full) <= MAX_NAME_BYTES) return { name: full, truncated: false };
   let name = "";
   let used = 0;
-  // por grafema: não parte emoji ZWJ, bandeira, tom de pele nem acento combinado
+  // per grapheme: doesn't split ZWJ emoji, flags, skin tones or combining accents
   for (const { segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(full)) {
     const b = bytes(segment);
     if (used + b > MAX_NAME_BYTES) break;
@@ -86,7 +86,7 @@ export function renderName(template: string, vars: NameVars): { name: string; tr
   return { name, truncated: true };
 }
 
-// customNames: se informado, {x:nome} com nome fora da lista também conta como desconhecida
+// customNames: if given, {x:nome} with a name outside the list also counts as unknown
 export function unknownVars(template: string, customNames?: string[]): string[] {
   const out = new Set<string>();
   const probe = { custom: Object.fromEntries((customNames ?? []).map((n) => [n, ""])) } as NameVars;
@@ -98,7 +98,7 @@ export function unknownVars(template: string, customNames?: string[]): string[] 
   return [...out];
 }
 
-// valores da Meta vêm em unidades menores da moeda (centavos)
+// Meta values come in currency minor units (cents)
 export function formatMinor(amount: number | null, currency: string | null): string {
   if (amount == null) return "—";
   const cur = currency ?? "BRL";
@@ -110,8 +110,8 @@ export function formatMinor(amount: number | null, currency: string | null): str
   }
 }
 
-// lista do "{{" no Template: posição na caixa interna do Popup (p) a partir do cursor (r); embaixo se couber, senão do lado com mais espaço, com a altura limitada ao que sobra (6px do cursor + 6px da borda)
-export function posListaVars(p: { x: number; y: number; w: number; h: number }, r: { left: number; top: number; bottom: number }) {
-  const baixo = p.y + p.h - r.bottom, cima = r.top - p.y, emBaixo = baixo >= 326 || baixo >= cima;
-  return { left: Math.min(r.left - p.x, p.w - 270), alt: Math.min(320, (emBaixo ? baixo : cima) - 12), ...(emBaixo ? { top: r.bottom - p.y + 6 } : { bottom: p.y + p.h - r.top + 6 }) };
+// the "{{" list in the Template: position inside the Popup's inner box (p) from the cursor (r); below if it fits, otherwise on the side with more room, with the height limited to what's left (6px from the cursor + 6px from the edge)
+export function varListPosition(p: { x: number; y: number; w: number; h: number }, r: { left: number; top: number; bottom: number }) {
+  const below = p.y + p.h - r.bottom, above = r.top - p.y, fitsBelow = below >= 326 || below >= above;
+  return { left: Math.min(r.left - p.x, p.w - 270), alt: Math.min(320, (fitsBelow ? below : above) - 12), ...(fitsBelow ? { top: r.bottom - p.y + 6 } : { bottom: p.y + p.h - r.top + 6 }) };
 }

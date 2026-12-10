@@ -6,13 +6,13 @@ import { ensureDefaultConnectionApp, type ConnectionAppsDb } from "@/lib/meta/co
 import { formatProxyBadge } from "@/lib/proxy/resolve";
 import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { ConexoesView, type ConexaoAppRow, type ConexaoRow } from "./conexoes-view";
-import { erroDoCartao } from "./erro-cartao";
+import { ConnectionsView, type ConnectionAppRow, type ConnectionRow } from "./connections-view";
+import { cardError } from "./card-error";
 
 export const metadata: Metadata = { title: "Perfis Facebook" };
 
-// token vencido pela data (a página é por requisição: a hora é a da requisição)
-const vencido = (iso: string | null) => !!iso && Date.parse(iso) < Date.now();
+// token expired by date (the page is per request: the time is the request's)
+const expired = (iso: string | null) => !!iso && Date.parse(iso) < Date.now();
 
 const DEFAULT_SETTINGS: ProxySettingsRow = {
   id: 1,
@@ -33,16 +33,16 @@ type ConnProxyMeta = {
   block_ip_leak?: boolean | null;
 };
 
-export default async function ConexoesPage({ searchParams }: { searchParams: Promise<{ erro?: string; aba?: string }> }) {
-  await connection(); // dados por requisição
+export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<{ erro?: string; aba?: string }> }) {
+  await connection(); // per-request data
   const me = await requireMember();
-  const dono = me.role === "dono";
-  const { erro, aba } = await searchParams;
+  const owner = me.role === "dono";
+  const { erro: error, aba: tab } = await searchParams;
   const sb = await createClient();
   const sbAdmin = admin();
 
-  // colunas explícitas: token_enc, app_secret_enc e senhas de proxy nunca saem do servidor
-  const [{ data: conexoes }, { data: contas }, { data: paginas }, { data: membro }, proxyColsRes, proxiesRes, settingsRes, appsResInicial] = await Promise.all([
+  // explicit columns: token_enc, app_secret_enc and proxy passwords never leave the server
+  const [{ data: connections }, { data: accounts }, { data: pages }, { data: member }, proxyColsRes, proxiesRes, settingsRes, appsResInitial] = await Promise.all([
     sb.from("connections").select("id,kind,name,fb_name,fb_business_id,app_id,permissions,status,last_error,last_sync_at,token_expires_at,created_at").order("name"),
     sb.from("ad_accounts").select("connection_id,status"),
     sb.from("pages").select("connection_id"),
@@ -61,24 +61,24 @@ export default async function ConexoesPage({ searchParams }: { searchParams: Pro
       .order("created_at", { ascending: true }),
   ]);
 
-  // Se houver conexão criada após a migração sem linha em connection_apps, garante APP 1 automaticamente
-  let appsData = !appsResInicial.error && appsResInicial.data ? (appsResInicial.data as ConnectionApp[]) : [];
-  if (!appsResInicial.error && dono && conexoes?.length) {
-    const comApps = new Set(appsData.map((a) => a.connection_id));
-    const semApps = conexoes.filter((c) => !comApps.has(c.id)).map((c) => c.id);
-    if (semApps.length) {
-      const { data: faltantes } = await sbAdmin
+  // If a connection was created after the migration with no row in connection_apps, ensures APP 1 automatically
+  let appsData = !appsResInitial.error && appsResInitial.data ? (appsResInitial.data as ConnectionApp[]) : [];
+  if (!appsResInitial.error && owner && connections?.length) {
+    const withApps = new Set(appsData.map((a) => a.connection_id));
+    const withoutApps = connections.filter((c) => !withApps.has(c.id)).map((c) => c.id);
+    if (withoutApps.length) {
+      const { data: missing } = await sbAdmin
         .from("connections")
         .select("id,kind,name,token_enc,app_secret_enc,app_id,status,last_error")
-        .in("id", semApps);
-      for (const f of faltantes ?? []) {
+        .in("id", withoutApps);
+      for (const f of missing ?? []) {
         await ensureDefaultConnectionApp(sbAdmin as unknown as ConnectionAppsDb, f as never).catch(() => {});
       }
-      const { data: recarregado } = await sbAdmin
+      const { data: reloaded } = await sbAdmin
         .from("connection_apps")
         .select("id,connection_id,label,app_id,is_default,active,status,last_error,last_used_at,created_at")
         .order("created_at", { ascending: true });
-      if (recarregado) appsData = recarregado as ConnectionApp[];
+      if (reloaded) appsData = reloaded as ConnectionApp[];
     }
   }
 
@@ -102,13 +102,13 @@ export default async function ConexoesPage({ searchParams }: { searchParams: Pro
     (rows ?? []).forEach((r) => r.connection_id && m.set(r.connection_id, (m.get(r.connection_id) ?? 0) + 1));
     return m;
   };
-  const nContas = count((contas ?? []).filter((c) => c.status !== "sumiu"));
-  const nPaginas = count(paginas);
+  const nAccounts = count((accounts ?? []).filter((c) => c.status !== "sumiu"));
+  const nPages = count(pages);
 
-  const rows: ConexaoRow[] = (conexoes ?? []).map((c) => {
+  const rows: ConnectionRow[] = (connections ?? []).map((c) => {
     const pm = metaByConnId.get(c.id);
     const connApps = appsByConn.get(c.id) ?? [];
-    const mappedApps: ConexaoAppRow[] = dono
+    const mappedApps: ConnectionAppRow[] = owner
       ? connApps.map((a) => ({
           id: a.id,
           label: a.label,
@@ -116,7 +116,7 @@ export default async function ConexoesPage({ searchParams }: { searchParams: Pro
           isDefault: a.is_default,
           active: a.active,
           status: a.status,
-          lastError: erroDoCartao(a.last_error),
+          lastError: cardError(a.last_error),
           lastUsedAt: a.last_used_at,
           createdAt: a.created_at,
         }))
@@ -139,21 +139,21 @@ export default async function ConexoesPage({ searchParams }: { searchParams: Pro
       businessId: c.fb_business_id,
       appId: c.app_id,
       permissions: c.permissions ?? [],
-      // vencido pela data também é "Expirada" (o criador de campanha já barra pela data)
-      status: c.status === "ok" && vencido(c.token_expires_at) ? "expired" : c.status,
-      lastError: erroDoCartao(c.last_error),
+      // expired by date is also "Expirada" (the campaign creator already blocks by date)
+      status: c.status === "ok" && expired(c.token_expires_at) ? "expired" : c.status,
+      lastError: cardError(c.last_error),
       lastSyncAt: c.last_sync_at,
       createdAt: c.created_at ?? null,
-      accounts: nContas.get(c.id) ?? 0,
-      pages: nPaginas.get(c.id) ?? 0,
+      accounts: nAccounts.get(c.id) ?? 0,
+      pages: nPages.get(c.id) ?? 0,
       appsCount: connApps.length || (c.app_id ? 1 : 0),
       apps: mappedApps,
       proxyMode,
       proxyId: pm?.proxy_id ?? null,
       proxyLabel,
       blockIpLeak: pm?.block_ip_leak ?? true,
-      // host/porta do proxy personalizado só vão para o dono (e senhas nunca saem do servidor)
-      customProxy: dono && proxyMode === "custom"
+      // custom proxy host/port only go to the owner (and passwords never leave the server)
+      customProxy: owner && proxyMode === "custom"
         ? {
             protocol: pm?.custom_proxy_protocol ?? "socks5",
             host: pm?.custom_proxy_host ?? "",
@@ -166,14 +166,14 @@ export default async function ConexoesPage({ searchParams }: { searchParams: Pro
   });
 
   return (
-    <ConexoesView
+    <ConnectionsView
       rows={rows}
-      dono={dono}
-      erro={erro}
-      nome={(membro?.name as string | undefined) ?? ""}
-      proxies={dono ? allProxies : []}
+      isOwner={owner}
+      error={error}
+      name={(member?.name as string | undefined) ?? ""}
+      proxies={owner ? allProxies : []}
       proxySettings={proxySettings}
-      initialTab={dono && aba === "proxies" ? "proxies" : "perfis"}
+      initialTab={owner && tab === "proxies" ? "proxies" : "perfis"}
     />
   );
 }

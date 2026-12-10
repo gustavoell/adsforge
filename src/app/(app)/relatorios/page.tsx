@@ -1,34 +1,34 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { requireMember } from "@/lib/auth/require-member";
-import { diaSP } from "@/lib/dashboard";
-import { intervalo, rotuloPeriodo, statusEfetivo, type StatusId, type TipoId } from "@/lib/relatorios";
+import { spDay } from "@/lib/dashboard";
+import { periodRange, periodLabel, effectiveStatus, type ReportStatusId, type ReportTypeId } from "@/lib/reports";
 import { createClient } from "@/lib/supabase/server";
-import { contasVisiveis } from "./coletar";
-import { RelatoriosView } from "./relatorios-view";
+import { visibleAccounts } from "./collect";
+import { ReportsView } from "./reports-view";
 
 export const metadata: Metadata = { title: "Relatórios" };
-const LIMITE = 200; // shortcut: histórico sem paginação; acima disso, paginar como /historico
+const LIMIT = 200; // shortcut: history without pagination; beyond this, paginate like /historico
 
-export default async function RelatoriosPage() {
-  await connection(); // dados por requisição
+export default async function ReportsPage() {
+  await connection(); // per-request data
   const me = await requireMember();
-  const sb = await createClient(); // RLS: o membro vê os próprios relatórios; o dono vê todos
-  const [contas, { data, count }] = await Promise.all([
-    contasVisiveis(me),
-    sb.from("relatorios").select("id,nome,tipo,status,desde,ate,created_at", { count: "exact" }).order("created_at", { ascending: false }).limit(LIMITE),
+  const sb = await createClient(); // RLS: members see their own reports; the owner sees all
+  const [accounts, { data, count }] = await Promise.all([
+    visibleAccounts(me),
+    sb.from("relatorios").select("id,nome,tipo,status,desde,ate,created_at", { count: "exact" }).order("created_at", { ascending: false }).limit(LIMIT),
   ]);
-  // sem a tabela (migração ainda não aplicada) a consulta falha: histórico vazio e o Gerar abre a prévia ao vivo
-  const agora = new Date();
-  const historico = (data ?? []).map((r) => ({
-    id: r.id as string, nome: r.nome as string, tipo: r.tipo as TipoId,
-    status: statusEfetivo(r.status as StatusId, r.created_at as string, agora),
-    periodo: rotuloPeriodo(r.desde as string, r.ate as string), criado: diaSP(new Date(r.created_at as string)),
+  // without the table (migration not applied yet) the query fails: empty history and Gerar opens the live preview
+  const now = new Date();
+  const history = (data ?? []).map((r) => ({
+    id: r.id as string, name: r.nome as string, type: r.tipo as ReportTypeId,
+    status: effectiveStatus(r.status as ReportStatusId, r.created_at as string, now),
+    period: periodLabel(r.desde as string, r.ate as string), createdOn: spDay(new Date(r.created_at as string)),
   }));
   return (
-    <RelatoriosView
-      contas={contas} historico={historico} total={count ?? historico.length} hoje={diaSP(agora)}
-      periodos={{ mensal: intervalo("mensal", agora), semanal: intervalo("semanal", agora) }}
+    <ReportsView
+      accounts={accounts} history={history} total={count ?? history.length} today={spDay(now)}
+      periods={{ mensal: periodRange("mensal", now), semanal: periodRange("semanal", now) }}
     />
   );
 }

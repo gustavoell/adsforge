@@ -19,29 +19,29 @@ function fake(over: Partial<PublishStore> = {}) {
 }
 
 describe("runPublish", () => {
-  it("caminho feliz: trava, insere por nível, enfileira", async () => {
+  it("happy path: locks, inserts per level, enqueues", async () => {
     const { store, log } = fake();
     expect(await runPublish(store, "j", rows, 3)).toEqual({ ok: true });
     expect(log).toEqual(["lock", "insert:c1", "insert:s1", "insert:a1", "finish:3"]);
   });
-  it("trava perdida: nada é inserido nem apagado", async () => {
+  it("lock lost: nothing is inserted or deleted", async () => {
     const { store, log } = fake({ lock: async () => false });
     const r = await runPublish(store, "j", rows, 3);
     expect(r).toMatchObject({ ok: false, error: "Este lote já está sendo publicado." });
     expect(log).toEqual([]);
   });
-  it("falha na inserção: apaga só os ids próprios e volta a rascunho", async () => {
+  it("insert failure: deletes only its own ids and reverts to draft", async () => {
     const { store, log } = fake({ insert: async (r) => (r[0].id === "s1" ? "boom" : null) });
     const r = await runPublish(store, "j", rows, 3);
     expect(r.ok).toBe(false);
     expect(log).toEqual(["lock", "delete:c1,s1,a1", "revert"]);
   });
-  it("falha ao enfileirar: desfaz", async () => {
+  it("enqueue failure: rolls back", async () => {
     const { store, log } = fake({ finish: async () => false });
     expect((await runPublish(store, "j", rows, 3)).ok).toBe(false);
     expect(log.slice(-2)).toEqual(["delete:c1,s1,a1", "revert"]);
   });
-  it("apagar falhou: não volta a rascunho e avisa", async () => {
+  it("delete failed: does not revert to draft and warns", async () => {
     const { store, log } = fake({ insert: async (r) => (r[0].id === "s1" ? "boom" : null), deleteItems: async () => false });
     const r = await runPublish(store, "j", rows, 3);
     expect(r).toMatchObject({ ok: false, error: expect.stringContaining("Voltar a rascunho") });

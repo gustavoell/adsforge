@@ -51,7 +51,7 @@ Geist Sans (interface) + Geist Mono (IDs da Meta, códigos), via `next/font/goog
 
 | Faixa | Navegação | Conteúdo |
 |---|---|---|
-| < 768px (celular, base 390) | barra inferior: Início, Fila, Campanhas, Contas, Menu (gaveta) | padding 16, uma coluna, tabelas viram cartões (`DataTable` com `cartao`), campos de 44px e 16px |
+| < 768px (celular, base 390) | barra inferior: Início, Fila, Campanhas, Contas, Menu (gaveta) | padding 16, uma coluna, tabelas viram cartões (`DataTable` com `mobileCard`), campos de 44px e 16px |
 | 768–1279px (tablet, monitor em pé 1080) | trilho de ícones 72px | padding 24 (32 em telas altas) |
 | ≥ 1280px | barra lateral 256px (Ctrl/⌘+B recolhe para o trilho) | padding 24 → 32 (`2xl`) → 40 (`3xl`, ≥1920) |
 

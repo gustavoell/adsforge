@@ -1,20 +1,20 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { agregarNotas, type Nota } from "./avaliacoes";
-import { TutoriaisView } from "./tutoriais-view";
+import { aggregateRatings, type RatingStats } from "./ratings";
+import { TutorialsView } from "./tutorials-view";
 
 export const metadata: Metadata = { title: "Tutoriais" };
 
-// média de cada vídeo para os cartões; o RLS só deixa membros lerem (sem notas se falhar)
-async function lerNotas(): Promise<Record<string, Nota>> {
-  await connection(); // por requisição: sem isso o cacheComponents tenta pré-renderizar a leitura
+// each video's average for the cards; RLS only lets members read (no ratings if it fails)
+async function readRatings(): Promise<Record<string, RatingStats>> {
+  await connection(); // per request: without this cacheComponents tries to prerender the read
   const sb = await createClient();
   const { data } = await sb.from("tutorial_ratings").select("slug,stars");
-  return agregarNotas(data ?? []);
+  return aggregateRatings(data ?? []);
 }
 
-// a promessa vai sem await: a lista aparece na hora e só a nota de cada cartão espera o banco
-export default function TutoriaisPage() {
-  return <TutoriaisView notas={lerNotas().catch(() => ({}))} />;
+// the promise is passed without await: the list shows immediately and only each card's rating waits for the database
+export default function TutorialsPage() {
+  return <TutorialsView ratings={readRatings().catch(() => ({}))} />;
 }

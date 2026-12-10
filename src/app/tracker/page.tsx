@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { HelpBubble } from "@/components/help-bubble";
-import { INDISPONIVEL, SeloIndisponivel } from "@/components/indisponivel";
+import { UNAVAILABLE, UnavailableBadge } from "@/components/unavailable";
 import { Button } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: { absolute: "AdsForge" } };
 
-// tela de "beta fechado" do Tracker da referência: só o layout, sem rota de ajuda nem lógica
+// reference Tracker "beta fechado" screen: layout only, no help route or logic
 export default function TrackerPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -17,12 +17,12 @@ export default function TrackerPage() {
           <circle cx="40" cy="46" r="4" fill="currentColor" className="text-muted-foreground/50" />
         </svg>
         <div className="flex max-w-sm flex-col items-center gap-2">
-          <SeloIndisponivel />
+          <UnavailableBadge />
           <h3 className="text-base font-semibold tracking-tight">Tracker indisponível no AdsForge</h3>
           <p className="text-sm leading-relaxed text-muted-foreground">O rastreamento de vendas não faz parte desta ferramenta interna.</p>
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
-          <Button variant="outline" size="sm" disabled title={INDISPONIVEL} className="h-8 cursor-not-allowed px-3 text-sm disabled:pointer-events-auto">Ver como funciona</Button>
+          <Button variant="outline" size="sm" disabled title={UNAVAILABLE} className="h-8 cursor-not-allowed px-3 text-sm disabled:pointer-events-auto">Ver como funciona</Button>
         </div>
       </div>
       <HelpBubble name="" />

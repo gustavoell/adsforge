@@ -12,18 +12,18 @@ import { admin } from "@/lib/supabase/admin";
 
 export type ProxyActionResult = { ok: true } | { ok: false; error: string };
 const ok = (): ProxyActionResult => ({ ok: true });
-const falha = (error: string): ProxyActionResult => ({ ok: false, error });
+const fail = (error: string): ProxyActionResult => ({ ok: false, error });
 
-async function requireDono() {
+async function requireOwner() {
   const m = await requireMember();
   if (m.role !== "dono") throw new Error("Sem permissão");
   return m;
 }
 
-export async function salvarConfigProxy(input: { blockIpLeak: boolean; requireRemoteDns: boolean }): Promise<ProxyActionResult> {
-  const me = await requireDono();
+export async function saveProxyConfig(input: { blockIpLeak: boolean; requireRemoteDns: boolean }): Promise<ProxyActionResult> {
+  const me = await requireOwner();
   const parsed = z.object({ blockIpLeak: z.boolean(), requireRemoteDns: z.boolean() }).safeParse(input);
-  if (!parsed.success) return falha("Configuração inválida.");
+  if (!parsed.success) return fail("Configuração inválida.");
   const sb = admin();
   const { error } = await sb.from("proxy_settings").upsert({
     id: 1,
@@ -38,12 +38,12 @@ export async function salvarConfigProxy(input: { blockIpLeak: boolean; requireRe
     result: error ? "erro" : "ok",
     detail: parsed.data,
   });
-  if (error) return falha("Não foi possível salvar a proteção contra vazamento de IP.");
+  if (error) return fail("Não foi possível salvar a proteção contra vazamento de IP.");
   revalidatePath("/conexoes");
   return ok();
 }
 
-export async function criarProxy(input: {
+export async function createProxy(input: {
   name: string;
   protocol: string;
   host: string;
@@ -53,7 +53,7 @@ export async function criarProxy(input: {
   country?: string | null;
   active?: boolean;
 }): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
-  const me = await requireDono();
+  const me = await requireOwner();
   const name = input.name.trim();
   if (!name || name.length > 80) return { ok: false, error: "Informe um nome de até 80 caracteres." };
   const val = validateProxyInput(input);
@@ -89,7 +89,7 @@ export async function criarProxy(input: {
   return { ok: true, id: data.id as string };
 }
 
-export async function editarProxy(input: {
+export async function editProxy(input: {
   id: string;
   name: string;
   protocol: string;
@@ -102,20 +102,20 @@ export async function editarProxy(input: {
   country?: string | null;
   active?: boolean;
 }): Promise<ProxyActionResult> {
-  await requireDono();
-  if (!z.uuid().safeParse(input.id).success) return falha("Proxy inválido.");
+  await requireOwner();
+  if (!z.uuid().safeParse(input.id).success) return fail("Proxy inválido.");
   const name = input.name.trim();
-  if (!name || name.length > 80) return falha("Informe um nome de até 80 caracteres.");
+  if (!name || name.length > 80) return fail("Informe um nome de até 80 caracteres.");
   const val = validateProxyInput(input);
   if (!val.ok) return val;
 
   const sb = admin();
-  const { data: atual } = await sb
+  const { data: current } = await sb
     .from("proxies")
     .select("username_enc,password_enc")
     .eq("id", input.id)
     .maybeSingle();
-  if (!atual) return falha("Proxy não encontrado.");
+  if (!current) return fail("Proxy não encontrado.");
 
   const usernameEnc = input.clearAuth ? null : val.data.username ? encrypt(val.data.username) : null;
   const passwordEnc = input.clearAuth
@@ -123,7 +123,7 @@ export async function editarProxy(input: {
     : val.data.password
       ? encrypt(val.data.password)
       : input.keepPassword && val.data.protocol !== "socks4"
-        ? (atual.password_enc as string | null)
+        ? (current.password_enc as string | null)
         : null;
 
   const { error } = await sb
@@ -147,33 +147,33 @@ export async function editarProxy(input: {
     result: error ? "erro" : "ok",
     detail: { protocol: val.data.protocol, country: val.data.country },
   });
-  if (error) return falha("Não foi possível atualizar o proxy.");
+  if (error) return fail("Não foi possível atualizar o proxy.");
   revalidatePath("/conexoes");
   return ok();
 }
 
-export async function alternarProxy(input: { id: string; active: boolean }): Promise<ProxyActionResult> {
-  await requireDono();
-  if (!z.uuid().safeParse(input.id).success) return falha("Proxy inválido.");
+export async function toggleProxy(input: { id: string; active: boolean }): Promise<ProxyActionResult> {
+  await requireOwner();
+  if (!z.uuid().safeParse(input.id).success) return fail("Proxy inválido.");
   const { error } = await admin().from("proxies").update({ active: input.active }).eq("id", input.id);
   await logActivity({ action: "proxy.alternar", targetType: "proxy", targetId: input.id, result: error ? "erro" : "ok", detail: { active: input.active } });
-  if (error) return falha("Não foi possível alterar o status do proxy.");
+  if (error) return fail("Não foi possível alterar o status do proxy.");
   revalidatePath("/conexoes");
   return ok();
 }
 
-export async function excluirProxy(input: { id: string }): Promise<ProxyActionResult> {
-  await requireDono();
-  if (!z.uuid().safeParse(input.id).success) return falha("Proxy inválido.");
+export async function deleteProxy(input: { id: string }): Promise<ProxyActionResult> {
+  await requireOwner();
+  if (!z.uuid().safeParse(input.id).success) return fail("Proxy inválido.");
   const { error } = await admin().from("proxies").delete().eq("id", input.id);
   await logActivity({ action: "proxy.excluir", targetType: "proxy", targetId: input.id, result: error ? "erro" : "ok" });
-  if (error) return falha("Não foi possível excluir o proxy.");
+  if (error) return fail("Não foi possível excluir o proxy.");
   revalidatePath("/conexoes");
   return ok();
 }
 
-export async function testarProxySalvo(input: { id: string }): Promise<ProxyTestResult> {
-  await requireDono();
+export async function testSavedProxy(input: { id: string }): Promise<ProxyTestResult> {
+  await requireOwner();
   if (!z.uuid().safeParse(input.id).success) return { ok: false, error: "Proxy inválido." };
   const sb = admin();
   const { data: row } = await sb
@@ -217,7 +217,7 @@ export async function testarProxySalvo(input: { id: string }): Promise<ProxyTest
   return res;
 }
 
-export async function testarProxyAvulso(input: {
+export async function testAdHocProxy(input: {
   protocol: string;
   host: string;
   port: number | string;
@@ -226,7 +226,7 @@ export async function testarProxyAvulso(input: {
   connectionId?: string | null;
   keepPassword?: boolean;
 }): Promise<ProxyTestResult> {
-  await requireDono();
+  await requireOwner();
   const val = validateProxyInput(input);
   if (!val.ok) return val;
   const sb = admin();
@@ -259,22 +259,22 @@ export async function testarProxyAvulso(input: {
   );
 }
 
-export async function salvarProxyConexao(input: { connectionId: string; proxy: ProxySelectionInput }): Promise<ProxyActionResult> {
-  await requireDono();
-  if (!z.uuid().safeParse(input.connectionId).success) return falha("Perfil inválido.");
+export async function saveConnectionProxy(input: { connectionId: string; proxy: ProxySelectionInput }): Promise<ProxyActionResult> {
+  await requireOwner();
+  if (!z.uuid().safeParse(input.connectionId).success) return fail("Perfil inválido.");
   const sb = admin();
-  const { data: atual } = await sb
+  const { data: current } = await sb
     .from("connections")
     .select("id,custom_proxy_username_enc,custom_proxy_password_enc")
     .eq("id", input.connectionId)
     .maybeSingle();
-  if (!atual) return falha("Perfil não encontrado.");
+  if (!current) return fail("Perfil não encontrado.");
 
   const prep = await prepareConnectionProxyPatch(sb as unknown as ProxyDbLike, input.proxy, {
-    custom_proxy_username_enc: atual.custom_proxy_username_enc as string | null,
-    custom_proxy_password_enc: atual.custom_proxy_password_enc as string | null,
+    custom_proxy_username_enc: current.custom_proxy_username_enc as string | null,
+    custom_proxy_password_enc: current.custom_proxy_password_enc as string | null,
   });
-  if (!prep.ok) return falha(prep.error);
+  if (!prep.ok) return fail(prep.error);
 
   const { error } = await sb.from("connections").update(prep.patch).eq("id", input.connectionId);
   await logActivity({
@@ -284,7 +284,7 @@ export async function salvarProxyConexao(input: { connectionId: string; proxy: P
     result: error ? "erro" : "ok",
     detail: { mode: prep.patch.proxy_mode, blockIpLeak: prep.patch.block_ip_leak },
   });
-  if (error) return falha("Não foi possível salvar o proxy deste perfil.");
+  if (error) return fail("Não foi possível salvar o proxy deste perfil.");
   revalidatePath("/conexoes");
   return ok();
 }

@@ -2,20 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode, SVGProps } from "react";
 import { IconBolt, IconCalendar, IconChevronDown, IconCopy, IconCreditCard, IconExternalLink, IconPackage, IconPhoto, IconPlus, IconShoppingBag, IconSparkles } from "@/components/icons/tabler";
-import { IconActivity, IconArrowUpRight, IconBox, IconEyeOff, IconGauge } from "@/components/icons/tabler-configuracoes";
-import { SeloIndisponivel } from "@/components/indisponivel";
+import { IconActivity, IconArrowUpRight, IconBox, IconEyeOff, IconGauge } from "@/components/icons/tabler-settings";
+import { UnavailableBadge } from "@/components/unavailable";
 import { Button } from "@/components/ui/button";
 import { requireMember } from "@/lib/auth/require-member";
 import { createClient } from "@/lib/supabase/server";
-import { AvisoIndisponivel, ChaveDesligada, Desligado } from "../indisponiveis";
-import { historicoMensal, larguraBarra, MESES } from "./historico";
+import { UnavailableNotice, DisabledSwitch, DisabledBox } from "../unavailable";
+import { monthlyHistory, barWidth, MONTHS } from "./history";
 
 export const metadata: Metadata = { title: "Pagamento" };
 
-type Icone = (p: SVGProps<SVGSVGElement>) => ReactNode;
+type IconComponent = (p: SVGProps<SVGSVGElement>) => ReactNode;
 
-// recursos legítimos que existem: links de navegação de verdade
-const GRANDES: [string, string, Icone][] = [
+// legitimate features that exist: real navigation links
+const FEATURES: [string, string, IconComponent][] = [
   ["Publicação em Massa", "/criar-campanha", IconBox],
   ["Modo Catálogo", "/catalogo", IconShoppingBag],
   ["Contas de Anúncio", "/contas", IconGauge],
@@ -25,18 +25,18 @@ const GRANDES: [string, string, Icone][] = [
 ];
 
 
-// Financeiro da referência (/settings/billing): no AdsForge não há plano nem cobrança, então a tela é só visual,
-// menos o Histórico de Uso, que mostra os anúncios criados de verdade (bulk_items, pelo RLS do usuário)
-export default async function PagamentoPage() {
+// the reference's Financeiro (/settings/billing): AdsForge has no plan or billing, so the screen is visual only,
+// except the usage history, which shows the ads actually created (bulk_items, through the user's RLS)
+export default async function PaymentPage() {
   await requireMember();
   const sb = await createClient();
-  // 367 dias cobrem o 1º dia do mês mais antigo da janela; só o nível "ad" para não passar do limite de linhas
-  const { data: porDia } = await sb.rpc("created_per_day", { p_days: 367 }).eq("level", "ad");
-  const historico = historicoMensal((porDia ?? []) as { day: string; level: string; n: number }[]);
-  const maior = Math.max(...historico.map((m) => m.n), 1);
+  // 367 days cover the 1st day of the oldest month in the window; only the "ad" level to stay under the row limit
+  const { data: perDay } = await sb.rpc("created_per_day", { p_days: 367 }).eq("level", "ad");
+  const history = monthlyHistory((perDay ?? []) as { day: string; level: string; n: number }[]);
+  const max = Math.max(...history.map((m) => m.n), 1);
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 lg:px-8">
-      <AvisoIndisponivel motivo="O AdsForge é uma ferramenta interna: não tem plano, cobrança, créditos nem faturas." />
+      <UnavailableNotice reason="O AdsForge é uma ferramenta interna: não tem plano, cobrança, créditos nem faturas." />
 
       <div className="@container rounded-xl border border-border/50 bg-card p-6 text-card-foreground">
         <p className="text-xs font-medium tracking-wider text-muted-foreground uppercase">Plano</p>
@@ -53,20 +53,20 @@ export default async function PagamentoPage() {
           <span className="flex items-center gap-1.5"><IconCalendar className="size-3.5" />Membro desde —</span>
           <span className="flex items-center gap-1.5"><IconActivity className="size-3.5" />— ads criados no total</span>
         </div>
-        <Desligado className="mt-4">
+        <DisabledBox className="mt-4">
           <button type="button" disabled aria-disabled className="flex items-center gap-1 text-sm font-medium text-primary opacity-50">Ver mais detalhes <IconChevronDown className="size-4" /></button>
-        </Desligado>
+        </DisabledBox>
       </div>
 
       <section className="@container rounded-xl border border-border/50 bg-card p-5 sm:p-6">
         <h3 className="text-base font-semibold">Recursos do AdsForge</h3>
         <div className="mt-3.5 space-y-3">
           <ul className="grid grid-cols-1 gap-3 @xs:grid-cols-2 @3xl:grid-cols-3">
-            {GRANDES.map(([nome, href, Icon]) => (
-              <li key={nome} className="flex min-w-0">
+            {FEATURES.map(([label, href, Icon]) => (
+              <li key={label} className="flex min-w-0">
                 <Link href={href} className="group relative flex min-h-[124px] w-full min-w-0 flex-col items-start justify-between gap-3 rounded-xl border border-border/50 bg-muted/40 p-4 text-foreground outline-none transition-[border-color,box-shadow] hover:border-primary hover:shadow-md focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/30">
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary"><Icon className="size-5" /></span>
-                  <span className="min-w-0 break-words text-[15px] leading-tight font-semibold">{nome}</span>
+                  <span className="min-w-0 break-words text-[15px] leading-tight font-semibold">{label}</span>
                   <IconArrowUpRight className="pointer-events-none absolute top-2.5 right-2.5 size-3.5 text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
                 </Link>
               </li>
@@ -79,7 +79,7 @@ export default async function PagamentoPage() {
         <div className="flex items-center gap-2.5">
           <span className="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-gray-400 to-gray-500 text-white"><IconBolt className="size-4" /></span>
           <h3 className="text-base font-semibold">Créditos Extras</h3>
-          <SeloIndisponivel />
+          <UnavailableBadge />
         </div>
         <p className="mt-4 rounded-lg border border-blue-500/30 bg-blue-500/5 p-3 text-sm text-muted-foreground">Créditos e compras não existem no AdsForge.</p>
         <div className="mt-4 grid gap-3 opacity-40 @md:grid-cols-2 @xl:grid-cols-3">
@@ -95,28 +95,28 @@ export default async function PagamentoPage() {
         </div>
         <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5">
           <span className="flex items-center gap-2 text-sm"><IconSparkles className="size-4 text-muted-foreground" />Comprar automaticamente ao atingir o limite</span>
-          <ChaveDesligada label="Comprar automaticamente ao atingir o limite" />
+          <DisabledSwitch label="Comprar automaticamente ao atingir o limite" />
         </div>
       </section>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Vazio icon={IconCreditCard} titulo="Formas de Pagamento" vazio="Nenhuma forma de pagamento.">
+        <EmptyCard icon={IconCreditCard} title="Formas de Pagamento" emptyText="Nenhuma forma de pagamento.">
           <Button variant="outline" className="h-8 w-full" disabled aria-disabled>Gerenciar formas de pagamento <IconExternalLink className="size-3.5" /></Button>
-        </Vazio>
-        <Vazio icon={IconCalendar} titulo="Histórico de Faturas" vazio="Nenhuma fatura.">
+        </EmptyCard>
+        <EmptyCard icon={IconCalendar} title="Histórico de Faturas" emptyText="Nenhuma fatura.">
           <Button variant="ghost" className="h-8 w-full text-xs" disabled aria-disabled>Ver todas as faturas</Button>
-        </Vazio>
+        </EmptyCard>
       </div>
 
       <section className="flex flex-col rounded-xl border border-border/50 bg-card py-6 text-card-foreground">
         <div className="p-6">
           <h3 className="mb-4 flex items-center gap-2 text-base font-semibold"><IconCalendar className="size-5 text-muted-foreground" />Histórico de Uso</h3>
           <ul className="space-y-2">
-            {historico.map((m) => (
-              <li key={`${m.ano}-${m.mes}`} className="flex items-center gap-3">
-                <span className="w-16 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{MESES[m.mes - 1]} {m.ano}</span>
+            {history.map((m) => (
+              <li key={`${m.year}-${m.month}`} className="flex items-center gap-3">
+                <span className="w-16 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{MONTHS[m.month - 1]} {m.year}</span>
                 <div className="relative h-5 flex-1 overflow-hidden rounded bg-muted/50">
-                  <div className="h-full rounded bg-primary/70 transition-all" style={{ width: `${larguraBarra(m.n, maior)}%` }} />
+                  <div className="h-full rounded bg-primary/70 transition-all" style={{ width: `${barWidth(m.n, max)}%` }} />
                 </div>
                 <span className="w-10 text-right text-xs font-medium tabular-nums">{m.n.toLocaleString("pt-BR")}</span>
               </li>
@@ -133,12 +133,12 @@ export default async function PagamentoPage() {
   );
 }
 
-function Vazio({ icon: Icon, titulo, vazio, children }: { icon: Icone; titulo: string; vazio: string; children: ReactNode }) {
+function EmptyCard({ icon: Icon, title, emptyText, children }: { icon: IconComponent; title: string; emptyText: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-4 rounded-xl border bg-card p-6 text-card-foreground opacity-75">
-      <h3 className="flex items-center gap-2 font-semibold"><Icon className="size-5 text-muted-foreground" />{titulo}<SeloIndisponivel /></h3>
-      <p className="text-sm text-muted-foreground">{vazio}</p>
-      <Desligado className="w-full">{children}</Desligado>
+      <h3 className="flex items-center gap-2 font-semibold"><Icon className="size-5 text-muted-foreground" />{title}<UnavailableBadge /></h3>
+      <p className="text-sm text-muted-foreground">{emptyText}</p>
+      <DisabledBox className="w-full">{children}</DisabledBox>
     </section>
   );
 }

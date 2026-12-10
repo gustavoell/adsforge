@@ -25,40 +25,40 @@ const ctx = {
   creativeNames: { a: "va", b: "vb", c: "vc", d: "vd" },
   now: new Date("2026-11-22T12:00:00Z"),
 };
-type Conta = BulkConfig["accounts"][number];
-const ads = (conta: Partial<Conta>, o: Partial<BulkConfig> = {}) =>
-  expand({ ...base, ...o, accounts: [{ ...base.accounts[0], ...conta }] }, ctx).items.filter((i) => i.level === "ad");
-const perfis = (conta: Partial<Conta>, o?: Partial<BulkConfig>) => ads(conta, o).map((i) => i.payload.instagramId);
+type Account = BulkConfig["accounts"][number];
+const ads = (account: Partial<Account>, o: Partial<BulkConfig> = {}) =>
+  expand({ ...base, ...o, accounts: [{ ...base.accounts[0], ...account }] }, ctx).items.filter((i) => i.level === "ad");
+const profiles = (account: Partial<Account>, o?: Partial<BulkConfig>) => ads(account, o).map((i) => i.payload.instagramId);
 
-describe("expand: perfis do Instagram em rodízio por anúncio", () => {
-  it("2 perfis e 4 anúncios saem A, B, A, B", () => {
-    expect(perfis({ instagramIds: ["A", "B"] })).toEqual(["A", "B", "A", "B"]);
+describe("expand: Instagram profiles rotated per ad", () => {
+  it("2 profiles and 4 ads come out A, B, A, B", () => {
+    expect(profiles({ instagramIds: ["A", "B"] })).toEqual(["A", "B", "A", "B"]);
   });
 
-  it("o rodízio segue o índice do anúncio na conta, atravessando conjuntos como o pool de páginas", () => {
-    expect(perfis({ instagramIds: ["A", "B", "C"] }, { creatives: ["a", "b"], adSetsPerCampaign: 2 })).toEqual(["A", "B", "C", "A"]);
+  it("the rotation follows the ad index in the account, across ad sets like the page pool", () => {
+    expect(profiles({ instagramIds: ["A", "B", "C"] }, { creatives: ["a", "b"], adSetsPerCampaign: 2 })).toEqual(["A", "B", "C", "A"]);
   });
 
-  it("config antiga só com instagramId gera o mesmo payload de antes: o mesmo perfil em todos e nada mais muda", () => {
-    const antigos = ads({ instagramId: "IG1" });
-    expect(antigos.map((i) => i.payload.instagramId)).toEqual(["IG1", "IG1", "IG1", "IG1"]);
-    expect(antigos.every((i) => !("instagramIds" in i.payload))).toBe(true);
-    const semPerfil = ads({});
-    const semInstagram = antigos.map((i) => {
+  it("old config with only instagramId produces the same payload as before: the same profile on all and nothing else changes", () => {
+    const legacy = ads({ instagramId: "IG1" });
+    expect(legacy.map((i) => i.payload.instagramId)).toEqual(["IG1", "IG1", "IG1", "IG1"]);
+    expect(legacy.every((i) => !("instagramIds" in i.payload))).toBe(true);
+    const noProfile = ads({});
+    const withoutInstagram = legacy.map((i) => {
       const payload = { ...i.payload };
       delete payload.instagramId;
       return { ...i, payload };
     });
-    expect(semInstagram).toEqual(semPerfil);
-    expect(ads({ instagramIds: ["IG1"] })).toEqual(antigos);
+    expect(withoutInstagram).toEqual(noProfile);
+    expect(ads({ instagramIds: ["IG1"] })).toEqual(legacy);
   });
 
-  it("sem perfil (ou lista vazia) o anúncio vai sem instagramId e a Meta usa o Instagram da página", () => {
+  it("without a profile (or with an empty list) the ad goes without instagramId and Meta uses the page Instagram", () => {
     expect(ads({}).every((i) => !("instagramId" in i.payload))).toBe(true);
     expect(ads({ instagramIds: [] }).every((i) => !("instagramId" in i.payload))).toBe(true);
   });
 
-  it("instagramIds tem prioridade sobre o instagramId antigo quando os dois existem", () => {
-    expect(perfis({ instagramId: "IG1", instagramIds: ["A", "B"] })).toEqual(["A", "B", "A", "B"]);
+  it("instagramIds takes precedence over the old instagramId when both exist", () => {
+    expect(profiles({ instagramId: "IG1", instagramIds: ["A", "B"] })).toEqual(["A", "B", "A", "B"]);
   });
 });

@@ -4,19 +4,19 @@ import type { ProxyConfig } from "@/lib/proxy/types";
 import { admin } from "@/lib/supabase/admin";
 import type { Connection } from "@/lib/db-types";
 
-// Acesso a dados da sincronização/conexões (service role). Interface existe para os testes injetarem um falso.
+// Data access for sync/connections (service role). The interface exists so tests can inject a fake.
 export type AccountRow = {
   fb_account_id: string;
   name: string;
   currency: string | null;
   timezone: string | null;
   status: string | null;
-  amount_spent: number | null; // unidades menores da moeda
-  balance: number | null; // unidades menores da moeda
+  amount_spent: number | null; // currency minor units
+  balance: number | null; // currency minor units
   payment_state: string | null;
   last_sync_at: string;
-  // vão sempre no upsert: coluna ausente numa linha do lote vira null do mesmo jeito
-  spend_today: number | null; // unidades menores; null = leitura falhou
+  // always sent in the upsert: a column missing in one row of the batch becomes null anyway
+  spend_today: number | null; // minor units; null = read failed
   spend_yesterday: number | null;
   spend_read_at: string | null;
   fb_business_id: string | null;
@@ -74,20 +74,20 @@ export interface Store {
   markMissing(connId: string, keepFbIds: string[]): Promise<void>;
   savePages(connId: string, rows: PageRow[]): Promise<void>;
   savePixels(rows: { fb_account_id: string; fb_pixel_id: string; name: string }[]): Promise<void>;
-  // depois de uma leitura completa: apaga páginas, BMs e pixels (das contas lidas) que não voltaram
+  // after a full read: deletes pages, BMs and pixels (of the accounts read) that didn't come back
   prune(connId: string, keep: { pages: string[]; businesses: string[]; accounts: string[]; pixels: string[] }): Promise<void>;
-  // nome da conta do Facebook (à parte do apelido); opcional nos testes
+  // Facebook account name (separate from the nickname); optional in tests
   setFbName?(id: string, name: string): Promise<void>;
 }
 
 const COLS = "id,kind,name,fb_user_id,fb_business_id,token_expires_at,status,last_error,last_sync_at,created_by,app_id,permissions";
-// filtros in(...) vão na URL: fatia para não passar de ~8 KB com centenas de contas
+// in(...) filters go in the URL: chunk so it doesn't exceed ~8 KB with hundreds of accounts
 const CHUNK = 150;
-const fatias = <T>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / CHUNK) }, (_, i) => xs.slice(i * CHUNK, (i + 1) * CHUNK));
-// shortcut: sem a migração 0020 a coluna pages.category não existe; o upsert falha (42703/PGRST204), repete sem ela
-// e a flag evita a tentativa nas próximas sincronizações até o processo reiniciar. Juntar depois de aplicar a 0020.
-let semCategoria = false;
-const colunaAusente = (e: { code?: string } | null) => e?.code === "42703" || e?.code === "PGRST204";
+const chunks = <T>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / CHUNK) }, (_, i) => xs.slice(i * CHUNK, (i + 1) * CHUNK));
+// shortcut: without migration 0020 the pages.category column doesn't exist; the upsert fails (42703/PGRST204), retries without it
+// and the flag skips the attempt on later syncs until the process restarts. Merge after applying 0020.
+let skipCategory = false;
+const isMissingColumn = (e: { code?: string } | null) => e?.code === "42703" || e?.code === "PGRST204";
 const ok = <T>(r: { data: T; error: { message: string } | null }): T => {
   if (r.error) throw new Error(r.error.message);
   return r.data;
@@ -115,53 +115,53 @@ export function supabaseStore(): Store {
       ok(await sb.from("connections").update(patch).eq("id", id));
     },
     async setFbName(id, name) {
-      // só complemento: a conexão já foi salva, então uma falha aqui não derruba o cadastro
+      // just a complement: the connection was already saved, so a failure here doesn't break the registration
       await sb.from("connections").update({ fb_name: name }).eq("id", id);
     },
     async saveBusinesses(connId, rows) {
       if (rows.length) ok(await sb.from("businesses").upsert(rows.map((r) => ({ ...r, connection_id: connId })), { onConflict: "connection_id,fb_business_id" }));
     },
     async saveAccounts(connId, rows) {
-      // upsert por fb_account_id: conta reencontrada por outra conexão é religada a esta
+      // upsert by fb_account_id: an account found again through another connection is relinked to this one
       if (rows.length) ok(await sb.from("ad_accounts").upsert(rows.map((r) => ({ ...r, connection_id: connId })), { onConflict: "fb_account_id" }));
     },
     async markMissing(connId, keep) {
       const k = new Set(keep);
-      const atuais = ok(await sb.from("ad_accounts").select("id,fb_account_id").eq("connection_id", connId)) ?? [];
-      const sumiram = atuais.filter((a) => !k.has(a.fb_account_id as string)).map((a) => a.id as string);
-      for (const f of fatias(sumiram)) ok(await sb.from("ad_accounts").update({ status: "sumiu" }).in("id", f));
+      const current = ok(await sb.from("ad_accounts").select("id,fb_account_id").eq("connection_id", connId)) ?? [];
+      const missing = current.filter((a) => !k.has(a.fb_account_id as string)).map((a) => a.id as string);
+      for (const f of chunks(missing)) ok(await sb.from("ad_accounts").update({ status: "sumiu" }).in("id", f));
     },
     async savePages(connId, rows) {
       if (!rows.length) return;
-      const gravar = (comCategoria: boolean) => sb.from("pages").upsert(
-        rows.map((r) => ({ ...(comCategoria ? r : Object.fromEntries(Object.entries(r).filter(([k]) => k !== "category"))), connection_id: connId })),
+      const write = (withCategory: boolean) => sb.from("pages").upsert(
+        rows.map((r) => ({ ...(withCategory ? r : Object.fromEntries(Object.entries(r).filter(([k]) => k !== "category"))), connection_id: connId })),
         { onConflict: "connection_id,fb_page_id" },
       );
-      let r = await gravar(!semCategoria);
-      if (!semCategoria && colunaAusente(r.error)) { semCategoria = true; r = await gravar(false); }
+      let r = await write(!skipCategory);
+      if (!skipCategory && isMissingColumn(r.error)) { skipCategory = true; r = await write(false); }
       ok(r);
     },
     async savePixels(rows) {
       if (!rows.length) return;
-      const ids = (await Promise.all(fatias([...new Set(rows.map((r) => r.fb_account_id))]).map(async (f) => ok(await sb.from("ad_accounts").select("id,fb_account_id").in("fb_account_id", f)) ?? []))).flat();
+      const ids = (await Promise.all(chunks([...new Set(rows.map((r) => r.fb_account_id))]).map(async (f) => ok(await sb.from("ad_accounts").select("id,fb_account_id").in("fb_account_id", f)) ?? []))).flat();
       const byFb = new Map(ids.map((a) => [a.fb_account_id as string, a.id as string]));
       const out = rows.flatMap((r) => (byFb.has(r.fb_account_id) ? [{ ad_account_id: byFb.get(r.fb_account_id)!, fb_pixel_id: r.fb_pixel_id, name: r.name }] : []));
       if (out.length) ok(await sb.from("pixels").upsert(out, { onConflict: "ad_account_id,fb_pixel_id" }));
     },
     async prune(connId, keep) {
-      const fora = <R extends Record<string, unknown>>(rows: R[] | null, campo: keyof R, manter: string[]) => {
-        const k = new Set(manter);
-        return (rows ?? []).filter((r) => !k.has(r[campo] as string)).map((r) => r.id as string);
+      const notKept = <R extends Record<string, unknown>>(rows: R[] | null, field: keyof R, keepIds: string[]) => {
+        const k = new Set(keepIds);
+        return (rows ?? []).filter((r) => !k.has(r[field] as string)).map((r) => r.id as string);
       };
-      const pags = fora(ok(await sb.from("pages").select("id,fb_page_id").eq("connection_id", connId)), "fb_page_id", keep.pages);
-      for (const f of fatias(pags)) ok(await sb.from("pages").delete().in("id", f));
-      const bms = fora(ok(await sb.from("businesses").select("id,fb_business_id").eq("connection_id", connId)), "fb_business_id", keep.businesses);
-      for (const f of fatias(bms)) ok(await sb.from("businesses").delete().in("id", f));
-      for (const contas of fatias(keep.accounts)) {
-        const ids = (ok(await sb.from("ad_accounts").select("id").eq("connection_id", connId).in("fb_account_id", contas)) ?? []).map((a) => a.id as string);
+      const pageIds = notKept(ok(await sb.from("pages").select("id,fb_page_id").eq("connection_id", connId)), "fb_page_id", keep.pages);
+      for (const f of chunks(pageIds)) ok(await sb.from("pages").delete().in("id", f));
+      const bms = notKept(ok(await sb.from("businesses").select("id,fb_business_id").eq("connection_id", connId)), "fb_business_id", keep.businesses);
+      for (const f of chunks(bms)) ok(await sb.from("businesses").delete().in("id", f));
+      for (const accountChunk of chunks(keep.accounts)) {
+        const ids = (ok(await sb.from("ad_accounts").select("id").eq("connection_id", connId).in("fb_account_id", accountChunk)) ?? []).map((a) => a.id as string);
         if (!ids.length) continue;
-        const pxs = fora(ok(await sb.from("pixels").select("id,fb_pixel_id").in("ad_account_id", ids)), "fb_pixel_id", keep.pixels);
-        for (const f of fatias(pxs)) ok(await sb.from("pixels").delete().in("id", f));
+        const pixelIds = notKept(ok(await sb.from("pixels").select("id,fb_pixel_id").in("ad_account_id", ids)), "fb_pixel_id", keep.pixels);
+        for (const f of chunks(pixelIds)) ok(await sb.from("pixels").delete().in("id", f));
       }
     },
   };

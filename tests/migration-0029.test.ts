@@ -13,7 +13,7 @@ const J3 = "29000000-0000-0000-0000-000000000023";
 const id = (n: number) => `29000000-0000-0000-0000-${String(100 + n).padStart(12, "0")}`;
 let db: PGlite;
 
-async function como<T>(role: string, sql: string, params: unknown[] = []) {
+async function asRole<T>(role: string, sql: string, params: unknown[] = []) {
   await db.exec(`set role ${role}`);
   try {
     return (await db.query<T>(sql, params)).rows;
@@ -33,7 +33,7 @@ beforeAll(async () => {
     grant usage on schema auth to authenticated, anon, service_role;
     grant usage on schema public to authenticated, anon, service_role;
     alter default privileges in schema public grant all on tables to authenticated, anon, service_role;
-    alter role service_role bypassrls; -- como no Supabase
+    alter role service_role bypassrls; -- as in Supabase
   `);
   for (const f of ["0001_init", "0005_worker", "0006_publishing", "0009_app_connections", "0011_fila_lixeira", "0012_erro_meta", "0023_proxies", "0025_connection_apps", "0029_indices_desempenho"]) {
     await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
@@ -53,11 +53,11 @@ beforeAll(async () => {
   `);
 });
 
-const versao = async (conta: string) =>
-  (await como<{ fb_account_id: string; connection_id: string | null; versao: string | null }>("service_role", "select * from worker_conta($1)", [conta]))[0];
+const workerAccount = async (accountId: string) =>
+  (await asRole<{ fb_account_id: string; connection_id: string | null; versao: string | null }>("service_role", "select * from worker_conta($1)", [accountId]))[0];
 
-describe("0029 índices de desempenho e funções do worker", () => {
-  it("cria os índices das consultas do worker e da Mídia", async () => {
+describe("0029 performance indexes and worker functions", () => {
+  it("creates the indexes for the worker and Media queries", async () => {
     const rows = (await db.query<{ indexname: string; indexdef: string }>("select indexname, indexdef from pg_indexes where indexname like any($1)", [["bulk_items_%_idx", "ad_accounts_%_idx"]])).rows;
     const def = Object.fromEntries(rows.map((r) => [r.indexname, r.indexdef]));
     expect(def.bulk_items_fb_id_idx).toMatch(/\(fb_id\) WHERE \(fb_id IS NOT NULL\)/);
@@ -68,57 +68,57 @@ describe("0029 índices de desempenho e funções do worker", () => {
     expect(def.ad_accounts_connection_id_idx).toMatch(/\(connection_id\)/);
   });
 
-  it("reaplicar a migração não falha", async () => {
+  it("reapplying the migration doesn't fail", async () => {
     await db.exec(readFileSync("supabase/migrations/0029_indices_desempenho.sql", "utf8"));
   });
 
-  it("só a service role chama a função", async () => {
+  it("only the service role calls the function", async () => {
     for (const role of ["authenticated", "anon"]) {
-      await expect(como(role, "select * from fail_pending_by_connection($1, 'x', 'conexao')", [CONN_1])).rejects.toThrow(/permission denied/);
-      await expect(como(role, "select * from worker_conta($1)", [ACC_1])).rejects.toThrow(/permission denied/);
+      await expect(asRole(role, "select * from fail_pending_by_connection($1, 'x', 'conexao')", [CONN_1])).rejects.toThrow(/permission denied/);
+      await expect(asRole(role, "select * from worker_conta($1)", [ACC_1])).rejects.toThrow(/permission denied/);
     }
   });
 
-  // a versão invalida o cache de conexão do worker: muda com o que altera a chamada à Meta, não com o uso dos apps
-  it("worker_conta: a versão é a mesma para as contas da conexão e muda com conexão, apps e proxy", async () => {
-    const a1 = await versao(ACC_1);
+  // the version invalidates the worker's connection cache: it changes with whatever alters the Meta call, not with app usage
+  it("worker_conta: the version is the same for the connection's accounts and changes with connection, apps and proxy", async () => {
+    const a1 = await workerAccount(ACC_1);
     expect(a1).toMatchObject({ fb_account_id: "act_1", connection_id: CONN_1, versao: expect.stringMatching(/^[0-9a-f]{32}$/) });
-    expect((await versao(ACC_2)).versao).toBe(a1.versao);
-    expect((await versao(ACC_3)).versao).not.toBe(a1.versao);
+    expect((await workerAccount(ACC_2)).versao).toBe(a1.versao);
+    expect((await workerAccount(ACC_3)).versao).not.toBe(a1.versao);
 
-    let atual = a1.versao;
-    const muda = async (sql: string) => {
+    let current = a1.versao;
+    const expectChange = async (sql: string) => {
       await db.exec(sql);
-      const v = (await versao(ACC_1)).versao;
-      expect(v, sql).not.toBe(atual);
-      atual = v;
+      const v = (await workerAccount(ACC_1)).versao;
+      expect(v, sql).not.toBe(current);
+      current = v;
     };
-    await muda(`update connections set token_enc = 'novo', status = 'ok' where id = '${CONN_1}'`);
-    await muda(`insert into connection_apps(id,connection_id,label,token_enc) values ('${id(50)}','${CONN_1}','APP 2','t2')`);
-    await muda(`update connection_apps set active = false where id = '${id(50)}'`);
-    await muda(`update connection_apps set status = 'expired' where id = '${id(50)}'`);
-    await muda("update proxy_settings set block_ip_leak = true where id = 1");
-    await muda(`insert into proxies(name,protocol,host,port) values ('p1','socks5','1.1.1.1',1080)`);
-    await muda(`update connections set proxy_mode = 'pool' where id = '${CONN_1}'`);
+    await expectChange(`update connections set token_enc = 'novo', status = 'ok' where id = '${CONN_1}'`);
+    await expectChange(`insert into connection_apps(id,connection_id,label,token_enc) values ('${id(50)}','${CONN_1}','APP 2','t2')`);
+    await expectChange(`update connection_apps set active = false where id = '${id(50)}'`);
+    await expectChange(`update connection_apps set status = 'expired' where id = '${id(50)}'`);
+    await expectChange("update proxy_settings set block_ip_leak = true where id = 1");
+    await expectChange(`insert into proxies(name,protocol,host,port) values ('p1','socks5','1.1.1.1',1080)`);
+    await expectChange(`update connections set proxy_mode = 'pool' where id = '${CONN_1}'`);
 
     await db.exec(`update connection_apps set last_used_at = now(), last_error = 'Limite' where id = '${id(50)}'`);
-    expect((await versao(ACC_1)).versao).toBe(atual);
+    expect((await workerAccount(ACC_1)).versao).toBe(current);
   });
 
-  it("worker_conta: conta sem conexão vem sem versão e conta inexistente não vem", async () => {
+  it("worker_conta: an account without a connection comes without a version and a missing account doesn't come", async () => {
     await db.exec(`update ad_accounts set connection_id = null where id = '${ACC_3}'`);
-    expect(await versao(ACC_3)).toEqual({ fb_account_id: "act_3", connection_id: null, versao: null });
-    expect(await versao(id(99))).toBeUndefined();
+    expect(await workerAccount(ACC_3)).toEqual({ fb_account_id: "act_3", connection_id: null, versao: null });
+    expect(await workerAccount(id(99))).toBeUndefined();
     await db.exec(`update ad_accounts set connection_id = '${CONN_2}' where id = '${ACC_3}'`);
   });
 
-  it("falha só os pendentes das contas da conexão, limpa o detalhe da Meta e devolve cada lote uma vez", async () => {
-    const lotes = await como<{ job_id: string }>("service_role", "select job_id from fail_pending_by_connection($1, 'Reconecte a conexão c1', 'conexao') order by job_id", [CONN_1]);
-    expect(lotes.map((r) => r.job_id)).toEqual([J1, J2]);
-    const itens = (await db.query<{ id: string; status: string; error: string | null; error_kind: string | null; error_code: number | null; error_raw: string | null }>(
+  it("fails only the pending items of the connection's accounts, clears the Meta detail and returns each job once", async () => {
+    const jobs = await asRole<{ job_id: string }>("service_role", "select job_id from fail_pending_by_connection($1, 'Reconecte a conexão c1', 'conexao') order by job_id", [CONN_1]);
+    expect(jobs.map((r) => r.job_id)).toEqual([J1, J2]);
+    const items = (await db.query<{ id: string; status: string; error: string | null; error_kind: string | null; error_code: number | null; error_raw: string | null }>(
       "select id, status, error, error_kind, error_code, error_raw from bulk_items order by id",
     )).rows;
-    expect(itens).toEqual([
+    expect(items).toEqual([
       { id: id(1), status: "failed", error: "Reconecte a conexão c1", error_kind: "conexao", error_code: null, error_raw: null },
       { id: id(2), status: "failed", error: "Reconecte a conexão c1", error_kind: "conexao", error_code: null, error_raw: null },
       { id: id(3), status: "failed", error: "Reconecte a conexão c1", error_kind: "conexao", error_code: null, error_raw: null },
@@ -126,6 +126,6 @@ describe("0029 índices de desempenho e funções do worker", () => {
       { id: id(5), status: "running", error: null, error_kind: null, error_code: null, error_raw: null },
       { id: id(6), status: "pending", error: null, error_kind: null, error_code: null, error_raw: null },
     ]);
-    expect(await como("service_role", "select * from fail_pending_by_connection($1, 'x', 'conexao')", [CONN_1])).toEqual([]);
+    expect(await asRole("service_role", "select * from fail_pending_by_connection($1, 'x', 'conexao')", [CONN_1])).toEqual([]);
   });
 });

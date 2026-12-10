@@ -4,13 +4,13 @@ import { formatMinor, renderName, unknownVars, type NameVars } from "@/lib/namin
 const vars: NameVars = { conta: "Loja 1", data: new Date(2026, 10, 22), n: 1, campanha_n: 3, conjunto_n: 2, anuncio_n: 4, criativo: "v1", objetivo: "vendas", pais: "BR" };
 
 describe("renderName", () => {
-  it("substitui variáveis", () => {
+  it("replaces variables", () => {
     expect(renderName("{conta} | {data} | C{campanha_n}", vars)).toEqual({ name: "Loja 1 | 22/11 | C3", truncated: false });
   });
-  it("mantém variável desconhecida", () => {
+  it("keeps an unknown variable", () => {
     expect(renderName("{xyz} {n}", vars).name).toBe("{xyz} 1");
   });
-  it("corta em 400 bytes sem partir caractere", () => {
+  it("truncates at 400 bytes without splitting a character", () => {
     const r = renderName("é😀".repeat(100) + "x".repeat(50), vars); // >450 bytes
     expect(Buffer.byteLength(r.name)).toBeLessThanOrEqual(400);
     expect(r.truncated).toBe(true);
@@ -19,13 +19,13 @@ describe("renderName", () => {
   });
 });
 
-describe("fuso e grafemas", () => {
+describe("time zone and graphemes", () => {
   const d = new Date("2026-11-23T01:30:00Z");
-  it("{data} respeita o fuso", () => {
+  it("{data} honors the time zone", () => {
     expect(renderName("{data}", { ...vars, data: d }).name).toBe("22/11");
     expect(renderName("{data}", { ...vars, data: d, timeZone: "UTC" }).name).toBe("23/11");
   });
-  it("não parte emoji ZWJ", () => {
+  it("does not split a ZWJ emoji", () => {
     const fam = "👨‍👩‍👧";
     for (let pad = 380; pad <= 400; pad++) {
       const r = renderName("x".repeat(pad) + fam.repeat(3), vars);
@@ -37,48 +37,48 @@ describe("fuso e grafemas", () => {
 });
 
 describe("unknownVars", () => {
-  it("lista só as desconhecidas", () => {
+  it("lists only the unknown ones", () => {
     expect(unknownVars("{xyz} {n}")).toEqual(["xyz"]);
   });
 });
 
 describe("formatMinor", () => {
-  it("divide por 100", () => {
+  it("divides by 100", () => {
     expect(formatMinor(12345, "BRL").replace(/\s/g, " ")).toBe("R$ 123,45");
   });
-  it("moeda sem decimais divide por 1", () => {
+  it("a currency without decimals divides by 1", () => {
     expect(formatMinor(1500, "JPY")).toContain("1.500");
   });
-  it("nulo vira traço", () => {
+  it("null becomes a dash", () => {
     expect(formatMinor(null, "BRL")).toBe("—");
   });
 });
 
-describe("variáveis novas", () => {
-  const d = new Date("2026-03-05T01:30:00Z"); // 04/03 em São Paulo, 05/03 em UTC
+describe("new variables", () => {
+  const d = new Date("2026-03-05T01:30:00Z"); // 04/03 in São Paulo, 05/03 in UTC
   const v: NameVars = { ...vars, data: d, agora: new Date("2026-12-25T12:00:00Z"), apelido: "Lj", conta_id: "123456", orcamento: "CBO", estrutura: "1-3-2", seq_global: 7, pixel: "px9", lote: "abcd1234", paises: "BR+US" };
   const r = (t: string, o: Partial<NameVars> = {}) => renderName(t, { ...v, ...o }).name;
-  it("tokens simples", () => {
+  it("simple tokens", () => {
     expect(r("{apelido}|{conta_id}|{orcamento}|{estrutura}|{seq_global}|{pixel}|{lote}|{paises}|{pais}")).toBe("Lj|123456|CBO|1-3-2|7|px9|abcd1234|BR+US|BR");
   });
-  it("ausentes viram vazio", () => {
+  it("missing ones become empty", () => {
     expect(renderName("[{apelido}{pixel}]", vars).name).toBe("[]");
   });
-  it("formatos de data no fuso", () => {
+  it("date formats in the time zone", () => {
     expect(r("{data:DD_MM_AA} {data:DD-MM-AA} {data:DD.MM.AA} {data:DD/MM/AA} {data:DDMMAA} {data:DD_MM_AAAA} {data:DD.MM} {data:DD/MM} {data:DD_MM} {data:DD-MM}"))
       .toBe("04_03_26 04-03-26 04.03.26 04/03/26 040326 04_03_2026 04.03 04/03 04_03 04-03");
     expect(r("{data:MM_DD_AA} {data:MM-DD-AA} {data:MM.DD.AA} {data:MM/DD/AA} {data:MMDDAA} {data:MM_DD_AAAA} {data:MM_DD} {data:MM-DD} {data:MM.DD} {data:MM/DD}"))
       .toBe("03_04_26 03-04-26 03.04.26 03/04/26 030426 03_04_2026 03_04 03-04 03.04 03/04");
     expect(r("{data} {data:DD/MM}", { timeZone: "UTC" })).toBe("05/03 05/03");
   });
-  it("ano, ano2, mes, dia", () => {
+  it("ano, ano2, mes, dia (year, 2-digit year, month, day)", () => {
     expect(r("{ano} {ano2} {mes} {dia}")).toBe("2026 26 03 04");
   });
-  it("hoje usa a data atual, não a programada", () => {
+  it("hoje uses the current date, not the scheduled one", () => {
     expect(r("{hoje:DD_MM_AA}")).toBe("25_12_26");
     expect(renderName("{hoje:DD_MM}", { ...vars, data: d }).name).toBe("04_03");
   });
-  it("sequencial com início e zeros", () => {
+  it("sequence with a start value and zero padding", () => {
     expect(r("{n}", { n: 1, seqStart: "01" })).toBe("01");
     expect(r("{n}", { n: 9, seqStart: "01" })).toBe("09");
     expect(r("{n}", { n: 10, seqStart: "01" })).toBe("10");
@@ -86,17 +86,17 @@ describe("variáveis novas", () => {
     expect(r("{n}", { n: 2, seqStart: "009" })).toBe("010");
     expect(r("{n}", { n: 4 })).toBe("4");
   });
-  it("variáveis personalizadas", () => {
+  it("custom variables", () => {
     expect(r("{x:oferta}-{x:nada}", { custom: { oferta: "BF" } })).toBe("BF-{x:nada}");
   });
-  it("desconhecidos ficam como estão", () => {
+  it("unknown ones stay as they are", () => {
     expect(r("{data:XX} {hoje} {n:1} {foo:bar}")).toBe("{data:XX} {hoje} {n:1} {foo:bar}");
   });
-  it("unknownVars com argumentos", () => {
+  it("unknownVars with arguments", () => {
     expect(unknownVars("{data:DD_MM_AA} {hoje:MM/DD} {x:a} {ano2} {data:ZZ} {hoje} {foo:1}")).toEqual(["data:ZZ", "hoje", "foo:1"]);
     expect(unknownVars("{x:a} {x:b}", ["a"])).toEqual(["x:b"]);
   });
-  it("mantém o corte de 400 bytes", () => {
+  it("keeps the 400-byte truncation", () => {
     const x = renderName("{x:a}", { ...v, custom: { a: "é".repeat(300) } });
     expect(x.truncated).toBe(true);
     expect(Buffer.byteLength(x.name)).toBeLessThanOrEqual(400);

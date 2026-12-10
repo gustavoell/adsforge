@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 
-// método antigo (textarea + execCommand): funciona onde a Clipboard API é bloqueada (iframes, alguns navegadores embutidos)
+// legacy method (textarea + execCommand): works where the Clipboard API is blocked (iframes, some embedded browsers)
 function legacyCopy(text: string): boolean {
   const ta = document.createElement("textarea");
   ta.value = text;
@@ -14,14 +14,14 @@ function legacyCopy(text: string): boolean {
   return ok;
 }
 
-// copia e avisa no canto da tela, como no painel de referência; `opts` vai para o aviso (ex.: duração); `erro`: texto da falha quando a tela tem o seu
-export async function copyText(text: string, msg = "Copiado para a área de transferência", opts?: Parameters<typeof toast.success>[1], erro = "Não foi possível copiar"): Promise<boolean> {
+// copies and notifies in the corner of the screen, as in the reference panel; `opts` goes to the toast (e.g. duration); `errorText`: failure text when the screen has its own
+export async function copyText(text: string, msg = "Copiado para a área de transferência", opts?: Parameters<typeof toast.success>[1], errorText = "Não foi possível copiar"): Promise<boolean> {
   let ok = false;
   try {
     if (navigator.clipboard) { await navigator.clipboard.writeText(text); ok = true; }
-  } catch { /* bloqueada: tenta o método antigo */ }
+  } catch { /* blocked: try the legacy method */ }
   if (!ok) ok = legacyCopy(text);
   if (ok) toast.success(msg, opts);
-  else toast.error(erro);
+  else toast.error(errorText);
   return ok;
 }

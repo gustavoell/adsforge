@@ -2,14 +2,14 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { HeaderTitle } from "@/components/header-title";
 import { HelpBubble } from "@/components/help-bubble";
-import { BarraInferior, Sidebar, SidebarProvider, SidebarToggle } from "@/components/sidebar";
-import { HelpPill, NotificationsBell, TokensExpirados, UsagePill, UserMenu } from "@/components/top-menus";
+import { BottomBar, Sidebar, SidebarProvider, SidebarToggle } from "@/components/sidebar";
+import { HelpPill, NotificationsBell, ExpiredTokens, UsagePill, UserMenu } from "@/components/top-menus";
 import { requireMember } from "@/lib/auth/require-member";
-import { actionLabel, tipoLabel } from "@/lib/labels";
+import { actionLabel, targetTypeLabel } from "@/lib/labels";
 import { createClient } from "@/lib/supabase/server";
 
 async function Shell({ children }: { children: React.ReactNode }) {
-  await connection(); // tudo aqui é por requisição (sessão, datas): não pré-renderizar
+  await connection(); // everything here is per request (session, dates): do not prerender
   const { userId, role } = await requireMember();
   const sb = await createClient();
   const now = new Date();
@@ -19,45 +19,45 @@ async function Shell({ children }: { children: React.ReactNode }) {
     sb.from("activity_log").select("id,action,target_type,result,created_at,actor_name").order("created_at", { ascending: false }).limit(10),
     sb.from("connections").select("status,token_expires_at"),
   ]);
-  // selo "N tokens expirados" da referência: perfil marcado como vencido pela sincronização ou com o token já vencido
-  const vencidos = (conns ?? []).filter((c) => c.status === "expired" || (!!c.token_expires_at && Date.parse(c.token_expires_at) <= now.getTime())).length;
+  // reference "N tokens expirados" badge: profile marked as expired by the sync or whose token has already expired
+  const expiredCount = (conns ?? []).filter((c) => c.status === "expired" || (!!c.token_expires_at && Date.parse(c.token_expires_at) <= now.getTime())).length;
   const notices = (log ?? []).map((r) => ({
     id: r.id as string, ok: r.result === "ok", at: r.created_at as string,
-    title: `${actionLabel(r.action, r.result)} · ${tipoLabel(r.target_type)}`,
+    title: `${actionLabel(r.action, r.result)} · ${targetTypeLabel(r.target_type)}`,
     text: (r.actor_name as string | null) ?? "",
   }));
-  // moldura escura com a área de conteúdo "flutuando" arredondada (≥768px); no celular ocupa a tela e a navegação vai para a barra inferior.
-  // altura fixa (não max-h-svh): com a margem de 8px a janela rolaria 16px e ganharia barra, e a trava do Base UI moveria o que é fixo
-  // relative: os absolutos de dentro (ex.: sr-only das ajudas) ficam presos à área de rolagem e não esticam o documento
+  // dark frame with the content area "floating" with rounded corners (≥768px); on mobile it fills the screen and navigation moves to the bottom bar.
+  // fixed height (not max-h-svh): with the 8px margin the window would scroll 16px and get a scrollbar, and the Base UI scroll lock would shift fixed elements
+  // relative: absolutely positioned children (e.g. the sr-only help text) stay inside the scroll area and don't stretch the document
   return (
     <SidebarProvider>
       <div className="flex min-h-screen bg-sidebar">
-        <Sidebar isDono={role === "dono"} />
+        <Sidebar isOwner={role === "dono"} />
         <div className="relative flex h-svh min-w-0 flex-1 flex-col overflow-y-auto bg-background md:my-2 md:mr-2 md:h-[calc(100svh-1rem)] md:rounded-[14px] md:border md:border-border">
           <header className="sticky top-0 z-50 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background/80 px-3 backdrop-blur md:rounded-t-[14px] md:px-6">
             <SidebarToggle />
             <HeaderTitle />
             <span className="flex-1" />
             <span className="hidden md:contents"><HelpPill /></span>
-            {vencidos > 0 && <TokensExpirados n={vencidos} />}
+            {expiredCount > 0 && <ExpiredTokens n={expiredCount} />}
             <span className="hidden md:contents"><UsagePill /></span>
             <NotificationsBell items={notices} />
             <UserMenu name={m?.name ?? ""} email={user?.email ?? ""} role={role} />
           </header>
-          {/* coluna flex: o cartão principal (flex-1) estica até o fim da tela; no celular sobra espaço para a barra inferior */}
+          {/* flex column: the main card (flex-1) stretches to the bottom of the screen; on mobile there is room left for the bottom bar */}
           <main className="flex flex-1 flex-col p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:p-6 2xl:p-8 3xl:p-10">{children}</main>
         </div>
-        <BarraInferior />
+        <BottomBar />
         <HelpBubble name={m?.name ?? ""} />
       </div>
     </SidebarProvider>
   );
 }
 
-// cacheComponents: o acesso a cookies (sessão) precisa ficar dentro de Suspense
+// cacheComponents: cookie (session) access must stay inside Suspense
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    // como na referência: até a casca chegar, só um anel de 48px girando no centro da tela
+    // as in the reference: until the shell arrives, only a 48px ring spinning in the center of the screen
     <Suspense fallback={<div role="status" aria-label="Carregando" className="flex min-h-screen items-center justify-center"><div className="size-12 animate-spin rounded-full border-b-2 border-primary" /></div>}>
       <Shell>{children}</Shell>
     </Suspense>

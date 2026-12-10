@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { IconArrowLeft } from "@/components/icons/tabler";
-import { IconVideoOff } from "@/components/icons/tabler-tutoriais";
+import { IconVideoOff } from "@/components/icons/tabler-tutorials";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { voltar } from "../estilos";
+import { backLink } from "../styles";
 
-// tutorial inexistente: aviso na própria tela de Tutoriais, como na referência (não o 404 geral do app)
-export default function VideoNaoEncontrado() {
+// nonexistent tutorial: notice on the Tutorials screen itself, as in the reference (not the app's general 404)
+export default function VideoNotFound() {
   return (
     <div className="flex w-full min-w-0 flex-col gap-4">
-      <Link href="/tutoriais" className={voltar}><IconArrowLeft className="size-4" />Voltar para Tutoriais</Link>
+      <Link href="/tutoriais" className={backLink}><IconArrowLeft className="size-4" />Voltar para Tutoriais</Link>
       <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-card px-6 py-12 text-center">
         <IconVideoOff className="size-8 text-muted-foreground" />
         <div className="flex flex-col gap-1">

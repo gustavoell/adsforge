@@ -2,7 +2,7 @@ import { Inter } from "next/font/google";
 
 const inter = Inter({ variable: "--font-help-center-title", subsets: ["latin"] });
 
-// como o wrapper da Central na referência: fonte dos títulos, 24px no topo e 88px livres no fim (o botão flutuante não cobre o último cartão)
-export default function AjudaLayout({ children }: { children: React.ReactNode }) {
+// like the Help Center wrapper in the reference: title font, 24px at the top and 88px free at the end (the floating button does not cover the last card)
+export default function HelpLayout({ children }: { children: React.ReactNode }) {
   return <div className={`${inter.variable} pb-16 max-lg:pt-2 max-lg:pb-18`}>{children}</div>;
 }

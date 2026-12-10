@@ -1,4 +1,4 @@
-// carregamento de Páginas na referência: dois blocos pulsando (barra 256x48 e o cartão de 600px), não o círculo geral
+// Pages loading state in the reference: two pulsing blocks (256x48 bar and the 600px card), not the generic spinner
 export default function Loading() {
   return (
     <div className="flex flex-col" role="status" aria-label="Carregando">

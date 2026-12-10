@@ -9,12 +9,12 @@ import { logActivity } from "@/lib/activity";
 import { requireMember } from "@/lib/auth/require-member";
 import type { Media } from "@/lib/db-types";
 import { driveDownloadUrl } from "@/lib/drive";
-import { alturaPasta, checkFile, MAX_NIVEIS_PASTA, nivelPasta, safeFileName, verifyStored } from "@/lib/media-rules";
+import { folderHeight, checkFile, MAX_FOLDER_DEPTH, folderDepth, safeFileName, verifyStored } from "@/lib/media-rules";
 import { admin } from "@/lib/supabase/admin";
 import { downloadToTemp, ImportError } from "@/lib/url-import";
-import { envioEUso } from "./uso";
+import { uploadsAndUsage } from "./usage";
 
-// dono e gestor escrevem; visualizador é só leitura (reconferido aqui, além do RLS)
+// owner and manager write; viewer is read-only (re-checked here, on top of RLS)
 async function requireWriter() {
   const m = await requireMember();
   if (m.role === "visualizador") throw new Error("Sem permissão");
@@ -26,9 +26,9 @@ const BUCKET = "media";
 const id = z.uuid();
 const folderId = id.nullable();
 
-// ---------- upload direto do navegador (URL assinada) ----------
+// ---------- direct upload from the browser (signed URL) ----------
 
-const iniciarSchema = z.object({
+const startUploadSchema = z.object({
   name: z.string().trim().min(1).max(200),
   mime: z.string().max(100),
   size: z.number().int().positive(),
@@ -38,11 +38,11 @@ const iniciarSchema = z.object({
   duration: z.number().positive().max(86400).nullable(),
 });
 
-export type IniciarResult = { ok: true; mediaId: string; path: string; token: string } | { ok: false; error: string };
+export type StartUploadResult = { ok: true; mediaId: string; path: string; token: string } | { ok: false; error: string };
 
-export async function iniciarUpload(input: z.input<typeof iniciarSchema>): Promise<IniciarResult> {
+export async function startUpload(input: z.input<typeof startUploadSchema>): Promise<StartUploadResult> {
   await requireWriter();
-  const p = iniciarSchema.safeParse(input);
+  const p = startUploadSchema.safeParse(input);
   if (!p.success) return { ok: false, error: "Dados do arquivo inválidos." };
   const c = checkFile(p.data.name, p.data.mime, p.data.size);
   if (!c.ok) return c;
@@ -62,19 +62,19 @@ export async function iniciarUpload(input: z.input<typeof iniciarSchema>): Promi
   return { ok: true, mediaId, path, token: data.token };
 }
 
-export async function finalizarUpload(mediaId: string, enviado: boolean, motivo?: string): Promise<{ ok: boolean; error?: string }> {
+export async function finishUpload(mediaId: string, uploaded: boolean, reason?: string): Promise<{ ok: boolean; error?: string }> {
   await requireWriter();
   if (!id.safeParse(mediaId).success) return { ok: false, error: "Arquivo inválido." };
   const db = admin();
   const { data: m } = await db.from("media").select("name,kind,mime_type,storage_path,status").eq("id", mediaId).maybeSingle();
   if (!m || m.status !== "processing") return { ok: false, error: "Arquivo inválido." };
-  // confere que o objeto realmente chegou ao Storage
+  // checks that the object actually reached Storage
   const [dir, file] = m.storage_path.split("/");
-  const { data: objs } = enviado ? await db.storage.from(BUCKET).list(dir, { search: file }) : { data: null };
+  const { data: objs } = uploaded ? await db.storage.from(BUCKET).list(dir, { search: file }) : { data: null };
   const obj = objs?.find((o) => o.name === file);
-  // não confia no tamanho/tipo declarados pelo navegador: confere o objeto realmente armazenado
+  // does not trust the size/type declared by the browser: checks the object actually stored
   const real = Number((obj?.metadata as { size?: number } | null)?.size);
-  const chk = !enviado ? { ok: false as const, error: motivo ?? "O envio não foi concluído." }
+  const chk = !uploaded ? { ok: false as const, error: reason ?? "O envio não foi concluído." }
     : !obj ? { ok: false as const, error: "O envio não foi concluído." }
     : verifyStored(m.kind, m.mime_type ?? "", real, String((obj.metadata as { mimetype?: string } | null)?.mimetype ?? ""));
   const ok = chk.ok;
@@ -86,11 +86,11 @@ export async function finalizarUpload(mediaId: string, enviado: boolean, motivo?
   return ok ? { ok: true } : { ok: false, error: error ?? undefined };
 }
 
-// ---------- importar por link (baixa no servidor) ----------
+// ---------- import by link (downloaded on the server) ----------
 
-export async function importFromUrl(url: string, pasta: string | null): Promise<Media> {
+export async function importFromUrl(url: string, folder: string | null): Promise<Media> {
   await requireWriter();
-  const folder = folderId.parse(pasta);
+  const parsedFolder = folderId.parse(folder);
   let link = url.trim();
   if (/^https?:\/\/drive\.google\.com\//i.test(link)) {
     const d = driveDownloadUrl(link);
@@ -104,11 +104,11 @@ export async function importFromUrl(url: string, pasta: string | null): Promise<
   try {
     const c = checkFile(dl.name, dl.mime, dl.size);
     if (!c.ok) throw new ImportError(c.error);
-    // Blob apoiado em arquivo: o supabase-js lê do disco sem carregar tudo na memória
+    // file-backed Blob: supabase-js reads from disk without loading everything into memory
     const { error } = await db.storage.from(BUCKET).upload(path, await openAsBlob(dl.file, { type: dl.mime }), { contentType: dl.mime });
     if (error) throw new ImportError("Não foi possível salvar o arquivo no armazenamento.");
     const { data, error: e2 } = await db.from("media").insert({
-      id: mediaId, folder_id: folder, name: dl.name.slice(0, 200), kind: c.kind, storage_path: path, size_bytes: dl.size, mime_type: c.mime, status: "ready",
+      id: mediaId, folder_id: parsedFolder, name: dl.name.slice(0, 200), kind: c.kind, storage_path: path, size_bytes: dl.size, mime_type: c.mime, status: "ready",
     }).select(COLS).single();
     if (e2 || !data) {
       await db.storage.from(BUCKET).remove([path]);
@@ -122,10 +122,10 @@ export async function importFromUrl(url: string, pasta: string | null): Promise<
   }
 }
 
-// o Next esconde a mensagem de erros lançados em produção: a tela usa este retorno
-export async function importarPorLink(url: string, pasta: string | null): Promise<{ ok: true } | { ok: false; error: string }> {
+// Next hides the message of errors thrown in production: the screen uses this return value
+export async function importByLink(url: string, folder: string | null): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    await importFromUrl(url, pasta);
+    await importFromUrl(url, folder);
     return { ok: true };
   } catch (e) {
     await logActivity({ action: "midia.importar", targetType: "media", result: "erro", detail: { error: e instanceof Error ? e.message : String(e) } });
@@ -133,163 +133,163 @@ export async function importarPorLink(url: string, pasta: string | null): Promis
   }
 }
 
-// ---------- pastas e itens (formulários) ----------
+// ---------- folders and items (forms) ----------
 
-function fim(pasta: string | null | undefined, erro?: string): never {
+function finish(folder: string | null | undefined, error?: string): never {
   revalidatePath("/midia");
   const q = new URLSearchParams();
-  if (pasta && id.safeParse(pasta).success) q.set("pasta", pasta);
-  if (erro) q.set("erro", erro);
+  if (folder && id.safeParse(folder).success) q.set("pasta", folder);
+  if (error) q.set("erro", error);
   redirect(`/midia${q.size ? `?${q}` : ""}`);
 }
 
-const pastaAtual = (fd: FormData) => String(fd.get("pasta") ?? "") || null;
-const nomeSchema = z.string().trim().min(1).max(80);
+const currentFolder = (fd: FormData) => String(fd.get("pasta") ?? "") || null;
+const nameSchema = z.string().trim().min(1).max(80);
 
-// cria a pasta sob `pai` (null = raiz), respeitando o limite de níveis
-async function inserirPasta(nome: string, pai: string | null): Promise<{ id: string } | { error: string }> {
+// creates the folder under `parentId` (null = root), respecting the depth limit
+async function insertFolder(name: string, parentId: string | null): Promise<{ id: string } | { error: string }> {
   const db = admin();
-  if (pai) {
-    const { data: todas } = await db.from("media_folders").select("id,parent_id");
-    if (nivelPasta(todas ?? [], pai) >= MAX_NIVEIS_PASTA) return { error: `Limite de ${MAX_NIVEIS_PASTA} níveis de pasta atingido` };
+  if (parentId) {
+    const { data: allFolders } = await db.from("media_folders").select("id,parent_id");
+    if (folderDepth(allFolders ?? [], parentId) >= MAX_FOLDER_DEPTH) return { error: `Limite de ${MAX_FOLDER_DEPTH} níveis de pasta atingido` };
   }
-  const { data, error } = await db.from("media_folders").insert({ name: nome, parent_id: pai }).select("id").single();
-  await logActivity({ action: "midia.pasta.criar", targetType: "media_folder", targetId: data?.id, result: error ? "erro" : "ok", detail: { name: nome } });
+  const { data, error } = await db.from("media_folders").insert({ name, parent_id: parentId }).select("id").single();
+  await logActivity({ action: "midia.pasta.criar", targetType: "media_folder", targetId: data?.id, result: error ? "erro" : "ok", detail: { name } });
   return error || !data ? { error: "Não foi possível criar a pasta." } : { id: data.id };
 }
 
-// "pai" = onde a pasta nasce (vazio = raiz); "pasta" = para onde a tela volta
-export async function criarPasta(fd: FormData) {
+// "pai" = where the folder is created (empty = root); "pasta" = where the screen returns to
+export async function createFolder(fd: FormData) {
   await requireWriter();
-  const pasta = pastaAtual(fd);
-  const nome = nomeSchema.safeParse(fd.get("nome"));
-  if (!nome.success) fim(pasta, "Informe o nome da pasta.");
-  const pai = String(fd.get("pai") ?? "");
-  const r = await inserirPasta(nome.data, id.safeParse(pai).success ? pai : null);
-  fim(pasta, "error" in r ? r.error : undefined);
+  const folder = currentFolder(fd);
+  const name = nameSchema.safeParse(fd.get("nome"));
+  if (!name.success) finish(folder, "Informe o nome da pasta.");
+  const parentId = String(fd.get("pai") ?? "");
+  const r = await insertFolder(name.data, id.safeParse(parentId).success ? parentId : null);
+  finish(folder, "error" in r ? r.error : undefined);
 }
 
-// "Nova pasta..." da janela de Upload: cria na raiz e devolve o id para o envio usar
-export async function criarPastaRapida(nome: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+// the Upload dialog's "Nova pasta...": creates at the root and returns the id for the upload to use
+export async function quickCreateFolder(name: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   await requireWriter();
-  const n = nomeSchema.safeParse(nome);
+  const n = nameSchema.safeParse(name);
   if (!n.success) return { ok: false, error: "Informe o nome da pasta." };
-  const r = await inserirPasta(n.data, null);
+  const r = await insertFolder(n.data, null);
   if ("error" in r) return { ok: false, error: r.error };
   revalidatePath("/midia");
   return { ok: true, id: r.id };
 }
 
-// "Criar campanha com mídias": até 500 arquivos prontos da pasta (com "Incluir subpastas", também os das subpastas), na ordem da lista
-export async function midiasDaPasta(pasta: string, sub: boolean): Promise<{ ids: string[]; total: number }> {
+// "Criar campanha com mídias": up to 500 ready files from the folder (with "Incluir subpastas", also those in subfolders), in list order
+export async function folderMediaIds(folder: string, sub: boolean): Promise<{ ids: string[]; total: number }> {
   await requireWriter();
-  if (!id.safeParse(pasta).success) return { ids: [], total: 0 };
+  if (!id.safeParse(folder).success) return { ids: [], total: 0 };
   const db = admin();
-  const pastas = new Set([pasta]);
+  const folderIds = new Set([folder]);
   if (sub) {
-    const { data: todas } = await db.from("media_folders").select("id,parent_id");
-    for (let grew = true; grew; ) { grew = false; for (const f of todas ?? []) if (f.parent_id && pastas.has(f.parent_id) && !pastas.has(f.id)) { pastas.add(f.id); grew = true; } }
+    const { data: allFolders } = await db.from("media_folders").select("id,parent_id");
+    for (let grew = true; grew; ) { grew = false; for (const f of allFolders ?? []) if (f.parent_id && folderIds.has(f.parent_id) && !folderIds.has(f.id)) { folderIds.add(f.id); grew = true; } }
   }
-  const { data, count } = await db.from("media").select("id", { count: "exact" }).in("folder_id", [...pastas]).eq("status", "ready").order("name").order("id").limit(500);
+  const { data, count } = await db.from("media").select("id", { count: "exact" }).in("folder_id", [...folderIds]).eq("status", "ready").order("name").order("id").limit(500);
   const ids = (data ?? []).map((m) => m.id);
   return { ids, total: count ?? ids.length };
 }
 
-export async function renomearPasta(fd: FormData) {
+export async function renameFolder(fd: FormData) {
   await requireWriter();
-  const pasta = pastaAtual(fd);
-  const p = z.object({ id, nome: nomeSchema }).safeParse({ id: fd.get("id"), nome: fd.get("nome") });
-  if (!p.success) fim(pasta, "Informe o nome da pasta.");
-  const { error } = await admin().from("media_folders").update({ name: p.data.nome }).eq("id", p.data.id);
-  await logActivity({ action: "midia.pasta.renomear", targetType: "media_folder", targetId: p.data.id, result: error ? "erro" : "ok", detail: { name: p.data.nome } });
-  fim(pasta, error ? "Não foi possível renomear." : undefined);
+  const folder = currentFolder(fd);
+  const p = z.object({ id, name: nameSchema }).safeParse({ id: fd.get("id"), name: fd.get("nome") });
+  if (!p.success) finish(folder, "Informe o nome da pasta.");
+  const { error } = await admin().from("media_folders").update({ name: p.data.name }).eq("id", p.data.id);
+  await logActivity({ action: "midia.pasta.renomear", targetType: "media_folder", targetId: p.data.id, result: error ? "erro" : "ok", detail: { name: p.data.name } });
+  finish(folder, error ? "Não foi possível renomear." : undefined);
 }
 
-export async function moverPasta(fd: FormData) {
+export async function moveFolder(fd: FormData) {
   await requireWriter();
-  const pasta = pastaAtual(fd);
-  const p = z.object({ id, destino: z.string() }).safeParse({ id: fd.get("id"), destino: fd.get("destino") ?? "" });
-  if (!p.success || (p.data.destino && !id.safeParse(p.data.destino).success)) fim(pasta, "Dados inválidos.");
-  const destino = p.data.destino || null;
+  const folder = currentFolder(fd);
+  const p = z.object({ id, destination: z.string() }).safeParse({ id: fd.get("id"), destination: fd.get("destino") ?? "" });
+  if (!p.success || (p.data.destination && !id.safeParse(p.data.destination).success)) finish(folder, "Dados inválidos.");
+  const destination = p.data.destination || null;
   const db = admin();
-  const { data: todas } = await db.from("media_folders").select("id,parent_id");
-  if (nivelPasta(todas ?? [], destino) + alturaPasta(todas ?? [], p.data.id) > MAX_NIVEIS_PASTA) fim(pasta, `Limite de ${MAX_NIVEIS_PASTA} níveis de pasta atingido`);
-  // impede ciclo: sobe a partir do destino e não pode cruzar a própria pasta
-  for (let cur = destino, n = 0; cur; n++) {
-    if (cur === p.data.id || n > 50) fim(pasta, "Não é possível mover uma pasta para dentro dela mesma.");
+  const { data: allFolders } = await db.from("media_folders").select("id,parent_id");
+  if (folderDepth(allFolders ?? [], destination) + folderHeight(allFolders ?? [], p.data.id) > MAX_FOLDER_DEPTH) finish(folder, `Limite de ${MAX_FOLDER_DEPTH} níveis de pasta atingido`);
+  // prevents cycles: walks up from the destination and must not cross the folder itself
+  for (let cur = destination, n = 0; cur; n++) {
+    if (cur === p.data.id || n > 50) finish(folder, "Não é possível mover uma pasta para dentro dela mesma.");
     cur = (await db.from("media_folders").select("parent_id").eq("id", cur).maybeSingle()).data?.parent_id ?? null;
   }
-  const { error } = await db.from("media_folders").update({ parent_id: destino }).eq("id", p.data.id);
-  await logActivity({ action: "midia.pasta.mover", targetType: "media_folder", targetId: p.data.id, result: error ? "erro" : "ok", detail: { destino } });
-  fim(pasta, error ? "Não foi possível mover a pasta." : undefined);
+  const { error } = await db.from("media_folders").update({ parent_id: destination }).eq("id", p.data.id);
+  await logActivity({ action: "midia.pasta.mover", targetType: "media_folder", targetId: p.data.id, result: error ? "erro" : "ok", detail: { destino: destination } });
+  finish(folder, error ? "Não foi possível mover a pasta." : undefined);
 }
 
-export async function excluirPasta(fd: FormData) {
+export async function deleteFolder(fd: FormData) {
   await requireWriter();
-  const pasta = pastaAtual(fd);
+  const folder = currentFolder(fd);
   const p = id.safeParse(fd.get("id"));
-  if (!p.success) fim(pasta, "Dados inválidos.");
+  if (!p.success) finish(folder, "Dados inválidos.");
   const db = admin();
-  // como na referência: as subpastas saem junto (on delete cascade) e as mídias voltam para "Sem pasta" (on delete set null)
-  const { data: antes } = await db.from("media_folders").select("name").eq("id", p.data).maybeSingle();
+  // as in the reference: subfolders go along (on delete cascade) and media go back to "Sem pasta" (on delete set null)
+  const { data: before } = await db.from("media_folders").select("name").eq("id", p.data).maybeSingle();
   const { error } = await db.from("media_folders").delete().eq("id", p.data);
-  await logActivity({ action: "midia.pasta.excluir", targetType: "media_folder", targetId: p.data, result: error ? "erro" : "ok", detail: { name: antes?.name } });
-  fim(pasta, error ? "Não foi possível excluir a pasta." : undefined);
+  await logActivity({ action: "midia.pasta.excluir", targetType: "media_folder", targetId: p.data, result: error ? "erro" : "ok", detail: { name: before?.name } });
+  finish(folder, error ? "Não foi possível excluir a pasta." : undefined);
 }
 
 const idsSchema = z.array(id).min(1).max(200);
 
-export async function moverMidia(fd: FormData) {
+export async function moveMedia(fd: FormData) {
   await requireWriter();
-  const pasta = pastaAtual(fd);
+  const folder = currentFolder(fd);
   const ids = idsSchema.safeParse(fd.getAll("id"));
-  const destino = String(fd.get("destino") ?? "") || null;
-  if (!ids.success) fim(pasta, "Selecione ao menos um arquivo.");
-  if (destino && !id.safeParse(destino).success) fim(pasta, "Pasta inválida.");
-  const { error } = await admin().from("media").update({ folder_id: destino }).in("id", ids.data);
-  await logActivity({ action: "midia.mover", targetType: "media", result: error ? "erro" : "ok", detail: { ids: ids.data, destino } });
-  fim(pasta, error ? "Não foi possível mover." : undefined);
+  const destination = String(fd.get("destino") ?? "") || null;
+  if (!ids.success) finish(folder, "Selecione ao menos um arquivo.");
+  if (destination && !id.safeParse(destination).success) finish(folder, "Pasta inválida.");
+  const { error } = await admin().from("media").update({ folder_id: destination }).in("id", ids.data);
+  await logActivity({ action: "midia.mover", targetType: "media", result: error ? "erro" : "ok", detail: { ids: ids.data, destino: destination } });
+  finish(folder, error ? "Não foi possível mover." : undefined);
 }
 
-export async function excluirMidia(fd: FormData) {
+export async function deleteMedia(fd: FormData) {
   await requireWriter();
-  const pasta = pastaAtual(fd);
+  const folder = currentFolder(fd);
   const ids = idsSchema.safeParse(fd.getAll("id"));
-  if (!ids.success) fim(pasta, "Selecione ao menos um arquivo.");
+  if (!ids.success) finish(folder, "Selecione ao menos um arquivo.");
   const db = admin();
   const { data: rows } = await db.from("media").select("id,name,storage_path").in("id", ids.data);
-  const lista = rows ?? [];
+  const deleted = rows ?? [];
   const { error } = await db.from("media").delete().in("id", ids.data);
-  if (error) fim(pasta, "Não foi possível excluir.");
-  // linhas primeiro: se o Storage falhar sobra só um objeto órfão, nunca uma linha apontando para nada
-  const { error: e1 } = lista.length ? await db.storage.from(BUCKET).remove(lista.map((r) => r.storage_path)) : { error: null };
-  if (e1) await logActivity({ action: "midia.excluir.storage", targetType: "media", result: "erro", detail: { paths: lista.map((r) => r.storage_path), error: e1.message } });
-  for (const r of lista) {
+  if (error) finish(folder, "Não foi possível excluir.");
+  // rows first: if Storage fails only an orphan object is left, never a row pointing to nothing
+  const { error: e1 } = deleted.length ? await db.storage.from(BUCKET).remove(deleted.map((r) => r.storage_path)) : { error: null };
+  if (e1) await logActivity({ action: "midia.excluir.storage", targetType: "media", result: "erro", detail: { paths: deleted.map((r) => r.storage_path), error: e1.message } });
+  for (const r of deleted) {
     await logActivity({ action: "midia.excluir", targetType: "media", targetId: r.id, result: "ok", detail: { name: r.name } });
   }
-  fim(pasta, e1 ? "Itens excluídos, mas alguns arquivos não saíram do armazenamento." : undefined);
+  finish(folder, e1 ? "Itens excluídos, mas alguns arquivos não saíram do armazenamento." : undefined);
 }
 
-// renomeia um arquivo (sem redirecionar: o modal da lista usa este retorno)
-export async function renomearMidia(mediaId: string, nome: string): Promise<{ ok: true } | { ok: false; error: string }> {
+// renames a file (without redirecting: the list's modal uses this return value)
+export async function renameMedia(mediaId: string, name: string): Promise<{ ok: true } | { ok: false; error: string }> {
   await requireWriter();
-  const p = z.object({ id, nome: z.string().trim().min(1).max(200) }).safeParse({ id: mediaId, nome });
+  const p = z.object({ id, name: z.string().trim().min(1).max(200) }).safeParse({ id: mediaId, name });
   if (!p.success) return { ok: false, error: "Informe um nome de 1 a 200 caracteres." };
-  const { error } = await admin().from("media").update({ name: p.data.nome }).eq("id", p.data.id);
-  await logActivity({ action: "midia.renomear", targetType: "media", targetId: p.data.id, result: error ? "erro" : "ok", detail: { name: p.data.nome } });
+  const { error } = await admin().from("media").update({ name: p.data.name }).eq("id", p.data.id);
+  await logActivity({ action: "midia.renomear", targetType: "media", targetId: p.data.id, result: error ? "erro" : "ok", detail: { name: p.data.name } });
   if (error) return { ok: false, error: "Não foi possível renomear." };
   revalidatePath("/midia");
   return { ok: true };
 }
 
-// ---------- capa do vídeo ----------
+// ---------- video thumbnail ----------
 
-export type ImagemCapa = { id: string; name: string; url: string | null };
+export type ThumbnailImage = { id: string; name: string; url: string | null };
 
-// janela "Definir capa": até 50 imagens prontas por busca (só ao abrir; a página da lista não carrega a biblioteca inteira)
-export async function imagensParaCapa(busca: string): Promise<ImagemCapa[]> {
+// "Definir capa" dialog: up to 50 ready images per search (only on open; the list page does not load the whole library)
+export async function thumbnailImages(search: string): Promise<ThumbnailImage[]> {
   await requireWriter();
-  const q = z.string().trim().max(80).catch("").parse(busca);
+  const q = z.string().trim().max(80).catch("").parse(search);
   const db = admin();
   let mq = db.from("media").select("id,name,storage_path").eq("kind", "image").eq("status", "ready").order("name").order("id").limit(50);
   if (q) mq = mq.ilike("name", `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
@@ -300,30 +300,30 @@ export async function imagensParaCapa(busca: string): Promise<ImagemCapa[]> {
   return imgs.map((m) => ({ id: m.id, name: m.name, url: url.get(m.storage_path) ?? null }));
 }
 
-// capa null = remover (o criativo volta a usar a miniatura gerada pela Meta)
-export async function definirCapa(videoId: string, capaId: string | null): Promise<{ ok: true } | { ok: false; error: string }> {
+// null thumbnail = remove (the creative goes back to the thumbnail generated by Meta)
+export async function setThumbnail(videoId: string, thumbnailId: string | null): Promise<{ ok: true } | { ok: false; error: string }> {
   await requireWriter();
-  const p = z.object({ video: id, capa: id.nullable() }).safeParse({ video: videoId, capa: capaId });
+  const p = z.object({ video: id, thumbnail: id.nullable() }).safeParse({ video: videoId, thumbnail: thumbnailId });
   if (!p.success) return { ok: false, error: "Dados inválidos." };
-  const { video, capa } = p.data;
+  const { video, thumbnail } = p.data;
   const db = admin();
-  if (capa) {
-    // o banco só recusa capa que não é imagem; pronta também, porque o worker baixa o arquivo do Storage
-    const { data } = await db.from("media").select("kind,status").eq("id", capa).maybeSingle();
+  if (thumbnail) {
+    // the database only rejects a thumbnail that is not an image; it must also be ready, because the worker downloads the file from Storage
+    const { data } = await db.from("media").select("kind,status").eq("id", thumbnail).maybeSingle();
     if (data?.kind !== "image" || data.status !== "ready") return { ok: false, error: "Escolha uma imagem pronta da Biblioteca de Mídia." };
   }
-  const { data, error } = await db.from("media").update({ thumbnail_media_id: capa }).eq("id", video).eq("kind", "video").select("id");
-  const falhou = !!error || !data?.length;
-  await logActivity({ action: capa ? "midia.capa.definir" : "midia.capa.remover", targetType: "media", targetId: video, result: falhou ? "erro" : "ok", detail: { capa } });
-  if (falhou) return { ok: false, error: capa ? "Não foi possível definir a capa." : "Não foi possível remover a capa." };
+  const { data, error } = await db.from("media").update({ thumbnail_media_id: thumbnail }).eq("id", video).eq("kind", "video").select("id");
+  const failed = !!error || !data?.length;
+  await logActivity({ action: thumbnail ? "midia.capa.definir" : "midia.capa.remover", targetType: "media", targetId: video, result: failed ? "erro" : "ok", detail: { capa: thumbnail } });
+  if (failed) return { ok: false, error: thumbnail ? "Não foi possível definir a capa." : "Não foi possível remover a capa." };
   revalidatePath("/midia");
   return { ok: true };
 }
 
-// "Enviado em" e "Uso" da janela Editar detalhes do assistente (busca só ao abrir: o passo 1 carrega até 300 mídias)
-export async function detalhesMidia(mediaId: string): Promise<{ enviadoEm: string | null; uso: number }> {
+// "Enviado em" and "Uso" of the wizard's Editar detalhes dialog (fetched only on open: step 1 loads up to 300 media)
+export async function getMediaDetails(mediaId: string): Promise<{ uploadedAt: string | null; usage: number }> {
   await requireMember();
-  if (!id.safeParse(mediaId).success) return { enviadoEm: null, uso: 0 };
-  const { envio, uso } = await envioEUso([mediaId]);
-  return { enviadoEm: envio[mediaId] ?? null, uso: uso[mediaId] ?? 0 };
+  if (!id.safeParse(mediaId).success) return { uploadedAt: null, usage: 0 };
+  const { uploadedAt: uploads, usage: usages } = await uploadsAndUsage([mediaId]);
+  return { uploadedAt: uploads[mediaId] ?? null, usage: usages[mediaId] ?? 0 };
 }

@@ -31,7 +31,7 @@ export type ProxySettingsRow = {
   updated_at: string;
 };
 
-// sem token_enc: é o que o UI (papel authenticated) consegue ler
+// without token_enc: it's what the UI (authenticated role) can read
 export type Connection = {
   id: string;
   kind: "profile" | "system_user" | "app";
@@ -83,13 +83,13 @@ export type AdAccount = {
   currency: string | null;
   timezone: string | null;
   status: string | null;
-  amount_spent: number | null; // unidades menores da moeda (centavos), como a Meta devolve
-  balance: number | null; // idem
+  amount_spent: number | null; // currency minor units (cents), as Meta returns them
+  balance: number | null; // same
   payment_state: string | null;
   ownership: "propria" | "cliente" | "indefinida";
   archived: boolean;
   last_sync_at: string | null;
-  // migração 0016: gasto de hoje/ontem (unidades menores), último "Verificar setup" e a BM dona da conta
+  // migration 0016: today's/yesterday's spend (minor units), last "Verificar setup" and the BM that owns the account
   spend_today: number | null;
   spend_yesterday: number | null;
   spend_read_at: string | null;
@@ -99,7 +99,7 @@ export type AdAccount = {
   setup_pixels: number | null;
   fb_business_id: string | null;
   bm_created_at: string | null;
-  // migração 0027: controle operacional de contas Testada/Aquecida
+  // migration 0027: Tested/Warmed operational tracking of accounts
   tested_at?: string | null;
   tested_note?: string | null;
   warmed_at?: string | null;
@@ -115,12 +115,12 @@ export type Page = {
   ig_account_id: string | null;
   ig_username: string | null;
   can_advertise: boolean;
-  category: string | null; // migração 0020
-  blacklisted?: boolean; // migração 0026
-  blacklisted_at?: string | null; // migração 0026
-  ads_limit?: number | null; // migração 0028
-  ads_running?: number | null; // migração 0028
-  ads_volume_synced_at?: string | null; // migração 0028
+  category: string | null; // migration 0020
+  blacklisted?: boolean; // migration 0026
+  blacklisted_at?: string | null; // migration 0026
+  ads_limit?: number | null; // migration 0028
+  ads_running?: number | null; // migration 0028
+  ads_volume_synced_at?: string | null; // migration 0028
 };
 
 export type PagePool = {
@@ -154,7 +154,7 @@ export type Media = {
   duration_sec: number | null;
   status: "processing" | "ready" | "error";
   error: string | null;
-  thumbnail_media_id: string | null; // capa do vídeo (0031): imagem da biblioteca
+  thumbnail_media_id: string | null; // video thumbnail (0031): image from the library
 };
 
 export type MediaUpload = {
@@ -170,7 +170,7 @@ export type Preset = {
   name: string;
   data: Record<string, unknown>;
   created_by: string | null;
-  created_at?: string; // migração 0010
+  created_at?: string; // migration 0010
 };
 
 export type BulkJob = {
@@ -183,8 +183,8 @@ export type BulkJob = {
   failed: number;
   created_by: string | null;
   created_at: string;
-  deleted_at?: string | null; // lixeira (migração 0011)
-  is_warmup_test?: boolean; // migração 0027: lote de teste/aquecimento
+  deleted_at?: string | null; // trash (migration 0011)
+  is_warmup_test?: boolean; // migration 0027: test/warmup job
 };
 
 export type BulkItem = {
@@ -202,10 +202,10 @@ export type BulkItem = {
   attempts: number;
   next_attempt_at: string | null;
   started_at: string | null;
-  claim_token: string | null; // dono da execução atual (worker)
-  error_kind: string | null; // classe do erro (migração 0011)
-  needs_check: boolean; // conferir na Meta pelo nome antes de criar (escrita incerta)
-  // detalhe do erro da Meta (migração 0012); opcionais: banco sem a migração não tem as colunas
+  claim_token: string | null; // owner of the current run (worker)
+  error_kind: string | null; // error class (migration 0011)
+  needs_check: boolean; // check at Meta by name before creating (uncertain write)
+  // Meta error detail (migration 0012); optional: a database without the migration lacks the columns
   error_code?: number | null;
   error_subcode?: number | null;
   error_user_title?: string | null;
@@ -216,7 +216,7 @@ export type BulkItem = {
 export type ActivityLog = {
   id: string;
   user_id: string | null;
-  actor_name: string | null; // nome gravado na hora; sobra quando o membro é removido
+  actor_name: string | null; // name saved at the time; remains when the member is removed
   action: string;
   target_type: string | null;
   target_id: string | null;

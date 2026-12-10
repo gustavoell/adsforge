@@ -1,4 +1,4 @@
-// preferência local (por dispositivo) de avisar quando os lotes da fila terminam
+// local (per-device) preference to notify when the queue's jobs finish
 export const NOTIFY_KEY = "notificar-fila";
 
 export function notifyEnabled(): boolean {

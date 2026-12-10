@@ -8,7 +8,7 @@ import { syncConnection } from "@/lib/meta/sync";
 
 const proof = (secret: string, token: string) => createHmac("sha256", secret).update(token).digest("hex");
 
-// fetch falso: guarda as URLs/corpos e responde por caminho
+// fake fetch: records URLs/bodies and responds by path
 function fakeFetch(routes: Record<string, unknown> = {}) {
   const seen: URLSearchParams[] = [];
   const paths: string[] = [];
@@ -26,8 +26,8 @@ function fakeFetch(routes: Record<string, unknown> = {}) {
   return { fetchImpl, seen, paths, methods, urls };
 }
 
-describe("conexão kind 'app'", () => {
-  it("sincronização usa o segredo do app da conexão no appsecret_proof", async () => {
+describe("connection kind 'app'", () => {
+  it("sync uses the connection app secret in appsecret_proof", async () => {
     const f = fakeFetch({ "me/permissions": { data: [{ permission: "ads_read", status: "granted" }, { permission: "x", status: "declined" }] } });
     const db = {
       getConnection: vi.fn().mockResolvedValue({ id: "c1", kind: "app", fb_business_id: null, token_enc: encrypt("tok-app"), app_secret_enc: encrypt("segredo-do-app") }),
@@ -45,7 +45,7 @@ describe("conexão kind 'app'", () => {
     expect(db.patchConnection).toHaveBeenLastCalledWith("c1", expect.objectContaining({ status: "ok", permissions: ["ads_read"] }));
   });
 
-  it("addAppConnection confere /me com o proof do app, troca o token e guarda tudo cifrado", async () => {
+  it("addAppConnection checks /me with the app proof, exchanges the token and stores everything encrypted", async () => {
     const perms = ["ads_management", "ads_read", "business_management", "catalog_management", "pages_read_engagement", "pages_show_list"].map((permission) => ({ permission, status: "granted" }));
     const f = fakeFetch({ me: { id: "u1", name: "Ana" }, "oauth/access_token": { access_token: "longo", expires_in: 5000 }, "me/permissions": { data: perms } });
     const db = {
@@ -57,7 +57,7 @@ describe("conexão kind 'app'", () => {
       { db, graph: ((t, p, o) => graph(t, p, { ...o, fetchImpl: f.fetchImpl })) as typeof graph, createdBy: "d" },
     );
     expect(f.seen[0].get("appsecret_proof")).toBe(proof("segredo-do-app", "curto"));
-    expect(f.methods[1]).toBe("POST"); // segredo no corpo
+    expect(f.methods[1]).toBe("POST"); // secret in the body
     expect(f.urls[1]).not.toContain("segredo-do-app");
     expect(f.seen[1].get("grant_type")).toBe("fb_exchange_token");
     expect(f.seen[1].get("client_id")).toBe("123456");
@@ -70,7 +70,7 @@ describe("conexão kind 'app'", () => {
     expect(JSON.stringify(row)).not.toContain("segredo-do-app");
   });
 
-  it("addAppConnection recusa token sem as permissões obrigatórias", async () => {
+  it("addAppConnection rejects a token without the required permissions", async () => {
     const f = fakeFetch({ me: { id: "u1" }, "oauth/access_token": { access_token: "longo" }, "me/permissions": { data: [{ permission: "ads_read", status: "granted" }] } });
     const db = { findConnection: vi.fn(), insertConnection: vi.fn() } as unknown as Store;
     await expect(addAppConnection({ appId: "123456", appSecret: "segredo-do-app", token: "curto" }, { db, graph: ((t, p, o) => graph(t, p, { ...o, fetchImpl: f.fetchImpl })) as typeof graph }))

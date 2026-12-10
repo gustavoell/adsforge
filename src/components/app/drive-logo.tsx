@@ -1,4 +1,4 @@
-// logotipo colorido do Google Drive (16px por padrão, como nos botões da referência)
+// colored Google Drive logo (16px by default, as in the reference buttons)
 export function DriveLogo({ className = "size-4" }: { className?: string }) {
   return (
     <svg viewBox="0 0 87.3 78" aria-hidden className={className}>

@@ -4,16 +4,16 @@ import { confirmTarget, parseConfirm } from "@/lib/auth/confirm";
 const q = (s: string) => new URLSearchParams(s);
 
 describe("parseConfirm", () => {
-  it("aceita invite e recovery", () => {
+  it("accepts invite and recovery", () => {
     expect(parseConfirm(q("token_hash=abc&type=invite"))).toEqual({ tokenHash: "abc", type: "invite" });
     expect(parseConfirm(q("token_hash=abc&type=recovery"))?.type).toBe("recovery");
     expect(parseConfirm(q("token_hash=abc&type=email_change"))?.type).toBe("email_change");
   });
-  it("rejeita tipo desconhecido ou token ausente", () => {
+  it("rejects an unknown type or a missing token", () => {
     expect(parseConfirm(q("token_hash=abc&type=magiclink"))).toBeNull();
     expect(parseConfirm(q("type=invite"))).toBeNull();
   });
-  it("destino", () => {
+  it("destination", () => {
     expect(confirmTarget(true)).toBe("/definir-senha");
     expect(confirmTarget(false)).toBe("/definir-senha?erro=link");
     expect(confirmTarget(true, "email_change")).toBe("/configuracoes?aba=conta");

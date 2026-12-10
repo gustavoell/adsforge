@@ -3,10 +3,10 @@ import { connection } from "next/server";
 import { canAct } from "@/lib/auth/permissions";
 import { requireMember } from "@/lib/auth/require-member";
 import { accountBlock, defaultTForm } from "@/lib/bulk/plan";
-import { noPayment } from "@/lib/contas";
-import { listPagePools } from "@/lib/paginas-pools";
-import { tokenPrefix } from "@/lib/protecao";
-import { paraForm } from "@/lib/publicos";
+import { noPayment } from "@/lib/accounts";
+import { listPagePools } from "@/lib/page-pools";
+import { tokenPrefix } from "@/lib/protection";
+import { toForm } from "@/lib/audiences";
 import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { Draft, Lookups, UI } from "./types";
@@ -14,12 +14,12 @@ import { Wizard } from "./wizard";
 
 export const metadata: Metadata = { title: "Nova Campanha" };
 
-export default async function CriarCampanhaPage({ searchParams }: { searchParams: Promise<{ rascunho?: string }> }) {
-  await connection(); // dados por requisição
+export default async function CreateCampaignPage({ searchParams }: { searchParams: Promise<{ rascunho?: string }> }) {
+  await connection(); // per-request data
   const me = await requireMember();
   if (me.role === "visualizador") return <p className="text-sm text-muted-foreground">Seu papel é somente leitura; peça acesso de gestor para criar campanhas.</p>;
-  const { rascunho } = await searchParams;
-  const sb = await createClient(); // RLS: só contas liberadas ao membro
+  const { rascunho: draftId } = await searchParams;
+  const sb = await createClient(); // RLS: only accounts granted to the member
 
   const [{ data: accts }, { data: pgs }, { data: pxs }, { data: media }, { data: presets }, draft, { data: prefs }, { data: protections }, pools] = await Promise.all([
     sb.from("ad_accounts").select("id,name,nickname,currency,fb_account_id,connection_id,status,archived,timezone,payment_state,last_sync_at").eq("archived", false).order("name"),
@@ -27,7 +27,7 @@ export default async function CriarCampanhaPage({ searchParams }: { searchParams
     sb.from("pixels").select("ad_account_id,fb_pixel_id,name"),
     sb.from("media").select("id,name,kind,storage_path,width,height,size_bytes,mime_type").eq("status", "ready").order("name").limit(300),
     sb.from("presets").select("id,kind,name,data,created_at").order("name"),
-    rascunho && /^[0-9a-f-]{36}$/i.test(rascunho) ? sb.from("bulk_jobs").select("id,config,status").eq("id", rascunho).is("deleted_at", null).maybeSingle() : Promise.resolve({ data: null }),
+    draftId && /^[0-9a-f-]{36}$/i.test(draftId) ? sb.from("bulk_jobs").select("id,config,status").eq("id", draftId).is("deleted_at", null).maybeSingle() : Promise.resolve({ data: null }),
     sb.from("member_settings").select("currency,timezone").eq("user_id", me.userId).maybeSingle(),
     sb.from("landing_protections").select("id,name,token,allowed_domains,anti_clone,anti_spy").eq("active", true).order("name"),
     listPagePools(sb),
@@ -75,12 +75,12 @@ export default async function CriarCampanhaPage({ searchParams }: { searchParams
       antiClone: !!p.anti_clone,
       antiSpy: !!p.anti_spy,
     })),
-    moedaMembro: prefs?.currency ?? null, fusoMembro: prefs?.timezone ?? "America/Sao_Paulo",
+    memberCurrency: prefs?.currency ?? null, memberTimezone: prefs?.timezone ?? "America/Sao_Paulo",
   };
 
   const d = draft.data && draft.data.status === "draft" ? draft.data : null;
   const { _ui, ...config } = ((d?.config ?? {}) as Draft & { _ui?: Partial<UI> });
-  // lote publicado antes de o _ui ser guardado: o formulário do Público sai da própria segmentação, não do padrão
-  const tform = config.targeting ? paraForm(config.targeting) : defaultTForm;
+  // job published before _ui was stored: the Audience form comes from the targeting itself, not the default
+  const tform = config.targeting ? toForm(config.targeting) : defaultTForm;
   return <Wizard lk={lk} jobId={d?.id} initial={config} initialUI={{ groupOf: {}, tform, ..._ui }} />;
 }

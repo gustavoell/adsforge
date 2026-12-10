@@ -1,7 +1,7 @@
 import { decrypt, encrypt } from "@/lib/crypto";
 import type { ConnectionApp, ConnectionAppSecret } from "@/lib/db-types";
 import { MetaError } from "./client";
-import { mensagemMeta } from "./erros";
+import { metaErrorMessage } from "./errors";
 
 export type AppCredential = {
   id: string | null;
@@ -25,7 +25,7 @@ export type ConnectionFallbackRow = {
   last_error?: string | null;
 };
 
-// Cliente Supabase mínimo para leitura/escrita sem acoplar ao "server-only" (usado também no worker)
+// Minimal Supabase client for reads/writes without coupling to "server-only" (also used in the worker)
 type QueryError = { code?: string; message?: string } | null;
 type QueryRes<T> = PromiseLike<{ data: T | null; error: QueryError }>;
 export type ConnectionAppsDb = {
@@ -60,10 +60,10 @@ const APP_SECRET_COLS =
 const APP_PUBLIC_COLS =
   "id,connection_id,label,app_id,is_default,active,status,last_error,last_used_at,created_at";
 
-const schemaAusente = (e: QueryError | undefined) =>
+const isMissingSchema = (e: QueryError | undefined) =>
   e?.code === "42703" || e?.code === "42P01" || e?.code === "PGRST204" || e?.code === "PGRST205";
 
-// Remove qualquer token/segredo acidental antes de salvar em last_error
+// Strips any accidental token/secret before saving to last_error
 export function sanitizeAppError(message: string): string {
   return message
     .replace(/EAA[A-Za-z0-9]{10,}/g, "[token]")
@@ -156,7 +156,7 @@ export function resolveConnectionCredentials(
     try {
       credentials.push(resolveAppCredential(app, conn.kind));
     } catch {
-      // ignora app com segredo corrompido para permitir fallback nos demais
+      // skip an app with a corrupted secret so the others can be used as fallback
     }
   }
   if (!credentials.length) {
@@ -181,7 +181,7 @@ export async function loadConnectionAppsWithSecrets(
   if (typeof q?.order !== "function") return [];
   const { data, error } = await q.order("created_at", { ascending: true });
   if (error) {
-    if (schemaAusente(error)) return [];
+    if (isMissingSchema(error)) return [];
     throw new Error(error.message ?? "Erro ao carregar apps da conexão.");
   }
   return ((data ?? []) as unknown as ConnectionAppSecret[]).filter(
@@ -204,7 +204,7 @@ export async function loadConnectionAppsPublic(
   if (typeof q?.order !== "function") return [];
   const { data, error } = await q.order("created_at", { ascending: true });
   if (error) {
-    if (schemaAusente(error)) return [];
+    if (isMissingSchema(error)) return [];
     throw new Error(error.message ?? "Erro ao listar apps da conexão.");
   }
   return ((data ?? []) as unknown as ConnectionApp[]).filter((r) => r && r.connection_id === connectionId);
@@ -215,7 +215,7 @@ export function defaultAppLabelForConnection(name?: string | null, index = 1): s
   return `${base} - APP ${index}`;
 }
 
-// Garante a entrada inicial em connection_apps quando uma conexão ainda não foi backfilled
+// Ensures the initial connection_apps entry when a connection hasn't been backfilled yet
 export async function ensureDefaultConnectionApp(
   sb: ConnectionAppsDb,
   conn: ConnectionFallbackRow,
@@ -234,7 +234,7 @@ export async function ensureDefaultConnectionApp(
     status,
     last_error: conn.last_error ? sanitizeAppError(conn.last_error) : null,
   });
-  if (error && !schemaAusente(error) && error.code !== "23505") {
+  if (error && !isMissingSchema(error) && error.code !== "23505") {
     throw new Error(error.message ?? "Erro ao inicializar app padrão da conexão.");
   }
   return loadConnectionAppsWithSecrets(sb, conn.id);
@@ -246,7 +246,7 @@ export async function markAppUsed(sb: ConnectionAppsDb, appId: string, at?: stri
   const { error } = await tbl
     .update({ last_used_at: at ?? new Date().toISOString(), last_error: null })
     .eq!("id", appId);
-  if (error && !schemaAusente(error)) {
+  if (error && !isMissingSchema(error)) {
     throw new Error(error.message ?? "Erro ao registrar uso do app.");
   }
 }
@@ -267,7 +267,7 @@ export async function markAppFailure(
   if (kind === "auth") patch.status = "expired";
   else if (kind === "error") patch.status = "error";
   const { error } = await tbl.update(patch).eq!("id", appId);
-  if (error && !schemaAusente(error)) {
+  if (error && !isMissingSchema(error)) {
     throw new Error(error.message ?? "Erro ao registrar falha do app.");
   }
 }
@@ -307,5 +307,5 @@ export async function withAppFallback<T>(
 export function metaFailureReason(e: MetaError): { kind: "auth" | "rate_limit" | "error"; message: string } {
   if (e.kind === "auth") return { kind: "auth", message: "Token expirado ou inválido." };
   if (e.kind === "rate_limit") return { kind: "rate_limit", message: "Limite de chamadas atingido (rate limit)." };
-  return { kind: "error", message: sanitizeAppError(mensagemMeta(e, "Erro na chamada à Meta.")) };
+  return { kind: "error", message: sanitizeAppError(metaErrorMessage(e, "Erro na chamada à Meta.")) };
 }

@@ -2,11 +2,11 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 export type SignedRequest = { user_id: string; algorithm: string; issued_at?: number; [k: string]: unknown };
 
-// signed_request dos callbacks da Meta: "assinatura.payload" em base64url; a assinatura é
-// HMAC-SHA256 do payload (o texto base64url) com o App Secret. null = formato, algoritmo ou assinatura inválidos.
+// signed_request from Meta callbacks: "signature.payload" in base64url; the signature is
+// HMAC-SHA256 of the payload (the base64url text) with the App Secret. null = invalid format, algorithm or signature.
 export function parseSignedRequest(signed: string, appSecret: string): SignedRequest | null {
   const parts = signed.split(".");
-  if (parts.length !== 2 || !parts[0] || !parts[1] || !appSecret) return null; // segredo vazio: qualquer um assinaria
+  if (parts.length !== 2 || !parts[0] || !parts[1] || !appSecret) return null; // empty secret: anyone could sign
   const [sig, payload] = parts;
   const expected = createHmac("sha256", appSecret).update(payload).digest();
   const got = Buffer.from(sig, "base64url");

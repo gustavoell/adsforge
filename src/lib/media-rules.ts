@@ -1,8 +1,8 @@
 export const MB = 1024 * 1024;
 export const LIMITS = { image: 30 * MB, video: 4096 * MB };
-// tamanho em MB de 1024 com ponto, como a lista de criativos do assistente (formato da referência): o mesmo arquivo mostra o mesmo número em toda tela
-export const tamanho = (n: number | null) => (n == null ? "—" : n >= 1024 * MB ? `${(n / MB / 1024).toFixed(2)} GB` : `${(n / MB).toFixed(2)} MB`);
-// importação por URL passa por disco no servidor: teto menor (shortcut: sem streaming direto ao Storage)
+// size in 1024-based MB with a dot, like the wizard's creative list (reference format): the same file shows the same number on every screen
+export const formatSize = (n: number | null) => (n == null ? "—" : n >= 1024 * MB ? `${(n / MB / 1024).toFixed(2)} GB` : `${(n / MB).toFixed(2)} MB`);
+// URL import goes through disk on the server: lower cap (shortcut: no direct streaming to Storage)
 export const URL_VIDEO_LIMIT = 500 * MB;
 
 const BY_EXT = {
@@ -13,7 +13,7 @@ const MIMES: Set<string> = new Set(Object.values(BY_EXT).map((v) => v[1]));
 
 export type FileCheck = { ok: true; kind: "image" | "video"; mime: string } | { ok: false; error: string };
 
-// tipo pela extensão; o mime informado (se houver) precisa ser um dos aceitos e da mesma família
+// type by extension; the given mime (if any) must be one of the accepted ones and of the same family
 export function checkFile(name: string, mime: string, size: number, videoLimit = LIMITS.video): FileCheck {
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
   const t = BY_EXT[ext as keyof typeof BY_EXT];
@@ -27,7 +27,7 @@ export function checkFile(name: string, mime: string, size: number, videoLimit =
   return { ok: true, kind, mime: canonical };
 }
 
-// confere o objeto já armazenado contra a linha (tamanho real dentro do limite, mime igual ao declarado)
+// checks the stored object against the row (actual size within the limit, mime equal to the declared one)
 export function verifyStored(kind: "image" | "video", expectedMime: string, size: number, mime: string): { ok: true } | { ok: false; error: string } {
   if (!(size > 0)) return { ok: false, error: "Arquivo vazio ou não encontrado no armazenamento." };
   if (size > LIMITS[kind]) return { ok: false, error: "O arquivo enviado excede o limite de tamanho." };
@@ -43,18 +43,18 @@ export function safeFileName(name: string): string {
   return s || "arquivo";
 }
 
-// pastas: até 10 níveis de pasta dentro de pasta (limite da referência)
-export const MAX_NIVEIS_PASTA = 10;
-type No = { id: string; parent_id: string | null };
-// nível da pasta (raiz = 1; sem pasta = 0), subindo pelos pais; o teto de 50 evita laço se houver ciclo
-export function nivelPasta(pastas: No[], id: string | null): number {
-  const pai = new Map(pastas.map((f) => [f.id, f.parent_id]));
+// folders: up to 10 levels of nested folders (reference limit)
+export const MAX_FOLDER_DEPTH = 10;
+type FolderNode = { id: string; parent_id: string | null };
+// folder level (root = 1; no folder = 0), walking up the parents; the cap of 50 avoids looping on a cycle
+export function folderDepth(folders: FolderNode[], id: string | null): number {
+  const parentOf = new Map(folders.map((f) => [f.id, f.parent_id]));
   let n = 0;
-  for (let c = id; c && pai.has(c) && n < 50; c = pai.get(c) ?? null) n++;
+  for (let c = id; c && parentOf.has(c) && n < 50; c = parentOf.get(c) ?? null) n++;
   return n;
 }
-// quantos níveis a pasta ocupa com as subpastas (ela sozinha = 1)
-export function alturaPasta(pastas: No[], id: string, guarda = 0): number {
-  if (guarda > 50) return guarda;
-  return 1 + Math.max(0, ...pastas.filter((f) => f.parent_id === id).map((f) => alturaPasta(pastas, f.id, guarda + 1)));
+// how many levels the folder takes up with its subfolders (on its own = 1)
+export function folderHeight(folders: FolderNode[], id: string, guard = 0): number {
+  if (guard > 50) return guard;
+  return 1 + Math.max(0, ...folders.filter((f) => f.parent_id === id).map((f) => folderHeight(folders, f.id, guard + 1)));
 }

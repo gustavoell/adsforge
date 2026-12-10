@@ -1,6 +1,6 @@
-// CSV puro (testado em tests/csv.test.ts): leitura de apelidos e geração de exportações
+// pure CSV (tested in tests/csv.test.ts): reading nicknames and generating exports
 
-// aceita BOM, CRLF, aspas ("" = aspa literal) e separador , ou ; (detectado na primeira linha)
+// accepts BOM, CRLF, quotes ("" = literal quote) and a , or ; separator (detected from the first line)
 export function parseCsv(text: string): string[][] {
   const src = text.replace(/^﻿/, "");
   const first = src.split(/\r?\n/).find((l) => l.trim() !== "") ?? "";
@@ -23,33 +23,33 @@ export function parseCsv(text: string): string[][] {
   return rows.filter((r) => r.some((c) => c.trim() !== ""));
 }
 
-export const MAX_APELIDOS = 2000;
-export type ApelidoRow = { id: string; apelido: string };
+export const MAX_NICKNAMES = 2000;
+export type NicknameRow = { id: string; nickname: string };
 
-// colunas `id,apelido` (cabeçalho opcional); linhas ruins viram avisos com o número da linha
-export function parseApelidosCsv(text: string): { rows: ApelidoRow[]; errors: string[] } {
+// `id,apelido` columns (optional header); bad rows become warnings with the line number
+export function parseNicknamesCsv(text: string): { rows: NicknameRow[]; errors: string[] } {
   const all = parseCsv(text);
   const errors: string[] = [];
-  const rows: ApelidoRow[] = [];
+  const rows: NicknameRow[] = [];
   const hasHeader = /^(id|conta)$/i.test(all[0]?.[0]?.trim() ?? "");
   const seen = new Set<string>();
   all.forEach((r, i) => {
     if (i === 0 && hasHeader) return;
     const line = i + 1;
     const id = (r[0] ?? "").trim().replace(/^act_/i, "");
-    const apelido = (r[1] ?? "").trim();
+    const nickname = (r[1] ?? "").trim();
     if (!/^\d{3,25}$/.test(id)) return void errors.push(`Linha ${line}: ID de conta inválido.`);
-    if (!apelido) return void errors.push(`Linha ${line}: apelido vazio.`);
-    if (apelido.length > 80) return void errors.push(`Linha ${line}: apelido com mais de 80 caracteres.`);
+    if (!nickname) return void errors.push(`Linha ${line}: apelido vazio.`);
+    if (nickname.length > 80) return void errors.push(`Linha ${line}: apelido com mais de 80 caracteres.`);
     if (seen.has(id)) return void errors.push(`Linha ${line}: ID repetido.`);
     seen.add(id);
-    rows.push({ id, apelido });
+    rows.push({ id, nickname });
   });
-  if (rows.length > MAX_APELIDOS) errors.push(`Máximo de ${MAX_APELIDOS} linhas por arquivo.`);
-  return { rows: rows.slice(0, MAX_APELIDOS), errors };
+  if (rows.length > MAX_NICKNAMES) errors.push(`Máximo de ${MAX_NICKNAMES} linhas por arquivo.`);
+  return { rows: rows.slice(0, MAX_NICKNAMES), errors };
 }
 
-// separador ; (padrão) e BOM para abrir direto no Excel pt-BR; texto que começa com = + - @ ganha ' (evita fórmula)
+// ; separator (default) and BOM to open directly in pt-BR Excel; text starting with = + - @ gets a ' (prevents formulas)
 export function toCsv(rows: (string | number | null | undefined)[][], sep: ";" | "," | "\t" = ";"): string {
   const cell = (v: string | number | null | undefined) => {
     let s = v == null ? "" : String(v);

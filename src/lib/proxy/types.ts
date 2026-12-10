@@ -17,7 +17,7 @@ export type ProxySettings = {
   requireRemoteDns: boolean;
 };
 
-// Configuração passada para o cliente da Meta: ou vai pelo proxy (fail-closed) ou está explicitamente bloqueada.
+// Configuration passed to the Meta client: either it goes through the proxy (fail-closed) or it is explicitly blocked.
 export type ProxyConfig =
   | { target: ProxyTarget; requireRemoteDns: boolean }
   | { blocked: string };

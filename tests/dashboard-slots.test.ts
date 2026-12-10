@@ -1,58 +1,58 @@
 import { describe, expect, it } from "vitest";
-import { cartaoSlots, somarSlots } from "@/app/(app)/dashboard/slots";
+import { slotsCard, sumSlots } from "@/app/(app)/dashboard/slots";
 
-const lido = "2026-12-09T12:00:00Z";
+const syncedAt = "2026-12-09T12:00:00Z";
 let seq = 0;
-const pag = (ads_limit: number | null, ads_running: number | null, extra: { fb_page_id?: string; blacklisted?: boolean; ads_volume_synced_at?: string | null } = {}) =>
-  ({ fb_page_id: String(++seq), blacklisted: false, ads_limit, ads_running, ads_volume_synced_at: lido, ...extra });
+const page = (ads_limit: number | null, ads_running: number | null, extra: { fb_page_id?: string; blacklisted?: boolean; ads_volume_synced_at?: string | null } = {}) =>
+  ({ fb_page_id: String(++seq), blacklisted: false, ads_limit, ads_running, ads_volume_synced_at: syncedAt, ...extra });
 
-describe("somarSlots", () => {
-  it("soma livres e limite só das páginas sincronizadas fora da blacklist", () => {
-    const soma = somarSlots([
-      pag(250, 40),
-      pag(100, 130), // acima do limite: 0 livres, como na tela Páginas
-      pag(250, 0, { blacklisted: true }),
-      pag(250, 10, { ads_volume_synced_at: null }),
-      pag(null, null), // banco sem leitura de ads_running
+describe("sumSlots", () => {
+  it("sums free slots and limit only for synced pages outside the blacklist", () => {
+    const total = sumSlots([
+      page(250, 40),
+      page(100, 130), // above the limit: 0 free, as on the Pages screen
+      page(250, 0, { blacklisted: true }),
+      page(250, 10, { ads_volume_synced_at: null }),
+      page(null, null), // database without an ads_running reading
     ]);
-    expect(soma).toEqual({ livres: 210, limite: 350, paginas: 2, semLimite: 0 });
+    expect(total).toEqual({ free: 210, limit: 350, pages: 2, unlimited: 0 });
   });
 
-  it("página sem limite informado conta entre as páginas, mas não reduz nem soma ao limite", () => {
-    expect(somarSlots([pag(250, 40), pag(null, 7)])).toEqual({ livres: 210, limite: 250, paginas: 2, semLimite: 1 });
+  it("a page without a reported limit counts among the pages, but neither reduces nor adds to the limit", () => {
+    expect(sumSlots([page(250, 40), page(null, 7)])).toEqual({ free: 210, limit: 250, pages: 2, unlimited: 1 });
   });
 
-  it("a mesma página vista por dois perfis (uma linha por conexão) conta uma vez", () => {
-    expect(somarSlots([pag(250, 40, { fb_page_id: "10" }), pag(250, 40, { fb_page_id: "10" })])).toEqual({ livres: 210, limite: 250, paginas: 1, semLimite: 0 });
+  it("the same page seen by two profiles (one row per connection) counts once", () => {
+    expect(sumSlots([page(250, 40, { fb_page_id: "10" }), page(250, 40, { fb_page_id: "10" })])).toEqual({ free: 210, limit: 250, pages: 1, unlimited: 0 });
   });
 
-  it("blacklist é por linha: a página entra pela linha fora da blacklist", () => {
-    expect(somarSlots([pag(250, 40, { fb_page_id: "10", blacklisted: true }), pag(250, 40, { fb_page_id: "10" })])).toEqual({ livres: 210, limite: 250, paginas: 1, semLimite: 0 });
-    expect(somarSlots([pag(250, 40, { fb_page_id: "10", blacklisted: true }), pag(250, 40, { fb_page_id: "10", ads_volume_synced_at: null })])).toBeNull();
+  it("blacklist is per row: the page comes in through the row outside the blacklist", () => {
+    expect(sumSlots([page(250, 40, { fb_page_id: "10", blacklisted: true }), page(250, 40, { fb_page_id: "10" })])).toEqual({ free: 210, limit: 250, pages: 1, unlimited: 0 });
+    expect(sumSlots([page(250, 40, { fb_page_id: "10", blacklisted: true }), page(250, 40, { fb_page_id: "10", ads_volume_synced_at: null })])).toBeNull();
   });
 
-  it("linhas da mesma página com volumes diferentes ficam com a que deixa menos livres", () => {
-    expect(somarSlots([pag(null, 7, { fb_page_id: "10" }), pag(250, 200, { fb_page_id: "10" }), pag(250, 40, { fb_page_id: "10" })])).toEqual({ livres: 50, limite: 250, paginas: 1, semLimite: 0 });
+  it("rows of the same page with different volumes keep the one leaving fewer free", () => {
+    expect(sumSlots([page(null, 7, { fb_page_id: "10" }), page(250, 200, { fb_page_id: "10" }), page(250, 40, { fb_page_id: "10" })])).toEqual({ free: 50, limit: 250, pages: 1, unlimited: 0 });
   });
 
-  it("sem página sincronizada (ou só na blacklist) devolve null", () => {
-    expect(somarSlots([])).toBeNull();
-    expect(somarSlots([pag(250, 10, { ads_volume_synced_at: null }), pag(250, 10, { blacklisted: true })])).toBeNull();
+  it("without a synced page (or only blacklisted ones) returns null", () => {
+    expect(sumSlots([])).toBeNull();
+    expect(sumSlots([page(250, 10, { ads_volume_synced_at: null }), page(250, 10, { blacklisted: true })])).toBeNull();
   });
 });
 
-describe("cartaoSlots", () => {
-  it("null mostra Não sincronizado", () => {
-    expect(cartaoSlots(null)).toEqual({ value: "—", trend: "Não sincronizado" });
+describe("slotsCard", () => {
+  it("null shows Não sincronizado", () => {
+    expect(slotsCard(null)).toEqual({ value: "—", trend: "Não sincronizado" });
   });
 
-  it("mostra livres / limite e o nº de páginas", () => {
-    expect(cartaoSlots({ livres: 1210, limite: 1350, paginas: 3, semLimite: 0 })).toEqual({ value: "1.210 / 1.350", sub: "3 páginas", trend: undefined });
-    expect(cartaoSlots({ livres: 210, limite: 250, paginas: 1, semLimite: 0 }).sub).toBe("1 página");
+  it("shows free / limit and the number of pages", () => {
+    expect(slotsCard({ free: 1210, limit: 1350, pages: 3, unlimited: 0 })).toEqual({ value: "1.210 / 1.350", sub: "3 páginas", trend: undefined });
+    expect(slotsCard({ free: 210, limit: 250, pages: 1, unlimited: 0 }).sub).toBe("1 página");
   });
 
-  it("avisa as páginas sem limite e, se todas forem, mostra Sem limite", () => {
-    expect(cartaoSlots({ livres: 210, limite: 250, paginas: 2, semLimite: 1 }).trend).toBe("1 sem limite");
-    expect(cartaoSlots({ livres: 0, limite: 0, paginas: 2, semLimite: 2 })).toEqual({ value: "Sem limite", sub: "2 páginas", trend: undefined });
+  it("flags pages without a limit and, if all are, shows Sem limite", () => {
+    expect(slotsCard({ free: 210, limit: 250, pages: 2, unlimited: 1 }).trend).toBe("1 sem limite");
+    expect(slotsCard({ free: 0, limit: 0, pages: 2, unlimited: 2 })).toEqual({ value: "Sem limite", sub: "2 páginas", trend: undefined });
   });
 });

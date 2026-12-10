@@ -1,10 +1,10 @@
 import { dateParts, renderName, type NameVars } from "@/lib/naming";
 import { toMinorUnits } from "@/lib/meta/money";
-import { filterActivePoolPages, pickPoolPage, sortPoolPages } from "@/lib/paginas-pools";
-import { appendProtectionTag } from "@/lib/protecao";
+import { filterActivePoolPages, pickPoolPage, sortPoolPages } from "@/lib/page-pools";
+import { appendProtectionTag } from "@/lib/protection";
 import { wallToIso } from "@/lib/tz";
-import { targetingParaMeta } from "./plan";
-import { CATALOGO, ENGAGEMENT_DESTINO, planShape, POSICAO_VAZIA, targetsEU, unicoTexto, type BulkConfig } from "./schema";
+import { toMetaTargeting } from "./plan";
+import { CATALOG_CREATIVE, ENGAGEMENT_DESTINATION, planShape, EMPTY_PLACEMENT_MSG, targetsEU, usesSingleText, type BulkConfig } from "./schema";
 
 export type PlannedItem = {
   key: string;
@@ -13,7 +13,7 @@ export type PlannedItem = {
   adAccountId: string;
   name: string;
   creativeId?: string;
-  fbId?: string; // já existe na Meta: o worker nunca cria
+  fbId?: string; // already exists at Meta: the worker never creates it
   payload: Record<string, unknown>;
 };
 
@@ -33,44 +33,44 @@ export type ExpandCtx = {
   accountTimezones: Record<string, string>;
   creativeNames: Record<string, string>;
   now: Date;
-  // opcionais (variáveis de nome novas)
-  accountRealNames?: Record<string, string>; // {conta}; sem isto usa accountNames
-  accountNicknames?: Record<string, string>; // {apelido}; sem isto usa o nome
-  accountFbIds?: Record<string, string>; // {conta_id}: últimos 6 dígitos
-  jobId?: string; // {lote}: 8 primeiros caracteres; na prévia (sem job) vira "lote"
-  pageNames?: Record<string, string>; // {pagina} e {{pagina}}: nome da página (chave = id da página no Facebook); sem isto fica ""
-  accountConnections?: Record<string, string | null>; // connection_id de cada conta (filtra páginas compatíveis de um pool)
-  pagePools?: Record<string, ExpandPoolPage[]>; // páginas do pool (chave = poolId)
-  pagePoolNames?: Record<string, string>; // nomes dos pools para mensagens de erro
-  blacklistedPages?: { fbPageId: string; name?: string; connectionId?: string | null }[]; // páginas em blacklist para recusa explícita
+  // optional (newer name variables)
+  accountRealNames?: Record<string, string>; // {conta}; without it uses accountNames
+  accountNicknames?: Record<string, string>; // {apelido}; without it uses the name
+  accountFbIds?: Record<string, string>; // {conta_id}: last 6 digits
+  jobId?: string; // {lote}: first 8 characters; in the preview (no job) becomes "lote"
+  pageNames?: Record<string, string>; // {pagina} and {{pagina}}: page name (key = Facebook page id); without it stays ""
+  accountConnections?: Record<string, string | null>; // each account's connection_id (filters a pool's compatible pages)
+  pagePools?: Record<string, ExpandPoolPage[]>; // pool pages (key = poolId)
+  pagePoolNames?: Record<string, string>; // pool names for error messages
+  blacklistedPages?: { fbPageId: string; name?: string; connectionId?: string | null }[]; // blacklisted pages for explicit refusal
 };
 
 const SINGLE_TZ = "America/Sao_Paulo";
 
-// valores do formulário estão na Moeda Padrão do membro (config.fx.from); cada conta recebe convertido pelo câmbio gravado no envio
-export function taxaFx(fx: BulkConfig["fx"], currency: string): number {
+// form values are in the member's Default Currency (config.fx.from); each account gets them converted by the rate saved on submit
+export function fxRate(fx: BulkConfig["fx"], currency: string): number {
   if (!fx || fx.from === currency) return 1;
   const t = fx.rates[currency];
   if (!t) throw new Error(`Sem câmbio de ${fx.from} para ${currency}; tente enviar de novo.`);
   return t;
 }
-// variáveis do AdsForge nos parâmetros de URL ({{conta_nome}}, {{sequencial:01}}…), trocadas na criação; as do Facebook
-// ({{campaign.id}}, {{placement}}) não estão em `v` e seguem intactas. Valores vão codificados para não quebrar a query string.
-// {{sequencial:XX}} (o da lista, como na referência) começa em 1 com a largura igual ao número de X
+// AdsForge variables in URL parameters ({{conta_nome}}, {{sequencial:01}}…), replaced at creation; Facebook's
+// ({{campaign.id}}, {{placement}}) aren't in `v` and stay intact. Values are encoded so they don't break the query string.
+// {{sequencial:XX}} (the one from the list, as in the reference) starts at 1 with a width equal to the number of X
 const urlVars = (tags: string, v: Record<string, string | number>) =>
-  tags.replace(/\{\{(\w+)(?::(\d+|X+))?\}\}/gi, (m, k: string, ini?: string) =>
-    k === "sequencial" && ini ? String((/^\d/.test(ini) ? parseInt(ini, 10) : 1) + Number(v.sequencial) - 1).padStart(ini.length, "0") : Object.hasOwn(v, k) ? encodeURIComponent(String(v[k])) : m);
+  tags.replace(/\{\{(\w+)(?::(\d+|X+))?\}\}/gi, (m, k: string, spec?: string) =>
+    k === "sequencial" && spec ? String((/^\d/.test(spec) ? parseInt(spec, 10) : 1) + Number(v.sequencial) - 1).padStart(spec.length, "0") : Object.hasOwn(v, k) ? encodeURIComponent(String(v[k])) : m);
 const WINDOWS = [["click", "CLICK_THROUGH"], ["view", "VIEW_THROUGH"], ["engagedView", "ENGAGED_VIDEO_VIEW"]] as const;
 const GOALS = { OUTCOME_SALES: "OFFSITE_CONVERSIONS", OUTCOME_LEADS: "OFFSITE_CONVERSIONS", OUTCOME_TRAFFIC: "LINK_CLICKS", OUTCOME_AWARENESS: "REACH", OUTCOME_ENGAGEMENT: "POST_ENGAGEMENT", OUTCOME_APP_PROMOTION: "APP_INSTALLS" } as const;
-// link que a Meta exige no anúncio de cadastro com formulário (guia Lead Ads > Create)
+// link Meta requires on a lead ad with a form (Lead Ads > Create guide)
 export const LEAD_LINK = "https://fb.me/";
 
-// meta, destino e objeto promovido do conjunto (tabela ODAX da referência de Campaign; catálogo: guia Advantage+ Catalog Ads)
-function otimizacao(config: BulkConfig, acc: BulkConfig["accounts"][number]): Record<string, unknown> {
+// the ad set's goal, destination and promoted object (ODAX table from the Campaign reference; catalog: Advantage+ Catalog Ads guide)
+function optimization(config: BulkConfig, acc: BulkConfig["accounts"][number]): Record<string, unknown> {
   const o = config.objective;
   if (config.catalog) return { optimization_goal: "OFFSITE_CONVERSIONS", promoted_object: { product_set_id: config.catalog.productSetId, custom_event_type: config.conversionEvent || "PURCHASE" } };
   if (o === "OUTCOME_LEADS" && config.leadForm) return { optimization_goal: "LEAD_GENERATION", destination_type: "ON_AD", promoted_object: { page_id: acc.pageId } };
-  if (o === "OUTCOME_ENGAGEMENT") { const g = config.engagementGoal ?? "POST_ENGAGEMENT"; return { optimization_goal: g, destination_type: ENGAGEMENT_DESTINO[g] }; }
+  if (o === "OUTCOME_ENGAGEMENT") { const g = config.engagementGoal ?? "POST_ENGAGEMENT"; return { optimization_goal: g, destination_type: ENGAGEMENT_DESTINATION[g] }; }
   if (o === "OUTCOME_APP_PROMOTION") return { optimization_goal: "APP_INSTALLS", promoted_object: { application_id: config.app?.applicationId, object_store_url: config.app?.storeUrl } };
   if (o !== "OUTCOME_SALES" && o !== "OUTCOME_LEADS") return { optimization_goal: GOALS[o] };
   const value = o === "OUTCOME_SALES" && config.performanceGoal === "VALUE";
@@ -89,59 +89,59 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
   const { budget } = config;
   const budgetKey = budget.type === "daily" ? "daily_budget" : "lifetime_budget";
   const countries = (config.targeting.geo_locations as { countries?: string[] } | undefined)?.countries;
-  const pais = countries?.[0] ?? "";
+  const country = countries?.[0] ?? "";
   const shape = planShape(config);
   const adsetsPerAccount = shape.reduce((s, c) => s + c.adsets.length, 0);
   const ex = config.existingCampaign;
   const countriesAll = countries?.join("-") ?? "";
   const adsPerAccount = shape.reduce((s, c) => s + c.adsets.reduce((t, a) => t + a.ads.length, 0), 0);
-  const estrutura = `${shape.length}-${adsetsPerAccount}-${adsPerAccount}`;
-  const lote = ctx.jobId ? ctx.jobId.slice(0, 8) : "lote";
+  const structure = `${shape.length}-${adsetsPerAccount}-${adsPerAccount}`;
+  const jobLabel = ctx.jobId ? ctx.jobId.slice(0, 8) : "lote";
   const seqGlobal = { campaign: 0, adset: 0, ad: 0 };
   const sch = config.schedule;
-  const tzMembro = config.fusoMembro ?? SINGLE_TZ; // fuso das Configurações do membro (padrão São Paulo)
-  // horários de veiculação: cada bloco da grade vira uma faixa do adset_schedule; sem bloco marcado vai sem day_parting (como a referência)
-  const horas = sch?.hours?.blocks.length ? sch.hours : undefined;
-  // tz ausente: start/end já são instantes ISO; senão são hora de parede, lida no fuso da conta (ou em São Paulo)
+  const memberTz = config.fusoMembro ?? SINGLE_TZ; // time zone from the member's Settings (default São Paulo)
+  // delivery hours: each grid block becomes an adset_schedule range; with no block checked it goes without day_parting (as the reference)
+  const hours = sch?.hours?.blocks.length ? sch.hours : undefined;
+  // missing tz: start/end are already ISO instants; otherwise they're wall time, read in the account's time zone (or São Paulo)
   const when = (v: string | undefined, accId: string) => {
     if (!v || !sch?.tz) return v;
-    const zone = sch.tz === "single" ? tzMembro : ctx.accountTimezones[accId] ?? tzMembro;
-    try { return wallToIso(v, zone); } catch { return undefined; } // o schema já rejeita formato inválido; nunca lança aqui
+    const zone = sch.tz === "single" ? memberTz : ctx.accountTimezones[accId] ?? memberTz;
+    try { return wallToIso(v, zone); } catch { return undefined; } // the schema already rejects invalid formats; never throws here
   };
   const start = sch?.start ? new Date(when(sch.start, config.accounts[0].adAccountId) ?? sch.start) : null;
   const data = start && !Number.isNaN(start.getTime()) ? start : ctx.now;
-  const mode = ex ? ex.budgetMode : budget.mode; // com campanha existente quem manda é o tipo dela
-  // campanha existente com CBO: o orçamento já está na Meta, nada a gastar daqui
+  const mode = ex ? ex.budgetMode : budget.mode; // with an existing campaign its type rules
+  // existing campaign with CBO: the budget is already at Meta, nothing to spend from here
   totals.budgetPerAccount = ex?.budgetMode === "CBO" ? 0 : budget.amount * (mode === "CBO" ? shape.length : adsetsPerAccount);
-  // DSA: beneficiário e pagador só vão nos conjuntos que alcançam a UE
+  // DSA: beneficiary and payor only go on ad sets that reach the EU
   const dsa = targetsEU(config.targeting) && config.dsa ? { dsa_beneficiary: config.dsa.beneficiary, dsa_payor: config.dsa.payor } : {};
 
   for (const acc of config.accounts) {
     const id = acc.adAccountId;
     const currency = ctx.accountCurrencies[id];
     if (!currency) throw new Error(`Moeda da conta ${id} não encontrada; sincronize as contas e tente de novo.`);
-    const conta = ctx.accountRealNames?.[id] ?? ctx.accountNames[id] ?? id;
-    const apelido = ctx.accountNicknames?.[id] ?? conta;
-    const contaId = (ctx.accountFbIds?.[id] ?? id).replace(/\D/g, "").slice(-6);
+    const accountName = ctx.accountRealNames?.[id] ?? ctx.accountNames[id] ?? id;
+    const nickname = ctx.accountNicknames?.[id] ?? accountName;
+    const accountFbId = (ctx.accountFbIds?.[id] ?? id).replace(/\D/g, "").slice(-6);
     const accConnId = ctx.accountConnections?.[id];
     let poolPages: ExpandPoolPage[] = [];
     if (acc.pagePoolId) {
       const rawPool = ctx.pagePools?.[acc.pagePoolId];
       const poolLabel = ctx.pagePoolNames?.[acc.pagePoolId] ?? acc.pagePoolId;
-      if (!rawPool) throw new Error(`Pool de páginas "${poolLabel}" não encontrado para a conta ${conta}.`);
+      if (!rawPool) throw new Error(`Pool de páginas "${poolLabel}" não encontrado para a conta ${accountName}.`);
       poolPages = filterActivePoolPages(sortPoolPages(rawPool), {
         connectionId: accConnId ?? undefined,
         requireCanAdvertise: true,
       });
       if (!poolPages.length) {
-        throw new Error(`Pool de páginas "${poolLabel}" não possui páginas ativas disponíveis para a conta ${conta}.`);
+        throw new Error(`Pool de páginas "${poolLabel}" não possui páginas ativas disponíveis para a conta ${accountName}.`);
       }
     } else if (acc.pageId && ctx.blacklistedPages?.length) {
       const bl = ctx.blacklistedPages.find(
         (p) => p.fbPageId === acc.pageId && (!accConnId || !p.connectionId || p.connectionId === accConnId),
       );
       if (bl) {
-        throw new Error(`A página "${bl.name ?? acc.pageId}" selecionada na conta ${conta} está na blacklist.`);
+        throw new Error(`A página "${bl.name ?? acc.pageId}" selecionada na conta ${accountName} está na blacklist.`);
       }
     }
     const defaultPageId = acc.pageId ?? poolPages[0]?.fbPageId ?? "";
@@ -149,19 +149,19 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
     const instagramIds = acc.instagramIds?.length ? acc.instagramIds : acc.instagramId ? [acc.instagramId] : [];
     let adsetPoolIdx = 0;
     let adPoolIdx = 0;
-    if (sch?.tz === "account" && (sch.start || sch.end) && !ctx.accountTimezones[id]) warnings.push(`${conta}: sem fuso cadastrado, usando ${tzMembro}.`);
-    const taxa = taxaFx(config.fx, currency);
-    const money = (v: number) => toMinorUnits(v * taxa, currency); // toMinorUnits arredonda à unidade menor (centavo)
+    if (sch?.tz === "account" && (sch.start || sch.end) && !ctx.accountTimezones[id]) warnings.push(`${accountName}: sem fuso cadastrado, usando ${memberTz}.`);
+    const rate = fxRate(config.fx, currency);
+    const money = (v: number) => toMinorUnits(v * rate, currency); // toMinorUnits rounds to the minor unit (cent)
     const counters = { campaign: 0, adset: 0, ad: 0 };
-    // limites de gasto por conjunto (só CBO): diário ou total conforme o orçamento da campanha
-    const vit = ex ? !!ex.lifetime : budget.type === "lifetime";
-    const limites = () => ({
-      ...(budget.adsetSpendMin ? { [vit ? "lifetime_min_spend_target" : "daily_min_spend_target"]: money(budget.adsetSpendMin) } : {}),
-      ...(budget.adsetSpendMax ? { [vit ? "lifetime_spend_cap" : "daily_spend_cap"]: money(budget.adsetSpendMax) } : {}),
+    // spend limits per ad set (CBO only): daily or lifetime according to the campaign budget
+    const lifetime = ex ? !!ex.lifetime : budget.type === "lifetime";
+    const spendLimits = () => ({
+      ...(budget.adsetSpendMin ? { [lifetime ? "lifetime_min_spend_target" : "daily_min_spend_target"]: money(budget.adsetSpendMin) } : {}),
+      ...(budget.adsetSpendMax ? { [lifetime ? "lifetime_spend_cap" : "daily_spend_cap"]: money(budget.adsetSpendMax) } : {}),
     });
-    let agora: ReturnType<typeof dateParts> | undefined; // {{ano}}…{{minuto}} da URL: hora da criação no fuso da conta (só com parâmetros)
+    let nowParts: ReturnType<typeof dateParts> | undefined; // URL {{ano}}…{{minuto}}: creation time in the account's time zone (only with parameters)
 
-    // orçamento + estratégia ficam no nível do orçamento; bid_amount/roas são sempre do conjunto
+    // budget + strategy stay at the budget level; bid_amount/roas always belong to the ad set
     const budgetFields = () => ({ [budgetKey]: money(budget.amount), bid_strategy: config.bidStrategy });
     const adsetBid = () => ({
       ...(config.bidAmount && (config.bidStrategy === "COST_CAP" || config.bidStrategy === "LOWEST_COST_WITH_BID_CAP") ? { bid_amount: money(config.bidAmount) } : {}),
@@ -176,22 +176,22 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
     ) => {
       counters[level]++;
       const { name, truncated } = renderName(template, {
-        ...v, conta, apelido, conta_id: contaId, data, agora: ctx.now, n: counters[level], objetivo: config.objective, pais, paises: countriesAll,
-        orcamento: mode, estrutura, seq_global: ++seqGlobal[level], pixel: acc.pixelId ?? "", lote, pagina: v.pagina ?? defaultPageName, timeZone: config.fusoMembro ?? ctx.accountTimezones[id],
+        ...v, conta: accountName, apelido: nickname, conta_id: accountFbId, data, agora: ctx.now, n: counters[level], objetivo: config.objective, pais: country, paises: countriesAll,
+        orcamento: mode, estrutura: structure, seq_global: ++seqGlobal[level], pixel: acc.pixelId ?? "", lote: jobLabel, pagina: v.pagina ?? defaultPageName, timeZone: config.fusoMembro ?? ctx.accountTimezones[id],
         seqStart: config.naming.seqStart, custom: config.naming.custom,
       });
-      if (truncated) warnings.push(`Nome truncado em 400 bytes (${level === "ad" ? "anúncio" : level === "adset" ? "conjunto" : "campanha"} ${rest.key}, conta ${conta}).`);
+      if (truncated) warnings.push(`Nome truncado em 400 bytes (${level === "ad" ? "anúncio" : level === "adset" ? "conjunto" : "campanha"} ${rest.key}, conta ${accountName}).`);
       items.push({ ...rest, level, name, adAccountId: id });
       totals[level === "ad" ? "ads" : level === "adset" ? "adsets" : "campaigns"]++;
     };
-    const cname = (cid?: string) => (cid === CATALOGO ? config.catalog!.productSetName : cid ? ctx.creativeNames[cid] ?? cid : "");
+    const cname = (cid?: string) => (cid === CATALOG_CREATIVE ? config.catalog!.productSetName : cid ? ctx.creativeNames[cid] ?? cid : "");
 
-    const single = unicoTexto(config);
+    const single = usesSingleText(config);
     const langs = config.languages?.enabled && config.languages.translations.length > 0 ? config.languages : undefined;
     shape.forEach((camp, ci) => {
       const ckey = `${id}:c${ci + 1}`;
       const campPayload = ex
-        ? { name: ex.name, objective: config.objective, existing: true } // sem status/orçamento: a campanha não é tocada
+        ? { name: ex.name, objective: config.objective, existing: true } // no status/budget: the campaign isn't touched
         : { name: "", objective: config.objective, status, ...(config.catalog ? { promoted_object: { product_catalog_id: config.catalog.id } } : {}), special_ad_categories: config.specialAdCategories ?? [], ...(config.specialAdCategories?.length ? { special_ad_category_country: config.specialAdCategoryCountry } : {}), ...(mode === "CBO" ? budgetFields() : { is_adset_budget_sharing_enabled: false }) };
       push("campaign", acc.nameOverride || config.naming.campaign, { campanha_n: ci + 1, conjunto_n: 0, anuncio_n: 0, criativo: cname(camp.creative), criativos: cname(camp.creative ?? camp.adsets[0]?.ads[0]) }, {
         key: ckey,
@@ -199,33 +199,33 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
         ...(ex ? { fbId: ex.id } : {}),
         payload: campPayload,
       });
-      if (ex) items[items.length - 1].name = ex.name; // nome real da campanha, sem template
+      if (ex) items[items.length - 1].name = ex.name; // the campaign's real name, no template
       camp.adsets.forEach((set, si) => {
         const skey = `${ckey}:s${si + 1}`;
         const currentAdsetIdx = adsetPoolIdx++;
         const creative = set.creative ?? camp.creative;
-        const targeting: Record<string, unknown> = targetingParaMeta(semMessengerVelho(stripGeoCountry(structuredClone(config.targeting))), config);
+        const targeting: Record<string, unknown> = toMetaTargeting(dropLegacyMessenger(stripGeoCountry(structuredClone(config.targeting))), config);
         for (const [key, ids] of [["custom_audiences", acc.customAudienceIds], ["excluded_custom_audiences", acc.excludedAudienceIds]] as const) {
           if (ids?.length) targeting[key] = [...((targeting[key] as { id: string }[] | undefined) ?? []), ...ids.map((x) => ({ id: x }))];
         }
-        // nome vazio = "[criativo]_CJ01, CJ02..." como diz o (?) do passo; conjunto com vários criativos usa o 1º (como a prévia do modal)
+        // empty name = "[criativo]_CJ01, CJ02..." as the step's (?) says; an ad set with several creatives uses the 1st (like the modal preview)
         push("adset", config.naming.adset.trim() || `{criativo}_CJ${String(si + 1).padStart(2, "0")}`, { campanha_n: ci + 1, conjunto_n: si + 1, anuncio_n: 0, criativo: cname(creative ?? set.ads[0]), criativos: [...new Set(set.ads)].map((c) => `[${cname(c)}]`).join("") }, {
           key: skey,
           parentKey: ckey,
           creativeId: creative,
           payload: {
-            name: "", status, targeting, billing_event: "IMPRESSIONS", ...otimizacao(config, acc),
+            name: "", status, targeting, billing_event: "IMPRESSIONS", ...optimization(config, acc),
             ...(sch?.start ? { start_time: when(sch.start, id) } : {}),
             ...(sch?.end ? { end_time: when(sch.end, id) } : {}),
-            ...(horas ? { pacing_type: ["day_parting"], adset_schedule: horas.blocks.map((b) => ({ start_minute: b.startHour * 60, end_minute: b.endHour * 60, days: b.days, timezone_type: horas.tz })) } : {}),
+            ...(hours ? { pacing_type: ["day_parting"], adset_schedule: hours.blocks.map((b) => ({ start_minute: b.startHour * 60, end_minute: b.endHour * 60, days: b.days, timezone_type: hours.tz })) } : {}),
             ...(mode === "ABO" ? budgetFields() : {}),
-            ...(mode === "CBO" ? limites() : {}),
+            ...(mode === "CBO" ? spendLimits() : {}),
             ...adsetBid(),
             ...dsa,
           },
         });
         const cj = String(si + 1).padStart(2, "0");
-        const semUrl = (config.objective === "OUTCOME_LEADS" && !!config.leadForm) || config.objective === "OUTCOME_APP_PROMOTION";
+        const noUrl = (config.objective === "OUTCOME_LEADS" && !!config.leadForm) || config.objective === "OUTCOME_APP_PROMOTION";
         set.ads.forEach((cid, ai) => {
           const currentAdIdx = adPoolIdx++;
           const picked = acc.pagePoolId
@@ -240,29 +240,29 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
           const adInstagramId = instagramIds.length ? instagramIds[currentAdIdx % instagramIds.length] : undefined;
           let tags: string | undefined;
           if (config.urlTags) {
-            const h = (agora ??= dateParts(ctx.now, ctx.accountTimezones[id] ?? tzMembro));
+            const h = (nowParts ??= dateParts(ctx.now, ctx.accountTimezones[id] ?? memberTz));
             tags = urlVars(config.urlTags, {
-              conta_nome: conta, conta_apelido: apelido, conta_id: contaId, criativo: cname(cid), criativos: `[${cname(cid)}]`, budget: mode,
-              pixel: acc.pixelId ?? "", estrutura, objetivo: config.objective, pagina: adPageName, catalogo_nome: config.catalog?.name ?? "", conjunto_de_produtos: config.catalog?.productSetName ?? "",
-              fila: lote, index: cj, conjunto: cj, adset: cj, sequencial: ai + 1, ano: h.AAAA, mes: h.MM, dia: h.DD, hora: h.HH, minuto: h.mm,
+              conta_nome: accountName, conta_apelido: nickname, conta_id: accountFbId, criativo: cname(cid), criativos: `[${cname(cid)}]`, budget: mode,
+              pixel: acc.pixelId ?? "", estrutura: structure, objetivo: config.objective, pagina: adPageName, catalogo_nome: config.catalog?.name ?? "", conjunto_de_produtos: config.catalog?.productSetName ?? "",
+              fila: jobLabel, index: cj, conjunto: cj, adset: cj, sequencial: ai + 1, ano: h.AAAA, mes: h.MM, dia: h.DD, hora: h.HH, minuto: h.mm,
             });
           }
-          if (config.protection?.antiSpy && !semUrl) {
+          if (config.protection?.antiSpy && !noUrl) {
             tags = appendProtectionTag(tags, config.protection.tokenPrefix) || undefined;
           }
           push("ad", config.naming.ad.trim() || "{criativo}", { campanha_n: ci + 1, conjunto_n: si + 1, anuncio_n: ai + 1, criativo: cname(cid), criativos: `[${cname(cid)}]`, pagina: adPageName }, {
             key: `${skey}:a${ai + 1}`,
             parentKey: skey,
-            creativeId: cid === CATALOGO ? undefined : cid,
+            creativeId: cid === CATALOG_CREATIVE ? undefined : cid,
             payload: {
               name: "", status, pageId: adPageId, ...(adInstagramId ? { instagramId: adInstagramId } : {}),
-              // o worker monta o criativo pelo tipo: catálogo (template), formulário instantâneo, app ou link comum com a mídia
+              // the worker builds the creative by type: catalog (template), instant form, app or a regular link with the media
               ...(config.catalog ? { catalog: { productSetId: config.catalog.productSetId } } : { creativeId: cid }),
               ...(config.objective === "OUTCOME_LEADS" && config.leadForm ? { leadFormId: acc.leadFormId } : {}),
               ...(config.objective === "OUTCOME_APP_PROMOTION" && config.app ? { app: config.app } : {}),
               url: config.objective === "OUTCOME_APP_PROMOTION" && config.app ? config.app.storeUrl : config.objective === "OUTCOME_LEADS" && config.leadForm ? LEAD_LINK : acc.url || config.texts.url,
               ...(tags ? { urlTags: tags } : {}),
-              // sempre presentes (vazio/false = tudo OPT_OUT no worker); item antigo sem estas chaves é criado como antes
+              // always present (empty/false = all OPT_OUT in the worker); an old item without these keys is created as before
               creativeFeatures: config.creativeFeatures ?? {}, multiAdvertiser: !!config.multiAdvertiser,
               texts: { primaryTexts: config.texts.primaryTexts, headlines: config.texts.headlines, descriptions: config.texts.descriptions, cta: config.texts.cta, ...(config.texts.displayLink ? { displayLink: config.texts.displayLink } : {}) },
               ...(langs && !single ? { languages: langs } : {}),
@@ -273,33 +273,32 @@ export function expand(config: BulkConfig, ctx: ExpandCtx) {
     });
   }
   const t = config.texts;
-  if (unicoTexto(config) && [t.primaryTexts, t.headlines, t.descriptions].some((l) => l.length > 1)) warnings.push("Variações de texto: neste tipo de anúncio só a primeira opção de cada campo é enviada.");
-  if (unicoTexto(config) && config.languages?.enabled && config.languages.translations.length > 0) {
+  if (usesSingleText(config) && [t.primaryTexts, t.headlines, t.descriptions].some((l) => l.length > 1)) warnings.push("Variações de texto: neste tipo de anúncio só a primeira opção de cada campo é enviada.");
+  if (usesSingleText(config) && config.languages?.enabled && config.languages.translations.length > 0) {
     warnings.push("Idiomas: neste tipo de anúncio apenas o idioma padrão é enviado.");
   }
-  // o nome já truncado vai no payload também
+  // the already-truncated name goes in the payload too
   for (const it of items) it.payload.name = it.name;
   return { items, totals, warnings };
 }
 
-export { unicoTexto };
 
-// a Meta tirou messenger_home e story do Messenger (OCC 2025 e v26.0), mas rascunhos e presets antigos ainda os têm: saem daqui,
-// e o Messenger sai da lista se ficar sem posição; sem nenhuma plataforma sobrando, recusa como o posicionamento manual vazio
-function semMessengerVelho(t: Record<string, unknown>): Record<string, unknown> {
+// Meta removed Messenger's messenger_home and story (OCC 2025 and v26.0), but old drafts and presets still have them: they're dropped here,
+// and Messenger leaves the list if left without a position; with no platform left, refuses like an empty manual placement
+function dropLegacyMessenger(t: Record<string, unknown>): Record<string, unknown> {
   if (!Array.isArray(t.messenger_positions)) return t;
-  const resto = t.messenger_positions.filter((p) => p !== "messenger_home" && p !== "story");
-  if (resto.length) { t.messenger_positions = resto; return t; }
+  const remaining = t.messenger_positions.filter((p) => p !== "messenger_home" && p !== "story");
+  if (remaining.length) { t.messenger_positions = remaining; return t; }
   delete t.messenger_positions;
   if (Array.isArray(t.publisher_platforms)) {
     const pp = t.publisher_platforms.filter((p) => p !== "messenger");
-    if (!pp.length) throw new Error(POSICAO_VAZIA);
+    if (!pp.length) throw new Error(EMPTY_PLACEMENT_MSG);
     t.publisher_platforms = pp;
   }
   return t;
 }
 
-// o país das regiões/cidades/bairros só serve para detectar a UE (DSA); não vai para a Meta, que não documenta esse campo na criação
+// the country of regions/cities/neighborhoods is only used to detect the EU (DSA); it isn't sent to Meta, which doesn't document that field on creation
 function stripGeoCountry(t: Record<string, unknown>): Record<string, unknown> {
   for (const k of ["geo_locations", "excluded_geo_locations"]) {
     const g = t[k] as Record<string, unknown> | undefined;

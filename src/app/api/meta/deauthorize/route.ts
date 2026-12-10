@@ -2,8 +2,8 @@ import { env } from "@/lib/env";
 import { parseSignedRequest } from "@/lib/meta/signed-request";
 import { admin } from "@/lib/supabase/admin";
 
-// Deauthorize Callback URL do app na Meta: a pessoa removeu o app no Facebook, então o token dela morreu.
-// Público no proxy (a Meta chama sem sessão); quem prova a origem é a assinatura do signed_request.
+// Meta app Deauthorize Callback URL: the person removed the app on Facebook, so their token is dead.
+// Public in the proxy (Meta calls without a session); the signed_request signature proves the origin.
 export async function POST(request: Request) {
   const signed = (await request.formData().catch(() => null))?.get("signed_request");
   const sr = typeof signed === "string" ? parseSignedRequest(signed, env.META_APP_SECRET) : null;

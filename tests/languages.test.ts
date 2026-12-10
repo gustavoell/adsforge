@@ -48,15 +48,15 @@ const ctx = {
   now: new Date("2026-11-22T12:00:00Z"),
 };
 
-describe("languages: catálogo de locales e schema Zod", () => {
-  it("contém os locales oficiais esperados da Meta", () => {
+describe("languages: locale catalog and Zod schema", () => {
+  it("contains the expected official Meta locales", () => {
     const codes = META_LOCALES.map((l) => l.code);
     expect(codes).toEqual(expect.arrayContaining(["pt_BR", "en_US", "es_LA", "es_ES", "fr_FR", "de_DE", "it_IT"]));
     expect(localeLabel("pt_BR")).toBe("Português (Brasil)");
     expect(localeLabel("desconhecido")).toBe("desconhecido");
   });
 
-  it("valida idiomas ativados: exige tradução, proíbe duplicatas e idioma igual ao padrão", () => {
+  it("validates enabled languages: requires a translation, forbids duplicates and a language equal to the default", () => {
     expect(languagesConfigSchema.safeParse({ enabled: false, defaultLocale: "pt_BR", translations: [] }).success).toBe(true);
     expect(languagesConfigSchema.safeParse({ enabled: true, defaultLocale: "pt_BR", translations: [] }).success).toBe(false);
     expect(
@@ -90,8 +90,8 @@ describe("languages: catálogo de locales e schema Zod", () => {
     }
   });
 
-  it("bulkConfigSchema e stepIssues exigem texto principal e título padrão quando Idiomas está ligado", () => {
-    const semTexto: BulkConfig = {
+  it("bulkConfigSchema and stepIssues require default primary text and headline when Languages is on", () => {
+    const noText: BulkConfig = {
       ...base,
       texts: { ...base.texts, primaryTexts: [], headlines: [] },
       languages: {
@@ -100,8 +100,8 @@ describe("languages: catálogo de locales e schema Zod", () => {
         translations: [{ locale: "en_US", primaryText: "Offer", headline: "Buy" }],
       },
     };
-    expect(bulkConfigSchema.safeParse(semTexto).success).toBe(false);
-    expect(stepIssues(3, semTexto)).toEqual(
+    expect(bulkConfigSchema.safeParse(noText).success).toBe(false);
+    expect(stepIssues(3, noText)).toEqual(
       expect.arrayContaining([
         "Idiomas: preencha o texto principal do idioma padrão.",
         "Idiomas: preencha o título do idioma padrão.",
@@ -110,8 +110,8 @@ describe("languages: catálogo de locales e schema Zod", () => {
   });
 });
 
-describe("buildMultilingualAssetFeedSpec e expand", () => {
-  it("monta asset_feed_spec oficial com ad_formats, optimization_type LANGUAGE e asset_customization_rules", () => {
+describe("buildMultilingualAssetFeedSpec and expand", () => {
+  it("builds the official asset_feed_spec with ad_formats, optimization_type LANGUAGE and asset_customization_rules", () => {
     const spec = buildMultilingualAssetFeedSpec({
       media: { kind: "image", hash: "hash_img_1" },
       defaultLocale: "pt_BR",
@@ -141,7 +141,7 @@ describe("buildMultilingualAssetFeedSpec e expand", () => {
       { text: "Frete grátis", adlabels: [{ name: "lang_pt_BR_desc" }] },
       { text: "Free shipping", adlabels: [{ name: "lang_en_US_desc" }] },
     ]);
-    // es_LA não informou URL própria: reutiliza o label da URL padrão
+    // es_LA has no URL of its own: reuses the default URL label
     expect(spec.link_urls).toEqual([
       { website_url: "https://loja.test/br", display_url: "loja.test", adlabels: [{ name: "lang_pt_BR_url" }] },
       { website_url: "https://loja.test/en", display_url: "loja.test", adlabels: [{ name: "lang_en_US_url" }] },
@@ -174,7 +174,7 @@ describe("buildMultilingualAssetFeedSpec e expand", () => {
     ]);
   });
 
-  it("suporta vídeo com SINGLE_VIDEO e thumbnail_url", () => {
+  it("supports video with SINGLE_VIDEO and thumbnail_url", () => {
     const spec = buildMultilingualAssetFeedSpec({
       media: { kind: "video", videoId: "vid_99", thumbnailUrl: "https://thumb.test/v.jpg" },
       defaultLocale: "pt_BR",
@@ -186,7 +186,7 @@ describe("buildMultilingualAssetFeedSpec e expand", () => {
     expect(spec.descriptions).toBeUndefined();
   });
 
-  it("vídeo com capa da biblioteca vai com thumbnail_hash no lugar de thumbnail_url", () => {
+  it("video with a library thumbnail goes with thumbnail_hash instead of thumbnail_url", () => {
     const spec = buildMultilingualAssetFeedSpec({
       media: { kind: "video", videoId: "vid_99", thumbnailHash: "hcapa" },
       defaultLocale: "pt_BR",
@@ -196,7 +196,7 @@ describe("buildMultilingualAssetFeedSpec e expand", () => {
     expect(spec.videos).toEqual([{ video_id: "vid_99", thumbnail_hash: "hcapa" }]);
   });
 
-  it("expand inclui languages no payload quando ativado e omite quando desativado ou único texto", () => {
+  it("expand includes languages in the payload when enabled and omits it when disabled or single-text", () => {
     const languages = {
       enabled: true,
       defaultLocale: "pt_BR" as const,
@@ -216,8 +216,8 @@ describe("buildMultilingualAssetFeedSpec e expand", () => {
   });
 });
 
-describe("worker: creativeSpec e processItem multilíngue", () => {
-  it("creativeSpec usa buildMultilingualAssetFeedSpec quando languages está ativo", () => {
+describe("worker: multilingual creativeSpec and processItem", () => {
+  it("creativeSpec uses buildMultilingualAssetFeedSpec when languages is enabled", () => {
     const res = creativeSpec(
       {
         creativeId: "M1",
@@ -248,7 +248,7 @@ describe("worker: creativeSpec e processItem multilíngue", () => {
     });
   });
 
-  it("processItem publica anúncio multilíngue na Meta sempre em PAUSED por padrão", async () => {
+  it("processItem publishes a multilingual ad on Meta always as PAUSED by default", async () => {
     const { db, s } = fakeDb(() => new Date("2026-11-22T12:00:00Z"));
     s.conns.push({ id: "c1", name: "Perfil", token_enc: encrypt("tok"), status: "ok", last_error: null });
     s.accounts.push({ id: "A1", fb_account_id: "act_1", connection_id: "c1" });

@@ -3,19 +3,19 @@ import { AlertTriangle, CheckCircle2, Info, Loader2, ShieldAlert, ShieldCheck, W
 import { useState, useTransition } from "react";
 import { Select } from "@/components/app/select";
 import { Button } from "@/components/ui/button";
-import { IconBrowser, IconRouter, IconShieldCheck } from "@/components/icons/tabler-conexoes";
+import { IconBrowser, IconRouter, IconShieldCheck } from "@/components/icons/tabler-connections";
 import type { ProxyMode, ProxyProtocol, ProxyRow, ProxySettingsRow } from "@/lib/db-types";
 import type { ProxyTestResult } from "@/lib/proxy/dispatcher";
 import { PROXY_PROTOCOL_LABELS, PROXY_PROTOCOLS, parseProxyString } from "@/lib/proxy/parse";
 import type { ProxySelectionInput } from "@/lib/proxy/types";
 import { cn } from "@/lib/utils";
-import { testarProxyAvulso } from "./proxy-actions";
+import { testAdHocProxy } from "./proxy-actions";
 
 export type ProxyOption = Pick<ProxyRow, "id" | "name" | "protocol" | "host" | "port" | "country" | "active" | "last_ip" | "last_latency_ms">;
 
 export type ProxyDraft = {
   mode: ProxyMode;
-  proxyId: string; // "" = automático do pool
+  proxyId: string; // "" = automatic from the pool
   blockIpLeak: boolean;
   protocol: ProxyProtocol;
   host: string;
@@ -62,7 +62,7 @@ export function defaultProxyDraft(settings: Pick<ProxySettingsRow, "block_ip_lea
   };
 }
 
-export function erroProxyDraft(d: ProxyDraft, settings: Pick<ProxySettingsRow, "block_ip_leak">, proxies: ProxyOption[]): string | null {
+export function proxyDraftError(d: ProxyDraft, settings: Pick<ProxySettingsRow, "block_ip_leak">, proxies: ProxyOption[]): string | null {
   if (settings.block_ip_leak && d.mode === "none") return "A proteção global anti-vazamento de IP está ativa. Escolha um proxy cadastrado ou personalizado.";
   if (d.mode === "pool" && !d.proxyId && !proxies.some((p) => p.active)) return "Cadastre e ative ao menos um proxy na aba Proxies ou use Proxy personalizado.";
   if (d.mode === "pool" && d.proxyId && !proxies.some((p) => p.id === d.proxyId && p.active)) return "O proxy escolhido não está mais ativo. Escolha outro ou use o automático.";
@@ -70,10 +70,10 @@ export function erroProxyDraft(d: ProxyDraft, settings: Pick<ProxySettingsRow, "
   return null;
 }
 
-const campo =
+const field =
   "h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30";
 
-const MODOS: { id: ProxyMode; title: string; text: string; icon: typeof IconShieldCheck }[] = [
+const MODES: { id: ProxyMode; title: string; text: string; icon: typeof IconShieldCheck }[] = [
   {
     id: "pool",
     title: "Proxy cadastrado",
@@ -123,7 +123,7 @@ export function ProxySelector({
     onChange({ ...value, ...patch });
   };
 
-  const aplicarQuick = () => {
+  const applyQuick = () => {
     setQuickErr(null);
     const r = parseProxyString(quick);
     if (!r.ok) return setQuickErr(r.error);
@@ -138,10 +138,10 @@ export function ProxySelector({
     setQuick("");
   };
 
-  const testar = () => {
+  const test = () => {
     setTestRes(null);
     startTest(async () => {
-      const r = await testarProxyAvulso({
+      const r = await testAdHocProxy({
         protocol: value.protocol,
         host: value.host,
         port: value.port,
@@ -166,7 +166,7 @@ export function ProxySelector({
       )}
 
       <div role="radiogroup" aria-label={label} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {MODOS.map((m) => {
+        {MODES.map((m) => {
           const on = value.mode === m.id;
           const disabled = m.id === "none" && globalBlock;
           return (
@@ -225,7 +225,7 @@ export function ProxySelector({
                 id="proxy-pool-select"
                 value={value.proxyId}
                 onChange={(e) => set({ proxyId: e.target.value })}
-                className={campo}
+                className={field}
               >
                 <option value="">Automático (escolher entre {activeProxies.length} ativos)</option>
                 {proxies.map((p) => (
@@ -256,9 +256,9 @@ export function ProxySelector({
                 value={quick}
                 onChange={(e) => { setQuick(e.target.value); setQuickErr(null); }}
                 placeholder="socks5://usuario:senha@host:1080 ou host:porta:usuario:senha"
-                className={cn(campo, "font-mono text-xs")}
+                className={cn(field, "font-mono text-xs")}
               />
-              <Button type="button" variant="outline" size="sm" onClick={aplicarQuick} disabled={!quick.trim()} className="h-9 shrink-0 gap-1.5">
+              <Button type="button" variant="outline" size="sm" onClick={applyQuick} disabled={!quick.trim()} className="h-9 shrink-0 gap-1.5">
                 <Wand2 className="size-3.5" />
                 Preencher
               </Button>
@@ -272,7 +272,7 @@ export function ProxySelector({
               <Select
                 value={value.protocol}
                 onChange={(e) => set({ protocol: e.target.value as ProxyProtocol, ...(e.target.value === "socks4" ? { password: "" } : {}) })}
-                className={campo}
+                className={field}
               >
                 {PROXY_PROTOCOLS.map((p) => (
                   <option key={p} value={p}>{PROXY_PROTOCOL_LABELS[p]}</option>
@@ -281,18 +281,18 @@ export function ProxySelector({
             </label>
             <label className="space-y-1 text-xs font-medium sm:col-span-2">
               Host ou IP
-              <input value={value.host} onChange={(e) => set({ host: e.target.value })} placeholder="proxy.exemplo.com" className={cn(campo, "font-mono")} />
+              <input value={value.host} onChange={(e) => set({ host: e.target.value })} placeholder="proxy.exemplo.com" className={cn(field, "font-mono")} />
             </label>
             <label className="space-y-1 text-xs font-medium">
               Porta
-              <input inputMode="numeric" value={value.port} onChange={(e) => set({ port: e.target.value.replace(/\D/g, "").slice(0, 5) })} placeholder="1080" className={cn(campo, "font-mono")} />
+              <input inputMode="numeric" value={value.port} onChange={(e) => set({ port: e.target.value.replace(/\D/g, "").slice(0, 5) })} placeholder="1080" className={cn(field, "font-mono")} />
             </label>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="space-y-1 text-xs font-medium">
               Usuário (opcional)
-              <input value={value.username} onChange={(e) => set({ username: e.target.value })} autoComplete="off" className={campo} />
+              <input value={value.username} onChange={(e) => set({ username: e.target.value })} autoComplete="off" className={field} />
             </label>
             <label className="space-y-1 text-xs font-medium">
               {value.protocol === "socks4" ? "Senha (não usada em SOCKS4)" : "Senha (opcional)"}
@@ -303,7 +303,7 @@ export function ProxySelector({
                 onChange={(e) => set({ password: e.target.value, keepPassword: false })}
                 autoComplete="new-password"
                 placeholder={customHasAuth && value.keepPassword ? "•••••••• (mantida)" : ""}
-                className={cn(campo, "disabled:cursor-not-allowed disabled:opacity-50")}
+                className={cn(field, "disabled:cursor-not-allowed disabled:opacity-50")}
               />
             </label>
             <label className="space-y-1 text-xs font-medium">
@@ -313,7 +313,7 @@ export function ProxySelector({
                 maxLength={2}
                 onChange={(e) => set({ country: e.target.value.toUpperCase().replace(/[^A-Z]/g, "") })}
                 placeholder="US, BR, GB..."
-                className={cn(campo, "font-mono uppercase")}
+                className={cn(field, "font-mono uppercase")}
               />
             </label>
           </div>
@@ -326,7 +326,7 @@ export function ProxySelector({
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <Button type="button" variant="outline" size="sm" disabled={testing || !value.host.trim() || !value.port.trim()} onClick={testar} className="h-8 gap-1.5">
+            <Button type="button" variant="outline" size="sm" disabled={testing || !value.host.trim() || !value.port.trim()} onClick={test} className="h-8 gap-1.5">
               {testing ? <Loader2 className="size-3.5 animate-spin" /> : <CheckCircle2 className="size-3.5" />}
               {testing ? "Testando..." : "Testar proxy"}
             </Button>

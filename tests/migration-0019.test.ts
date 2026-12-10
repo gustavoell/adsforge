@@ -2,13 +2,13 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "fs";
 import { beforeAll, describe, expect, it } from "vitest";
 
-const DONO = "20000000-0000-0000-0000-000000000001";
-const GESTOR = "20000000-0000-0000-0000-000000000002";
-const OUTRO = "20000000-0000-0000-0000-000000000004";
-const ESTRANHO = "20000000-0000-0000-0000-000000000003"; // tem login, mas não é membro
+const OWNER = "20000000-0000-0000-0000-000000000001";
+const MANAGER = "20000000-0000-0000-0000-000000000002";
+const OTHER = "20000000-0000-0000-0000-000000000004";
+const STRANGER = "20000000-0000-0000-0000-000000000003"; // has a login but is not a member
 let db: PGlite;
 
-async function como<T>(uid: string, sql: string, params: unknown[] = []) {
+async function asUser<T>(uid: string, sql: string, params: unknown[] = []) {
   await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${uid}', false);`);
   try {
     return (await db.query<T>(sql, params)).rows;
@@ -31,25 +31,25 @@ beforeAll(async () => {
   `);
   for (const f of ["0001_init", "0019_relatorios"]) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   await db.exec(`
-    insert into auth.users(id) values ('${DONO}'), ('${GESTOR}'), ('${OUTRO}'), ('${ESTRANHO}');
-    insert into members(user_id,name,role) values ('${DONO}','d','dono'), ('${GESTOR}','g','gestor'), ('${OUTRO}','o','gestor');
+    insert into auth.users(id) values ('${OWNER}'), ('${MANAGER}'), ('${OTHER}'), ('${STRANGER}');
+    insert into members(user_id,name,role) values ('${OWNER}','d','dono'), ('${MANAGER}','g','gestor'), ('${OTHER}','o','gestor');
   `);
 });
 
-const novo = `insert into relatorios(nome,tipo,desde,ate) values ($1,'mensal','2026-11-01','2026-11-30') returning id`;
+const insertReport = `insert into relatorios(nome,tipo,desde,ate) values ($1,'mensal','2026-11-01','2026-11-30') returning id`;
 
 describe("0019 relatorios", () => {
-  it("membro cria em seu nome; outro membro não vê; o dono vê e apaga", async () => {
-    const [{ id }] = await como<{ id: string }>(GESTOR, novo, ["Novembro"]);
-    expect(await como(GESTOR, "select nome from relatorios")).toEqual([{ nome: "Novembro" }]);
-    expect(await como(OUTRO, "select nome from relatorios")).toEqual([]);
-    expect(await como(DONO, "select nome from relatorios")).toEqual([{ nome: "Novembro" }]);
-    expect(await como(OUTRO, "delete from relatorios where id = $1 returning id", [id])).toEqual([]);
-    expect(await como(DONO, "delete from relatorios where id = $1 returning id", [id])).toEqual([{ id }]);
+  it("member creates in their own name; another member cannot see it; the owner sees and deletes it", async () => {
+    const [{ id }] = await asUser<{ id: string }>(MANAGER, insertReport, ["Novembro"]);
+    expect(await asUser(MANAGER, "select nome from relatorios")).toEqual([{ nome: "Novembro" }]);
+    expect(await asUser(OTHER, "select nome from relatorios")).toEqual([]);
+    expect(await asUser(OWNER, "select nome from relatorios")).toEqual([{ nome: "Novembro" }]);
+    expect(await asUser(OTHER, "delete from relatorios where id = $1 returning id", [id])).toEqual([]);
+    expect(await asUser(OWNER, "delete from relatorios where id = $1 returning id", [id])).toEqual([{ id }]);
   });
-  it("não membro não grava; período acima de 92 dias e nome vazio são recusados", async () => {
-    await expect(como(ESTRANHO, novo, ["x"])).rejects.toThrow();
-    await expect(como(GESTOR, `insert into relatorios(nome,tipo,desde,ate) values ('x','personalizado','2026-01-01','2026-06-01')`)).rejects.toThrow();
-    await expect(como(GESTOR, novo, ["   "])).rejects.toThrow();
+  it("non-member cannot write; period over 92 days and empty name are rejected", async () => {
+    await expect(asUser(STRANGER, insertReport, ["x"])).rejects.toThrow();
+    await expect(asUser(MANAGER, `insert into relatorios(nome,tipo,desde,ate) values ('x','personalizado','2026-01-01','2026-06-01')`)).rejects.toThrow();
+    await expect(asUser(MANAGER, insertReport, ["   "])).rejects.toThrow();
   });
 });

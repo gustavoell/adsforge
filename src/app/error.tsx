@@ -1,14 +1,14 @@
-"use client"; // limite de erro do Next precisa ser componente de cliente
+"use client"; // Next error boundaries must be client components
 
 import { useEffect } from "react";
 import { IconAlertTriangle } from "@/components/icons/tabler";
 import { Button } from "@/components/ui/button";
 
-// falha ao montar a tela, como na referência; a mensagem real fica nos logs do servidor (o digest liga os dois)
-export default function Erro({ error, retry }: { error: unknown; retry: () => void }) {
+// failure while rendering the screen, as in the reference; the real message stays in the server logs (the digest links the two)
+export default function ErrorPage({ error, retry }: { error: unknown; retry: () => void }) {
   const digest = error instanceof Error ? (error as Error & { digest?: string }).digest : undefined;
-  // pedaço do app que não baixou (deploy novo): a referência recarrega a página uma vez sozinha.
-  // Guarda a hora: se o erro voltar logo após recarregar (até 10s), não entra em laço; depois disso pode recarregar de novo.
+  // app chunk that failed to download (new deploy): the reference reloads the page once by itself.
+  // Stores the time: if the error comes back right after reloading (within 10s), it doesn't loop; after that it may reload again.
   useEffect(() => {
     if (!(error instanceof Error) || error.name !== "ChunkLoadError") return;
     if (Date.now() - Number(sessionStorage.getItem("erro-recarregou") ?? 0) < 10_000) return;
@@ -24,8 +24,8 @@ export default function Erro({ error, retry }: { error: unknown; retry: () => vo
         {digest && <p className="-mt-4 mb-6 text-xs text-muted-foreground">Código do erro: {digest}</p>}
         <div className="flex gap-3">
           <Button onClick={() => retry()}>Tentar novamente</Button>
-          {/* carga completa, como na referência: depois de um erro o estado do app pode estar quebrado */}
-          {/* eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa para descartar estado potencialmente corrompido após erro */}
+          {/* full load, as in the reference: after an error the app state may be broken */}
+          {/* eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full reload to discard potentially corrupted state after an error */}
           <Button variant="outline" onClick={() => (window.location.href = "/dashboard")}>Ir para o dashboard</Button>
         </div>
       </div>

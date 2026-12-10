@@ -33,7 +33,7 @@ export type ProxyDbLike = {
 
 export const DEFAULT_PROXY_SETTINGS: ProxySettings = { blockIpLeak: false, requireRemoteDns: true };
 
-const schemaAusente = (e: { code?: string } | null | undefined) =>
+const isMissingSchema = (e: { code?: string } | null | undefined) =>
   e?.code === "42703" || e?.code === "42P01" || e?.code === "PGRST204" || e?.code === "PGRST205";
 
 const safeDecrypt = (enc: string | null | undefined): string | null => {
@@ -56,7 +56,7 @@ export function pickPoolProxy(connectionKey: string, activeProxies: DbProxyRow[]
 export async function getProxySettings(sb: ProxyDbLike): Promise<ProxySettings> {
   const { data, error } = await sb.from("proxy_settings").select("block_ip_leak,require_remote_dns").eq("id", 1).maybeSingle();
   if (error) {
-    if (schemaAusente(error)) return DEFAULT_PROXY_SETTINGS;
+    if (isMissingSchema(error)) return DEFAULT_PROXY_SETTINGS;
     throw new Error(error.message ?? "Erro ao ler configurações de proxy.");
   }
   if (!data) return DEFAULT_PROXY_SETTINGS;
@@ -73,7 +73,7 @@ export async function listActivePoolProxies(sb: ProxyDbLike): Promise<DbProxyRow
     .eq("active", true)
     .order("name", { ascending: true });
   if (error) {
-    if (schemaAusente(error)) return [];
+    if (isMissingSchema(error)) return [];
     throw new Error(error.message ?? "Erro ao listar proxies ativos.");
   }
   return (data ?? []) as unknown as DbProxyRow[];
@@ -98,8 +98,8 @@ export function toProxyTarget(row: DbProxyRow): ProxyTarget | null {
 }
 
 /**
- * Resolve o proxy efetivo de uma conexão aplicando as políticas anti-vazamento de IP.
- * Retorno `null` significa conexão direta permitida; `{ blocked }` bloqueia qualquer chamada à Meta.
+ * Resolves a connection's effective proxy applying the IP-leak protection policies.
+ * A `null` return means a direct connection is allowed; `{ blocked }` blocks any call to Meta.
  */
 export async function resolveConnectionProxy(
   sb: ProxyDbLike,
@@ -128,7 +128,7 @@ export async function resolveConnectionProxy(
         .select("id,name,protocol,host,port,username_enc,password_enc,country,active")
         .eq("id", conn.proxy_id)
         .maybeSingle();
-      if (error && !schemaAusente(error)) throw new Error(error.message ?? "Erro ao consultar proxy.");
+      if (error && !isMissingSchema(error)) throw new Error(error.message ?? "Erro ao consultar proxy.");
       const row = data as unknown as DbProxyRow | null;
       if (!row || !row.active) {
         return {
@@ -205,7 +205,7 @@ export async function loadConnectionProxyById(sb: ProxyDbLike, connectionId: str
     .eq("id", connectionId)
     .maybeSingle();
   if (error) {
-    if (schemaAusente(error)) return null;
+    if (isMissingSchema(error)) return null;
     throw new Error(error.message ?? "Erro ao carregar proxy da conexão.");
   }
   if (!data) return null;
@@ -213,7 +213,7 @@ export async function loadConnectionProxyById(sb: ProxyDbLike, connectionId: str
 }
 
 /**
- * Escolhe o primeiro proxy ativo (usado em checagens globais como /api/status quando anti-vazamento está ligado).
+ * Picks the first active proxy (used in global checks such as /api/status when leak protection is on).
  */
 export async function pickAnyActiveProxy(sb: ProxyDbLike): Promise<ProxyConfig | null> {
   const settings = await getProxySettings(sb);
@@ -266,8 +266,8 @@ export type ConnectionProxyDbPatch = {
 };
 
 /**
- * Valida a seleção de proxy vinda da UI/cookie, resolve o ProxyConfig correspondente e
- * devolve as colunas prontas para gravar em `connections` (já cifradas).
+ * Validates the proxy selection coming from the UI/cookie, resolves the matching ProxyConfig and
+ * returns the columns ready to be written to `connections` (already encrypted).
  */
 export async function prepareConnectionProxyPatch(
   sb: ProxyDbLike,
@@ -303,7 +303,7 @@ export async function prepareConnectionProxyPatch(
     const proxyId = input.proxyId?.trim() || null;
     if (proxyId) {
       const { data, error } = await sb.from("proxies").select("id,active,protocol").eq("id", proxyId).maybeSingle();
-      if (error && !schemaAusente(error)) return { ok: false, error: "Não foi possível consultar o proxy selecionado." };
+      if (error && !isMissingSchema(error)) return { ok: false, error: "Não foi possível consultar o proxy selecionado." };
       const row = data as { id: string; active: boolean; protocol: ProxyProtocol } | null;
       if (!row) return { ok: false, error: "Proxy selecionado não encontrado." };
       if (!row.active) return { ok: false, error: "Este proxy está desativado. Ative-o ou escolha outro." };

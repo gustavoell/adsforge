@@ -3,10 +3,10 @@ import { encrypt } from "@/lib/crypto";
 import { appSecretOf } from "@/lib/meta/app-secret";
 
 describe("appSecretOf", () => {
-  it("usuário do sistema com segredo guardado (criação assistida) usa o segredo do app", () => {
+  it("system user with a stored secret (assisted creation) uses the app secret", () => {
     expect(appSecretOf({ kind: "system_user", app_id: "outro", app_secret_enc: encrypt("s3gredo") })).toBe("s3gredo");
   });
-  it("usuário do sistema de outro app sem segredo vai sem proof; do nosso app usa o do env", () => {
+  it("system user from another app without a secret goes without proof; from our app it uses the env one", () => {
     expect(appSecretOf({ kind: "system_user", app_id: "outro" })).toBe("");
     expect(appSecretOf({ kind: "system_user", app_id: process.env.META_APP_ID })).toBeUndefined();
   });

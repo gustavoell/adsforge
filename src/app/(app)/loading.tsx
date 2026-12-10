@@ -1,4 +1,4 @@
-// aparece na hora do clique enquanto a próxima tela carrega: o topo já está desenhado e a área mostra linhas-esqueleto, como na referência
+// shows on click while the next screen loads: the header is already drawn and the area shows skeleton rows, as in the reference
 export default function Loading() {
   return (
     <div role="status" aria-label="Carregando" className="flex flex-col gap-2">

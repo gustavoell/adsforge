@@ -10,10 +10,10 @@ export function PageCard({
   icon: LucideIcon; title: string; subtitle?: ReactNode; actions?: ReactNode;
   tabs?: PageTab[]; tab?: string; onTab?: (id: string) => void; children?: ReactNode; className?: string;
 }) {
-  // o título já aparece no topo da tela: aqui fica só para leitores de tela (o ícone segue na assinatura por compatibilidade)
+  // the title already shows at the top of the screen: here it's only for screen readers (the icon stays in the signature for compatibility)
   void Icon;
   return (
-    // no celular o cartão da página some (sem borda nem fundo): o conteúdo já vem em cartões e cartão dentro de cartão só gasta largura
+    // on mobile the page card disappears (no border or background): the content already comes in cards and a card inside a card only wastes width
     <section className={cn("overflow-hidden border-border max-md:-mx-1 md:rounded-xl md:border md:bg-card", className)}>
       <h1 className="sr-only">{title}</h1>
       {(subtitle || actions) && (

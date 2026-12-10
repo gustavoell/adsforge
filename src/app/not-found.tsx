@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import { HelpBubble } from "@/components/help-bubble";
-import { Pagina404 } from "@/components/pagina-404";
+import { Page404 } from "@/components/page-404";
 
-// a aba da referência mostra só o nome do produto
+// the reference tab title shows only the product name
 export const metadata: Metadata = { title: { absolute: "AdsForge" } };
 
-// rota que não existe (e notFound() fora do app): sem menu, mas com o botão de atendimento, como na referência
+// route that doesn't exist (and notFound() outside the app): no menu, but with the support button, as in the reference
 export default function NotFound() {
   return (
     <>
-      <Pagina404 className="min-h-screen" />
+      <Page404 className="min-h-screen" />
       <HelpBubble name="" />
     </>
   );

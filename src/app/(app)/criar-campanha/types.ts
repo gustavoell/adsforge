@@ -3,14 +3,14 @@ import type { BulkConfig } from "@/lib/bulk/schema";
 
 export type { LanguagesConfig, LanguageTranslation, MetaLocaleCode } from "@/lib/bulk/languages";
 export type Draft = Partial<BulkConfig>;
-// estado só da tela, guardado dentro do rascunho (o zod descarta ao publicar); semEquivalente: o que "Reutilizar configuração" com outro
-// perfil não achou lá (o assistente avisa ao abrir)
+// screen-only state, stored inside the draft (zod discards it on publish); semEquivalente: what "Reutilizar configuração" with another
+// profile didn't find there (the wizard warns on open)
 export type UI = { groupOf: Record<string, number>; tform: TForm; customTargeting?: string; existingOn?: boolean; leadLocal?: "site"; semEquivalente?: string[] };
 
 export type AccountOpt = {
   id: string; name: string; currency: string | null; fbId: string; connectionId: string | null; block: string | null;
   status: string | null; timezone: string | null; noPayment: boolean;
-  lastSyncAt: string | null; // última sincronização da conta (os pixels vêm junto): "Atualizado há …" no Pixel de Conversão
+  lastSyncAt: string | null; // the account's last sync (pixels come along): "Atualizado há …" in the Conversion Pixel
 };
 export type PageOpt = { id: string; connectionId: string; fbPageId: string; name: string; igId: string | null; igUser: string | null };
 export type BlacklistedPageOpt = { id: string; connectionId: string; fbPageId: string; name: string };
@@ -34,7 +34,7 @@ export type MediaOpt = { id: string; name: string; kind: "image" | "video"; thum
 export type PresetOpt = { id: string; kind: "campaign" | "naming" | "text" | "targeting"; name: string; data: Record<string, unknown>; createdAt: string };
 export type ProtectionOpt = { id: string; name: string; tokenPrefix: string; allowedDomains: string[]; antiClone: boolean; antiSpy: boolean };
 
-// moedaMembro/fusoMembro: Moeda Padrão e Fuso Horário das Configurações do membro (sem moeda = valores na moeda de cada conta)
+// memberCurrency/memberTimezone: Default Currency and Timezone from the member's Settings (no currency = values in each account's currency)
 export type Lookups = {
   accounts: AccountOpt[];
   pages: PageOpt[];
@@ -44,7 +44,7 @@ export type Lookups = {
   media: MediaOpt[];
   presets: PresetOpt[];
   protections: ProtectionOpt[];
-  moedaMembro: string | null;
-  fusoMembro: string;
+  memberCurrency: string | null;
+  memberTimezone: string;
 };
 export type StepProps = { cfg: Draft; set: (patch: Draft) => void; ui: UI; setUI: (patch: Partial<UI>) => void; lk: Lookups };

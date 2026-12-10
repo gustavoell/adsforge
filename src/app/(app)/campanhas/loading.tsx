@@ -1,4 +1,4 @@
-// esqueletos da referência enquanto a tela de Campanhas busca na Meta
+// skeletons from the reference while the Campaigns screen fetches from Meta
 export default function Loading() {
   return (
     <div role="status" aria-label="Carregando" className="flex flex-1 flex-col">

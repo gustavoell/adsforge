@@ -1,4 +1,4 @@
-// "America/New_York" → "UTC-5" (deslocamento atual, considera horário de verão)
+// "America/New_York" → "UTC-5" (current offset, accounts for daylight saving time)
 export function utcOffsetLabel(timeZone: string | null | undefined, at: Date = new Date()): string {
   if (!timeZone) return "";
   try {
@@ -10,7 +10,7 @@ export function utcOffsetLabel(timeZone: string | null | undefined, at: Date = n
   }
 }
 
-// minutos de deslocamento do fuso no instante `ms` (positivo = à frente de UTC)
+// time zone offset in minutes at instant `ms` (positive = ahead of UTC)
 function offsetMin(timeZone: string, ms: number): number {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
@@ -19,8 +19,8 @@ function offsetMin(timeZone: string, ms: number): number {
   return Math.round((Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000) / 60000);
 }
 
-// "2026-01-15T10:00" (hora de parede) + fuso IANA → "2026-01-15T10:00:00-03:00".
-// shortcut: horário inexistente (salto do horário de verão) cai na hora seguinte, sem aviso; fuso inválido lança RangeError.
+// "2026-01-15T10:00" (wall time) + IANA time zone → "2026-01-15T10:00:00-03:00".
+// shortcut: a nonexistent time (daylight saving jump) falls into the next hour, silently; an invalid time zone throws RangeError.
 export function wallToIso(wall: string, timeZone: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(wall);
   if (!m) throw new RangeError(`Data/hora inválida: ${wall}`);

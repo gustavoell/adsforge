@@ -43,7 +43,7 @@ beforeAll(async () => {
 });
 
 describe("claim_bulk_item", () => {
-  it("authenticated não pode chamar", async () => {
+  it("authenticated cannot call it", async () => {
     await db.exec("set role authenticated");
     try {
       await expect(db.query("select * from claim_bulk_item('{}')")).rejects.toThrow(/permission denied/);
@@ -52,18 +52,18 @@ describe("claim_bulk_item", () => {
     }
   });
 
-  it("pega por ordem, nunca o mesmo duas vezes, pula filho de pai não done e job cancelado", async () => {
+  it("claims in order, never the same twice, skips children of a parent not done and canceled jobs", async () => {
     const a = await claim();
     expect(a).toMatchObject({ id: id(1), status: "running", needs_check: false, claim_token: expect.any(String) });
     const b = await claim();
-    expect(b?.id).toBe(id(3)); // id(2) espera o pai
-    expect(await claim()).toBeNull(); // nem o item do lote 'publishing' (o mais antigo) foi pego
+    expect(b?.id).toBe(id(3)); // id(2) waits for its parent
+    expect(await claim()).toBeNull(); // not even the item of the 'publishing' job (the oldest) was claimed
     expect((await db.query(`select status from bulk_items where id='${id(8)}'`)).rows[0]).toEqual({ status: "pending" });
     await db.exec(`update bulk_items set status='done' where id='${id(1)}'`);
     expect((await claim())?.id).toBe(id(2));
   });
 
-  it("respeita contas excluídas e next_attempt_at futuro", async () => {
+  it("respects excluded accounts and a future next_attempt_at", async () => {
     await db.exec(`update bulk_items set status='pending' where job_id='${J1}';
       update bulk_items set status='done' where id='${id(1)}';
       update bulk_items set next_attempt_at = now() + interval '1 minute' where id='${id(3)}'`);
@@ -71,19 +71,19 @@ describe("claim_bulk_item", () => {
     expect((await claim())?.id).toBe(id(2));
   });
 
-  it("running parado há mais de 10 min volta com needs_check", async () => {
+  it("running stuck for more than 10 min comes back with needs_check", async () => {
     await db.exec(`update bulk_items set status='running', started_at = now() - interval '11 minutes' where id='${id(2)}'`);
     expect(await claim()).toMatchObject({ id: id(2), needs_check: true });
     expect(await claim()).toBeNull();
   });
 
-  it("recompute_bulk_job conta done/failed e define status", async () => {
+  it("recompute_bulk_job counts done/failed and sets the status", async () => {
     await db.exec(`update bulk_items set status='done' where id in ('${id(1)}','${id(2)}'); update bulk_items set status='failed' where id='${id(3)}'`);
     const r = await db.query<{ status: string; done: number; failed: number }>(`select status, done, failed from recompute_bulk_job('${J1}')`);
     expect(r.rows[0]).toEqual({ status: "partial", done: 2, failed: 1 });
   });
 
-  it("não pega item de conta que já tem 2 running recentes", async () => {
+  it("does not claim an item of an account that already has 2 recent running", async () => {
     await db.exec(`update bulk_items set status='done' where job_id='${J1}';
       insert into bulk_items(id,job_id,ad_account_id,level,seq,name,status,started_at) values
         ('${id(20)}','${J1}','${ACC2}','campaign',20,'r1','running',now()),
@@ -94,7 +94,7 @@ describe("claim_bulk_item", () => {
     expect((await claim())?.id).toBe(id(22));
   });
 
-  it("touch_bulk_item renova started_at só para o dono e só para service_role", async () => {
+  it("touch_bulk_item renews started_at only for the owner and only for service_role", async () => {
     const [it] = (await db.query<{ id: string; claim_token: string }>(
       `update bulk_items set status='running', started_at = now() - interval '9 minutes', claim_token = gen_random_uuid()
         where id='${id(22)}' returning id, claim_token`)).rows;
@@ -112,7 +112,7 @@ describe("claim_bulk_item", () => {
     }
   });
 
-  it("lote na lixeira (deleted_at) nunca é pego", async () => {
+  it("a job in the trash (deleted_at) is never claimed", async () => {
     await db.exec(`update bulk_items set status='pending', next_attempt_at = null where id='${id(22)}'; update bulk_jobs set deleted_at = now() where id='${J1}'`);
     expect(await claim()).toBeNull();
     await db.exec(`update bulk_jobs set deleted_at = null where id='${J1}'`);

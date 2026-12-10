@@ -3,28 +3,28 @@ import { formatMinor } from "@/lib/naming";
 import { toMinorUnits } from "@/lib/meta/money";
 import type { PlannedItem } from "./expand";
 
-// ---------- contas selecionáveis ----------
-// Motivo pelo qual a conta não pode ser usada no criador (null = pode).
-export function accountBlock(a: { connection_id: string | null; status: string | null; archived?: boolean }, podeAgir: boolean): string | null {
+// ---------- selectable accounts ----------
+// Reason the account can't be used in the builder (null = it can).
+export function accountBlock(a: { connection_id: string | null; status: string | null; archived?: boolean }, allowed: boolean): string | null {
   if (a.archived) return "Conta arquivada";
   if (!a.connection_id) return "Sem conexão";
-  // "sumiu" (Não atualizada) não bloqueia, como na referência: o selo cinza já avisa no seletor
+  // "sumiu" (Não atualizada) doesn't block, as in the reference: the gray badge already warns in the picker
   if (a.status !== "ativa" && a.status !== "sumiu") return `Status da conta: ${a.status ?? "desconhecido"}`;
-  if (!podeAgir) return "Sem permissão para criar nesta conta";
+  if (!allowed) return "Sem permissão para criar nesta conta";
   return null;
 }
 
-// ---------- linhas de bulk_items ----------
+// ---------- bulk_items rows ----------
 export type ItemRow = {
   id: string; job_id: string; ad_account_id: string; level: PlannedItem["level"];
   parent_id: string | null; seq: number; name: string; payload: Record<string, unknown>;
-  status?: "done"; fb_id?: string; // campanha já existente na Meta: nasce concluída para liberar os filhos
+  status?: "done"; fb_id?: string; // campaign already existing at Meta: born done to release its children
 };
 
-// seq = posição na saída do expand; parent_id vem do mapa chave -> id (pai sempre vem antes do filho)
+// seq = position in the expand output; parent_id comes from the key -> id map (parent always comes before child)
 export function buildItemRows(jobId: string, items: PlannedItem[], newId: () => string = randomUUID): Record<PlannedItem["level"], ItemRow[]> {
   const ids = new Map<string, string>();
-  // linhas de formato misto (com/sem status e fb_id): o supabase-js preenche as chaves ausentes com null no insert em lote, o que é seguro aqui
+  // rows of mixed shape (with/without status and fb_id): supabase-js fills the missing keys with null in a bulk insert, which is safe here
   const out: Record<PlannedItem["level"], ItemRow[]> = { campaign: [], adset: [], ad: [] };
   items.forEach((it, seq) => {
     const parent = it.parentKey ? ids.get(it.parentKey) : null;
@@ -36,27 +36,27 @@ export function buildItemRows(jobId: string, items: PlannedItem[], newId: () => 
   return out;
 }
 
-// ---------- orçamento na moeda da conta ----------
-// arredonda para 2 casas antes de formatar; formatMinor espera unidades menores
+// ---------- budget in the account currency ----------
+// rounds to 2 decimals before formatting; formatMinor expects minor units
 export function formatBudget(amount: number, currency: string): string {
   return formatMinor(toMinorUnits(Math.round(amount * 100) / 100, currency), currency);
 }
 
-// ---------- segmentação a partir do formulário ----------
-// country: país da região/cidade/bairro (vem da busca; usado no DSA); country_group: continente/grupo da Meta ("worldwide", "europe"…)
+// ---------- targeting from the form ----------
+// country: country of the region/city/neighborhood (comes from search; used for DSA); country_group: Meta continent/group ("worldwide", "europe"…)
 export type Geo = { type: "country" | "region" | "city" | "country_group" | "neighborhood"; key: string; name: string; country?: string };
 export type TForm = {
   geo: Geo[]; ageMin: number; ageMax: number; gender: "all" | "1" | "2";
-  interests: { id: string; name: string }[]; advantage: boolean; platforms: string[]; // platforms vazio = posicionamentos automáticos
-  // opcionais: rascunhos e públicos antigos não os têm
+  interests: { id: string; name: string }[]; advantage: boolean; platforms: string[]; // empty platforms = automatic placements
+  // optional: old drafts and audiences don't have them
   excludedGeo?: Geo[]; locales?: { id: number; name: string }[];
-  behaviors?: { id: string; name: string }[]; // comportamentos (aba ao lado de Interesses)
-  // só de rascunhos e públicos antigos: a Meta descontinuou as exclusões detalhadas e o buildTargeting as ignora
+  behaviors?: { id: string; name: string }[]; // behaviors (tab next to Interests)
+  // only from old drafts and audiences: Meta discontinued detailed exclusions and buildTargeting ignores them
   excludedInterests?: { id: string; name: string }[]; excludedBehaviors?: { id: string; name: string }[];
-  ageRange?: [number, number]; // faixa sugerida: só vale com Advantage+
-  devices?: ("mobile" | "desktop")[]; // ausente/vazio = todos
-  os?: "all" | "android" | "ios"; wifiOnly?: boolean; // sistema e Wi-Fi só existem em celular
-  positions?: Partial<Record<"facebook" | "instagram" | "audience_network" | "messenger", string[]>>; // posicionamentos manuais por plataforma: presente = manual (mesmo vazio)
+  ageRange?: [number, number]; // suggested range: only applies with Advantage+
+  devices?: ("mobile" | "desktop")[]; // missing/empty = all
+  os?: "all" | "android" | "ios"; wifiOnly?: boolean; // OS and Wi-Fi only exist on mobile
+  positions?: Partial<Record<"facebook" | "instagram" | "audience_network" | "messenger", string[]>>; // manual placements per platform: present = manual (even if empty)
 };
 export const defaultTForm: TForm = { geo: [{ type: "country", key: "BR", name: "Brasil" }], ageMin: 18, ageMax: 65, gender: "all", interests: [], advantage: false, platforms: [] };
 
@@ -73,13 +73,13 @@ const geoSpec = (list: Geo[]) => {
 };
 
 type Item = { id: string; name: string };
-const lista = (interests?: Item[], behaviors?: Item[]) => ({
+const targetingItems = (interests?: Item[], behaviors?: Item[]) => ({
   ...(interests?.length ? { interests: interests.map(({ id, name }) => ({ id, name })) } : {}),
   ...(behaviors?.length ? { behaviors: behaviors.map(({ id, name }) => ({ id, name })) } : {}),
 });
 
 export function buildTargeting(t: TForm): Record<string, unknown> {
-  const mobileOnly = (!!t.os && t.os !== "all") || !!t.wifiOnly; // sistema móvel e Wi-Fi exigem celular
+  const mobileOnly = (!!t.os && t.os !== "all") || !!t.wifiOnly; // mobile OS and Wi-Fi require mobile
   const devices = mobileOnly ? ["mobile"] : t.devices?.length === 1 ? t.devices : null;
   return {
     geo_locations: geoSpec(t.geo),
@@ -89,10 +89,10 @@ export function buildTargeting(t: TForm): Record<string, unknown> {
     ...(t.advantage && t.ageRange ? { age_range: t.ageRange } : {}),
     ...(t.gender !== "all" ? { genders: [Number(t.gender)] } : {}),
     ...(t.locales?.length ? { locales: t.locales.map((l) => l.id) } : {}),
-    // interesses e comportamentos no mesmo bloco do flexible_spec (dentro do bloco a Meta junta com OU)
-    ...(t.interests.length || t.behaviors?.length ? { flexible_spec: [lista(t.interests, t.behaviors)] } : {}),
+    // interests and behaviors in the same flexible_spec block (within the block Meta combines with OR)
+    ...(t.interests.length || t.behaviors?.length ? { flexible_spec: [targetingItems(t.interests, t.behaviors)] } : {}),
     targeting_automation: { advantage_audience: t.advantage ? 1 : 0 },
-    // manual: plataformas e as posições de cada uma (*_positions; sem nada marcado vai [] e a validação barra); sem `positions`, só as plataformas
+    // manual: platforms and each one's positions (*_positions; with nothing checked it sends [] and validation blocks it); without `positions`, platforms only
     ...(t.positions
       ? { publisher_platforms: t.platforms, ...Object.fromEntries(t.platforms.map((p) => [`${p}_positions`, t.positions?.[p as keyof NonNullable<TForm["positions"]>] ?? []])) }
       : t.platforms.length ? { publisher_platforms: t.platforms } : {}),
@@ -102,33 +102,33 @@ export function buildTargeting(t: TForm): Record<string, unknown> {
   };
 }
 
-export const temExclusoesDetalhadas = (t: TForm) => !!(t.excludedInterests?.length || t.excludedBehaviors?.length);
+export const hasDetailedExclusions = (t: TForm) => !!(t.excludedInterests?.length || t.excludedBehaviors?.length);
 
-// Ajustes do conjunto para a Meta, aplicados também a rascunhos e públicos salvos antigos (o targeting deles não passa pelo buildTargeting):
-// - `exclusions` (interesses/comportamentos excluídos) foi removido pela Meta e dá erro ao criar o conjunto; excluded_custom_audiences continua valendo;
-// - desde a v27, conjunto novo de vendas restrito a sistema/dispositivo móvel liga "Alcançar mais pessoas em outros dispositivos móveis" quando
-//   individual_setting.device falta; `device: 0` mantém a restrição escolhida. Só vendas sem categoria especial: nos demais a Meta não liga a
-//   expansão e a configuração não existe para categorias especiais, então mandar o campo só arriscaria erro.
-export function targetingParaMeta(t: Record<string, unknown>, c: { objective: string; specialAdCategories?: string[] }): Record<string, unknown> {
+// Ad set adjustments for Meta, also applied to old drafts and saved audiences (their targeting doesn't go through buildTargeting):
+// - `exclusions` (excluded interests/behaviors) was removed by Meta and errors when creating the ad set; excluded_custom_audiences still applies;
+// - since v27, a new sales ad set restricted to mobile OS/device turns on "Alcançar mais pessoas em outros dispositivos móveis" when
+//   individual_setting.device is missing; `device: 0` keeps the chosen restriction. Only sales without a special category: elsewhere Meta doesn't turn on
+//   the expansion and the setting doesn't exist for special categories, so sending the field would only risk an error.
+export function toMetaTargeting(t: Record<string, unknown>, c: { objective: string; specialAdCategories?: string[] }): Record<string, unknown> {
   const out = { ...t };
   delete out.exclusions;
-  const lista = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-  const plataformas = lista(out.device_platforms);
-  const restrito = lista(out.user_os).length > 0 || (plataformas.length > 0 && plataformas.every((p) => p === "mobile"));
-  if (!restrito || c.objective !== "OUTCOME_SALES" || c.specialAdCategories?.length) return out;
-  const objeto = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
-  const auto = objeto(out.targeting_automation);
-  const individual = objeto(auto.individual_setting);
-  if ("device" in individual) return out; // escolha explícita (ex.: público salvo com device: 1) é respeitada
+  const asArray = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+  const devicePlatforms = asArray(out.device_platforms);
+  const restricted = asArray(out.user_os).length > 0 || (devicePlatforms.length > 0 && devicePlatforms.every((p) => p === "mobile"));
+  if (!restricted || c.objective !== "OUTCOME_SALES" || c.specialAdCategories?.length) return out;
+  const asObject = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+  const auto = asObject(out.targeting_automation);
+  const individual = asObject(auto.individual_setting);
+  if ("device" in individual) return out; // an explicit choice (e.g. saved audience with device: 1) is respected
   return { ...out, targeting_automation: { ...auto, individual_setting: { ...individual, device: 0 } } };
 }
 
-// pré-seleciona o pixel nas outras contas (ainda sem pixel) cuja lista contém o mesmo pixel
+// preselects the pixel in the other accounts (still without a pixel) whose list contains the same pixel
 export function propagatePixel<A extends { adAccountId: string; pixelId?: string }>(accounts: A[], pixelsOf: (id: string) => string[], from: string, pixelId: string | undefined): A[] {
   return accounts.map((a) => (a.adAccountId === from ? { ...a, pixelId } : pixelId && !a.pixelId && pixelsOf(a.adAccountId).includes(pixelId) ? { ...a, pixelId } : a));
 }
 
-// grupos na ordem do número do grupo; dentro, na ordem da seleção
+// groups in group-number order; within each, in selection order
 export function groupsOf(creatives: string[], groupOf: Record<string, number>): string[][] {
   const nums = [...new Set(creatives.map((c) => groupOf[c] ?? 1))].sort((a, b) => a - b);
   return nums.map((n) => creatives.filter((c) => (groupOf[c] ?? 1) === n));

@@ -1,4 +1,4 @@
-// Link de compartilhamento do Google Drive -> link de download direto; outro formato -> null
+// Google Drive share link -> direct download link; any other format -> null
 export function driveDownloadUrl(shareUrl: string): string | null {
   let u: URL;
   try { u = new URL(shareUrl.trim()); } catch { return null; }

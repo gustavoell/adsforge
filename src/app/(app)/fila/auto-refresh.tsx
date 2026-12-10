@@ -3,8 +3,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { notifyEnabled } from "@/lib/notify";
 
-// atualiza a cada 3 s enquanto `active` (há lote publicando/na fila/rodando).
-// Com o aviso ligado em Configurações, segue atualizando em segundo plano e avisa quando a fila esvazia.
+// refreshes every 3 s while `active` (there is a job publishing/queued/running).
+// With the notice enabled in Settings, keeps refreshing in the background and notifies when the queue empties.
 export function AutoRefresh({ active }: { active: boolean }) {
   const router = useRouter();
   const was = useRef(active);
@@ -13,10 +13,10 @@ export function AutoRefresh({ active }: { active: boolean }) {
     was.current = active;
     if (!active) return;
     const t = setInterval(() => { if (!document.hidden || notifyEnabled()) router.refresh(); }, 3000);
-    // com a aba escondida não atualiza; ao voltar, atualiza na hora (senão o cartão fica parado até o próximo ciclo)
-    const voltar = () => { if (!document.hidden) router.refresh(); };
-    document.addEventListener("visibilitychange", voltar);
-    return () => { clearInterval(t); document.removeEventListener("visibilitychange", voltar); };
+    // with the tab hidden it does not refresh; on return, refreshes right away (otherwise the card stays frozen until the next cycle)
+    const back = () => { if (!document.hidden) router.refresh(); };
+    document.addEventListener("visibilitychange", back);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", back); };
   }, [active, router]);
   return null;
 }

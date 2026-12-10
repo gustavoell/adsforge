@@ -3,64 +3,64 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { logActivity } from "@/lib/activity";
 import { requireMember } from "@/lib/auth/require-member";
-import { gerarChave, nomeChave } from "@/lib/mcp/chave";
+import { generateKey, keyNameSchema } from "@/lib/mcp/api-key";
 import { createClient } from "@/lib/supabase/server";
 
 type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
-// tabela ainda não criada (migração 0022 pendente): PGRST205 (PostgREST) ou 42P01 (Postgres)
-const SEM_TABELA = new Set(["PGRST205", "42P01"]);
-const MIGRACAO = "Aplique a migração 0022 para usar as chaves.";
-const CAMINHO = "/configuracoes/integracoes";
+// table not created yet (migration 0022 pending): PGRST205 (PostgREST) or 42P01 (Postgres)
+const MISSING_TABLE_CODES = new Set(["PGRST205", "42P01"]);
+const MIGRATION_NOTICE = "Aplique a migração 0022 para usar as chaves.";
+const PAGE_PATH = "/configuracoes/integracoes";
 
-// coluna scopes ainda não criada (migração 0030 pendente)
-const SEM_COLUNA = new Set(["PGRST204", "42703"]);
+// scopes column not created yet (migration 0030 pending)
+const MISSING_COLUMN_CODES = new Set(["PGRST204", "42703"]);
 
-// a chave em claro volta só nesta resposta, para quem a criou; o banco guarda o sha256.
-// escrita (pausar, ativar com confirmação, alterar orçamento): só o dono concede, e o RLS da 0030 confere de novo
-export async function criarChave(nome: unknown, escrita: unknown = false): Promise<Res<{ chave: string }>> {
+// the plaintext key is returned only in this response, to whoever created it; the database stores the sha256.
+// write scope (pause, activate with confirmation, change budget): only the owner grants it, and the 0030 RLS checks again
+export async function createApiKey(name: unknown, write: unknown = false): Promise<Res<{ apiKey: string }>> {
   const me = await requireMember();
-  const n = nomeChave.safeParse(nome);
+  const n = keyNameSchema.safeParse(name);
   if (!n.success) return { ok: false, error: n.error.issues[0].message };
-  if (escrita === true && me.role !== "dono") return { ok: false, error: "Só o dono pode criar chave com permissão de escrita." };
-  const { chave, hash, prefixo } = gerarChave();
-  const sb = await createClient(); // RLS: grava em nome de quem está logado
-  const { data, error } = await sb.from("api_keys").insert({ name: n.data, key_hash: hash, prefix: prefixo, ...(escrita === true ? { scopes: ["leitura", "escrita"] } : {}) }).select("id").single();
-  if (error) return { ok: false, error: SEM_TABELA.has(error.code) ? MIGRACAO : SEM_COLUNA.has(error.code) ? "Aplique a migração 0030 para criar chaves com escrita." : "Não foi possível criar a chave." };
-  await logActivity({ action: "integracao.chave_criar", targetType: "api_key", targetId: data.id, result: "ok", detail: { nome: n.data, prefixo, escrita: escrita === true } });
-  revalidatePath(CAMINHO);
-  return { ok: true, chave };
+  if (write === true && me.role !== "dono") return { ok: false, error: "Só o dono pode criar chave com permissão de escrita." };
+  const { key, hash, prefix } = generateKey();
+  const sb = await createClient(); // RLS: writes on behalf of the logged-in user
+  const { data, error } = await sb.from("api_keys").insert({ name: n.data, key_hash: hash, prefix, ...(write === true ? { scopes: ["leitura", "escrita"] } : {}) }).select("id").single();
+  if (error) return { ok: false, error: MISSING_TABLE_CODES.has(error.code) ? MIGRATION_NOTICE : MISSING_COLUMN_CODES.has(error.code) ? "Aplique a migração 0030 para criar chaves com escrita." : "Não foi possível criar a chave." };
+  await logActivity({ action: "integracao.chave_criar", targetType: "api_key", targetId: data.id, result: "ok", detail: { nome: n.data, prefixo: prefix, escrita: write === true } });
+  revalidatePath(PAGE_PATH);
+  return { ok: true, apiKey: key };
 }
 
-// RLS: só o autor muda, e só enquanto a chave está ativa
-async function alterar(id: unknown, mudanca: { name: string } | { revoked_at: string }, acao: string): Promise<Res> {
+// RLS: only the author changes it, and only while the key is active
+async function updateKey(id: unknown, change: { name: string } | { revoked_at: string }, action: string): Promise<Res> {
   await requireMember();
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "Chave inválida." };
   const sb = await createClient();
-  const { data, error } = await sb.from("api_keys").update(mudanca).eq("id", id as string).select("id,name");
-  if (error || !data?.length) return { ok: false, error: error && SEM_TABELA.has(error.code) ? MIGRACAO : "Não foi possível alterar a chave." };
-  await logActivity({ action: acao, targetType: "api_key", targetId: id as string, result: "ok", detail: { nome: data[0].name } });
-  revalidatePath(CAMINHO);
+  const { data, error } = await sb.from("api_keys").update(change).eq("id", id as string).select("id,name");
+  if (error || !data?.length) return { ok: false, error: error && MISSING_TABLE_CODES.has(error.code) ? MIGRATION_NOTICE : "Não foi possível alterar a chave." };
+  await logActivity({ action, targetType: "api_key", targetId: id as string, result: "ok", detail: { nome: data[0].name } });
+  revalidatePath(PAGE_PATH);
   return { ok: true };
 }
 
-export async function renomearChave(id: unknown, nome: unknown): Promise<Res> {
-  const n = nomeChave.safeParse(nome);
+export async function renameApiKey(id: unknown, name: unknown): Promise<Res> {
+  const n = keyNameSchema.safeParse(name);
   if (!n.success) return { ok: false, error: n.error.issues[0].message };
-  return alterar(id, { name: n.data }, "integracao.chave_renomear");
+  return updateKey(id, { name: n.data }, "integracao.chave_renomear");
 }
 
-export async function revogarChave(id: unknown): Promise<Res> {
-  return alterar(id, { revoked_at: new Date().toISOString() }, "integracao.chave_revogar");
+export async function revokeApiKey(id: unknown): Promise<Res> {
+  return updateKey(id, { revoked_at: new Date().toISOString() }, "integracao.chave_revogar");
 }
 
-export type Chamada = { id: string; tool: string; result: "ok" | "erro"; created_at: string };
+export type ApiKeyCall = { id: string; tool: string; result: "ok" | "erro"; created_at: string };
 
-// últimas 50 chamadas da chave (RLS: o autor e o dono)
-export async function atividadeChave(id: unknown): Promise<Res<{ chamadas: Chamada[] }>> {
+// the key's last 50 calls (RLS: the author and the owner)
+export async function apiKeyActivity(id: unknown): Promise<Res<{ calls: ApiKeyCall[] }>> {
   await requireMember();
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "Chave inválida." };
   const sb = await createClient();
   const { data, error } = await sb.from("api_key_activity").select("id,tool,result,created_at").eq("key_id", id as string).order("created_at", { ascending: false }).limit(50);
-  if (error) return { ok: false, error: SEM_TABELA.has(error.code) ? MIGRACAO : "Não foi possível carregar a atividade." };
-  return { ok: true, chamadas: (data ?? []) as Chamada[] };
+  if (error) return { ok: false, error: MISSING_TABLE_CODES.has(error.code) ? MIGRATION_NOTICE : "Não foi possível carregar a atividade." };
+  return { ok: true, calls: (data ?? []) as ApiKeyCall[] };
 }

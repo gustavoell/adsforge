@@ -11,7 +11,7 @@ const schema = z.object({
     .min(1)
     .refine((v) => Buffer.from(v, "base64").length === 32, "ENCRYPTION_KEY deve ser base64 de 32 bytes"),
   APP_URL: z.string().min(1),
-  META_LOGIN_CONFIG_ID: z.string().optional().transform((v) => v || undefined), // vazio = clássico
+  META_LOGIN_CONFIG_ID: z.string().optional().transform((v) => v || undefined), // empty = classic
 });
 
 export type Env = z.infer<typeof schema>;
@@ -20,12 +20,12 @@ export function parseEnv(raw: Record<string, string | undefined>) {
   const r = schema.safeParse(raw);
   if (!r.success) {
     const msg = r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
-    throw new Error(`Variáveis de ambiente inválidas - ${msg}`);
+    throw new Error(`Invalid environment variables - ${msg}`);
   }
   return r.data;
 }
 
-// Avaliação tardia evita que `next build` falhe ao coletar rotas sem variáveis de runtime no ambiente de build.
+// Lazy evaluation keeps `next build` from failing while collecting routes without runtime variables in the build environment.
 let cached: Env | undefined;
 
 function getEnv(): Env {

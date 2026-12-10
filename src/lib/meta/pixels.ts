@@ -3,20 +3,20 @@ import { createClient } from "@/lib/supabase/server";
 import { connectionAuth, type ConnAuth } from "./catalogs";
 import { graph } from "./client";
 
-// token de uma conexão que enxerga o pixel (pelas contas do app onde ele aparece); null = pixel fora do app
+// token of a connection that can see the pixel (through the app's accounts where it shows up); null = pixel outside the app
 export async function pixelAuth(pixelId: string): Promise<ConnAuth | null> {
   const sb = await createClient();
   const { data: px } = await sb.from("pixels").select("ad_account_id").eq("fb_pixel_id", pixelId);
   if (!px?.length) return null;
-  const { data: contas } = await sb.from("ad_accounts").select("connection_id").in("id", px.map((p) => p.ad_account_id as string));
-  for (const id of new Set((contas ?? []).map((c) => c.connection_id as string | null).filter(Boolean))) {
+  const { data: accounts } = await sb.from("ad_accounts").select("connection_id").in("id", px.map((p) => p.ad_account_id as string));
+  for (const id of new Set((accounts ?? []).map((c) => c.connection_id as string | null).filter(Boolean))) {
     const a = await connectionAuth(id!);
     if (a) return a;
   }
   return null;
 }
 
-// leitura em lote (?ids=), 50 por chamada; um id inacessível derruba o lote todo, então quem chama trata como "sem dado"
+// batch read (?ids=), 50 per call; one inaccessible id fails the whole batch, so the caller treats it as "no data"
 export async function graphIds<T>(a: ConnAuth, ids: string[], fields: string): Promise<Record<string, T>> {
   const out: Record<string, T> = {};
   for (let i = 0; i < ids.length; i += 50) {

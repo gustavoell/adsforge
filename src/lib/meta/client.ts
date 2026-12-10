@@ -8,12 +8,12 @@ const MAX_RETRIES = 3;
 const MAX_PAGES = 100;
 const USAGE_LIMIT = 75;
 const DEFAULT_WAIT_MS = 60_000;
-// o worker considera abandonado um item parado há 10 min: nenhuma chamada pode passar perto disso
-const MAX_SLEEP_MS = 120_000; // cada espera (throttle/backoff)
-const MAX_TOTAL_SLEEP_MS = 240_000; // soma das esperas numa chamada
-// limite de chamadas com liberação mais distante que isso: falha já (fila reagenda, outro app assume) em vez de prender a chamada
+// the worker considers an item stuck for 10 min abandoned: no call may get close to that
+const MAX_SLEEP_MS = 120_000; // each wait (throttle/backoff)
+const MAX_TOTAL_SLEEP_MS = 240_000; // sum of the waits in one call
+// rate limit released further away than this: fail now (the queue reschedules, another app takes over) instead of holding the call
 const MAX_RATE_LIMIT_WAIT_MS = 60_000;
-const TIMEOUT_MS = 90_000; // por requisição
+const TIMEOUT_MS = 90_000; // per request
 
 export type MetaErrorKind = "auth" | "rate_limit" | "permission" | "invalid" | "temporary" | "unknown";
 
@@ -24,8 +24,8 @@ export class MetaError extends Error {
     public kind: MetaErrorKind,
     public userMessage: string,
     public subcode?: number,
-    public userTitle?: string, // error_user_title da Meta
-    public raw?: string, // mensagem original da Meta (error.message)
+    public userTitle?: string, // Meta's error_user_title
+    public raw?: string, // Meta's original message (error.message)
   ) {
     super(message);
     this.name = "MetaError";
@@ -46,9 +46,9 @@ export type GraphOpts = {
   params?: Record<string, unknown>;
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
-  // segredo do app para o appsecret_proof; padrão: process.env.META_APP_SECRET; null desliga (chamadas com token de app)
+  // app secret for appsecret_proof; default: process.env.META_APP_SECRET; null turns it off (calls with an app token)
   appSecret?: string | null;
-  // proxy de saída da conexão (null/undefined = direto; { blocked } impede chamada sem proxy)
+  // the connection's outbound proxy (null/undefined = direct; { blocked } prevents a call without a proxy)
   proxy?: ProxyConfig | null;
 };
 
@@ -65,7 +65,7 @@ function toParams(token: string, params: Record<string, unknown> = {}, appSecret
   return p;
 }
 
-// Lê os cabeçalhos de uso e devolve quanto esperar (ms), ou 0.
+// Reads the usage headers and returns how long to wait (ms), or 0.
 function usageWait(h: Headers): number {
   let wait = 0;
   try {
@@ -81,17 +81,17 @@ function usageWait(h: Headers): number {
     const acc = h.get("x-ad-account-usage");
     if (acc) {
       const a = JSON.parse(acc) as Record<string, number>;
-      // reset_time_duration: segundos até o uso da conta zerar (quando a Meta informa)
+      // reset_time_duration: seconds until the account usage resets (when Meta reports it)
       if (Number(a.acc_id_util_pct ?? 0) >= USAGE_LIMIT) wait = Math.max(wait, Number(a.reset_time_duration) > 0 ? Number(a.reset_time_duration) * 1000 : DEFAULT_WAIT_MS);
     }
-    // limite do app (chamadas com token de usuário/app): percentuais de chamadas, CPU e tempo
+    // app limit (calls with a user/app token): call, CPU and time percentages
     const app = h.get("x-app-usage");
     if (app) {
       const u = JSON.parse(app) as Record<string, number>;
       if (Math.max(u.call_count ?? 0, u.total_cputime ?? 0, u.total_time ?? 0) >= USAGE_LIMIT) wait = Math.max(wait, DEFAULT_WAIT_MS);
     }
   } catch {
-    // cabeçalho malformado: ignora
+    // malformed header: ignore
   }
   return wait;
 }
@@ -128,7 +128,7 @@ async function request<T>(url: string, init: RequestInit | undefined, opts: Grap
       if (res.ok && parsed === undefined) throw new MetaError("Resposta inválida da Meta", 0, "temporary", GENERIC);
       const body = parsed ?? {};
       if (res.ok && !body.error) {
-        // depois do sucesso nunca lança (a escrita já aconteceu): só espera, dentro do limite
+        // after success it never throws (the write already happened): it only waits, within the limit
         const wait = usageWait(res.headers);
         if (wait > 0) await nap(wait);
         return body as T;
@@ -157,26 +157,26 @@ async function request<T>(url: string, init: RequestInit | undefined, opts: Grap
           e.message,
         );
       } else if (opts.proxy) {
-        // nunca propaga mensagem bruta (pode conter host/porta/credencial ou URL com token) nem faz fallback direto
+        // never propagates the raw message (may contain host/port/credentials or a URL with the token) nor falls back to direct
         const msg = "Falha ao conectar usando o proxy configurado. A chamada foi bloqueada para evitar vazamento de IP.";
         err = new MetaError("Falha ao falar com a Meta via proxy", 0, "temporary", msg);
       } else {
-        // a mensagem original pode conter a URL (com token): não propaga
+        // the original message may contain the URL (with the token): don't propagate it
         err = new MetaError("Falha de rede ao falar com a Meta", 0, "temporary", GENERIC);
       }
     }
-    // escrita com falha temporária pode já ter sido executada: não repete (evita duplicar)
+    // a write with a temporary failure may already have been executed: don't retry (avoids duplicates)
     const idempotent = (init?.method ?? "GET") === "GET";
     const retryable = err.kind === "rate_limit" || (err.kind === "temporary" && idempotent);
     const backoff = Math.min(2000 * 2 ** attempt, MAX_SLEEP_MS);
     if (!retryable || attempt >= MAX_RETRIES || backoff > budget || (err.kind === "rate_limit" && headerWait > MAX_RATE_LIMIT_WAIT_MS)) throw err;
-    // no limite de chamadas, a Meta diz nos cabeçalhos quanto falta para liberar
+    // on rate limits, Meta says in the headers how long until release
     await nap(err.kind === "rate_limit" ? Math.max(backoff, headerWait) : backoff);
   }
 }
 
-// fetch + leitura do corpo com prazo; o race vale mesmo se o fetchImpl ignorar o signal.
-// Prazo estourado = temporary (numa escrita o worker trata como incerto).
+// fetch + body read with a deadline; the race holds even if fetchImpl ignores the signal.
+// Deadline exceeded = temporary (on a write the worker treats it as uncertain).
 async function withTimeout(doFetch: typeof fetch, url: string, init: RequestInit | undefined) {
   const ac = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -195,7 +195,7 @@ async function withTimeout(doFetch: typeof fetch, url: string, init: RequestInit
     return await Promise.race([work, timeout]);
   } finally {
     clearTimeout(timer);
-    work.catch(() => {}); // evita rejeição não tratada depois do timeout
+    work.catch(() => {}); // avoids an unhandled rejection after the timeout
   }
 }
 
@@ -210,16 +210,16 @@ export function graph<T>(token: string, path: string, opts: GraphOpts = {}): Pro
   }, opts);
 }
 
-// incompleto: parou no teto de MAX_PAGES com mais páginas na Meta (a lista não serve para concluir que algo sumiu)
-export type Paginado<T> = T[] & { incompleto?: true };
+// incomplete: stopped at the MAX_PAGES cap with more pages at Meta (the list can't be used to conclude something disappeared)
+export type Paged<T> = T[] & { incomplete?: true };
 
 export async function graphPaged<T>(
   token: string,
   path: string,
   params: Record<string, unknown> = {},
   opts: Omit<GraphOpts, "method" | "params"> = {},
-): Promise<Paginado<T>> {
-  const out: Paginado<T> = [];
+): Promise<Paged<T>> {
+  const out: Paged<T> = [];
   let url: string | undefined = `${BASE}${path}?${toParams(token, params, opts.appSecret)}`;
   for (let i = 0; url && i < MAX_PAGES; i++) {
     const page: { data?: T[]; paging?: { next?: string } } = await request(url, undefined, opts);
@@ -227,12 +227,12 @@ export async function graphPaged<T>(
     url = page.paging?.next;
     if (url) {
       let u: URL | undefined;
-      try { u = new URL(url); } catch { /* inválida */ }
+      try { u = new URL(url); } catch { /* invalid */ }
       if (u?.protocol !== "https:" || u.host !== "graph.facebook.com") {
         throw new MetaError("paging.next com host inesperado", 0, "unknown", GENERIC);
       }
     }
   }
-  if (url) out.incompleto = true;
+  if (url) out.incomplete = true;
   return out;
 }

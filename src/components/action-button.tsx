@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 
 type Run = () => Promise<{ ok: true } | { ok: false; error: string }>;
 
-// Botão que roda uma server action, confirma antes se pedido (pt-BR) e mostra o erro ao lado.
+// Button that runs a server action, asks for confirmation first if requested (pt-BR) and shows the error beside it.
 export function ActionButton({ run, confirmText, variant = "outline", size = "sm", title, className, children }: {
   run: Run; confirmText?: string; variant?: "outline" | "destructive" | "default" | "ghost"; size?: "sm" | "xs" | "icon-sm" | "default"; title?: string; className?: string; children: React.ReactNode;
 }) {

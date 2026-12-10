@@ -1,6 +1,6 @@
 import type { SVGProps } from "react";
 
-// ícones Tabler do Dashboard da referência (mesmo formato de tabler.tsx), traços copiados do código da referência
+// Tabler icons from the reference Dashboard (same format as tabler.tsx), paths copied from the reference code
 const base = { xmlns: "http://www.w3.org/2000/svg", width: 24, height: 24, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 type P = SVGProps<SVGSVGElement>;
 

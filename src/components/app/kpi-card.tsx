@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-// mesmo desenho do KPI do dashboard: ícone acompanha o rótulo, sem caixa colorida
+// same design as the dashboard KPI: the icon sits with the label, no colored box
 export function KpiCard({ label, value, hint, icon: Icon }: { label: string; value: ReactNode; hint?: ReactNode; icon?: LucideIcon }) {
   return (
     <div data-numeros className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card p-4 md:px-5">

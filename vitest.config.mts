@@ -5,10 +5,10 @@ export default defineConfig({
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
   test: {
     include: ["tests/**/*.test.ts"],
-    // os testes de migração sobem um Postgres em memória (PGlite) no beforeAll: com a máquina carregada passa dos 10 s padrão
+    // migration tests start an in-memory Postgres (PGlite) in beforeAll: on a loaded machine it exceeds the default 10 s
     hookTimeout: 60_000,
     testTimeout: 30_000,
-    // valores falsos só para o import de `env` não lançar nos testes
+    // fake values only so importing `env` doesn't throw in tests
     env: {
       NEXT_PUBLIC_SUPABASE_URL: "http://localhost",
       NEXT_PUBLIC_SUPABASE_ANON_KEY: "test",

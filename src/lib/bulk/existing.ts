@@ -3,8 +3,8 @@ import type { BulkConfig } from "./schema";
 
 type GraphFn = <T>(token: string, path: string, opts?: GraphOpts) => Promise<T>;
 
-// Confere na Meta que a campanha é da conta escolhida (e que tipo/objetivo batem) antes de gravar itens.
-// Devolve mensagem pt-BR de erro ou null. Falha da Meta também recusa: nunca assume que é válida.
+// Checks at Meta that the campaign belongs to the chosen account (and that type/objective match) before saving items.
+// Returns a pt-BR error message or null. A Meta failure also refuses: never assumes it's valid.
 export async function verifyExistingCampaign(
   g: GraphFn, token: string, appSecret: string | undefined, fbAccount: string, ex: NonNullable<BulkConfig["existingCampaign"]>, config: Pick<BulkConfig, "objective" | "bidStrategy" | "schedule">,
 ): Promise<string | null> {

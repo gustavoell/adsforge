@@ -1,39 +1,39 @@
-// cartão "Slots de página" do Dashboard (tests/dashboard-slots.test.ts): o mesmo volume que a tela Páginas mostra
+// Dashboard "Slots de página" card (tests/dashboard-slots.test.ts): the same volume the Pages screen shows
 import type { Page } from "@/lib/db-types";
-import { slotsDaPagina, type Slots } from "../paginas/logica";
+import { pageSlots, type Slots } from "../paginas/logic";
 
-export type LinhaSlots = Pick<Page, "fb_page_id" | "blacklisted" | "ads_limit" | "ads_running" | "ads_volume_synced_at">;
-export type SomaSlots = { livres: number; limite: number; paginas: number; semLimite: number };
+export type SlotRow = Pick<Page, "fb_page_id" | "blacklisted" | "ads_limit" | "ads_running" | "ads_volume_synced_at">;
+export type SlotTotals = { free: number; limit: number; pages: number; unlimited: number };
 
-// só páginas sincronizadas e fora da blacklist; página sem limite informado pela Meta não restringe,
-// então conta entre as páginas mas não entra em livres/limite. null = nenhuma página sincronizada.
-// pages tem uma linha por conexão e a sincronização grava o mesmo volume em todas: cada fb_page_id conta uma vez,
-// pela linha que deixa menos livres (mesma regra de agregarVolume: nunca mais do que alguma conta consegue publicar)
-export function somarSlots(paginas: readonly LinhaSlots[]): SomaSlots | null {
-  const porPagina = new Map<string, Slots>();
-  for (const p of paginas) {
+// only synced pages outside the blacklist; a page with no limit reported by Meta does not restrict,
+// so it counts among the pages but not in free/limit. null = no synced page.
+// pages has one row per connection and the sync writes the same volume to all of them: each fb_page_id counts once,
+// using the row that leaves the fewest free (same rule as aggregateVolume: never more than some account can publish)
+export function sumSlots(pages: readonly SlotRow[]): SlotTotals | null {
+  const byPage = new Map<string, Slots>();
+  for (const p of pages) {
     if (p.blacklisted) continue;
-    const s = slotsDaPagina(p);
+    const s = pageSlots(p);
     if (!s) continue;
-    const atual = porPagina.get(p.fb_page_id);
-    if (!atual || (s.livres ?? Infinity) < (atual.livres ?? Infinity)) porPagina.set(p.fb_page_id, s);
+    const current = byPage.get(p.fb_page_id);
+    if (!current || (s.free ?? Infinity) < (current.free ?? Infinity)) byPage.set(p.fb_page_id, s);
   }
-  if (!porPagina.size) return null;
-  const soma: SomaSlots = { livres: 0, limite: 0, paginas: porPagina.size, semLimite: 0 };
-  for (const s of porPagina.values()) {
-    if (s.limite === null) soma.semLimite++;
-    else { soma.limite += s.limite; soma.livres += s.livres ?? 0; }
+  if (!byPage.size) return null;
+  const totals: SlotTotals = { free: 0, limit: 0, pages: byPage.size, unlimited: 0 };
+  for (const s of byPage.values()) {
+    if (s.limit === null) totals.unlimited++;
+    else { totals.limit += s.limit; totals.free += s.free ?? 0; }
   }
-  return soma;
+  return totals;
 }
 
 const n = (x: number) => x.toLocaleString("pt-BR");
 
-export function cartaoSlots(s: SomaSlots | null): { value: string; sub?: string; trend?: string } {
+export function slotsCard(s: SlotTotals | null): { value: string; sub?: string; trend?: string } {
   if (!s) return { value: "—", trend: "Não sincronizado" };
   return {
-    value: s.semLimite === s.paginas ? "Sem limite" : `${n(s.livres)} / ${n(s.limite)}`,
-    sub: s.paginas === 1 ? "1 página" : `${n(s.paginas)} páginas`,
-    trend: s.semLimite && s.semLimite < s.paginas ? `${n(s.semLimite)} sem limite` : undefined,
+    value: s.unlimited === s.pages ? "Sem limite" : `${n(s.free)} / ${n(s.limit)}`,
+    sub: s.pages === 1 ? "1 página" : `${n(s.pages)} páginas`,
+    trend: s.unlimited && s.unlimited < s.pages ? `${n(s.unlimited)} sem limite` : undefined,
   };
 }

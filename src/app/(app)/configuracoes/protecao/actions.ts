@@ -4,23 +4,23 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { logActivity } from "@/lib/activity";
 import { requireMember } from "@/lib/auth/require-member";
-import { protectionInputSchema } from "@/lib/protecao";
+import { protectionInputSchema } from "@/lib/protection";
 import { createClient } from "@/lib/supabase/server";
 
 type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
-const SEM_TABELA = new Set(["PGRST205", "42P01"]);
-const MIGRACAO = "Aplique a migração 0024 (supabase/migrations/0024_protecao.sql) para usar a proteção Anti-Spy / Anti-Clone.";
-const SEM_PERMISSAO = "Seu papel é somente leitura; peça acesso de gestor ou dono para alterar proteções.";
-const CAMINHO = "/configuracoes/protecao";
+const MISSING_TABLE_CODES = new Set(["PGRST205", "42P01"]);
+const MIGRATION_NOTICE = "Aplique a migração 0024 (supabase/migrations/0024_protecao.sql) para usar a proteção Anti-Spy / Anti-Clone.";
+const NO_PERMISSION = "Seu papel é somente leitura; peça acesso de gestor ou dono para alterar proteções.";
+const PAGE_PATH = "/configuracoes/protecao";
 
 async function requireWriter() {
   const me = await requireMember();
   return me.role === "visualizador" ? null : me;
 }
 
-export async function criarProtecao(input: unknown): Promise<Res<{ id: string }>> {
+export async function createProtection(input: unknown): Promise<Res<{ id: string }>> {
   const me = await requireWriter();
-  if (!me) return { ok: false, error: SEM_PERMISSAO };
+  if (!me) return { ok: false, error: NO_PERMISSION };
   const parsed = protectionInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
 
@@ -45,17 +45,17 @@ export async function criarProtecao(input: unknown): Promise<Res<{ id: string }>
     .single();
 
   if (error || !data) {
-    return { ok: false, error: error && SEM_TABELA.has(error.code) ? MIGRACAO : "Não foi possível criar o perfil de proteção." };
+    return { ok: false, error: error && MISSING_TABLE_CODES.has(error.code) ? MIGRATION_NOTICE : "Não foi possível criar o perfil de proteção." };
   }
   await logActivity({ action: "protecao.criar", targetType: "landing_protection", targetId: data.id, result: "ok", detail: { nome: d.name, dominios: d.allowedDomains.length } });
-  revalidatePath(CAMINHO);
+  revalidatePath(PAGE_PATH);
   revalidatePath("/criar-campanha");
   return { ok: true, id: data.id };
 }
 
-export async function atualizarProtecao(id: unknown, input: unknown): Promise<Res> {
+export async function updateProtection(id: unknown, input: unknown): Promise<Res> {
   const me = await requireWriter();
-  if (!me) return { ok: false, error: SEM_PERMISSAO };
+  if (!me) return { ok: false, error: NO_PERMISSION };
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "Perfil inválido." };
   const parsed = protectionInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
@@ -79,17 +79,17 @@ export async function atualizarProtecao(id: unknown, input: unknown): Promise<Re
     .select("id");
 
   if (error || !data?.length) {
-    return { ok: false, error: error && SEM_TABELA.has(error.code) ? MIGRACAO : "Não foi possível atualizar o perfil de proteção." };
+    return { ok: false, error: error && MISSING_TABLE_CODES.has(error.code) ? MIGRATION_NOTICE : "Não foi possível atualizar o perfil de proteção." };
   }
   await logActivity({ action: "protecao.atualizar", targetType: "landing_protection", targetId: id as string, result: "ok", detail: { nome: d.name } });
-  revalidatePath(CAMINHO);
+  revalidatePath(PAGE_PATH);
   revalidatePath("/criar-campanha");
   return { ok: true };
 }
 
-export async function alternarProtecao(id: unknown, active: boolean): Promise<Res> {
+export async function toggleProtection(id: unknown, active: boolean): Promise<Res> {
   const me = await requireWriter();
-  if (!me) return { ok: false, error: SEM_PERMISSAO };
+  if (!me) return { ok: false, error: NO_PERMISSION };
   if (!z.uuid().safeParse(id).success || typeof active !== "boolean") return { ok: false, error: "Parâmetros inválidos." };
 
   const sb = await createClient();
@@ -100,41 +100,41 @@ export async function alternarProtecao(id: unknown, active: boolean): Promise<Re
     .select("id,name");
 
   if (error || !data?.length) {
-    return { ok: false, error: error && SEM_TABELA.has(error.code) ? MIGRACAO : "Não foi possível atualizar o status do perfil." };
+    return { ok: false, error: error && MISSING_TABLE_CODES.has(error.code) ? MIGRATION_NOTICE : "Não foi possível atualizar o status do perfil." };
   }
   await logActivity({ action: "protecao.alternar", targetType: "landing_protection", targetId: id as string, result: "ok", detail: { nome: data[0].name, ativo: active } });
-  revalidatePath(CAMINHO);
+  revalidatePath(PAGE_PATH);
   revalidatePath("/criar-campanha");
   return { ok: true };
 }
 
-export async function excluirProtecao(id: unknown): Promise<Res> {
+export async function deleteProtection(id: unknown): Promise<Res> {
   const me = await requireWriter();
-  if (!me) return { ok: false, error: SEM_PERMISSAO };
+  if (!me) return { ok: false, error: NO_PERMISSION };
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "Perfil inválido." };
 
   const sb = await createClient();
   const { data, error } = await sb.from("landing_protections").delete().eq("id", id as string).select("id,name");
   if (error || !data?.length) {
-    return { ok: false, error: error && SEM_TABELA.has(error.code) ? MIGRACAO : "Não foi possível excluir o perfil." };
+    return { ok: false, error: error && MISSING_TABLE_CODES.has(error.code) ? MIGRATION_NOTICE : "Não foi possível excluir o perfil." };
   }
   await logActivity({ action: "protecao.excluir", targetType: "landing_protection", targetId: id as string, result: "ok", detail: { nome: data[0].name } });
-  revalidatePath(CAMINHO);
+  revalidatePath(PAGE_PATH);
   revalidatePath("/criar-campanha");
   return { ok: true };
 }
 
-export async function limparAlertas(protectionId: unknown): Promise<Res> {
+export async function clearAlerts(protectionId: unknown): Promise<Res> {
   const me = await requireWriter();
-  if (!me) return { ok: false, error: SEM_PERMISSAO };
+  if (!me) return { ok: false, error: NO_PERMISSION };
   if (!z.uuid().safeParse(protectionId).success) return { ok: false, error: "Perfil inválido." };
 
   const sb = await createClient();
   const { error } = await sb.from("landing_clone_events").delete().eq("protection_id", protectionId as string);
   if (error) {
-    return { ok: false, error: SEM_TABELA.has(error.code) ? MIGRACAO : "Não foi possível limpar os alertas." };
+    return { ok: false, error: MISSING_TABLE_CODES.has(error.code) ? MIGRATION_NOTICE : "Não foi possível limpar os alertas." };
   }
   await logActivity({ action: "protecao.limpar_alertas", targetType: "landing_protection", targetId: protectionId as string, result: "ok" });
-  revalidatePath(CAMINHO);
+  revalidatePath(PAGE_PATH);
   return { ok: true };
 }

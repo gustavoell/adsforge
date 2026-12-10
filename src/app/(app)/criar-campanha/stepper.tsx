@@ -2,7 +2,7 @@ import { IconCheck, IconFolder, IconLayoutGrid, IconPhoto } from "@/components/i
 import { progressPct, STEP_NAMES } from "@/lib/bulk/wizard";
 import { cn } from "@/lib/utils";
 
-// janela com ✓ (tabler browser-check) do passo Anúncios: o lucide não tem esse ícone
+// window with ✓ (tabler browser-check) for the Ads step: lucide doesn't have this icon
 const BrowserCheck = ({ className }: { className?: string }) => (
   <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className}>
     <path d="M4 5a1 1 0 0 1 1 -1h14a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1l0 -14" /><path d="M4 8h16" /><path d="M8 4v4" /><path d="M9.5 14.5l1.5 1.5l3 -3" />
@@ -12,12 +12,12 @@ const BrowserCheck = ({ className }: { className?: string }) => (
 const ICONS = [IconPhoto, IconFolder, IconLayoutGrid, BrowserCheck];
 const LAST = STEP_NAMES.length - 1;
 
-// como na referência: só passos já visitados são clicáveis; os anteriores ao atual ficam verdes; sem efeito de hover
+// like the reference: only visited steps are clickable; the ones before the current are green; no hover effect
 export function Stepper({ step, onGo, visited }: { step: number; onGo: (i: number) => void; visited: ReadonlySet<number> }) {
   const pct = progressPct(step);
   return (
     <>
-    {/* celular: "Passo N de 4 · nome" e uma barra por passo; os passos visitados continuam clicáveis */}
+    {/* mobile: "Passo N de 4 · nome" and one bar per step; visited steps stay clickable */}
     <nav aria-label="Passos" className="flex flex-col gap-2 md:hidden">
       <p className="text-xs"><span className="font-semibold text-link">Passo {step + 1} de {STEP_NAMES.length}</span><span className="text-muted-foreground"> · {STEP_NAMES[step]}</span></p>
       <ol className="flex gap-1">
@@ -37,9 +37,9 @@ export function Stepper({ step, onGo, visited }: { step: number; onGo: (i: numbe
           const done = i < step, current = i === step, seen = visited.has(i);
           return (
             <li key={name} className={cn("flex items-start", i < LAST && "flex-1")}>
-              {/* fora da ordem do Tab, como na referência (Voltar/Continuar já levam a cada passo pelo teclado) */}
+              {/* out of the Tab order, like the reference (Voltar/Continuar already reach each step by keyboard) */}
               <button type="button" tabIndex={-1} disabled={!seen} onClick={() => onGo(i)} aria-current={current ? "step" : undefined} aria-label={`Ir para ${name}`} className={cn("flex flex-col items-center gap-1.5 transition-all duration-300", seen ? "cursor-pointer" : "cursor-default")}>
-                {/* como na referência: o anel pulsa a partir de 40px por trás do círculo (irmão dele, não filho) */}
+                {/* like the reference: the ring pulses from 40px behind the circle (its sibling, not child) */}
                 <span className="relative">
                   {current && <span aria-hidden className="absolute inset-0 animate-ping rounded-full border-2 border-primary/40" style={{ animationDuration: "2s" }} />}
                   <span className={cn("relative z-10 flex size-10 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-300",
@@ -52,7 +52,7 @@ export function Stepper({ step, onGo, visited }: { step: number; onGo: (i: numbe
                 </span>
                 <span className={cn("text-xs font-medium leading-4 transition-colors duration-300", done ? "text-success" : current ? "text-primary" : seen ? "text-primary/60" : "text-muted-foreground")}>{name}</span>
               </button>
-              {/* trilho com preenchimento animado: verde depois de passo concluído, azul claro até um passo já visitado */}
+              {/* track with animated fill: green after a completed step, light blue up to an already visited step */}
               {i < LAST && (
                 <div aria-hidden className="flex-1 px-2 pt-[18px]">
                   <div className="relative h-0.5 overflow-hidden rounded-full bg-muted-foreground/15">
@@ -64,7 +64,7 @@ export function Stepper({ step, onGo, visited }: { step: number; onGo: (i: numbe
           );
         })}
       </ol>
-      {/* azul enquanto anda; verde no último passo (100%) */}
+      {/* blue while progressing; green on the last step (100%) */}
       <div className="pl-3 pt-1">
         <span className={cn("block rounded-full px-2.5 py-1 text-xs font-bold tabular-nums transition-colors duration-300", step === LAST ? "bg-success/15 text-success" : "bg-primary/10 text-primary")} aria-label={`Progresso ${pct}%`}>{pct}%</span>
       </div>

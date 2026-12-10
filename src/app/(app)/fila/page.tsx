@@ -4,26 +4,26 @@ import { requireMember } from "@/lib/auth/require-member";
 import { hasActiveJob } from "@/lib/bulk/queue";
 import { createClient } from "@/lib/supabase/server";
 import { AutoRefresh } from "./auto-refresh";
-import { itensDoLote } from "./actions";
-import { carregarFila } from "./dados";
-import { FilaView } from "./fila-view";
+import { jobItems } from "./actions";
+import { loadQueue } from "./queue-data";
+import { QueueView } from "./queue-view";
 
 export const metadata: Metadata = { title: "Fila de Processamento" };
 
-export default async function FilaPage({ searchParams }: { searchParams: Promise<{ job?: string; testes?: string }> }) {
-  await connection(); // dados por requisição
+export default async function QueuePage({ searchParams }: { searchParams: Promise<{ job?: string; testes?: string }> }) {
+  await connection(); // per-request data
   const me = await requireMember();
-  const { job: open, testes } = await searchParams;
-  const { jobs, lotes, kpis, connections, now } = await carregarFila(me, await createClient());
-  const aberto = lotes.find((j) => j.id === open && j.status !== "draft");
-  // itens do lote aberto por ?job=: os mesmos campos de quando o cartão abre na tela
-  const r = aberto ? await itensDoLote(aberto.id) : null;
+  const { job: open, testes: tests } = await searchParams;
+  const { jobs, queueJobs, kpis, connections, now } = await loadQueue(me, await createClient());
+  const openJob = queueJobs.find((j) => j.id === open && j.status !== "draft");
+  // items of the job opened via ?job=: the same fields as when the card opens on screen
+  const r = openJob ? await jobItems(openJob.id) : null;
   const items = r?.ok ? r.items : [];
 
   return (
     <>
       <AutoRefresh active={hasActiveJob(jobs)} />
-      <FilaView jobs={lotes} openId={aberto?.id ?? null} items={items} canWrite={me.role !== "visualizador"} connections={connections} now={now} kpis={kpis} initialShowWarmup={testes === "1"} />
+      <QueueView jobs={queueJobs} openId={openJob?.id ?? null} items={items} canWrite={me.role !== "visualizador"} connections={connections} now={now} kpis={kpis} initialShowWarmup={tests === "1"} />
     </>
   );
 }

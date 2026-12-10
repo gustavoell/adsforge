@@ -7,7 +7,7 @@ import {
 import { buildMultilingualAssetFeedSpec, type LanguagesConfig } from "@/lib/bulk/languages";
 import { errorKindOf } from "@/lib/bulk/queue";
 import type { BulkItem, BulkJob } from "@/lib/db-types";
-import { detalheDoErro, type WorkerDb } from "./db";
+import { metaErrorDetail, type WorkerDb } from "./db";
 
 type Graph = <T>(token: string, path: string, opts?: GraphOpts) => Promise<T>;
 export type Deps = { graph: Graph; db: WorkerDb; now: () => Date };
@@ -19,44 +19,44 @@ const NO_CONN = "Esta conta não tem mais conexão. Reconecte e tente de novo.";
 const PARENT_FAILED = "Item pai falhou";
 const VIDEO_TIMEOUT = "O vídeo não terminou de processar na Meta.";
 const GENERIC = "Falha inesperada no worker.";
-const CHECK_DELAY_MS = 3 * 60_000; // listas da Meta demoram a mostrar o que acabou de ser criado
-// busca de homônimos paginada: o filtro por created_time não é documentado nas arestas campaigns/adsets/ads
+const CHECK_DELAY_MS = 3 * 60_000; // Meta's lists take a while to show what was just created
+// paginated same-name lookup: filtering by created_time isn't documented on the campaigns/adsets/ads edges
 const LOOKUP_PAGE_SIZE = 100;
 const LOOKUP_MAX_PAGES = 20;
-const LOOKUP_INCOMPLETO = "Há objetos demais com este nome na Meta para conferir se já foi criado. Confira no Gerenciador de Anúncios.";
+const LOOKUP_INCOMPLETE = "Há objetos demais com este nome na Meta para conferir se já foi criado. Confira no Gerenciador de Anúncios.";
 
 class Fail extends Error {}
-// outro claim pegou o item (esta execução ficou velha): para sem gravar nada
+// another claim took the item (this run is stale): stop without writing anything
 class Lost extends Error {}
-// a escrita pode ter sido executada na Meta: confere pelo nome antes de tentar de novo
+// the write may have gone through at Meta: check by name before retrying
 class Uncertain extends Error {
   constructor(public cause: MetaError) { super(cause.message); }
 }
-// a Meta recusou um ativo do criativo (a página, ou o Instagram, formulário, app ou catálogo que vão junto): não é a conta
-class PaginaRecusada extends Error {
+// Meta rejected one of the creative's assets (the page, or the Instagram, form, app or catalog that go with it): not the account
+class PageRejected extends Error {
   constructor(public cause: MetaError, public pageId: string) { super(cause.message); }
 }
 
 type AdPayload = {
   status?: string; creativeId?: string; pageId: string; instagramId?: string; url: string; urlTags?: string;
-  creativeFeatures?: Record<string, boolean>; multiAdvertiser?: boolean; // ausentes em itens anteriores a estes campos
+  creativeFeatures?: Record<string, boolean>; multiAdvertiser?: boolean; // missing on items created before these fields
   texts: { primaryTexts: string[]; headlines: string[]; descriptions: string[]; cta: string; displayLink?: string };
   languages?: LanguagesConfig;
   creative_fb_id?: string; video_waits?: number;
-  // tipos de anúncio (ausentes = link comum): formulário instantâneo, app e catálogo (sem mídia)
+  // ad types (missing = plain link): instant form, app and catalog (no media)
   leadFormId?: string; app?: { applicationId: string; storeUrl: string }; catalog?: { productSetId: string };
 };
 
-// nunca ACTIVE por padrão: só se o usuário escolheu ativar
+// never ACTIVE by default: only if the user chose to activate
 const statusOf = (p: Record<string, unknown>) => (p.status === "ACTIVE" ? "ACTIVE" : "PAUSED");
 
-// Executa 1 item já marcado `running`. Devolve uma linha curta para o log (sem token).
+// Runs 1 item already marked `running`. Returns a short line for the log (no token).
 export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
   const { db, graph, now } = deps;
   const job = await db.getJob(item.job_id);
   let outcome: string;
   let g: Graph = graph;
-  let conn = null as { id: string; name: string } | null; // preenchida em run(); `as` evita o TS estreitar para null
+  let conn = null as { id: string; name: string } | null; // filled in run(); `as` keeps TS from narrowing it to null
 
   const finish = async (patch: Parameters<WorkerDb["updateItem"]>[2]) => {
     if (!(await db.updateItem(item.id, item.claim_token, patch))) throw new Lost();
@@ -64,10 +64,10 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
   const own = async () => {
     if (!(await db.touch(item.id, item.claim_token))) throw new Lost();
   };
-  // needs_check só é limpo em sucesso/adoção ou após lookup vazio; falhar nunca o limpa
+  // needs_check is only cleared on success/adoption or after an empty lookup; failing never clears it
   const fail = async (error: string, needsCheck = false, meta?: MetaError | null, kind = errorKindOf(meta?.kind, meta?.code, meta?.subcode, meta?.raw ?? meta?.message)) => {
-    await finish({ status: "failed", error, error_kind: kind, ...detalheDoErro(meta), ...(needsCheck ? { needs_check: true } : {}) });
-    await db.failDescendants(item.id, PARENT_FAILED, "cascata"); // filhos que nunca rodaram: classe Cascade, como na referência
+    await finish({ status: "failed", error, error_kind: kind, ...metaErrorDetail(meta), ...(needsCheck ? { needs_check: true } : {}) });
+    await db.failDescendants(item.id, PARENT_FAILED, "cascata"); // children that never ran: Cascade class, as in the reference
     return `failed: ${error}`;
   };
 
@@ -92,18 +92,18 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
         await db.markConnectionExpired(conn.id, msg);
         for (const j of await db.failPendingByConnection(conn.id, msg, errorKindOf(e.kind, e.code, e.subcode, e.raw ?? e.message))) if (j !== job.id) await recompute(j);
         return out;
-      } else if (e instanceof PaginaRecusada) {
-        // a página é o ativo que identifica o criativo: param os anúncios dela nesta conta, e a conta segue com as outras.
-        // Não troca de página: o rodízio não reage a bloqueios (docs/conformidade-meta.md)
+      } else if (e instanceof PageRejected) {
+        // the page is the asset that identifies the creative: its ads in this account stop, and the account goes on with the others.
+        // Doesn't switch pages: rotation doesn't react to blocks (docs/conformidade-meta.md)
         const msg = `A Meta recusou a página ou outro ativo do criativo (Instagram, formulário, app ou catálogo): ${e.cause.userMessage}`;
         const kind = errorKindOf(e.cause.kind, e.cause.code, e.cause.subcode, e.cause.raw ?? e.cause.message);
         const out = await fail(msg, false, e.cause, kind);
-        const parados = await db.failPendingByPage(item.ad_account_id, e.pageId, `${msg} (os demais anúncios desta página nesta conta foram parados)`, kind);
-        const vazios = await db.failEmptyParents(parados.parents, "Sem anúncios para criar: a Meta recusou a página dos anúncios deste item", "cascata");
-        for (const j of new Set([...parados.jobs, ...vazios])) if (j !== job.id) await recompute(j);
+        const stopped = await db.failPendingByPage(item.ad_account_id, e.pageId, `${msg} (os demais anúncios desta página nesta conta foram parados)`, kind);
+        const emptied = await db.failEmptyParents(stopped.parents, "Sem anúncios para criar: a Meta recusou a página dos anúncios deste item", "cascata");
+        for (const j of new Set([...stopped.jobs, ...emptied])) if (j !== job.id) await recompute(j);
         return out;
       } else if (e instanceof MetaError && e.kind === "permission") {
-        // sem permissão vale para a conta inteira: insistir nos outros itens só acumula erros na Meta
+        // missing permission applies to the whole account: insisting on the other items only piles up errors at Meta
         const msg = `Sem permissão na Meta para esta conta: ${e.userMessage}`;
         const out = await fail(msg, false, e);
         for (const j of await db.failPendingByAccount(item.ad_account_id, `${msg} (os demais itens desta conta foram parados)`, errorKindOf(e.kind, e.code, e.subcode, e.raw ?? e.message))) if (j !== job.id) await recompute(j);
@@ -111,9 +111,9 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
       } else if (e instanceof Uncertain || !(e instanceof MetaError) || e.kind === "rate_limit" || e.kind === "temporary") {
         const meta = e instanceof Uncertain ? e.cause : e instanceof MetaError ? e : null;
         const attempts = item.attempts + 1;
-        // erro fora da Meta (ex.: banco) pode ter vindo depois de um POST bem-sucedido
+        // an error outside Meta (e.g. database) may have come after a successful POST
         const check = item.needs_check || e instanceof Uncertain || !meta;
-        const kind = meta ? errorKindOf(meta.kind, meta.code, meta.subcode, meta.raw ?? meta.message) : "infra"; // fora da Meta: classe AdsForge Infra
+        const kind = meta ? errorKindOf(meta.kind, meta.code, meta.subcode, meta.raw ?? meta.message) : "infra"; // outside Meta: AdsForge Infra class
         if (attempts >= MAX_ATTEMPTS) return await fail(meta?.userMessage ?? GENERIC, check, meta, kind);
         const backoff = 30_000 * 2 ** item.attempts;
         await finish({
@@ -122,7 +122,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
           needs_check: check,
           error: meta?.userMessage ?? GENERIC,
           error_kind: kind,
-          ...detalheDoErro(meta),
+          ...metaErrorDetail(meta),
         });
         return `retry ${attempts}: ${meta ? `${meta.kind} ${meta.code}` : String((e as Error)?.message ?? e)}`;
       }
@@ -144,7 +144,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
 
   async function run(): Promise<string> {
     if (item.fb_id) {
-      await finish({ status: "done", error: null, error_kind: null, needs_check: false, ...detalheDoErro() });
+      await finish({ status: "done", error: null, error_kind: null, needs_check: false, ...metaErrorDetail() });
       return `done (já tinha fb_id ${item.fb_id})`;
     }
     const acc = await db.getAccount(item.ad_account_id);
@@ -203,7 +203,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
     const adopt = async () => {
       const id = await lookup(lookupPath);
       if (!id) return null;
-      await finish({ status: "done", fb_id: id, error: null, error_kind: null, needs_check: false, ...detalheDoErro() });
+      await finish({ status: "done", fb_id: id, error: null, error_kind: null, needs_check: false, ...metaErrorDetail() });
       return `done (adotado ${id})`;
     };
 
@@ -230,37 +230,37 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
       if (adopted) return adopted;
       throw new Uncertain(e);
     }
-    await finish({ status: "done", fb_id: res.id, error: null, error_kind: null, needs_check: false, ...detalheDoErro() });
+    await finish({ status: "done", fb_id: res.id, error: null, error_kind: null, needs_check: false, ...metaErrorDetail() });
     return `done ${res.id}`;
 
-    // segue as páginas (cursor `after`) até achar: homônimos antigos podem ocupar a primeira página
+    // follows the pages (`after` cursor) until found: old same-name objects may fill the first page
     async function lookup(edge: string) {
-      // created_time da Meta vem em segundos
+      // Meta's created_time comes in seconds
       const since = Math.floor(Date.parse(job.created_at) / 1000) * 1000;
       let after: string | undefined;
       for (let i = 0; i < LOOKUP_MAX_PAGES; i++) {
         const r = await g<{ data?: { id: string; name: string; created_time: string }[]; paging?: { next?: string; cursors?: { after?: string } } }>(token, edge, {
           params: { filtering: [{ field: "name", operator: "EQUAL", value: item.name }], fields: "id,name,created_time", limit: LOOKUP_PAGE_SIZE, ...(after ? { after } : {}) },
         });
-        const recentes = (r.data ?? []).filter((o) => o.name === item.name && Date.parse(o.created_time) >= since);
-        // nomes podem se repetir: não adota o que qualquer outro item (de qualquer lote) já usa
-        const taken = await db.fbIdsTaken(recentes.map((o) => o.id));
-        const livre = recentes.find((o) => !taken.includes(o.id));
-        if (livre) return livre.id;
+        const recent = (r.data ?? []).filter((o) => o.name === item.name && Date.parse(o.created_time) >= since);
+        // names may repeat: doesn't adopt what any other item (from any job) already uses
+        const taken = await db.fbIdsTaken(recent.map((o) => o.id));
+        const free = recent.find((o) => !taken.includes(o.id));
+        if (free) return free.id;
         after = r.paging?.next ? r.paging.cursors?.after : undefined;
         if (!after) return null;
       }
-      // sem conferir tudo não dá para dizer que não existe: criar de novo poderia duplicar
-      throw new Fail(LOOKUP_INCOMPLETO);
+      // without checking everything we can't say it doesn't exist: creating again could duplicate
+      throw new Fail(LOOKUP_INCOMPLETE);
     }
   }
 
-  // garante mídia + criativo; null = vídeo ainda processando (item reagendado)
+  // ensures media + creative; null = video still processing (item rescheduled)
   async function adParams(token: string, act: string, adsetId: string): Promise<Record<string, unknown> | null> {
     const p = item.payload as unknown as AdPayload;
     let creativeId = p.creative_fb_id;
     if (!creativeId && p.catalog) {
-      creativeId = await criarCriativo(catalogSpec(p));
+      creativeId = await createCreative(catalogSpec(p));
       item.payload = { ...item.payload, creative_fb_id: creativeId };
       await finish({ payload: item.payload });
     }
@@ -268,7 +268,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
       if (!p.creativeId) throw new Fail("Mídia não encontrada na biblioteca.");
       const media = await db.getMedia(p.creativeId);
       if (!media) throw new Fail("Mídia não encontrada na biblioteca.");
-      let midia: Midia;
+      let adMedia: AdMedia;
       if (media.kind === "video") {
         let up = await db.getMediaUpload(media.id, item.ad_account_id);
         if (!up?.fb_video_id) {
@@ -280,27 +280,27 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
         }
         const v = await g<{ status?: string | { video_status?: string }; picture?: string }>(token, up.fb_video_id!, { params: { fields: "status,picture" } });
         const vs = typeof v.status === "string" ? v.status : v.status?.video_status;
-        // sem miniatura ainda também é "não pronto": o criativo de vídeo precisa dela
+        // no thumbnail yet also means "not ready": the video creative needs it
         if (vs !== "ready" || !v.picture) {
           const waits = p.video_waits ?? 0;
           if (waits >= MAX_VIDEO_WAITS) throw new Fail(VIDEO_TIMEOUT);
-          // a espera do vídeo não é erro: limpa o de uma tentativa anterior para a Fila não dizer que o item aguarda o limite da Meta
-          await finish({ status: "pending", next_attempt_at: new Date(now().getTime() + VIDEO_WAIT_MS).toISOString(), error: null, error_kind: null, ...detalheDoErro(), payload: { ...item.payload, video_waits: waits + 1 } });
+          // waiting for the video isn't an error: clears a previous attempt's error so the Queue doesn't say the item is waiting on Meta's limit
+          await finish({ status: "pending", next_attempt_at: new Date(now().getTime() + VIDEO_WAIT_MS).toISOString(), error: null, error_kind: null, ...metaErrorDetail(), payload: { ...item.payload, video_waits: waits + 1 } });
           return null;
         }
-        // capa apagada depois do getMedia do vídeo: segue com a miniatura da Meta
-        const capa = media.thumbnail_media_id ? await db.getMedia(media.thumbnail_media_id) : null;
-        midia = { video_id: up.fb_video_id!, picture: v.picture, ...(capa ? { imageHash: await hashDaImagem(capa) } : {}) };
-      } else midia = { hash: await hashDaImagem(media) };
-      creativeId = await criarCriativo(creativeSpec(p, midia));
-      // guarda já: um retry do anúncio não recria o criativo
+        // thumbnail deleted after the video's getMedia: goes on with Meta's thumbnail
+        const thumbnail = media.thumbnail_media_id ? await db.getMedia(media.thumbnail_media_id) : null;
+        adMedia = { video_id: up.fb_video_id!, picture: v.picture, ...(thumbnail ? { imageHash: await imageHashOf(thumbnail) } : {}) };
+      } else adMedia = { hash: await imageHashOf(media) };
+      creativeId = await createCreative(creativeSpec(p, adMedia));
+      // save now: an ad retry doesn't recreate the creative
       item.payload = { ...item.payload, creative_fb_id: creativeId };
       await finish({ payload: item.payload });
     }
     return { name: item.name, adset_id: adsetId, creative: { creative_id: creativeId }, status: statusOf(item.payload) };
 
-    // uma vez por conta (cache em media_uploads): vale para a imagem do anúncio e para a capa do vídeo
-    async function hashDaImagem(m: { id: string; storage_path: string }): Promise<string> {
+    // once per account (cached in media_uploads): applies to the ad image and to the video thumbnail
+    async function imageHashOf(m: { id: string; storage_path: string }): Promise<string> {
       const up = await db.getMediaUpload(m.id, item.ad_account_id);
       if (up?.fb_hash) return up.fb_hash;
       const bytes = (await db.downloadMedia(m.storage_path)).toString("base64");
@@ -312,65 +312,65 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
       return hash;
     }
 
-    // a criação do criativo é o único passo que leva a página: ali, recusa de permissão (ou erro que o classificador
-    // rotula como permissão de página) é da página, e não deve parar a conta inteira
-    async function criarCriativo(spec: Record<string, unknown>): Promise<string> {
+    // creating the creative is the only step that carries the page: there, a permission refusal (or an error the classifier
+    // labels as page permission) belongs to the page, and must not stop the whole account
+    async function createCreative(spec: Record<string, unknown>): Promise<string> {
       await own();
       try {
         return (await g<{ id: string }>(token, `${act}/adcreatives`, { method: "POST", params: { name: item.name, ...spec } })).id;
       } catch (e) {
-        if (e instanceof MetaError && (e.kind === "permission" || errorKindOf(e.kind, e.code, e.subcode, e.raw ?? e.message) === "pagina_permissao")) throw new PaginaRecusada(e, p.pageId);
+        if (e instanceof MetaError && (e.kind === "permission" || errorKindOf(e.kind, e.code, e.subcode, e.raw ?? e.message) === "pagina_permissao")) throw new PageRejected(e, p.pageId);
         throw e;
       }
     }
   }
 }
 
-// chave do wizard (passo Anúncios) -> recurso do creative_features_spec da Meta (campos do AdCreativeFeaturesSpec da v27.0)
-const RECURSOS_META: Record<string, string> = {
+// wizard key (Ads step) -> Meta creative_features_spec feature (v27.0 AdCreativeFeaturesSpec fields)
+const META_CREATIVE_FEATURES: Record<string, string> = {
   stickerCta: "creative_stickers", textImprovements: "text_optimizations", imageTouchUps: "image_touchups",
   dynamicDescription: "description_automation", siteExtensions: "site_extensions", relevantComments: "inline_comment",
-  // enhance_cta: "Enhance CTA" do Ads Manager, na tabela de creative_features_spec de
-  // developers.facebook.com/docs/marketing-api/creative/advantage-creative/get-started (exemplos na v27.0)
-  // shortcut: a referência v27.0 de creative_features_spec não lista enhance_cta (só o guia): vai só quando ligado, para não derrubar os outros criativos; mandar OPT_OUT também quando a Meta confirmar a chave
+  // enhance_cta: Ads Manager's "Enhance CTA", in the creative_features_spec table at
+  // developers.facebook.com/docs/marketing-api/creative/advantage-creative/get-started (examples on v27.0)
+  // shortcut: the v27.0 creative_features_spec reference doesn't list enhance_cta (only the guide does): sent only when on, so it doesn't break the other creatives; send OPT_OUT too once Meta confirms the key
   enhanceCta: "enhance_cta",
 };
 
-// Advantage+ Creative e Multi-Advertiser: o que não foi ligado vai OPT_OUT (sem o campo a Meta liga comentários relevantes,
-// descrição dinâmica e multi-anunciante); item criado antes destes campos segue sem eles, como era.
-// Exceção: product_extensions vai sempre OPT_OUT, inclusive em item antigo: a partir da v27.0 a Meta pode ativar sozinha a
-// apresentação de produtos do catálogo ao lado da mídia, e o opt-out documentado é este enroll_status (o wizard não tem a opção)
-// shortcut: productTags e videoEffects ficam no padrão da Meta: a doc não tem chave com esses nomes (chave inválida
-// derruba a criação do criativo); ligar quando a Meta documentar
-const recursosDe = (p: AdPayload) => ({
+// Advantage+ Creative and Multi-Advertiser: whatever wasn't turned on goes OPT_OUT (without the field Meta turns on relevant comments,
+// dynamic description and multi-advertiser); an item created before these fields goes on without them, as it was.
+// Exception: product_extensions always goes OPT_OUT, even on old items: from v27.0 Meta may on its own turn on
+// showing catalog products next to the media, and the documented opt-out is this enroll_status (the wizard has no option for it)
+// shortcut: productTags and videoEffects stay at Meta's default: the docs have no key with those names (an invalid key
+// breaks creative creation); turn on when Meta documents them
+const creativeFeaturesOf = (p: AdPayload) => ({
   degrees_of_freedom_spec: {
     creative_features_spec: {
       product_extensions: { enroll_status: "OPT_OUT" },
-      ...(p.creativeFeatures ? Object.fromEntries(Object.entries(RECURSOS_META).filter(([k]) => k !== "enhanceCta" || p.creativeFeatures?.[k]).map(([k, chave]) => [chave, { enroll_status: p.creativeFeatures?.[k] ? "OPT_IN" : "OPT_OUT" }])) : {}),
+      ...(p.creativeFeatures ? Object.fromEntries(Object.entries(META_CREATIVE_FEATURES).filter(([k]) => k !== "enhanceCta" || p.creativeFeatures?.[k]).map(([k, metaKey]) => [metaKey, { enroll_status: p.creativeFeatures?.[k] ? "OPT_IN" : "OPT_OUT" }])) : {}),
     },
   },
   ...(p.multiAdvertiser !== undefined ? { contextual_multi_ads: { enroll_status: p.multiAdvertiser ? "OPT_IN" : "OPT_OUT" } } : {}),
 });
 const storyOf = (p: AdPayload) => ({ page_id: p.pageId, ...(p.instagramId ? { instagram_user_id: p.instagramId } : {}) });
 
-// imageHash: capa escolhida na biblioteca, no lugar da miniatura (picture) gerada pela Meta
-type Midia = { hash: string } | { video_id: string; picture?: string; imageHash?: string };
+// imageHash: thumbnail chosen in the library, replacing the thumbnail (picture) generated by Meta
+type AdMedia = { hash: string } | { video_id: string; picture?: string; imageHash?: string };
 
-export function creativeSpec(p: AdPayload, m: Midia) {
+export function creativeSpec(p: AdPayload, m: AdMedia) {
   const t = p.texts;
   const story = storyOf(p);
-  // formulário: o value leva o lead_gen_form_id (no vídeo também o link, que não tem campo próprio); app: INSTALL_MOBILE_APP com o app e a loja
+  // form: the value carries the lead_gen_form_id (on video also the link, which has no field of its own); app: INSTALL_MOBILE_APP with the app and the store
   const cta = p.leadFormId ? { type: t.cta, value: { lead_gen_form_id: p.leadFormId, ...("hash" in m ? {} : { link: p.url }) } }
     : p.app ? { type: "INSTALL_MOBILE_APP", value: { application: p.app.applicationId, link: p.url } }
     : { type: t.cta, value: { link: p.url } };
-  const unico = !!p.leadFormId || !!p.app; // um texto só (o expand avisa)
-  const multi = !unico && (t.primaryTexts.length > 1 || t.headlines.length > 1 || t.descriptions.length > 1);
-  const tags = p.urlTags && !unico ? { url_tags: p.urlTags } : {}; // parâmetros de URL não se aplicam ao formulário nem à loja do app
-  const recursos = recursosDe(p);
-  if (!unico && p.languages?.enabled && p.languages.translations.length > 0) {
+  const singleText = !!p.leadFormId || !!p.app; // a single text (expand warns about it)
+  const multi = !singleText && (t.primaryTexts.length > 1 || t.headlines.length > 1 || t.descriptions.length > 1);
+  const tags = p.urlTags && !singleText ? { url_tags: p.urlTags } : {}; // URL parameters don't apply to the form or the app store
+  const features = creativeFeaturesOf(p);
+  if (!singleText && p.languages?.enabled && p.languages.translations.length > 0) {
     return {
       ...tags,
-      ...recursos,
+      ...features,
       object_story_spec: story,
       asset_feed_spec: buildMultilingualAssetFeedSpec({
         media: "hash" in m ? { kind: "image", hash: m.hash } : { kind: "video", videoId: m.video_id, ...(m.imageHash ? { thumbnailHash: m.imageHash } : { thumbnailUrl: m.picture }) },
@@ -384,7 +384,7 @@ export function creativeSpec(p: AdPayload, m: Midia) {
     const [message, headline, description] = [t.primaryTexts[0], t.headlines[0], t.descriptions[0]];
     return {
       ...tags,
-      ...recursos,
+      ...features,
       object_story_spec: "hash" in m
         ? { ...story, link_data: { image_hash: m.hash, link: p.url, message, name: headline, description, call_to_action: cta } }
         : { ...story, video_data: { video_id: m.video_id, ...(m.imageHash ? { image_hash: m.imageHash } : { image_url: m.picture }), message, title: headline, link_description: description, call_to_action: cta } },
@@ -393,7 +393,7 @@ export function creativeSpec(p: AdPayload, m: Midia) {
   const texts = (l: string[]) => (l.length ? l.map((text) => ({ text })) : undefined);
   return {
     ...tags,
-    ...recursos,
+    ...features,
     object_story_spec: story,
     asset_feed_spec: {
       bodies: texts(t.primaryTexts),
@@ -408,13 +408,13 @@ export function creativeSpec(p: AdPayload, m: Midia) {
   };
 }
 
-// catálogo (guia Advantage+ Catalog Ads > Get Started): template no object_story_spec e o conjunto de produtos no criativo;
-// o link costuma ser trocado pelo do produto no feed e o call_to_action vai sem value
+// catalog (Advantage+ Catalog Ads > Get Started guide): template in object_story_spec and the product set on the creative;
+// the link is usually replaced by the product's from the feed and call_to_action goes without a value
 export function catalogSpec(p: AdPayload) {
   const t = p.texts;
   return {
     ...(p.urlTags ? { url_tags: p.urlTags } : {}),
-    ...recursosDe(p),
+    ...creativeFeaturesOf(p),
     object_story_spec: { ...storyOf(p), template_data: { link: p.url, message: t.primaryTexts[0], name: t.headlines[0], description: t.descriptions[0], call_to_action: { type: t.cta } } },
     product_set_id: p.catalog!.productSetId,
   };

@@ -1,4 +1,4 @@
-// Regras puras de Campanhas (sem rede): período, métrica de resultado, orçamento, reprovação.
+// Pure Campaigns rules (no network): period, result metric, budget, rejection.
 import { toMinorUnits } from "./money";
 
 export const PERIODS = {
@@ -12,7 +12,7 @@ export const PERIODS = {
 export type Period = keyof typeof PERIODS;
 export const periodPreset = (p: string): string => (PERIODS[(p in PERIODS ? p : "7d") as Period]).preset;
 
-// ação principal por objetivo; a primeira presente em `actions` vence
+// main action per objective; the first one present in `actions` wins
 const MAIN_ACTION: Record<string, string[]> = {
   OUTCOME_SALES: ["omni_purchase", "purchase"],
   OUTCOME_LEADS: ["lead", "onsite_conversion.lead_grouped", "offsite_conversion.fb_pixel_lead"],
@@ -20,7 +20,7 @@ const MAIN_ACTION: Record<string, string[]> = {
   OUTCOME_ENGAGEMENT: ["post_engagement"],
   OUTCOME_APP_PROMOTION: ["mobile_app_install"],
 };
-// null = sem métrica de resultado conhecida (ex.: reconhecimento)
+// null = no known result metric (e.g. awareness)
 export function resultsOf(objective: string | undefined, actions: { action_type: string; value: string }[] | undefined): number | null {
   const wanted = MAIN_ACTION[objective ?? ""];
   if (!wanted) return null;
@@ -32,7 +32,7 @@ export function resultsOf(objective: string | undefined, actions: { action_type:
 }
 
 export type BudgetKind = "daily" | "lifetime";
-// valor digitado -> unidades menores da moeda; recusa se o objeto usa o outro tipo de orçamento
+// typed value -> currency minor units; refuses if the object uses the other budget type
 export function budgetUpdate(obj: { daily_budget?: string; lifetime_budget?: string }, kind: BudgetKind, amount: number, currency: string | null): { ok: true; field: string; minor: number } | { ok: false; error: string } {
   const has = (k: BudgetKind) => Number(obj[`${k}_budget`] ?? 0) > 0;
   if (!has("daily") && !has("lifetime")) return { ok: false, error: "Este item não tem orçamento próprio; o orçamento fica no nível acima." };
@@ -44,19 +44,19 @@ export function budgetUpdate(obj: { daily_budget?: string; lifetime_budget?: str
   return { ok: true, field: `${kind}_budget`, minor };
 }
 
-// ad_review_feedback: { global: { "Motivo": "Explicação" }, ... }
+// ad_review_feedback: { global: { "Reason": "Explanation" }, ... }
 export function reviewReasons(fb: unknown): string[] {
   if (!fb || typeof fb !== "object") return [];
   return Object.values(fb as Record<string, unknown>).flatMap((g) =>
     g && typeof g === "object" ? Object.entries(g as Record<string, unknown>).map(([k, v]) => (typeof v === "string" && v ? `${k}: ${v}` : k)) : typeof g === "string" ? [g] : []);
 }
 
-// anúncios criados pelo AdsForge que não estão reprovados / total consultado (null sem amostra)
+// AdsForge-created ads that aren't rejected / total queried (null without a sample)
 export function approvalRate(statuses: string[]): number | null {
   return statuses.length ? Math.round((statuses.filter((s) => s !== "DISAPPROVED").length / statuses.length) * 100) : null;
 }
 
-// effective_status aceitos por nível na lista (a Meta recusa valores de outro nível)
+// effective_status values accepted per level in the list (Meta rejects values from another level)
 const BASE = ["ACTIVE", "PAUSED", "IN_PROCESS", "WITH_ISSUES"];
 const EFFECTIVE_BY_LEVEL = {
   campaign: BASE,
@@ -65,14 +65,14 @@ const EFFECTIVE_BY_LEVEL = {
 } as const;
 export const effectiveFilter = (level: "campaign" | "adset" | "ad"): string[] => [...EFFECTIVE_BY_LEVEL[level]];
 
-// duplicação síncrona só aguenta poucos filhos
+// synchronous duplication only handles a few children
 export const MAX_COPY_CHILDREN = 3;
 export const copyBlock = (...totals: unknown[]): string | null =>
-  // falha fechada: contagem ausente ou não numérica também recusa
+  // fail closed: a missing or non-numeric count also refuses
   totals.some((t) => typeof t !== "number" || !Number.isFinite(t)) || totals.reduce<number>((s, t) => s + (t as number), 0) > MAX_COPY_CHILDREN
     ? "Esta campanha tem muitos conjuntos/anúncios para duplicar de uma vez. A duplicação em massa chega na próxima fase; por enquanto use o Gerenciador da Meta." : null;
 
-// campo que só existe no tipo certo de nó (a Meta erra se o nó não o tem); aqui confere que veio preenchido
+// field that only exists on the right node type (Meta errors if the node lacks it); here it checks it came filled in
 export const LEVEL_FIELD = { campaign: "objective", adset: "optimization_goal", ad: "adset_id" } as const;
 export const levelMatches = (level: "campaign" | "adset" | "ad", obj: Record<string, unknown>): boolean => {
   const v = obj[LEVEL_FIELD[level]];

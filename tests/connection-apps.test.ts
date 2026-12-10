@@ -32,8 +32,8 @@ function mkApp(over: Partial<ConnectionAppSecret> & { id: string }): ConnectionA
   };
 }
 
-describe("connection-apps: criptografia e seleção round-robin", () => {
-  it("cifra token e app_secret com AES-256-GCM e sanitiza segredos em erros", () => {
+describe("connection-apps: encryption and round-robin selection", () => {
+  it("encrypts token and app_secret with AES-256-GCM and sanitizes secrets in errors", () => {
     const enc = encryptAppCredentials({ token: "EAA1234567890SECRET", appSecret: "super-secret-app" });
     expect(enc.token_enc).not.toContain("EAA1234567890SECRET");
     expect(enc.app_secret_enc).not.toContain("super-secret-app");
@@ -46,7 +46,7 @@ describe("connection-apps: criptografia e seleção round-robin", () => {
     expect(sanitized).not.toContain("xyz999");
   });
 
-  it("ordena por menor uso (null primeiro, depois mais antigo) e ignora inativos/expirados", () => {
+  it("sorts by least used (null first, then oldest) and ignores inactive/expired", () => {
     const a1 = mkApp({ id: "1", is_default: true, last_used_at: "2026-12-01T10:02:00Z" });
     const a2 = mkApp({ id: "2", is_default: false, last_used_at: null });
     const a3 = mkApp({ id: "3", is_default: false, last_used_at: "2026-12-01T10:01:00Z" });
@@ -54,7 +54,7 @@ describe("connection-apps: criptografia e seleção round-robin", () => {
     const a5 = mkApp({ id: "5", status: "expired", last_used_at: null });
 
     expect(selectAppCandidates([a1, a2, a3, a4, a5]).map((a) => a.id)).toEqual(["2", "3", "1"]);
-    // Quando ninguém foi usado ainda, o padrão vai primeiro
+    // When none has been used yet, the default goes first
     const fresh = [
       mkApp({ id: "b", is_default: false, created_at: "2026-12-01T00:00:00Z" }),
       mkApp({ id: "a", is_default: true, created_at: "2026-12-01T01:00:00Z" }),
@@ -62,7 +62,7 @@ describe("connection-apps: criptografia e seleção round-robin", () => {
     expect(selectAppCandidates(fresh).map((a) => a.id)).toEqual(["a", "b"]);
   });
 
-  it("resolveConnectionCredentials faz fallback para connections quando não há rows em connection_apps", () => {
+  it("resolveConnectionCredentials falls back to connections when there are no rows in connection_apps", () => {
     const { credentials, exhaustedReason } = resolveConnectionCredentials([], {
       id: "c1",
       kind: "app",
@@ -76,7 +76,7 @@ describe("connection-apps: criptografia e seleção round-robin", () => {
     expect(credentials[0]).toMatchObject({ id: null, token: "tok-legado", appSecret: "sec-legado" });
   });
 
-  it("withAppFallback alterna em rate_limit e auth, mas não alterna em erro invalid", async () => {
+  it("withAppFallback switches on rate_limit and auth, but not on an invalid error", async () => {
     const apps = [
       mkApp({ id: "a1", is_default: true }),
       mkApp({ id: "a2", is_default: false }),
@@ -110,7 +110,7 @@ describe("connection-apps: criptografia e seleção round-robin", () => {
     expect(fnInvalid).toHaveBeenCalledTimes(1);
   });
 
-  it("resolveConnectionCredentials reporta motivo quando todos os apps estão expirados ou inativos", () => {
+  it("resolveConnectionCredentials reports the reason when every app is expired or inactive", () => {
     const expiredOnly = [mkApp({ id: "1", status: "expired" })];
     expect(resolveConnectionCredentials(expiredOnly, { id: "c1", kind: "app", token_enc: "x" })).toEqual({
       credentials: [],
@@ -124,8 +124,8 @@ describe("connection-apps: criptografia e seleção round-robin", () => {
   });
 });
 
-describe("worker processItem com rodízio e fallback de apps", () => {
-  it("alterna round-robin entre apps ativos em itens consecutivos usando o app_secret de cada app", async () => {
+describe("worker processItem with app rotation and fallback", () => {
+  it("rotates round-robin across active apps on consecutive items using each app's app_secret", async () => {
     let t = new Date("2026-12-01T12:00:00Z");
     const { db, s } = fakeDb(() => t);
     s.conns.push({ id: "c1", kind: "app", name: "Perfil", token_enc: encrypt("tok-1"), app_secret_enc: encrypt("sec-1"), status: "ok", last_error: null });
@@ -159,7 +159,7 @@ describe("worker processItem com rodízio e fallback de apps", () => {
     expect(proof(used[0].appSecret!, used[0].token)).not.toBe(proof(used[1].appSecret!, used[1].token));
   });
 
-  it("faz fallback imediato para o próximo app quando um app atinge rate_limit ou auth", async () => {
+  it("falls back immediately to the next app when an app hits rate_limit or auth", async () => {
     const t = new Date("2026-12-01T12:00:00Z");
     const { db, s } = fakeDb(() => t);
     s.conns.push({ id: "c1", kind: "app", name: "Perfil", token_enc: encrypt("tok-1"), app_secret_enc: encrypt("sec-1"), status: "ok", last_error: null });
@@ -192,7 +192,7 @@ describe("worker processItem com rodízio e fallback de apps", () => {
     expect(s.connApps.find((a) => a.id === "app3")!.last_used_at).toBe(t.toISOString());
   });
 
-  it("marca conexão expirada apenas quando todos os apps ativos falham com auth", async () => {
+  it("marks the connection expired only when every active app fails with auth", async () => {
     const t = new Date("2026-12-01T12:00:00Z");
     const { db, s } = fakeDb(() => t);
     s.conns.push({ id: "c1", kind: "app", name: "Perfil Ana", token_enc: encrypt("tok-1"), app_secret_enc: encrypt("sec-1"), status: "ok", last_error: null });

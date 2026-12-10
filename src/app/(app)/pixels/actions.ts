@@ -2,21 +2,21 @@
 import { z } from "zod";
 import { logActivity } from "@/lib/activity";
 import { requireMember } from "@/lib/auth/require-member";
-import { mensagemCatalogo, type Catalogo } from "@/lib/meta/catalog-rules";
+import { catalogErrorMessage, type CatalogListItem } from "@/lib/meta/catalog-rules";
 import { connectionAuth, listBusinesses, listCatalogs, type ConnAuth } from "@/lib/meta/catalogs";
 import { graphPaged } from "@/lib/meta/client";
 import { connectToCatalog, graphIds, ownerBusiness, pixelAuth, shareWithAccount, shareWithAgency } from "@/lib/meta/pixels";
 import { createClient } from "@/lib/supabase/server";
-import { juntarCatalogos, mensagemPixel, situacaoPixel, type CatalogoPx, type ItemResultado } from "./pixel-rules";
+import { mergeCatalogs, pixelErrorMessage, pixelState, type PixelCatalog, type ResultItem } from "./pixel-rules";
 
-export type ResultadoPixel = { ok: true; itens: ItemResultado[] } | { ok: false; error: string };
-type Tipo = "contas" | "bm" | "catalogos";
+export type PixelResult = { ok: true; items: ResultItem[] } | { ok: false; error: string };
+type TargetKind = "contas" | "bm" | "catalogos";
 
 const ID = z.string().regex(/^\d{1,25}$/);
-const MAX_ALVOS = 50; // shortcut: execução síncrona; acima disso, divida em várias rodadas
+const MAX_TARGETS = 50; // shortcut: synchronous execution; beyond this, split into several rounds
 
-// só o dono; o pixel precisa estar em alguma conta do app e ter uma conexão utilizável
-async function preparar(pixelId: unknown): Promise<{ a: ConnAuth; pixelId: string } | string> {
+// owner only; the pixel must be in some app account and have a usable connection
+async function prepare(pixelId: unknown): Promise<{ a: ConnAuth; pixelId: string } | string> {
   const me = await requireMember();
   if (me.role !== "dono") return "Só o dono pode compartilhar pixels.";
   const p = ID.safeParse(pixelId);
@@ -26,128 +26,128 @@ async function preparar(pixelId: unknown): Promise<{ a: ConnAuth; pixelId: strin
   return { a, pixelId: p.data };
 }
 
-const log = (tipo: Tipo, pixelId: string, itens: ItemResultado[], erro?: string) =>
+const log = (kind: TargetKind, pixelId: string, items: ResultItem[], error?: string) =>
   logActivity({
-    action: "pixel.compartilhar", targetType: "pixel", targetId: pixelId, result: !erro && itens.every((i) => i.ok) ? "ok" : "erro",
-    detail: { tipo, ok: itens.filter((i) => i.ok).length, erro: itens.filter((i) => !i.ok).length, itens, ...(erro ? { falha: erro } : {}) },
+    action: "pixel.compartilhar", targetType: "pixel", targetId: pixelId, result: !error && items.every((i) => i.ok) ? "ok" : "erro",
+    detail: { tipo: kind, ok: items.filter((i) => i.ok).length, erro: items.filter((i) => !i.ok).length, itens: items, ...(error ? { falha: error } : {}) },
   });
 
-// executa um a um (a Meta não tem lote para estas arestas) e registra uma linha de resumo
-async function executar(tipo: Tipo, pixelId: string, alvos: string[], fn: (alvo: string) => Promise<unknown>): Promise<ResultadoPixel> {
-  const itens: ItemResultado[] = [];
-  for (const alvo of alvos) {
+// runs one by one (Meta has no batch for these edges) and records a summary row
+async function runEach(kind: TargetKind, pixelId: string, targets: string[], fn: (target: string) => Promise<unknown>): Promise<PixelResult> {
+  const items: ResultItem[] = [];
+  for (const target of targets) {
     try {
-      await fn(alvo);
-      itens.push({ alvo, ok: true });
+      await fn(target);
+      items.push({ alvo: target, ok: true });
     } catch (e) {
-      itens.push({ alvo, ok: false, erro: mensagemPixel(e) });
+      items.push({ alvo: target, ok: false, erro: pixelErrorMessage(e) });
     }
   }
-  await log(tipo, pixelId, itens);
-  return { ok: true, itens };
+  await log(kind, pixelId, items);
+  return { ok: true, items };
 }
 
-// BM dona do pixel: as arestas de compartilhamento exigem o parâmetro business
-async function dona(tipo: Tipo, a: ConnAuth, pixelId: string): Promise<string | { error: string }> {
+// BM that owns the pixel: the sharing edges require the business parameter
+async function ownerBm(kind: TargetKind, a: ConnAuth, pixelId: string): Promise<string | { error: string }> {
   let bm: string | null;
   try {
     bm = await ownerBusiness(a, pixelId);
   } catch (e) {
-    const error = mensagemPixel(e);
-    await log(tipo, pixelId, [], error);
+    const error = pixelErrorMessage(e);
+    await log(kind, pixelId, [], error);
     return { error };
   }
   if (bm) return bm;
   const error = "Este pixel não pertence a uma BM; compartilhe pelo Gerenciador de Eventos.";
-  await log(tipo, pixelId, [], error);
+  await log(kind, pixelId, [], error);
   return { error };
 }
 
-export async function compartilharComContas(input: { pixelId: string; contas: string[] }): Promise<ResultadoPixel> {
-  const ctx = await preparar(input?.pixelId);
+export async function shareWithAccounts(input: { pixelId: string; accounts: string[] }): Promise<PixelResult> {
+  const ctx = await prepare(input?.pixelId);
   if (typeof ctx === "string") return { ok: false, error: ctx };
-  const p = z.array(ID).min(1).max(MAX_ALVOS).safeParse(input.contas);
-  if (!p.success) return { ok: false, error: `Escolha de 1 a ${MAX_ALVOS} contas.` };
-  const contas = [...new Set(p.data)];
-  // só contas de anúncio que existem no app
-  const { data } = await (await createClient()).from("ad_accounts").select("fb_account_id").in("fb_account_id", contas.map((c) => `act_${c}`));
-  if ((data ?? []).length !== contas.length) return { ok: false, error: "Alguma conta escolhida não está no app." };
-  const bm = await dona("contas", ctx.a, ctx.pixelId);
+  const p = z.array(ID).min(1).max(MAX_TARGETS).safeParse(input.accounts);
+  if (!p.success) return { ok: false, error: `Escolha de 1 a ${MAX_TARGETS} contas.` };
+  const accounts = [...new Set(p.data)];
+  // only ad accounts that exist in the app
+  const { data } = await (await createClient()).from("ad_accounts").select("fb_account_id").in("fb_account_id", accounts.map((c) => `act_${c}`));
+  if ((data ?? []).length !== accounts.length) return { ok: false, error: "Alguma conta escolhida não está no app." };
+  const bm = await ownerBm("contas", ctx.a, ctx.pixelId);
   if (typeof bm !== "string") return { ok: false, error: bm.error };
-  return executar("contas", ctx.pixelId, contas, (c) => shareWithAccount(ctx.a, ctx.pixelId, bm, c));
+  return runEach("contas", ctx.pixelId, accounts, (c) => shareWithAccount(ctx.a, ctx.pixelId, bm, c));
 }
 
-export async function compartilharComBm(input: { pixelId: string; bmId: string }): Promise<ResultadoPixel> {
-  const ctx = await preparar(input?.pixelId);
+export async function shareWithBm(input: { pixelId: string; bmId: string }): Promise<PixelResult> {
+  const ctx = await prepare(input?.pixelId);
   if (typeof ctx === "string") return { ok: false, error: ctx };
   const p = ID.safeParse(input.bmId?.trim());
   if (!p.success) return { ok: false, error: "Informe o ID numérico da BM parceira." };
-  const bm = await dona("bm", ctx.a, ctx.pixelId);
+  const bm = await ownerBm("bm", ctx.a, ctx.pixelId);
   if (typeof bm !== "string") return { ok: false, error: bm.error };
   if (bm === p.data) return { ok: false, error: "Esta já é a BM dona do pixel." };
-  return executar("bm", ctx.pixelId, [p.data], (agency) => shareWithAgency(ctx.a, ctx.pixelId, bm, agency));
+  return runEach("bm", ctx.pixelId, [p.data], (agency) => shareWithAgency(ctx.a, ctx.pixelId, bm, agency));
 }
 
-export async function compartilharComCatalogos(input: { pixelId: string; catalogos: string[] }): Promise<ResultadoPixel> {
-  const ctx = await preparar(input?.pixelId);
+export async function shareWithCatalogs(input: { pixelId: string; catalogs: string[] }): Promise<PixelResult> {
+  const ctx = await prepare(input?.pixelId);
   if (typeof ctx === "string") return { ok: false, error: ctx };
-  const p = z.array(ID).min(1).max(MAX_ALVOS).safeParse(input.catalogos);
-  if (!p.success) return { ok: false, error: `Escolha de 1 a ${MAX_ALVOS} catálogos.` };
-  return executar("catalogos", ctx.pixelId, [...new Set(p.data)], (c) => connectToCatalog(ctx.a, ctx.pixelId, c));
+  const p = z.array(ID).min(1).max(MAX_TARGETS).safeParse(input.catalogs);
+  if (!p.success) return { ok: false, error: `Escolha de 1 a ${MAX_TARGETS} catálogos.` };
+  return runEach("catalogos", ctx.pixelId, [...new Set(p.data)], (c) => connectToCatalog(ctx.a, ctx.pixelId, c));
 }
 
-// catálogos das BMs do perfil do pixel; erro numa BM vira aviso e não derruba as outras
-export async function catalogosDoPixel(pixelId: string): Promise<{ ok: true; catalogos: Catalogo[]; avisos: string[] } | { ok: false; error: string }> {
-  const ctx = await preparar(pixelId);
+// catalogs of the BMs of the pixel's profile; an error in one BM becomes a warning and doesn't take down the others
+export async function pixelCatalogs(pixelId: string): Promise<{ ok: true; catalogs: CatalogListItem[]; warnings: string[] } | { ok: false; error: string }> {
+  const ctx = await prepare(pixelId);
   if (typeof ctx === "string") return { ok: false, error: ctx };
-  const avisos: string[] = [];
-  const catalogos: Catalogo[] = [];
+  const warnings: string[] = [];
+  const catalogs: CatalogListItem[] = [];
   let bms: { id: string; name: string }[] = [];
   try {
     bms = await listBusinesses(ctx.a);
   } catch (e) {
-    return { ok: false, error: mensagemCatalogo(e) };
+    return { ok: false, error: catalogErrorMessage(e) };
   }
-  await Promise.all(bms.map((b) => listCatalogs(ctx.a, b).then((c) => void catalogos.push(...c), (e) => void avisos.push(`${b.name}: ${mensagemCatalogo(e)}`))));
-  catalogos.sort((x, y) => x.name.localeCompare(y.name));
-  return { ok: true, catalogos, avisos };
+  await Promise.all(bms.map((b) => listCatalogs(ctx.a, b).then((c) => void catalogs.push(...c), (e) => void warnings.push(`${b.name}: ${catalogErrorMessage(e)}`))));
+  catalogs.sort((x, y) => x.name.localeCompare(y.name));
+  return { ok: true, catalogs, warnings };
 }
 
-// aba Catálogos: catálogos das BMs de cada perfil do app (qualquer membro lê; RLS das conexões), lidos na Meta e não guardados.
-// bms = BMs que algum perfil enxerga ("Você pode compartilhar por ela"; o papel de admin não é conferido)
-export async function catalogosDosPerfis(): Promise<{ ok: true; catalogos: CatalogoPx[]; bms: string[]; falhas: string[] } | { ok: false; error: string }> {
+// Catalogs tab: catalogs of the BMs of each app profile (any member reads; connections RLS), read from Meta and not stored.
+// bms = BMs some profile can see ("Você pode compartilhar por ela"; the admin role isn't checked)
+export async function profileCatalogs(): Promise<{ ok: true; catalogs: PixelCatalog[]; bms: string[]; failures: string[] } | { ok: false; error: string }> {
   await requireMember();
   const { data } = await (await createClient()).from("connections").select("id,name").order("name");
-  const falhas: string[] = [];
+  const failures: string[] = [];
   const bms = new Set<string>();
-  const listas = await Promise.all((data ?? []).map(async (c): Promise<CatalogoPx[]> => {
+  const lists = await Promise.all((data ?? []).map(async (c): Promise<PixelCatalog[]> => {
     const a = await connectionAuth(c.id as string);
-    if (!a) { falhas.push(`${c.name}: não foi possível usar este perfil.`); return []; }
-    let doPerfil: { id: string; name: string }[];
+    if (!a) { failures.push(`${c.name}: não foi possível usar este perfil.`); return []; }
+    let profileBms: { id: string; name: string }[];
     try {
-      doPerfil = await listBusinesses(a);
+      profileBms = await listBusinesses(a);
     } catch (e) {
-      falhas.push(`${c.name}: ${mensagemCatalogo(e)}`);
+      failures.push(`${c.name}: ${catalogErrorMessage(e)}`);
       return [];
     }
-    for (const b of doPerfil) bms.add(b.id);
-    const out: CatalogoPx[] = [];
-    await Promise.all(doPerfil.map((b) => listCatalogs(a, b).then((cs) => void out.push(...cs), (e) => void falhas.push(`${b.name}: ${mensagemCatalogo(e)}`))));
-    // a Meta recusou external_event_sources na lista: lê os pixels catálogo a catálogo; se falhar, fica sem pixels lidos ("—")
+    for (const b of profileBms) bms.add(b.id);
+    const out: PixelCatalog[] = [];
+    await Promise.all(profileBms.map((b) => listCatalogs(a, b).then((cs) => void out.push(...cs), (e) => void failures.push(`${b.name}: ${catalogErrorMessage(e)}`))));
+    // Meta rejected external_event_sources in the list: read the pixels catalog by catalog; on failure, no pixels are read ("—")
     await Promise.all(out.filter((x) => !x.pixels).map((x) =>
       graphPaged<{ id: string; name?: string }>(a.token, `${x.id}/external_event_sources`, { fields: "id,name", limit: 100 }, { appSecret: a.appSecret, proxy: a.proxy })
         .then((ps) => { x.pixels = ps.map((p) => ({ id: p.id, name: p.name ?? p.id })); }, () => {})));
-    // situação e BM dona dos pixels ligados; se a leitura falhar, ficam sem esses dados
+    // state and owner BM of the linked pixels; if the read fails, they go without that data
     const ids = [...new Set(out.flatMap((x) => x.pixels?.map((p) => p.id) ?? []))];
     const info = ids.length ? await graphIds<{ last_fired_time?: string; is_unavailable?: boolean; owner_business?: { id: string; name: string } }>(a, ids, "last_fired_time,is_unavailable,owner_business{id,name}").catch(() => ({})) : {};
-    const agora = Date.now();
+    const now = Date.now();
     return out.map((x) => ({
       ...x,
       pixels: x.pixels?.map((p) => {
         const v = (info as Record<string, { last_fired_time?: string; is_unavailable?: boolean; owner_business?: { id: string; name: string } }>)[p.id];
-        return v ? { ...p, situacao: situacaoPixel(v.last_fired_time, agora, !!v.is_unavailable), dona: v.owner_business ?? null } : p;
+        return v ? { ...p, state: pixelState(v.last_fired_time, now, !!v.is_unavailable), owner: v.owner_business ?? null } : p;
       }),
     }));
   }));
-  return { ok: true, catalogos: juntarCatalogos(listas), bms: [...bms], falhas };
+  return { ok: true, catalogs: mergeCatalogs(lists), bms: [...bms], failures };
 }

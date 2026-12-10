@@ -3,15 +3,15 @@ import { rangeSelect } from "@/lib/selection";
 
 const order = ["a", "b", "c", "d", "e"];
 describe("rangeSelect", () => {
-  it("clique simples alterna", () => {
+  it("plain click toggles", () => {
     expect(rangeSelect(order, [], null, "b", false)).toEqual(["b"]);
     expect(rangeSelect(order, ["b"], "b", "b", false)).toEqual([]);
   });
-  it("shift marca o intervalo, nos dois sentidos", () => {
+  it("shift selects the range, in both directions", () => {
     expect(rangeSelect(order, ["b"], "b", "d", true)).toEqual(["b", "c", "d"]);
     expect(rangeSelect(order, ["d"], "d", "b", true)).toEqual(["d", "b", "c"]);
   });
-  it("shift sobre item marcado desmarca o intervalo; sem âncora vira clique simples", () => {
+  it("shift on a selected item deselects the range; without an anchor it is a plain click", () => {
     expect(rangeSelect(order, ["a", "b", "c", "d"], "a", "c", true)).toEqual(["d"]);
     expect(rangeSelect(order, [], null, "c", true)).toEqual(["c"]);
   });

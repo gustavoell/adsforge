@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 
 export type Option = { id: string; name: string };
 
-// Lista suspensa com caixas de seleção; vazio = nenhuma (quem usa decide se isso significa "todas")
+// Dropdown list with checkboxes; empty = none (the caller decides whether that means "all")
 export function MultiSelect({ label, options, value, onChange, emptyLabel }: {
   label: string; options: Option[]; value: string[]; onChange: (v: string[]) => void; emptyLabel?: string;
 }) {
@@ -23,7 +23,7 @@ export function MultiSelect({ label, options, value, onChange, emptyLabel }: {
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id]);
   return (
     <div ref={ref} className="relative">
-      {/* largura mínima do "Escolher contas": ao marcar, o botão (alinhado à direita) não encolhe e o painel aberto não pula */}
+      {/* minimum width of "Escolher contas": when checking, the (right-aligned) button doesn't shrink and the open panel doesn't jump */}
       <Button type="button" variant="outline" className="min-w-40 justify-between" aria-expanded={open} aria-controls={panel} aria-label={label} onClick={() => setOpen(!open)}>
         {value.length ? `${label} (${value.length})` : emptyLabel ?? label} <ChevronDown />
       </Button>

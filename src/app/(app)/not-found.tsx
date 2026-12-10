@@ -1,6 +1,6 @@
-import { Pagina404 } from "@/components/pagina-404";
+import { Page404 } from "@/components/page-404";
 
-// notFound() numa tela do app: mesma página, dentro do menu (o botão de atendimento já vem do layout)
+// notFound() on an app screen: same page, inside the menu (the support button already comes from the layout)
 export default function NotFound() {
-  return <Pagina404 />;
+  return <Page404 />;
 }

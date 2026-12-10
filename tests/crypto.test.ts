@@ -2,22 +2,22 @@ import { describe, expect, it } from "vitest";
 import { decrypt, encrypt } from "@/lib/crypto";
 
 describe("crypto", () => {
-  it("ida e volta", () => {
+  it("round trip", () => {
     expect(decrypt(encrypt("abc"))).toBe("abc");
   });
-  it("duas cifragens do mesmo texto diferem", () => {
+  it("two encryptions of the same text differ", () => {
     expect(encrypt("abc")).not.toBe(encrypt("abc"));
   });
-  it("formato iv.tag.data", () => {
+  it("iv.tag.data format", () => {
     expect(encrypt("abc").split(".")).toHaveLength(3);
   });
-  it("texto adulterado lança erro", () => {
+  it("tampered text throws", () => {
     const [iv, tag, data] = encrypt("abc").split(".");
     const bad = Buffer.from(data, "base64");
     bad[0] ^= 1;
     expect(() => decrypt(`${iv}.${tag}.${bad.toString("base64")}`)).toThrow();
   });
-  it("chave errada lança erro", () => {
+  it("wrong key throws", () => {
     expect(() => decrypt(encrypt("abc"), Buffer.alloc(32, 2))).toThrow();
   });
 });

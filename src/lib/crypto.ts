@@ -3,7 +3,7 @@ import { env } from "@/lib/env";
 
 const defaultKey = () => Buffer.from(env.ENCRYPTION_KEY, "base64");
 
-// formato: iv.tag.data (base64), AES-256-GCM
+// format: iv.tag.data (base64), AES-256-GCM
 export function encrypt(plain: string, key: Buffer = defaultKey()): string {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", key, iv);

@@ -28,9 +28,9 @@ export type AccountTokenAuth = {
   candidates?: AppCredential[];
 };
 
-// Token da conexão da conta (só no servidor). A conta é lida pelo RLS; o segredo e o proxy, pelo cliente admin.
-// Faz rodízio entre os apps ativos em connection_apps (menor uso primeiro).
-// Devolve mensagem pt-BR em caso de erro ou bloqueio anti-vazamento. `needWrite`: exige canAct (dono, ou gestor com a conta liberada).
+// Token of the account's connection (server only). The account is read through RLS; the secret and the proxy, through the admin client.
+// Rotates between the active apps in connection_apps (least used first).
+// Returns a pt-BR message on error or anti-leak block. `needWrite`: requires canAct (owner, or manager with the account granted).
 export async function accountToken(
   accountId: string,
   me: Me,

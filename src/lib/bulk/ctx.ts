@@ -1,10 +1,10 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { listPagePools } from "@/lib/paginas-pools";
+import { listPagePools } from "@/lib/page-pools";
 import type { ExpandCtx } from "./expand";
 import type { BulkConfig } from "./schema";
 
-// contexto do expand lido com a sessão do usuário (RLS decide o que ele enxerga)
+// expand context read with the user's session (RLS decides what they can see)
 export async function loadCtx(sb: SupabaseClient, config: Pick<BulkConfig, "accounts" | "creatives">): Promise<ExpandCtx> {
   const pageIds = [...new Set(config.accounts.map((a) => a.pageId).filter((x): x is string => !!x))];
   const poolIds = [...new Set(config.accounts.map((a) => a.pagePoolId).filter((x): x is string => !!x))];
@@ -48,7 +48,7 @@ export async function loadCtx(sb: SupabaseClient, config: Pick<BulkConfig, "acco
     if (a.timezone) ctx.accountTimezones[a.id] = a.timezone;
     ctx.accountConnections![a.id] = (a.connection_id as string | null) ?? null;
   }
-  // {criativo} sem a extensão, igual à prévia da Nomenclatura (previewVars em steps/nomenclatura.tsx)
+  // {criativo} without the extension, same as the Naming preview (previewVars in steps/nomenclatura.tsx)
   for (const m of media ?? []) ctx.creativeNames[m.id] = m.name.replace(/\.[^.]+$/, "");
   return ctx;
 }

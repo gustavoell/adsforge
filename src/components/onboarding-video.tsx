@@ -1,7 +1,7 @@
 import { GraduationCap } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-// vídeo de visão geral do AdsForge (public/tutoriais/visao-geral.webm, gravado do próprio app)
+// AdsForge overview video (public/tutoriais/visao-geral.webm, recorded from the app itself)
 export function OnboardingVideo({ className }: { className?: string }) {
   return (
     <section className={cn("rounded-2xl border border-primary/50 bg-card p-5 shadow-[0_0_30px_-8px] shadow-primary/40", className)}>

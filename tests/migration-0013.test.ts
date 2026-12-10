@@ -3,8 +3,8 @@ import { readFileSync } from "fs";
 import { beforeAll, describe, expect, it } from "vitest";
 
 const ACC = "10000000-0000-0000-0000-000000000001";
-const VIVO = "30000000-0000-0000-0000-000000000001";
-const LIXO = "30000000-0000-0000-0000-000000000002";
+const LIVE = "30000000-0000-0000-0000-000000000001";
+const TRASHED = "30000000-0000-0000-0000-000000000002";
 let db: PGlite;
 
 beforeAll(async () => {
@@ -24,20 +24,20 @@ beforeAll(async () => {
   }
   await db.exec(`
     insert into ad_accounts(id,fb_account_id,name) values ('${ACC}','act_1','A1');
-    insert into bulk_jobs(id,name,status) values ('${VIVO}','vivo','done'), ('${LIXO}','lixo','done');
-    update bulk_jobs set deleted_at = now() where id = '${LIXO}';
+    insert into bulk_jobs(id,name,status) values ('${LIVE}','vivo','done'), ('${TRASHED}','lixo','done');
+    update bulk_jobs set deleted_at = now() where id = '${TRASHED}';
     insert into bulk_items(job_id,ad_account_id,level,seq,name,status,started_at) values
-      ('${VIVO}','${ACC}','campaign',1,'a','done',now()), ('${LIXO}','${ACC}','campaign',1,'b','done',now());
+      ('${LIVE}','${ACC}','campaign',1,'a','done',now()), ('${TRASHED}','${ACC}','campaign',1,'b','done',now());
     insert into connections(kind,name,token_enc) values ('profile','p','x');
   `);
 });
 
 describe("0013", () => {
-  it("created_per_day ignora lotes na lixeira", async () => {
+  it("created_per_day ignores jobs in the trash", async () => {
     const r = await db.query<{ n: number }>("select sum(n)::int as n from created_per_day(7)");
     expect(r.rows[0].n).toBe(1);
   });
-  it("connections.created_at é preenchida e authenticated tem permissão de ler (as linhas seguem a RLS)", async () => {
+  it("connections.created_at is filled in and authenticated may read it (rows still follow RLS)", async () => {
     expect((await db.query<{ created_at: string | null }>("select created_at from connections")).rows[0].created_at).not.toBeNull();
     await db.exec("set role authenticated");
     try {

@@ -6,8 +6,8 @@ import type { Preset } from "@/lib/db-types";
 import type { NamingPreset, TextPreset } from "@/lib/presets";
 
 const field = "w-full rounded-lg border bg-background px-3 py-2 text-sm";
-const exemplo: NameVars = { conta: "Loja 1", data: new Date(), n: 1, campanha_n: 1, conjunto_n: 1, anuncio_n: 1, criativo: "video01", objetivo: "vendas", pais: "BR" };
-const linhas = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean);
+const sample: NameVars = { conta: "Loja 1", data: new Date(), n: 1, campanha_n: 1, conjunto_n: 1, anuncio_n: 1, criativo: "video01", objetivo: "vendas", pais: "BR" };
+const lines = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean);
 
 export function PresetForm({ kind, preset, action }: { kind: Preset["kind"]; preset?: Preset; action: (fd: FormData) => Promise<void> }) {
   const d = (preset?.data ?? {}) as Record<string, unknown>;
@@ -25,7 +25,7 @@ export function PresetForm({ kind, preset, action }: { kind: Preset["kind"]; pre
 
   const data =
     kind === "naming" ? JSON.stringify(naming)
-    : kind === "text" ? JSON.stringify({ primaryTexts: linhas(text.primaryTexts), headlines: linhas(text.headlines), descriptions: linhas(text.descriptions), url: text.url, ...(text.displayLink ? { displayLink: text.displayLink } : {}), cta: text.cta })
+    : kind === "text" ? JSON.stringify({ primaryTexts: lines(text.primaryTexts), headlines: lines(text.headlines), descriptions: lines(text.descriptions), url: text.url, ...(text.displayLink ? { displayLink: text.displayLink } : {}), cta: text.cta })
     : raw;
 
   return (
@@ -41,7 +41,7 @@ export function PresetForm({ kind, preset, action }: { kind: Preset["kind"]; pre
             <div key={k} className="space-y-1">
               <input value={naming[k]} onChange={(e) => setNaming({ ...naming, [k]: e.target.value })} placeholder={`Modelo ${k === "campaign" ? "da campanha" : k === "adset" ? "do conjunto" : "do anúncio"}, ex.: {conta} | {data} | C{campanha_n}`} className={field} />
               <p className="text-xs text-muted-foreground">
-                Prévia: {renderName(naming[k], exemplo).name || "—"}
+                Prévia: {renderName(naming[k], sample).name || "—"}
                 {bad.length > 0 && <span className="text-destructive"> · variável desconhecida: {bad.map((v) => `{${v}}`).join(", ")}</span>}
               </p>
             </div>

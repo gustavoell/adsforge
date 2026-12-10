@@ -1,11 +1,11 @@
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
-import type { CodigoErro } from "@/app/(app)/conexoes/erros";
+import type { ErrorCode } from "@/app/(app)/conexoes/errors";
 import { logActivity } from "@/lib/activity";
 import { requireMember } from "@/lib/auth/require-member";
 import { decrypt } from "@/lib/crypto";
 import { graph } from "@/lib/meta/client";
-import { faltando, mensagemMeta } from "@/lib/meta/erros";
+import { missingPermissions, metaErrorMessage } from "@/lib/meta/errors";
 import { exchangeCode, grantedPermissions, PROXY_COOKIE, saveProfile, STATE_COOKIE, verifyState } from "@/lib/meta/oauth";
 import { syncAndLog } from "@/lib/meta/run-sync";
 import { supabaseStore } from "@/lib/meta/store";
@@ -13,12 +13,12 @@ import { getProxySettings, loadConnectionProxyById, prepareConnectionProxyPatch,
 import type { ProxyConfig, ProxySelectionInput } from "@/lib/proxy/types";
 import { admin } from "@/lib/supabase/admin";
 
-// Não está em PUBLIC no proxy: o dono está logado ao voltar do Facebook.
+// Not in PUBLIC in the proxy: the owner is logged in when coming back from Facebook.
 export async function GET(request: NextRequest) {
-  // a URL leva só um código; o motivo de uma sincronização que falhou fica no cartão do perfil
-  const back = (erro?: CodigoErro) => {
+  // the URL only carries a code; the reason a sync failed is shown on the profile card
+  const back = (errorCode?: ErrorCode) => {
     const url = new URL("/conexoes", request.url);
-    if (erro) url.searchParams.set("erro", erro);
+    if (errorCode) url.searchParams.set("erro", errorCode);
     return NextResponse.redirect(url);
   };
   const me = await requireMember();
@@ -70,8 +70,8 @@ export async function GET(request: NextRequest) {
     }
 
     const { token, expiresAt } = await exchangeCode(code, { proxy });
-    // sem as permissões obrigatórias a publicação quebraria depois: não salva
-    const f = faltando(await grantedPermissions(token, undefined, { proxy }));
+    // without the required permissions publishing would break later: don't save
+    const f = missingPermissions(await grantedPermissions(token, undefined, { proxy }));
     if (f.length) {
       await logActivity({ action: "conexao.adicionar", targetType: "connection", result: "erro", detail: { tipo: "profile", faltam: f } });
       return back("permissoes");
@@ -82,7 +82,7 @@ export async function GET(request: NextRequest) {
     await logActivity({ action: "conexao.adicionar", targetType: "connection", targetId: c.id, result: "ok", detail: { tipo: "profile" } });
     return back((await syncAndLog(c.id)) ? "sync" : undefined);
   } catch (e) {
-    await logActivity({ action: "conexao.adicionar", targetType: "connection", result: "erro", detail: { tipo: "profile", erro: mensagemMeta(e) } });
+    await logActivity({ action: "conexao.adicionar", targetType: "connection", result: "erro", detail: { tipo: "profile", erro: metaErrorMessage(e) } });
     return back("login");
   }
 }

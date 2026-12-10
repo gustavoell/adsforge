@@ -4,9 +4,9 @@ import { graph as graphReal, MetaError, type GraphOpts } from "./client";
 type Graph = <T>(token: string, path: string, opts?: GraphOpts) => Promise<T>;
 export type LeadForm = { id: string; name: string; status?: string };
 
-// Formulários instantâneos da página (edge leadgen_forms da Page). A edge pede o token da página, que sai do campo
-// access_token da Page lido com o token da conexão (só vem se o perfil tem função na página). Nada disso sai do servidor.
-// Só os ATIVOS entram (arquivado não pode ir em anúncio novo); se a Meta recusar o campo status, lista sem ele.
+// The page's instant forms (the Page's leadgen_forms edge). The edge requires the page token, which comes from the Page's
+// access_token field read with the connection token (only present if the profile has a role on the page). None of it leaves the server.
+// Only ACTIVE ones are included (archived can't go into a new ad); if Meta rejects the status field, list without it.
 export async function listLeadForms(token: string, appSecret: string | undefined, pageId: string, graph: Graph = graphReal): Promise<LeadForm[]> {
   const page = await graph<{ access_token?: string }>(token, pageId, { params: { fields: "access_token" }, appSecret });
   if (!page.access_token) throw new MetaError("Sem token da página", 10, "permission", "O perfil não tem função nesta página para ler os formulários.");

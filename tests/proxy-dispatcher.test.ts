@@ -3,13 +3,13 @@ import net from "node:net";
 import { ProxyAgent } from "undici";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { graph, MetaError } from "@/lib/meta/client";
-import { fecharDispatchersEmCache, ProxyError, testProxyTarget, withProxyFetch } from "@/lib/proxy/dispatcher";
+import { closeCachedDispatchers, ProxyError, testProxyTarget, withProxyFetch } from "@/lib/proxy/dispatcher";
 
 const servers: Array<{ close: (cb?: () => void) => void }> = [];
 afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-  await fecharDispatchersEmCache();
+  await closeCachedDispatchers();
 });
 afterAll(async () => {
   await Promise.all(servers.map((s) => new Promise<void>((r) => s.close(() => r()))));
@@ -28,7 +28,7 @@ function startTargetHttpServer() {
   });
 }
 
-// Proxy HTTP CONNECT real com verificação de Basic Auth
+// Real HTTP CONNECT proxy with Basic Auth check
 function startHttpConnectProxy(expectedAuth?: string) {
   return new Promise<{ port: number; seenHosts: string[] }>((resolve) => {
     const seenHosts: string[] = [];
@@ -58,7 +58,7 @@ function startHttpConnectProxy(expectedAuth?: string) {
   });
 }
 
-// Proxy SOCKS5 mínimo (RFC 1928 + RFC 1929 user/pass + ATYP 0x03 hostname remoto)
+// Minimal SOCKS5 proxy (RFC 1928 + RFC 1929 user/pass + ATYP 0x03 remote hostname)
 function startSocks5Proxy(expectedUser: string, expectedPass: string) {
   return new Promise<{ port: number; seenAtypes: number[]; seenTargets: string[] }>((resolve) => {
     const seenAtypes: number[] = [];
@@ -75,7 +75,7 @@ function startSocks5Proxy(expectedUser: string, expectedPass: string) {
           if (buf.length < 2 + nMethods) return;
           buf = buf.subarray(2 + nMethods);
           stage = "auth";
-          sock.write(Buffer.from([0x05, 0x02])); // exige username/password
+          sock.write(Buffer.from([0x05, 0x02])); // requires username/password
         }
         if (stage === "auth") {
           if (buf.length < 2) return;
@@ -135,8 +135,8 @@ function startSocks5Proxy(expectedUser: string, expectedPass: string) {
   });
 }
 
-describe("proxy dispatcher e anti-vazamento", () => {
-  it("bloqueia SSRF contra IPs privados/loopback e hostnames que resolvem para rede interna", async () => {
+describe("proxy dispatcher and leak protection", () => {
+  it("blocks SSRF against private/loopback IPs and hostnames that resolve to the internal network", async () => {
     for (const host of ["127.0.0.1", "10.0.0.5", "169.254.169.254", "192.168.1.1", "::1"]) {
       await expect(
         withProxyFetch({ target: { protocol: "http", host, port: 8080 }, requireRemoteDns: true }, async (f) => f("https://example.com")),
@@ -154,7 +154,7 @@ describe("proxy dispatcher e anti-vazamento", () => {
     ).rejects.toBeInstanceOf(ProxyError);
   });
 
-  it("tunela HTTP com Basic auth sem fallback direto quando falha auth", async () => {
+  it("tunnels HTTP with Basic auth, with no direct fallback when auth fails", async () => {
     const target = await startTargetHttpServer();
     const expected = `Basic ${Buffer.from("u1:p1").toString("base64")}`;
     const proxy = await startHttpConnectProxy(expected);
@@ -169,7 +169,7 @@ describe("proxy dispatcher e anti-vazamento", () => {
     );
     expect(res).toMatchObject({ ok: true, ip: "203.0.113.77", country: "US", metaReachable: true });
 
-    // Senha errada -> deve falhar (407), nunca fazer fallback direto!
+    // Wrong password -> must fail (407), never fall back to a direct connection!
     const bad = await testProxyTarget(
       { protocol: "http", host: "127.0.0.1", port: proxy.port, username: "u1", password: "errada" },
       {
@@ -181,7 +181,7 @@ describe("proxy dispatcher e anti-vazamento", () => {
     expect(bad).toMatchObject({ ok: false });
   });
 
-  it("tunela SOCKS5 enviando hostname verbatim (ATYP 0x03 = DNS remoto, zero DNS leak)", async () => {
+  it("tunnels SOCKS5 sending the hostname verbatim (ATYP 0x03 = remote DNS, zero DNS leak)", async () => {
     const target = await startTargetHttpServer();
     const socks = await startSocks5Proxy("suser", "spass");
 
@@ -194,12 +194,12 @@ describe("proxy dispatcher e anti-vazamento", () => {
       { allowPrivateHostForTests: true },
     );
     expect(data).toMatchObject({ ok: true, path: "/v27.0/me" });
-    // ATYP 0x03 = domínio enviado ao proxy, nunca IP resolvido localmente
+    // ATYP 0x03 = domain sent to the proxy, never an IP resolved locally
     expect(socks.seenAtypes).toEqual([0x03]);
     expect(socks.seenTargets).toEqual([`meta.teste.local:${target.port}`]);
   });
 
-  it("bloqueia SOCKS4 quando requireRemoteDns está ativo e nunca faz fallback quando proxy cai", async () => {
+  it("blocks SOCKS4 when requireRemoteDns is on and never falls back when the proxy goes down", async () => {
     const target = await startTargetHttpServer();
     await expect(
       withProxyFetch(
@@ -209,7 +209,7 @@ describe("proxy dispatcher e anti-vazamento", () => {
       ),
     ).rejects.toMatchObject({ name: "ProxyError", kind: "blocked" });
 
-    // Proxy desligado numa porta fechada -> erro garantido, sem fallback para conexão direta ao target
+    // Proxy down on a closed port -> guaranteed error, no fallback to a direct connection to the target
     await expect(
       withProxyFetch(
         { target: { protocol: "http", host: "127.0.0.1", port: 1 }, requireRemoteDns: true },
@@ -219,7 +219,7 @@ describe("proxy dispatcher e anti-vazamento", () => {
     ).rejects.toThrow();
   });
 
-  it("graph() bloqueado por anti-vazamento rejeita imediatamente sem tocar na rede", async () => {
+  it("graph() blocked by leak protection rejects immediately without touching the network", async () => {
     const fetchImpl = vi.fn();
     const err = await graph("tok", "me", {
       fetchImpl: fetchImpl as unknown as typeof fetch,
@@ -232,56 +232,56 @@ describe("proxy dispatcher e anti-vazamento", () => {
   });
 });
 
-describe("cache de dispatcher por proxy", () => {
+describe("per-proxy dispatcher cache", () => {
   const cfg = (port: number, password = "p1") =>
     ({ target: { protocol: "http" as const, host: "127.0.0.1", port, username: "u1", password }, requireRemoteDns: true });
-  const pedir = (port: number, alvo: number, password?: string) =>
-    withProxyFetch(cfg(port, password), async (f) => (await f(`http://127.0.0.1:${alvo}/ok`)).json(), { allowPrivateHostForTests: true });
+  const request = (port: number, target: number, password?: string) =>
+    withProxyFetch(cfg(port, password), async (f) => (await f(`http://127.0.0.1:${target}/ok`)).json(), { allowPrivateHostForTests: true });
 
-  it("mesma configuração reaproveita o túnel; outra senha abre dispatcher novo", async () => {
-    const alvo = await startTargetHttpServer();
+  it("same config reuses the tunnel; a different password opens a new dispatcher", async () => {
+    const target = await startTargetHttpServer();
     const proxy = await startHttpConnectProxy();
-    await pedir(proxy.port, alvo.port);
-    await new Promise((r) => setImmediate(r)); // o undici devolve o socket ao pool num tique depois da resposta
-    await pedir(proxy.port, alvo.port);
+    await request(proxy.port, target.port);
+    await new Promise((r) => setImmediate(r)); // undici returns the socket to the pool one tick after the response
+    await request(proxy.port, target.port);
     expect(proxy.seenHosts).toHaveLength(1);
-    await pedir(proxy.port, alvo.port, "outra");
+    await request(proxy.port, target.port, "outra");
     expect(proxy.seenHosts).toHaveLength(2);
   });
 
-  it("fecha o dispatcher depois de 60 s ocioso", async () => {
+  it("closes the dispatcher after 60 s idle", async () => {
     const close = vi.spyOn(ProxyAgent.prototype, "close");
-    const alvo = await startTargetHttpServer();
+    const target = await startTargetHttpServer();
     const proxy = await startHttpConnectProxy();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    await pedir(proxy.port, alvo.port);
+    await request(proxy.port, target.port);
     await vi.advanceTimersByTimeAsync(59_000);
     expect(close).not.toHaveBeenCalled();
-    await pedir(proxy.port, alvo.port); // uso renova o prazo
+    await request(proxy.port, target.port); // use renews the deadline
     await vi.advanceTimersByTimeAsync(59_000);
     expect(close).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1_000);
-    // close() sem callback chama a si mesmo com callback: conta instâncias, não chamadas
+    // close() without a callback calls itself with one: count instances, not calls
     expect(new Set(close.mock.contexts).size).toBe(1);
   });
 
-  it("em uso contínuo, troca o dispatcher depois de 10 min (o proxy volta a ser resolvido e checado)", async () => {
+  it("under continuous use, replaces the dispatcher after 10 min (the proxy is resolved and checked again)", async () => {
     const close = vi.spyOn(ProxyAgent.prototype, "close");
-    const alvo = await startTargetHttpServer();
+    const target = await startTargetHttpServer();
     const proxy = await startHttpConnectProxy();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    await pedir(proxy.port, alvo.port);
+    await request(proxy.port, target.port);
     for (let t = 0; t < 20; t++) {
       await vi.advanceTimersByTimeAsync(30_000);
-      await pedir(proxy.port, alvo.port);
+      await request(proxy.port, target.port);
     }
     expect(close).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(30_000);
-    await pedir(proxy.port, alvo.port);
+    await request(proxy.port, target.port);
     expect(new Set(close.mock.contexts).size).toBe(1);
   });
 
-  it("proxy bloqueado pela checagem anti-SSRF não fica em cache", async () => {
+  it("a proxy blocked by the anti-SSRF check is not cached", async () => {
     for (let i = 0; i < 2; i++) {
       await expect(
         withProxyFetch({ target: { protocol: "http", host: "10.0.0.5", port: 8080 }, requireRemoteDns: true }, async (f) => f("https://example.com")),

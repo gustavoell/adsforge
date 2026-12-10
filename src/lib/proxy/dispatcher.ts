@@ -10,7 +10,7 @@ import type { ProxyConfig, ProxyTarget } from "./types";
 const CONNECT_TIMEOUT_MS = 15_000;
 const TEST_TIMEOUT_MS = 12_000;
 const CACHE_IDLE_MS = 60_000;
-// teto de vida mesmo em uso contínuo: o IP do proxy SOCKS (fixado na criação) e o DNS do proxy HTTP voltam a ser resolvidos e checados
+// max lifetime even under continuous use: the SOCKS proxy IP (pinned at creation) and the HTTP proxy DNS get resolved and checked again
 const CACHE_MAX_AGE_MS = 10 * 60_000;
 const CACHE_MAX = 32;
 
@@ -25,7 +25,7 @@ export class ProxyError extends Error {
 }
 
 export type ProxyTransportDeps = {
-  /** Override apenas para testes locais automatizados com servidor proxy em loopback */
+  /** Override only for automated local tests with a loopback proxy server */
   allowPrivateHostForTests?: boolean;
   lookup?: LookupFunction;
 };
@@ -83,14 +83,14 @@ function resolvePort(protocol: string, port: string): number {
 }
 
 /**
- * Cria um Dispatcher Undici isolado para o proxy informado.
- * Garante DNS remoto (nunca resolve o domínio de destino localmente) e validação anti-SSRF do proxy.
+ * Creates an isolated Undici Dispatcher for the given proxy.
+ * Guarantees remote DNS (never resolves the destination domain locally) and anti-SSRF validation of the proxy.
  */
 export async function createProxyDispatcher(target: ProxyTarget, deps: ProxyTransportDeps = {}): Promise<Dispatcher> {
   const safeLookup = makeSafeLookup(deps);
 
   if (target.protocol === "http" || target.protocol === "https") {
-    // Valida antes de abrir pool; também fixa lookup seguro na conexão TCP com o proxy (anti-DNS-rebinding)
+    // Validates before opening the pool; also pins the safe lookup on the TCP connection to the proxy (anti-DNS-rebinding)
     await resolveSafeProxyIp(target.host, deps);
     const uri = `${target.protocol}://${formatHostForUrl(target.host)}:${target.port}`;
     const hasAuth = Boolean(target.username || target.password);
@@ -117,8 +117,8 @@ export async function createProxyDispatcher(target: ProxyTarget, deps: ProxyTran
     });
   }
 
-  // SOCKS4 / SOCKS4A / SOCKS5: resolve apenas o gateway proxy com trava anti-SSRF;
-  // o destino final vai como hostname puro para resolução remota no proxy (sem vazamento DNS).
+  // SOCKS4 / SOCKS4A / SOCKS5: resolves only the proxy gateway with the anti-SSRF guard;
+  // the final destination goes as a plain hostname for remote resolution at the proxy (no DNS leak).
   const proxyIp = await resolveSafeProxyIp(target.host, deps);
   const tlsConnect = buildConnector({ timeout: CONNECT_TIMEOUT_MS });
   const socksType = target.protocol === "socks5" ? 5 : 4;
@@ -155,94 +155,94 @@ export async function createProxyDispatcher(target: ProxyTarget, deps: ProxyTran
   return new Agent({ connect: socksConnector });
 }
 
-type EmCache = { dispatcher: Promise<Dispatcher>; ativos: number; criadoEm: number; timer?: ReturnType<typeof setTimeout> };
-const cache = new Map<string, EmCache>();
+type CacheEntry = { dispatcher: Promise<Dispatcher>; activeCount: number; createdAt: number; timer?: ReturnType<typeof setTimeout> };
+const cache = new Map<string, CacheEntry>();
 
-// a senha entra só dentro do hash: a chave nunca carrega credencial em texto
-function chaveDe(target: ProxyTarget, deps: ProxyTransportDeps): string {
-  const partes = [target.protocol, target.host, target.port, target.username ?? "", target.password ?? "", Boolean(deps.allowPrivateHostForTests)];
-  return createHash("sha256").update(JSON.stringify(partes)).digest("hex");
+// the password only goes inside the hash: the key never carries a plaintext credential
+function cacheKeyOf(target: ProxyTarget, deps: ProxyTransportDeps): string {
+  const parts = [target.protocol, target.host, target.port, target.username ?? "", target.password ?? "", Boolean(deps.allowPrivateHostForTests)];
+  return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 
-function descartar(chave: string, e: EmCache) {
-  if (cache.get(chave) === e) cache.delete(chave);
+function discard(key: string, e: CacheEntry) {
+  if (cache.get(key) === e) cache.delete(key);
   clearTimeout(e.timer);
   e.dispatcher.then((d) => d.close()).catch(() => {});
 }
 
-type Emprestimo = { dispatcher: Promise<Dispatcher>; devolver: () => void };
+type Lease = { dispatcher: Promise<Dispatcher>; release: () => void };
 
-function avulso(target: ProxyTarget, deps: ProxyTransportDeps): Emprestimo {
+function uncachedLease(target: ProxyTarget, deps: ProxyTransportDeps): Lease {
   const dispatcher = createProxyDispatcher(target, deps);
-  return { dispatcher, devolver: () => void dispatcher.then((d) => d.close()).catch(() => {}) };
+  return { dispatcher, release: () => void dispatcher.then((d) => d.close()).catch(() => {}) };
 }
 
 /**
- * Empresta o dispatcher do proxy, reaproveitando conexões (túnel/TLS) entre chamadas com a mesma configuração.
- * A checagem anti-SSRF continua por conexão: HTTP/HTTPS resolve o proxy pelo lookup seguro a cada socket novo
- * e SOCKS usa o IP validado na criação (renovado a cada CACHE_MAX_AGE_MS). Ocioso por CACHE_IDLE_MS, fecha.
+ * Lends the proxy's dispatcher, reusing connections (tunnel/TLS) between calls with the same configuration.
+ * The anti-SSRF check stays per connection: HTTP/HTTPS resolves the proxy through the safe lookup on every new socket
+ * and SOCKS uses the IP validated at creation (renewed every CACHE_MAX_AGE_MS). Idle for CACHE_IDLE_MS, it closes.
  */
-function emprestar(target: ProxyTarget, deps: ProxyTransportDeps): Emprestimo {
-  // lookup injetado não cabe na chave
-  if (deps.lookup) return avulso(target, deps);
-  const chave = chaveDe(target, deps);
-  let e = cache.get(chave);
-  if (e && Date.now() - e.criadoEm > CACHE_MAX_AGE_MS) {
-    // aposenta: sai do cache já e fecha quando o último empréstimo for devolvido
-    cache.delete(chave);
-    if (e.ativos === 0) descartar(chave, e);
+function borrow(target: ProxyTarget, deps: ProxyTransportDeps): Lease {
+  // an injected lookup doesn't fit in the key
+  if (deps.lookup) return uncachedLease(target, deps);
+  const key = cacheKeyOf(target, deps);
+  let e = cache.get(key);
+  if (e && Date.now() - e.createdAt > CACHE_MAX_AGE_MS) {
+    // retire: leaves the cache now and closes when the last lease is returned
+    cache.delete(key);
+    if (e.activeCount === 0) discard(key, e);
     e = undefined;
   }
   if (e) {
     clearTimeout(e.timer);
     e.timer = undefined;
-    cache.delete(chave); // reinsere no fim: a ordem do Map vira a de uso
+    cache.delete(key); // reinsert at the end: the Map order becomes usage order
   } else {
     if (cache.size >= CACHE_MAX) {
-      const ocioso = [...cache].find(([, x]) => x.ativos === 0);
-      if (!ocioso) return avulso(target, deps);
-      descartar(...ocioso);
+      const idle = [...cache].find(([, x]) => x.activeCount === 0);
+      if (!idle) return uncachedLease(target, deps);
+      discard(...idle);
     }
-    const novo: EmCache = { dispatcher: createProxyDispatcher(target, deps), ativos: 0, criadoEm: Date.now() };
-    novo.dispatcher.catch(() => { if (cache.get(chave) === novo) cache.delete(chave); });
-    e = novo;
+    const fresh: CacheEntry = { dispatcher: createProxyDispatcher(target, deps), activeCount: 0, createdAt: Date.now() };
+    fresh.dispatcher.catch(() => { if (cache.get(key) === fresh) cache.delete(key); });
+    e = fresh;
   }
-  cache.set(chave, e);
-  const entrada = e;
-  entrada.ativos++;
-  let devolvido = false;
+  cache.set(key, e);
+  const entry = e;
+  entry.activeCount++;
+  let released = false;
   return {
-    dispatcher: entrada.dispatcher,
-    devolver: () => {
-      if (devolvido) return;
-      devolvido = true;
-      entrada.ativos--;
-      if (entrada.ativos > 0) return;
-      if (cache.get(chave) !== entrada) return descartar(chave, entrada);
-      entrada.timer = setTimeout(() => descartar(chave, entrada), CACHE_IDLE_MS);
-      entrada.timer.unref?.();
+    dispatcher: entry.dispatcher,
+    release: () => {
+      if (released) return;
+      released = true;
+      entry.activeCount--;
+      if (entry.activeCount > 0) return;
+      if (cache.get(key) !== entry) return discard(key, entry);
+      entry.timer = setTimeout(() => discard(key, entry), CACHE_IDLE_MS);
+      entry.timer.unref?.();
     },
   };
 }
 
-/** Fecha e esquece todos os dispatchers em cache (os em uso terminam as requisições pendentes antes). */
-export async function fecharDispatchersEmCache(): Promise<void> {
-  const todos = [...cache];
+/** Closes and forgets every cached dispatcher (those in use finish their pending requests first). */
+export async function closeCachedDispatchers(): Promise<void> {
+  const all = [...cache];
   cache.clear();
-  await Promise.all(todos.map(([, e]) => {
+  await Promise.all(all.map(([, e]) => {
     clearTimeout(e.timer);
     return e.dispatcher.then((d) => d.close()).catch(() => {});
   }));
 }
 
-function checarConfig(config: ProxyConfig): ProxyTarget {
+function checkConfig(config: ProxyConfig): ProxyTarget {
   if ("blocked" in config) {
     throw new ProxyError(config.blocked, "blocked");
   }
   const { target, requireRemoteDns } = config;
   if (requireRemoteDns && target.protocol === "socks4") {
-    // SOCKS4 clássico (sem suporte garantido a 4A no servidor) pode rejeitar hostname remoto;
-    // quando a política estrita de DNS remoto está ligada, exige SOCKS5, HTTP ou HTTPS.
+    // classic SOCKS4 (no guaranteed 4A support on the server) may reject a remote hostname;
+    // when the strict remote DNS policy is on, require SOCKS5, HTTP or HTTPS.
     throw new ProxyError(
       "Protocolo SOCKS4 bloqueado pela política de DNS remoto estrito. Use SOCKS5, HTTP ou HTTPS.",
       "blocked",
@@ -251,33 +251,33 @@ function checarConfig(config: ProxyConfig): ProxyTarget {
   return target;
 }
 
-async function comDispatcher<T>(
-  emprestimo: Emprestimo,
+async function withDispatcher<T>(
+  lease: Lease,
   fn: (proxiedFetch: typeof fetch) => Promise<T>,
 ): Promise<T> {
   try {
-    const dispatcher = await emprestimo.dispatcher;
+    const dispatcher = await lease.dispatcher;
     const proxiedFetch: typeof fetch = (input, init) => {
       const reqInit = { ...(init ?? {}), dispatcher } as Parameters<typeof undiciFetch>[1];
       return undiciFetch(input as Parameters<typeof undiciFetch>[0], reqInit) as unknown as Promise<Response>;
     };
     return await fn(proxiedFetch);
   } finally {
-    emprestimo.devolver();
+    lease.release();
   }
 }
 
 /**
- * Executa uma função `fn` usando um `fetch` vinculado estritamente ao proxy configurado.
- * Nunca faz fallback para conexão direta; o dispatcher fica em cache por configuração (ver `emprestar`).
+ * Runs `fn` with a `fetch` strictly bound to the configured proxy.
+ * Never falls back to a direct connection; the dispatcher is cached per configuration (see `borrow`).
  */
 export async function withProxyFetch<T>(
   config: ProxyConfig,
   fn: (proxiedFetch: typeof fetch) => Promise<T>,
   deps: ProxyTransportDeps = {},
 ): Promise<T> {
-  const target = checarConfig(config);
-  return comDispatcher(emprestar(target, deps), fn);
+  const target = checkConfig(config);
+  return withDispatcher(borrow(target, deps), fn);
 }
 
 export type ProxyTestResult =
@@ -285,8 +285,8 @@ export type ProxyTestResult =
   | { ok: false; error: string };
 
 /**
- * Testa conectividade de saída exclusivamente através do proxy (sem fallback direto).
- * Usa um dispatcher novo, fora do cache: o teste mede e prova uma conexão do zero.
+ * Tests outbound connectivity exclusively through the proxy (no direct fallback).
+ * Uses a fresh dispatcher, outside the cache: the test measures and proves a connection from scratch.
  */
 export async function testProxyTarget(
   target: ProxyTarget,
@@ -297,8 +297,8 @@ export async function testProxyTarget(
   const metaUrl = opts.metaUrl ?? "https://graph.facebook.com/v27.0/me";
   try {
     const config: ProxyConfig = { target, requireRemoteDns: opts.requireRemoteDns ?? false };
-    return await comDispatcher(
-      avulso(checarConfig(config), opts.deps ?? {}),
+    return await withDispatcher(
+      uncachedLease(checkConfig(config), opts.deps ?? {}),
       async (pFetch): Promise<ProxyTestResult> => {
         const res = await pFetch(checkUrl, {
           signal: AbortSignal.timeout(TEST_TIMEOUT_MS),
@@ -315,7 +315,7 @@ export async function testProxyTarget(
         let metaReachable = false;
         try {
           const m = await pFetch(metaUrl, { signal: AbortSignal.timeout(TEST_TIMEOUT_MS) });
-          // Sem token a Meta devolve 400 OAuthException; isso prova que o túnel chegou à Graph API
+          // Without a token Meta returns 400 OAuthException; that proves the tunnel reached the Graph API
           metaReachable = m.status < 500;
         } catch {
           metaReachable = false;

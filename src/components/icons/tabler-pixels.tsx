@@ -1,6 +1,6 @@
 import type { SVGProps } from "react";
 
-// ícones Tabler da tela de Pixels da referência (outline 24, traço 2) que faltavam em tabler.tsx
+// Tabler icons from the reference Pixels screen (outline 24, stroke 2) missing from tabler.tsx
 const base = { xmlns: "http://www.w3.org/2000/svg", width: 24, height: 24, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 type P = SVGProps<SVGSVGElement>;
 

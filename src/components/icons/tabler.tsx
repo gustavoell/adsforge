@@ -1,6 +1,6 @@
 import type { SVGProps } from "react";
 
-// ícones Tabler da referência (outline 24, traço 2) como SVG inline, sem dependência nova
+// reference Tabler icons (outline 24, stroke 2) as inline SVG, no new dependency
 const base = { xmlns: "http://www.w3.org/2000/svg", width: 24, height: 24, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 type P = SVGProps<SVGSVGElement>;
 
@@ -93,7 +93,7 @@ export const IconWifi = (p: P) => <svg {...base} {...p}><path d="M12 18l.01 0" /
 export const IconX = (p: P) => <svg {...base} {...p}><path d="M18 6l-12 12" /><path d="M6 6l12 12" /></svg>;
 export const IconZoomIn = (p: P) => <svg {...base} {...p}><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" /><path d="M7 10l6 0" /><path d="M10 7l0 6" /><path d="M21 21l-6 -6" /></svg>;
 export const IconZoomOut = (p: P) => <svg {...base} {...p}><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" /><path d="M7 10l6 0" /><path d="M21 21l-6 -6" /></svg>;
-// moldura (menu lateral, topo, menu do usuário, sino)
+// frame (sidebar, header, user menu, bell)
 export const IconDashboard = (p: P) => <svg {...base} {...p}><path d="M10 13a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /><path d="M13.45 11.55l2.05 -2.05" /><path d="M6.4 20a9 9 0 1 1 11.2 0l-11.2 0" /></svg>;
 export const IconShield = (p: P) => <svg {...base} {...p}><path d="M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3" /></svg>;
 export const IconBrandPagekit = (p: P) => <svg {...base} {...p}><path d="M12.077 20h-5.077v-16h11v14h-5.077" /></svg>;
@@ -110,7 +110,7 @@ export const IconMoon = (p: P) => <svg {...base} {...p}><path d="M12 3c.132 0 .2
 export const IconSun = (p: P) => <svg {...base} {...p}><path d="M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0" /><path d="M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7" /></svg>;
 export const IconUserCircle = (p: P) => <svg {...base} {...p}><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M9 10a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" /><path d="M6.168 18.849a4 4 0 0 1 3.832 -2.849h4a4 4 0 0 1 3.834 2.855" /></svg>;
 export const IconLogout = (p: P) => <svg {...base} {...p}><path d="M14 8v-2a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2 -2v-2" /><path d="M9 12h12l-3 -3" /><path d="M18 15l3 -3" /></svg>;
-// fone com balão do botão Contato e do botão flutuante da referência (desenho próprio, não é Tabler: traço 1,7 e partes cheias)
+// headset with speech bubble for the Contato button and the reference floating button (custom drawing, not Tabler: stroke 1.7 and filled parts)
 export const IconHeadsetChat = (p: P) => (
   <svg xmlns="http://www.w3.org/2000/svg" width={24} height={24} viewBox="0 0 24 24" fill="none" aria-hidden {...p}>
     <path d="M3.8 11.2a8.2 8.2 0 0 1 16.4 0" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />

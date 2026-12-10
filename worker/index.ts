@@ -1,35 +1,35 @@
-// Worker da fila: `npm run worker`. Roda fora do Next; lê .env.local se existir.
-try { process.loadEnvFile(".env.local"); } catch { /* variáveis já no ambiente */ }
+// Queue worker: `npm run worker`. Runs outside Next; reads .env.local if present.
+try { process.loadEnvFile(".env.local"); } catch { /* variables already in the environment */ }
 
 const PER_ACCOUNT = 2;
 const TOTAL = 6;
 const IDLE_MS = 1000;
-// ritmo por conta: a Meta tem limite por segundo para criar/editar campanha, conjunto e anúncio
-// e pede tráfego distribuído; 1 item por segundo por conta evita rajadas
+// per-account pace: Meta has a per-second limit for creating/editing campaigns, ad sets and ads
+// and asks for spread-out traffic; 1 item per second per account avoids bursts
 const MIN_GAP_MS = 1000;
 
 async function main() {
-  // import dinâmico: o env precisa estar carregado antes de `@/lib/env` validar
+  // dynamic import: the env must be loaded before `@/lib/env` validates it
   const { graph } = await import("@/lib/meta/client");
   const { supabaseWorkerDb } = await import("./db");
   const { processItem } = await import("./process-item");
-  const { comMetaSimulada } = await import("./meta-simulada");
-  const { contasEmEspera } = await import("./ritmo");
+  const { withSimulatedMeta } = await import("./simulated-meta");
+  const { accountsInCooldown } = await import("./pace");
   const db = supabaseWorkerDb();
-  // META_SIMULADO=1: a conta de teste (token falso) recebe respostas simuladas; as reais seguem para a Meta
-  const simulado = process.env.META_SIMULADO === "1";
-  const deps = { graph: simulado ? comMetaSimulada(graph) : graph, db, now: () => new Date() };
-  const inflight = new Map<Promise<void>, string>(); // promessa → conta
-  const lastStart = new Map<string, number>(); // conta → início do último item
+  // META_SIMULADO=1: the test account (fake token) gets simulated responses; real ones go on to Meta
+  const simulated = process.env.META_SIMULADO === "1";
+  const deps = { graph: simulated ? withSimulatedMeta(graph) : graph, db, now: () => new Date() };
+  const inflight = new Map<Promise<void>, string>(); // promise → account
+  const lastStart = new Map<string, number>(); // account → start of its last item
   let stopping = false;
   for (const sig of ["SIGINT", "SIGTERM"] as const) {
     process.on(sig, () => {
-      if (!stopping) console.log(`[worker] ${sig}: terminando ${inflight.size} item(ns) em andamento`);
+      if (!stopping) console.log(`[worker] ${sig}: finishing ${inflight.size} in-flight item(s)`);
       stopping = true;
     });
   }
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  console.log(simulado ? "[worker] iniciado (Meta simulada para a conta de teste)" : "[worker] iniciado");
+  console.log(simulated ? "[worker] started (simulated Meta for the test account)" : "[worker] started");
 
   while (!stopping) {
     let item = null;
@@ -37,12 +37,12 @@ async function main() {
       const count = new Map<string, number>();
       for (const acc of inflight.values()) count.set(acc, (count.get(acc) ?? 0) + 1);
       const now = Date.now();
-      const cooling = contasEmEspera(lastStart, now, MIN_GAP_MS);
+      const cooling = accountsInCooldown(lastStart, now, MIN_GAP_MS);
       const full = [...new Set([...[...count].filter(([, n]) => n >= PER_ACCOUNT).map(([a]) => a), ...cooling])];
       try {
         item = await db.claimNext(full);
       } catch (e) {
-        console.error("[worker] erro ao buscar item:", (e as Error).message);
+        console.error("[worker] error fetching item:", (e as Error).message);
       }
     }
     if (!item) {
@@ -53,15 +53,15 @@ async function main() {
     lastStart.set(it.ad_account_id, Date.now());
     const p: Promise<void> = processItem(it, deps)
       .then((r) => console.log(`[worker] ${it.level} ${it.id}: ${r}`))
-      .catch((e) => console.error(`[worker] ${it.level} ${it.id}: erro inesperado:`, (e as Error).message))
+      .catch((e) => console.error(`[worker] ${it.level} ${it.id}: unexpected error:`, (e as Error).message))
       .finally(() => inflight.delete(p));
     inflight.set(p, it.ad_account_id);
   }
   await Promise.all(inflight.keys());
-  console.log("[worker] parado");
+  console.log("[worker] stopped");
 }
 
 main().catch((e) => {
-  console.error("[worker] falha fatal:", (e as Error).message);
+  console.error("[worker] fatal error:", (e as Error).message);
   process.exit(1);
 });

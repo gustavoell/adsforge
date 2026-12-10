@@ -1,4 +1,4 @@
-import { cloneAlertSchema, MAX_ALERT_BODY_BYTES, type CloneAlertPayload } from "@/lib/protecao";
+import { cloneAlertSchema, MAX_ALERT_BODY_BYTES, type CloneAlertPayload } from "@/lib/protection";
 
 export type RecordCloneEventFn = (payload: CloneAlertPayload) => Promise<boolean>;
 
@@ -13,7 +13,7 @@ export function handleAlertOptions(): Response {
   return new Response(null, { status: 204, headers: ALERT_CORS_HEADERS });
 }
 
-// Lê o corpo respeitando o limite de bytes mesmo em requisições chunked sem Content-Length.
+// Reads the body enforcing the byte limit even for chunked requests without Content-Length.
 async function readBodyBounded(request: Request, maxBytes: number): Promise<{ ok: true; text: string } | { ok: false; status: 400 | 413 }> {
   const contentLength = Number(request.headers.get("content-length") ?? "0");
   if (Number.isFinite(contentLength) && contentLength > maxBytes) {
@@ -76,10 +76,10 @@ export async function handleCloneAlert(request: Request, record: RecordCloneEven
   try {
     await record(parsed.data);
   } catch (e) {
-    console.error("protecao/alerta:", e instanceof Error ? e.message : "erro ao registrar");
+    console.error("protecao/alerta:", e instanceof Error ? e.message : "failed to record");
     return Response.json({ error: "Falha ao registrar alerta." }, { status: 500, headers: ALERT_CORS_HEADERS });
   }
 
-  // 204 tanto para alerta registrado quanto para token inativo/inexistente (não permite enumeração de tokens)
+  // 204 both for a recorded alert and for an inactive/unknown token (prevents token enumeration)
   return new Response(null, { status: 204, headers: ALERT_CORS_HEADERS });
 }

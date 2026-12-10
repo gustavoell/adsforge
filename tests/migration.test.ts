@@ -2,16 +2,16 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "fs";
 import { beforeAll, describe, expect, it } from "vitest";
 
-const DONO = "00000000-0000-0000-0000-000000000001";
-const GESTOR = "00000000-0000-0000-0000-000000000002";
-const GESTOR2 = "00000000-0000-0000-0000-000000000003";
-const VIS = "00000000-0000-0000-0000-000000000004";
+const OWNER = "00000000-0000-0000-0000-000000000001";
+const MANAGER = "00000000-0000-0000-0000-000000000002";
+const MANAGER2 = "00000000-0000-0000-0000-000000000003";
+const VIEWER = "00000000-0000-0000-0000-000000000004";
 const ACC1 = "10000000-0000-0000-0000-000000000001";
 const ACC2 = "10000000-0000-0000-0000-000000000002";
 
 let db: PGlite;
 
-// executa como `authenticated` com o usuário dado; sempre volta ao superuser
+// runs as `authenticated` with the given user; always switches back to the superuser
 async function as<T>(uid: string, sql: string): Promise<T[]> {
   await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub','${uid}',false)`);
   try {
@@ -35,70 +35,70 @@ beforeAll(async () => {
   `);
   await db.exec(readFileSync("supabase/migrations/0001_init.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/0003_sync_uniques.sql", "utf8"));
-  // 0004 guarda o insert no bucket: roda sem storage.buckets e com ele (stub)
+  // 0004 guards the bucket insert: runs without storage.buckets and with it (stub)
   await db.exec(readFileSync("supabase/migrations/0004_media.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/0008_hardening.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/0009_app_connections.sql", "utf8"));
   await db.exec(`
-    insert into auth.users values ('${DONO}','d@x'),('${GESTOR}','g@x'),('${GESTOR2}','g2@x'),('${VIS}','v@x');
-    insert into members values ('${DONO}','Dono','dono'),('${GESTOR}','Gestor','gestor'),
-      ('${GESTOR2}','Gestor2','gestor'),('${VIS}','Vis','visualizador');
+    insert into auth.users values ('${OWNER}','d@x'),('${MANAGER}','g@x'),('${MANAGER2}','g2@x'),('${VIEWER}','v@x');
+    insert into members values ('${OWNER}','Dono','dono'),('${MANAGER}','Gestor','gestor'),
+      ('${MANAGER2}','Gestor2','gestor'),('${VIEWER}','Vis','visualizador');
     insert into connections(id,kind,name,token_enc,created_by)
-      values ('20000000-0000-0000-0000-000000000001','profile','c1','segredo','${DONO}');
+      values ('20000000-0000-0000-0000-000000000001','profile','c1','segredo','${OWNER}');
     insert into ad_accounts(id,connection_id,fb_account_id,name) values
       ('${ACC1}','20000000-0000-0000-0000-000000000001','act_1','A1'),
       ('${ACC2}','20000000-0000-0000-0000-000000000001','act_2','A2');
-    insert into member_accounts values ('${GESTOR2}','${ACC1}');
+    insert into member_accounts values ('${MANAGER2}','${ACC1}');
   `);
 });
 
 describe("migration + RLS", () => {
-  it("gestor sem conta liberada vê 0 ad_accounts", async () => {
-    expect(await as(GESTOR, "select id from ad_accounts")).toHaveLength(0);
+  it("a manager without granted accounts sees 0 ad_accounts", async () => {
+    expect(await as(MANAGER, "select id from ad_accounts")).toHaveLength(0);
   });
-  it("gestor com uma conta liberada vê só ela", async () => {
-    const r = await as<{ id: string }>(GESTOR2, "select id from ad_accounts");
+  it("a manager with one granted account sees only that one", async () => {
+    const r = await as<{ id: string }>(MANAGER2, "select id from ad_accounts");
     expect(r.map((x) => x.id)).toEqual([ACC1]);
   });
-  it("dono vê todas", async () => {
-    expect(await as(DONO, "select id from ad_accounts")).toHaveLength(2);
+  it("the owner sees all of them", async () => {
+    expect(await as(OWNER, "select id from ad_accounts")).toHaveLength(2);
   });
-  it("app_secret_enc não é selecionável; app_id e permissions sim; kind 'app' é aceito", async () => {
+  it("app_secret_enc is not selectable; app_id and permissions are; kind 'app' is accepted", async () => {
     await db.exec("insert into connections(id,kind,name,token_enc,app_id,app_secret_enc) values ('20000000-0000-0000-0000-0000000000a1','app','meu app','t','123456','seg')");
-    await expect(as(DONO, "select app_secret_enc from connections")).rejects.toThrow(/permission denied/);
-    await expect(as(DONO, "select * from connections")).rejects.toThrow(/permission denied/);
-    expect(await as(DONO, "select app_id, permissions from connections where kind='app'")).toEqual([{ app_id: "123456", permissions: [] }]);
+    await expect(as(OWNER, "select app_secret_enc from connections")).rejects.toThrow(/permission denied/);
+    await expect(as(OWNER, "select * from connections")).rejects.toThrow(/permission denied/);
+    expect(await as(OWNER, "select app_id, permissions from connections where kind='app'")).toEqual([{ app_id: "123456", permissions: [] }]);
     await db.exec("delete from connections where kind='app'");
   });
-  it("token_enc não é selecionável e gestor não insere em connections", async () => {
-    await expect(as(DONO, "select token_enc from connections")).rejects.toThrow(/permission denied/);
-    await expect(as(DONO, "select * from connections")).rejects.toThrow(/permission denied/);
-    expect(await as(DONO, "select id, name from connections")).toHaveLength(1);
+  it("token_enc is not selectable and a manager cannot insert into connections", async () => {
+    await expect(as(OWNER, "select token_enc from connections")).rejects.toThrow(/permission denied/);
+    await expect(as(OWNER, "select * from connections")).rejects.toThrow(/permission denied/);
+    expect(await as(OWNER, "select id, name from connections")).toHaveLength(1);
     await expect(
-      as(GESTOR, "insert into connections(kind,name,token_enc) values ('profile','x','y')"),
+      as(MANAGER, "insert into connections(kind,name,token_enc) values ('profile','x','y')"),
     ).rejects.toThrow(/row-level security/);
   });
-  it("visualizador não insere nem atualiza bulk_jobs", async () => {
+  it("a viewer can neither insert nor update bulk_jobs", async () => {
     await expect(
-      as(VIS, `insert into bulk_jobs(name,config,created_by) values ('j','{}','${VIS}')`),
+      as(VIEWER, `insert into bulk_jobs(name,config,created_by) values ('j','{}','${VIEWER}')`),
     ).rejects.toThrow(/row-level security/);
-    await db.exec(`insert into bulk_jobs(id,name,config,created_by) values ('30000000-0000-0000-0000-000000000001','j','{}','${DONO}')`);
-    const r = await as(VIS, "update bulk_jobs set name='z' returning id");
+    await db.exec(`insert into bulk_jobs(id,name,config,created_by) values ('30000000-0000-0000-0000-000000000001','j','{}','${OWNER}')`);
+    const r = await as(VIEWER, "update bulk_jobs set name='z' returning id");
     expect(r).toHaveLength(0);
   });
-  it("dono atualiza job de gestor", async () => {
+  it("the owner updates a manager's job", async () => {
     const J = "30000000-0000-0000-0000-000000000002";
-    await db.exec(`insert into bulk_jobs(id,name,config,created_by) values ('${J}','g','{}','${GESTOR}')`);
-    expect(await as(DONO, `update bulk_jobs set status='canceled' where id='${J}' returning id`)).toHaveLength(1);
+    await db.exec(`insert into bulk_jobs(id,name,config,created_by) values ('${J}','g','{}','${MANAGER}')`);
+    expect(await as(OWNER, `update bulk_jobs set status='canceled' where id='${J}' returning id`)).toHaveLength(1);
   });
-  it("gestor não vê job cujos itens estão só em conta não liberada", async () => {
+  it("a manager does not see a job whose items are only in an account not granted to them", async () => {
     const J = "30000000-0000-0000-0000-000000000003";
-    await db.exec(`insert into bulk_jobs(id,name,config,created_by) values ('${J}','x','{}','${DONO}');
+    await db.exec(`insert into bulk_jobs(id,name,config,created_by) values ('${J}','x','{}','${OWNER}');
       insert into bulk_items(job_id,ad_account_id,level,name) values ('${J}','${ACC2}','campaign','c')`);
-    expect(await as(GESTOR2, `select id from bulk_jobs where id='${J}'`)).toHaveLength(0);
-    expect(await as(DONO, `select id from bulk_jobs where id='${J}'`)).toHaveLength(1);
+    expect(await as(MANAGER2, `select id from bulk_jobs where id='${J}'`)).toHaveLength(0);
+    expect(await as(OWNER, `select id from bulk_jobs where id='${J}'`)).toHaveLength(1);
   });
-  it("apagar connection preserva ad_account e bulk_items", async () => {
+  it("deleting a connection keeps ad_account and bulk_items", async () => {
     await db.exec(`insert into connections(id,kind,name,token_enc) values ('20000000-0000-0000-0000-000000000009','profile','tmp','x');
       insert into ad_accounts(id,connection_id,fb_account_id,name) values ('10000000-0000-0000-0000-000000000009','20000000-0000-0000-0000-000000000009','act_9','A9');
       insert into bulk_items(job_id,ad_account_id,level,name) values ('30000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000009','campaign','k');
@@ -108,14 +108,14 @@ describe("migration + RLS", () => {
     const i = await db.query("select 1 from bulk_items where ad_account_id='10000000-0000-0000-0000-000000000009'");
     expect(i.rows).toHaveLength(1);
   });
-  it("gestor não escreve em bulk_items direto (nem na conta liberada)", async () => {
+  it("a manager cannot write to bulk_items directly (not even in a granted account)", async () => {
     const J = "30000000-0000-0000-0000-000000000003";
-    await expect(as(GESTOR2, `insert into bulk_items(job_id,ad_account_id,level,name) values ('${J}','${ACC1}','campaign','x')`)).rejects.toThrow(/permission denied/);
-    await expect(as(GESTOR2, "update bulk_items set status='pending', fb_id=null")).rejects.toThrow(/permission denied/);
-    await expect(as(GESTOR2, "delete from bulk_items")).rejects.toThrow(/permission denied/);
-    await expect(as(DONO, "delete from bulk_items")).rejects.toThrow(/permission denied/);
+    await expect(as(MANAGER2, `insert into bulk_items(job_id,ad_account_id,level,name) values ('${J}','${ACC1}','campaign','x')`)).rejects.toThrow(/permission denied/);
+    await expect(as(MANAGER2, "update bulk_items set status='pending', fb_id=null")).rejects.toThrow(/permission denied/);
+    await expect(as(MANAGER2, "delete from bulk_items")).rejects.toThrow(/permission denied/);
+    await expect(as(OWNER, "delete from bulk_items")).rejects.toThrow(/permission denied/);
   });
-  it("remover usuário com histórico mantém as linhas, sem usuário, e guarda actor_name", async () => {
+  it("removing a user with history keeps the rows, without the user, and keeps actor_name", async () => {
     const U = "00000000-0000-0000-0000-000000000009";
     await db.exec(`insert into auth.users values ('${U}','u@x'); insert into members values ('${U}','Fulano','gestor');
       insert into activity_log(user_id,actor_name,action,result) values ('${U}','Fulano','x.y','ok');
@@ -129,11 +129,11 @@ describe("migration + RLS", () => {
     expect((await db.query("select 1 from presets where name='p' and created_by is null")).rows).toHaveLength(1);
     expect((await db.query("select 1 from connections where name='cc' and created_by is null")).rows).toHaveLength(1);
   });
-  it("0004 cria o bucket media privado quando storage.buckets existe", async () => {
-    const bloco = readFileSync("supabase/migrations/0004_media.sql", "utf8").split("do $$")[1];
+  it("0004 creates the private media bucket when storage.buckets exists", async () => {
+    const block = readFileSync("supabase/migrations/0004_media.sql", "utf8").split("do $$")[1];
     await db.exec(`create schema storage; create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[])`);
-    await db.exec("do $$" + bloco);
-    await db.exec("do $$" + bloco); // idempotente
+    await db.exec("do $$" + block);
+    await db.exec("do $$" + block); // idempotent
     const r = await db.query<{ public: boolean }>("select public from storage.buckets where id='media'");
     expect(r.rows).toEqual([{ public: false }]);
   });

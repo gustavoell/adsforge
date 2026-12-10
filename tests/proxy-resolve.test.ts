@@ -57,8 +57,8 @@ function fakeDb(state: FakeState): ProxyDbLike {
   };
 }
 
-describe("resolveConnectionProxy e prepareConnectionProxyPatch", () => {
-  it("bloqueia conexão 'none' quando bloqueio global anti-vazamento está ligado", async () => {
+describe("resolveConnectionProxy and prepareConnectionProxyPatch", () => {
+  it("blocks a 'none' connection when the global anti-leak block is on", async () => {
     const db = fakeDb({ settings: { block_ip_leak: true, require_remote_dns: true }, proxies: [] });
     expect(await resolveConnectionProxy(db, { id: "c1", proxy_mode: "none" })).toEqual({
       blocked: expect.stringMatching(/vazamento de IP/i),
@@ -67,12 +67,12 @@ describe("resolveConnectionProxy e prepareConnectionProxyPatch", () => {
     expect(prep).toMatchObject({ ok: false });
   });
 
-  it("permite conexão 'none' quando bloqueio global está desligado", async () => {
+  it("allows a 'none' connection when the global block is off", async () => {
     const db = fakeDb({ settings: { block_ip_leak: false, require_remote_dns: true }, proxies: [] });
     expect(await resolveConnectionProxy(db, { id: "c1", proxy_mode: "none" })).toBeNull();
   });
 
-  it("bloqueia proxy do pool inativo, removido ou pool vazio sem nunca cair para conexão direta", async () => {
+  it("blocks an inactive or removed pool proxy or an empty pool without ever falling back to a direct connection", async () => {
     const db = fakeDb({
       settings: { block_ip_leak: false, require_remote_dns: true },
       proxies: [
@@ -87,7 +87,7 @@ describe("resolveConnectionProxy e prepareConnectionProxyPatch", () => {
     });
   });
 
-  it("resolve proxy ativo do pool e distribui deterministicamente entre proxies ativos", async () => {
+  it("resolves an active pool proxy and distributes deterministically among active proxies", async () => {
     const p1 = { id: "00000000-0000-0000-0000-000000000001", name: "US1", protocol: "socks5" as const, host: "198.51.100.1", port: 1080, username_enc: encrypt("u1"), password_enc: encrypt("s1"), country: "US", active: true };
     const p2 = { id: "00000000-0000-0000-0000-000000000002", name: "GB1", protocol: "https" as const, host: "198.51.100.2", port: 8443, username_enc: null, password_enc: null, country: "GB", active: true };
     const db = fakeDb({ settings: { block_ip_leak: true, require_remote_dns: true }, proxies: [p1, p2] });
@@ -102,7 +102,7 @@ describe("resolveConnectionProxy e prepareConnectionProxyPatch", () => {
     });
   });
 
-  it("cifra proxy personalizado e preserva senha existente com keepPassword=true", async () => {
+  it("encrypts a custom proxy and keeps the existing password with keepPassword=true", async () => {
     const db = fakeDb({ settings: { block_ip_leak: false, require_remote_dns: true }, proxies: [] });
     const p1 = await prepareConnectionProxyPatch(db, {
       mode: "custom",
@@ -128,7 +128,7 @@ describe("resolveConnectionProxy e prepareConnectionProxyPatch", () => {
     expect(decrypt(p2.patch.custom_proxy_password_enc!)).toBe("segredo_super_forte");
   });
 
-  it("faz fallback gracioso se as tabelas/colunas da 0023 ainda não existirem no banco", async () => {
+  it("falls back gracefully if the 0023 tables/columns do not exist in the database yet", async () => {
     const db = fakeDb({ proxies: [], schemaError: { code: "42P01", message: "relation proxies does not exist" } });
     expect(await resolveConnectionProxy(db, { id: "c1", proxy_mode: "none" })).toBeNull();
   });

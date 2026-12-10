@@ -1,5 +1,5 @@
-// seleção com Shift+clique (testada em tests/selection.test.ts)
-// order = chaves na ordem exibida; anchor = último item clicado; devolve a nova seleção
+// Shift+click selection (tested in tests/selection.test.ts)
+// order = keys in display order; anchor = last clicked item; returns the new selection
 export function rangeSelect(order: readonly string[], selected: readonly string[], anchor: string | null, key: string, shift: boolean): string[] {
   const on = !selected.includes(key);
   const a = anchor ? order.indexOf(anchor) : -1;
