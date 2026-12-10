@@ -194,6 +194,26 @@ describe("rejeitados: extração e montagem pura de criativo", () => {
     });
   });
 
+  // criativo de vídeo com capa da biblioteca (#40): só o hash, sem URL da miniatura
+  it("capa do criativo original (video_data.image_hash ou thumbnail_hash) volta como image_hash no criativo corrigido", () => {
+    const comCapa = extractAdCopyFromCreative("Ad Capa", {
+      object_story_spec: { page_id: "111", video_data: { video_id: "v_1", image_hash: "h_capa", message: "T" } },
+    });
+    expect(comCapa).toMatchObject({ originalVideoId: "v_1", originalThumbnailHash: "h_capa" });
+    expect(comCapa.originalPicture).toBeUndefined();
+    expect(extractAdCopyFromCreative("Ad Multi", { asset_feed_spec: { videos: [{ video_id: "v_2", thumbnail_hash: "h_feed_capa" }] } }))
+      .toMatchObject({ originalVideoId: "v_2", originalThumbnailHash: "h_feed_capa" });
+
+    const spec = buildCorrectedCreativeSpec({
+      pageId: "111", primaryText: "Novo", headline: "", description: "", url: "https://site.com/ok", cta: "LEARN_MORE",
+      media: { kind: "video", videoId: "v_1", picture: "https://thumb.test/p.jpg", imageHash: "h_capa" },
+    });
+    expect(spec.object_story_spec).toEqual({
+      page_id: "111",
+      video_data: { video_id: "v_1", image_hash: "h_capa", message: "Novo", call_to_action: { type: "LEARN_MORE", value: { link: "https://site.com/ok" } } },
+    });
+  });
+
   it("corrigirAnuncioSchema normaliza URL sem esquema e recusa campos inválidos", () => {
     const ok = corrigirAnuncioSchema.safeParse({
       accountId: ACC_UUID,
@@ -421,6 +441,49 @@ describe("server actions: anunciosRejeitados e corrigirERepublicarAnuncio", () =
         }),
       }),
     );
+  });
+
+  it("mantém a capa do vídeo original sem buscar a miniatura da Meta", async () => {
+    st.graph
+      .mockResolvedValueOnce({
+        account_id: "999",
+        adset_id: "80001",
+        creative: { id: "70001", object_story_spec: { page_id: "777888", video_data: { video_id: "v_orig", image_hash: "h_capa", message: "x" } } },
+      })
+      .mockResolvedValueOnce({ id: "cr_capa" })
+      .mockResolvedValueOnce({ id: "ad_capa" });
+
+    const res = await corrigirERepublicarAnuncio({
+      accountId: ACC_UUID, adId: "90001", name: "Vídeo com capa", primaryText: "Texto", headline: "", description: "", url: "https://loja.test", cta: "LEARN_MORE",
+    });
+
+    expect(res).toEqual({ ok: true, adId: "ad_capa", creativeId: "cr_capa" });
+    expect(st.graph.mock.calls[1][1]).toBe("act_999/adcreatives");
+    expect((st.graph.mock.calls[1][2] as { params: { object_story_spec: { video_data: unknown } } }).params.object_story_spec.video_data).toEqual({
+      video_id: "v_orig", image_hash: "h_capa", message: "Texto", call_to_action: { type: "LEARN_MORE", value: { link: "https://loja.test" } },
+    });
+  });
+
+  it("vídeo da biblioteca com capa sobe a imagem da capa e usa image_hash", async () => {
+    st.tables.media[1].thumbnail_media_id = MEDIA_IMG;
+    st.tables.media_uploads = [{ media_id: MEDIA_VID, ad_account_id: ACC_UUID, fb_hash: null, fb_video_id: "vid_meta_1" }];
+    st.graph
+      .mockResolvedValueOnce({ account_id: "999", adset_id: "80001", creative: { id: "70001", object_story_spec: { page_id: "777888" } } })
+      .mockResolvedValueOnce({ status: { video_status: "ready" }, picture: "https://pic.test/p.jpg" })
+      .mockResolvedValueOnce({ images: { bytes: { hash: "h_capa_nova" } } })
+      .mockResolvedValueOnce({ id: "cr_novo_3" })
+      .mockResolvedValueOnce({ id: "ad_novo_3" });
+
+    const res = await corrigirERepublicarAnuncio({
+      accountId: ACC_UUID, adId: "90001", name: "Novo vídeo", primaryText: "Texto", headline: "", description: "", url: "https://loja.test", cta: "LEARN_MORE", mediaId: MEDIA_VID,
+    });
+
+    expect(res).toEqual({ ok: true, adId: "ad_novo_3", creativeId: "cr_novo_3" });
+    expect(st.graph.mock.calls[2][1]).toBe("act_999/adimages");
+    expect(st.upserts).toEqual([{ media_id: MEDIA_IMG, ad_account_id: ACC_UUID, fb_hash: "h_capa_nova", fb_video_id: null }]);
+    expect((st.graph.mock.calls[3][2] as { params: { object_story_spec: { video_data: unknown } } }).params.object_story_spec.video_data).toEqual({
+      video_id: "vid_meta_1", image_hash: "h_capa_nova", message: "Texto", call_to_action: { type: "LEARN_MORE", value: { link: "https://loja.test" } },
+    });
   });
 
   it("retorna erro amigável se vídeo da biblioteca ainda estiver processando na Meta", async () => {

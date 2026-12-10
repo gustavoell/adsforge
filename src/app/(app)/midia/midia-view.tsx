@@ -13,6 +13,7 @@ import { alturaPasta, LIMITS, MAX_NIVEIS_PASTA, MB, nivelPasta } from "@/lib/med
 import { PAGE_SIZES } from "@/lib/table";
 import { rangeSelect } from "@/lib/selection";
 import { criarPasta, excluirMidia, excluirPasta, midiasDaPasta, moverMidia, moverPasta, renomearMidia, renomearPasta } from "./actions";
+import { CapaVideo, type VideoCapa } from "./capa-video";
 import { ConfirmButton } from "./confirm-button";
 import { caixa as caixaSel, CartaoMidia, mb } from "./cartao-midia";
 import { DetalhesMidia } from "./detalhes-midia";
@@ -28,6 +29,7 @@ import { IconEdit, IconFolderPlus, IconFolderSymlink, IconFolderUp, IconPencil, 
 export type MidiaProps = {
   pastas: MediaFolder[]; atual: string | null; sem: boolean; sub: boolean; itens: Media[];
   thumbs: Record<string, string>; // URL assinada por storage_path (imagens e vídeos prontos)
+  capas: Record<string, string>; // nome da imagem de capa por id do vídeo
   envio: Record<string, string>; uso: Record<string, number>; // "Enviado em" e "Uso" por id da mídia
   totais: { arquivos: number; imagens: number; videos: number }; q: string; tipo: "" | "image" | "video";
   pagina: number; paginas: number; por: number; total: number; podeEditar: boolean; erro?: string;
@@ -62,6 +64,7 @@ export function MidiaView(p: MidiaProps) {
   const [nome, setNome] = useState("");
   const [renBusy, setRenBusy] = useState(false);
   const [renErro, setRenErro] = useState<string | null>(null);
+  const [capa, setCapa] = useState<VideoCapa | null>(null);
   const [editando, setEditando] = useState<{ tipo: "sub" | "ren"; id: string } | null>(null); // nova subpasta / renomear, na própria árvore
   const [campo, setCampo] = useState("");
   const [apagar, setApagar] = useState<MediaFolder | null>(null);
@@ -88,6 +91,7 @@ export function MidiaView(p: MidiaProps) {
     if (r.ok) { setRen(null); toast.success("Mídia renomeada"); router.refresh(); } else setRenErro(r.error);
   };
   const abrirRen = (m: Media) => { setNome(m.name); setRenErro(null); setRen(m); };
+  const abrirCapa = (m: Media) => setCapa({ id: m.id, name: m.name, capa: m.thumbnail_media_id });
   // a mesma forma do passo 1 do assistente, para o cartão, a janela de detalhes e o visualizador
   const opts: MediaOpt[] = p.itens.map((m) => ({ id: m.id, name: m.name, kind: m.kind, thumb: m.kind === "image" ? p.thumbs[m.storage_path] ?? null : null, ready: m.status === "ready", width: m.width, height: m.height, sizeBytes: m.size_bytes, mimeType: m.mime_type }));
   const vistas = opts.filter((o) => o.thumb);
@@ -383,6 +387,7 @@ export function MidiaView(p: MidiaProps) {
                     rodape={p.podeEditar && (
                       <>
                         <Button type="button" size="icon" variant="ghost" className="size-7 text-muted-foreground hover:text-foreground" title="Renomear criativo" aria-label={`Renomear ${m.name}`} onClick={() => abrirRen(m)}><IconPencil className="size-4" /></Button>
+                        {m.kind === "video" && <Button type="button" size="icon" variant="ghost" className="size-7 text-muted-foreground hover:text-foreground" title={p.capas[m.id] ? `Trocar capa (${p.capas[m.id]})` : "Definir capa"} aria-label={`Definir capa de ${m.name}`} onClick={() => abrirCapa(m)}><IconPhoto className="size-4" /></Button>}
                         <ConfirmButton icon form={`del-${m.id}`} title="Excluir" className="size-7 text-red-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/20" mensagem={`Excluir "${m.name}"? Isso também remove o arquivo do armazenamento e não pode ser desfeito.`}><IconTrash className="size-4" /></ConfirmButton>
                       </>
                     )}
@@ -416,6 +421,7 @@ export function MidiaView(p: MidiaProps) {
                               {m.width && m.height ? <span className="hidden sm:inline">{m.width} × {m.height}</span> : null}
                               {m.duration_sec != null ? <span>{fmtDur(m.duration_sec)}</span> : null}
                               {m.size_bytes ? <span>{mb(m.size_bytes)}</span> : null}
+                              {p.capas[m.id] ? <span className="max-w-48 truncate" title={`Capa: ${p.capas[m.id]}`}>Capa: {p.capas[m.id]}</span> : null}
                             </div>
                           ) : (
                             <p className={cn("mt-0.5 truncate text-xs sm:mt-1", m.status === "error" ? "text-destructive" : "text-muted-foreground")} title={m.error ?? undefined}>{aviso(m)}{m.error ? `: ${m.error}` : ""}</p>
@@ -425,6 +431,7 @@ export function MidiaView(p: MidiaProps) {
                         <div onClick={pare} className="flex shrink-0 items-center gap-1">
                           <Button type="button" variant="ghost" size="icon-sm" className="size-8" title="Visualizar" aria-label={`Visualizar ${m.name}`} onClick={() => setDet(opts[i])}><IconEye className="size-4" /></Button>
                           {p.podeEditar && <Button type="button" variant="ghost" size="icon-sm" className="size-8" title="Renomear" aria-label={`Renomear ${m.name}`} onClick={() => abrirRen(m)}><IconPencil className="size-4" /></Button>}
+                          {p.podeEditar && m.kind === "video" && <Button type="button" variant="ghost" size="icon-sm" className="size-8" title={p.capas[m.id] ? `Trocar capa (${p.capas[m.id]})` : "Definir capa"} aria-label={`Definir capa de ${m.name}`} onClick={() => abrirCapa(m)}><IconPhoto className="size-4" /></Button>}
                           {p.podeEditar && <ConfirmButton icon form={`del-${m.id}`} title="Excluir" mensagem={`Excluir "${m.name}"? Isso também remove o arquivo do armazenamento e não pode ser desfeito.`}><IconTrash className="size-4" /></ConfirmButton>}
                         </div>
                       </li>
@@ -450,6 +457,7 @@ export function MidiaView(p: MidiaProps) {
       >
         <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">Se ela tiver subpastas, elas também serão excluídas. As mídias dela não são excluídas: voltam para &quot;Sem pasta&quot;.</p>
       </Modal>
+      {capa && <CapaVideo key={capa.id} video={capa} onClose={() => setCapa(null)} onSalvo={() => { setCapa(null); router.refresh(); }} />}
       <Visualizador items={vistas} index={tela} onIndex={setTela} onClose={() => setTela(null)} />
       <DetalhesMidia m={det} video={det?.kind === "video" ? urlDe(det.id) : null} enviadoEm={det ? p.envio[det.id] ?? null : null} uso={det ? p.uso[det.id] ?? 0 : null} onClose={() => setDet(null)} />
     </div>

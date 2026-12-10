@@ -186,6 +186,16 @@ describe("buildMultilingualAssetFeedSpec e expand", () => {
     expect(spec.descriptions).toBeUndefined();
   });
 
+  it("vídeo com capa da biblioteca vai com thumbnail_hash no lugar de thumbnail_url", () => {
+    const spec = buildMultilingualAssetFeedSpec({
+      media: { kind: "video", videoId: "vid_99", thumbnailHash: "hcapa" },
+      defaultLocale: "pt_BR",
+      defaultTexts: base.texts,
+      translations: [{ locale: "fr_FR", primaryText: "Offre", headline: "Acheter" }],
+    });
+    expect(spec.videos).toEqual([{ video_id: "vid_99", thumbnail_hash: "hcapa" }]);
+  });
+
   it("expand inclui languages no payload quando ativado e omite quando desativado ou único texto", () => {
     const languages = {
       enabled: true,

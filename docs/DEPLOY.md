@@ -67,10 +67,11 @@ No Supabase, abra **SQL Editor → New query**. Para **cada arquivo abaixo, nest
 28. `0028_paginas_slots.sql`
 29. `0029_indices_desempenho.sql`
 30. `0030_mcp_escrita.sql`
+31. `0031_midia_capa_video.sql`
 
 Se algum der erro, **pare**, não pule para o próximo e peça ajuda com a mensagem de erro. Rodar o mesmo arquivo duas vezes costuma dar erro de "já existe": isso indica que ele já tinha sido aplicado.
 
-**Atualizando uma instalação que já existe:** aplique só as migrations novas, na ordem, **antes** de publicar a versão nova do web e do worker. A partir da `0029` o worker usa as funções `worker_conta` e `fail_pending_by_connection` e falha sem elas.
+**Atualizando uma instalação que já existe:** aplique só as migrations novas, na ordem, **antes** de publicar a versão nova do web e do worker. A partir da `0029` o worker usa as funções `worker_conta` e `fail_pending_by_connection` e falha sem elas; a partir da `0031` lê `media.thumbnail_media_id` (capa do vídeo) ao montar o criativo.
 
 Confirme também em **Project Settings → API** (ou **Data API**) que a opção de expor as tabelas novas à API / os *default grants* está **ligada**. Se estiver desligada, o app não consegue ler as tabelas criadas pelas migrations.
 

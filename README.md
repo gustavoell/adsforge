@@ -28,7 +28,7 @@ npm install
    - `APP_URL` — URL pública da aplicação (ex.: `http://localhost:3000` em desenvolvimento)
    - Opcionais: `META_LOGIN_CONFIG_ID` (para Login do Facebook para Empresas) e `ANTHROPIC_API_KEY` (para o recurso "Gerar com IA")
 
-3. Aplique todas as migrations da pasta `supabase/migrations/` (`0001_init.sql` até `0030_mcp_escrita.sql`) conforme descrito em [docs/DEPLOY.md](docs/DEPLOY.md).
+3. Aplique todas as migrations da pasta `supabase/migrations/` (`0001_init.sql` até `0031_midia_capa_video.sql`) conforme descrito em [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Scripts disponíveis
 

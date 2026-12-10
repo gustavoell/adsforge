@@ -43,44 +43,54 @@ function paraValidar(c: Partial<BulkConfig>): Partial<BulkConfig> {
 
 type Chamar = <T>(path: string, opts?: GraphOpts) => Promise<T>;
 
-// imagem: hash da conta (envia agora se ainda não foi); vídeo: precisa estar pronto na Meta para ter miniatura
+// imagem: hash da conta (envia agora se ainda não foi); vídeo: precisa estar pronto na Meta para ter miniatura e, com capa
+// na biblioteca, leva o hash dela, como o worker
 async function midiaDaConta(chamar: Chamar, act: string, accountId: string, mediaId: string, podeEnviar: boolean): Promise<Midia | string> {
   const sb = await createClient();
-  const { data: item } = await sb.from("media").select("id,kind,storage_path,status").eq("id", mediaId).maybeSingle();
+  const { data: item } = await sb.from("media").select("id,kind,storage_path,status,thumbnail_media_id").eq("id", mediaId).maybeSingle();
   if (!item || item.status !== "ready") return "Mídia não encontrada ou indisponível na biblioteca.";
   const sbAdmin = admin();
-  const { data: up } = await sbAdmin.from("media_uploads").select("fb_hash,fb_video_id").eq("media_id", item.id).eq("ad_account_id", accountId).maybeSingle();
-  let fbHash = (up?.fb_hash as string | null | undefined) ?? null;
-  let fbVideoId = (up?.fb_video_id as string | null | undefined) ?? null;
+  const enviada = async (id: string) =>
+    (await sbAdmin.from("media_uploads").select("fb_hash,fb_video_id").eq("media_id", id).eq("ad_account_id", accountId).maybeSingle()).data as { fb_hash: string | null; fb_video_id: string | null } | null;
   // sem o registro, cada nova prévia (e o worker) enviaria a mesma mídia de novo
-  const guardar = async () => !(await sbAdmin.from("media_uploads").upsert({ media_id: item.id, ad_account_id: accountId, fb_hash: fbHash, fb_video_id: fbVideoId }, { onConflict: "media_id,ad_account_id" })).error;
+  const guardar = async (id: string, fbHash: string | null, fbVideoId: string | null) =>
+    !(await sbAdmin.from("media_uploads").upsert({ media_id: id, ad_account_id: accountId, fb_hash: fbHash, fb_video_id: fbVideoId }, { onConflict: "media_id,ad_account_id" })).error;
   const naoGuardou = "Não foi possível registrar a mídia enviada à conta. Tente de novo.";
   const semEnvio = "A mídia ainda não foi enviada para esta conta e você não pode enviar mídia nela.";
+  const hashDe = async (m: { id: string; storage_path: string }): Promise<{ hash: string } | string> => {
+    const up = await enviada(m.id);
+    if (up?.fb_hash) return { hash: up.fb_hash };
+    if (!podeEnviar) return semEnvio;
+    const { data: blob } = await sbAdmin.storage.from("media").download(m.storage_path);
+    if (!blob) return "Não foi possível baixar a imagem da biblioteca.";
+    const bytes = Buffer.from(await blob.arrayBuffer()).toString("base64");
+    const r = await chamar<{ images?: Record<string, { hash: string }> }>(`${act}/adimages`, { method: "POST", params: { bytes } });
+    const hash = Object.values(r.images ?? {})[0]?.hash;
+    if (!hash) return "A Meta não devolveu o hash da imagem.";
+    return (await guardar(m.id, hash, up?.fb_video_id ?? null)) ? { hash } : naoGuardou;
+  };
 
   if (item.kind === "video") {
+    const up = await enviada(item.id);
+    let fbVideoId = up?.fb_video_id ?? null;
     if (!fbVideoId) {
       if (!podeEnviar) return semEnvio;
       const { data: signed } = await sbAdmin.storage.from("media").createSignedUrl(item.storage_path, 3600);
       if (!signed?.signedUrl) return "Não foi possível gerar o link do vídeo para envio à Meta.";
       fbVideoId = (await chamar<{ id: string }>(`${act}/advideos`, { method: "POST", params: { file_url: signed.signedUrl } })).id;
-      if (!(await guardar())) return naoGuardou;
+      if (!(await guardar(item.id, up?.fb_hash ?? null, fbVideoId))) return naoGuardou;
     }
     const v = await chamar<{ status?: string | { video_status?: string }; picture?: string }>(fbVideoId, { params: { fields: "status,picture" } });
     const vs = typeof v.status === "string" ? v.status : v.status?.video_status;
     if (vs !== "ready" || !v.picture) return "O vídeo ainda está processando na Meta. Aguarde alguns segundos e pré-visualize de novo.";
-    return { video_id: fbVideoId, picture: v.picture };
+    const { data: capa } = item.thumbnail_media_id
+      ? await sb.from("media").select("id,storage_path").eq("id", item.thumbnail_media_id).maybeSingle()
+      : { data: null };
+    const h = capa ? await hashDe(capa) : null;
+    if (typeof h === "string") return h;
+    return { video_id: fbVideoId, picture: v.picture, ...(h ? { imageHash: h.hash } : {}) };
   }
-  if (!fbHash) {
-    if (!podeEnviar) return semEnvio;
-    const { data: blob } = await sbAdmin.storage.from("media").download(item.storage_path);
-    if (!blob) return "Não foi possível baixar a imagem da biblioteca.";
-    const bytes = Buffer.from(await blob.arrayBuffer()).toString("base64");
-    const r = await chamar<{ images?: Record<string, { hash: string }> }>(`${act}/adimages`, { method: "POST", params: { bytes } });
-    fbHash = Object.values(r.images ?? {})[0]?.hash ?? null;
-    if (!fbHash) return "A Meta não devolveu o hash da imagem.";
-    if (!(await guardar())) return naoGuardou;
-  }
-  return { hash: fbHash };
+  return hashDe(item);
 }
 
 // Pré-visualiza o 1º anúncio do plano (mesmo expand do publicar e mesmo criativo do worker) em Feed, Stories e Reels

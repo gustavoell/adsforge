@@ -15,7 +15,7 @@ Ferramenta interna em português (`pt-BR`) para criação em massa e gestão de 
 ## Stack e configuração
 
 - **Framework web:** Next.js `16.4.6` (App Router, Turbopack, `cacheComponents: true`, `partialPrefetching: true`, `experimental.authInterrupts` e `staleTimes.dynamic: 30` em `next.config.ts`) + React `19.3.0` + TypeScript (`strict: true`, alias `@/*` → `./src/*`).
-- **Database (`supabase/migrations/`):** migrações `0001_init.sql` a `0030_mcp_escrita.sql`.
+- **Database (`supabase/migrations/`):** migrações `0001_init.sql` a `0031_midia_capa_video.sql`.
 - **UI:** Tailwind CSS v4 (`@tailwindcss/turbopack`), `shadcn` (`style: "base-nova"`, `@base-ui/react`, tokens em `src/app/globals.css`), `lucide-react`, ícones em `src/components/icons/`, `recharts` e `sonner`.
 - **Validação e integrações:** `zod` v4, `@anthropic-ai/sdk` (opcional, "Gerar com IA" via `ANTHROPIC_API_KEY`) e `@modelcontextprotocol/server` (servidor MCP em `src/app/api/mcp/route.ts`: leitura para toda chave, escrita só com o escopo `escrita`).
 - **Testes e lint:** Vitest `5.1.1` com `@electric-sql/pglite` para testar migrações em memória (`vitest.config.mts`) e ESLint `9` (`eslint-config-next/core-web-vitals` + `eslint-config-next/typescript` em `eslint.config.mjs`).
@@ -35,7 +35,7 @@ Ferramenta interna em português (`pt-BR`) para criação em massa e gestão de 
   - Utilitários críticos: `crypto.ts` (AES-256-GCM), `ssrf.ts` + `url-import.ts`, `csv.ts`, `env.ts`.
 - `src/components/`: componentes compartilhados, `ui/`, `icons/` e `indisponivel.tsx`.
 - `worker/`: processador de fila (`index.ts` com `TOTAL=6`, `PER_ACCOUNT=2`, `MIN_GAP_MS=1000`), `process-item.ts`, `db.ts` e `meta-simulada.ts` (`META_SIMULADO=1`).
-- `supabase/migrations/`: migrações `0001_init.sql` a `0030_mcp_escrita.sql`.
+- `supabase/migrations/`: migrações `0001_init.sql` a `0031_midia_capa_video.sql`.
 - `tests/`: suíte Vitest (`vitest.config.mts` define `include: ["tests/**/*.test.ts"]` e fornece variáveis fictícias para `env.ts`); os testes de migração ficam em `tests/migration-XXXX.test.ts`.
 - `docs/`: `DEPLOY.md`, `conformidade-meta.md`, `criar-campanha-referencia.md`, `mapa-funcionalidades.md`.
 
@@ -68,6 +68,7 @@ As variáveis de ambiente obrigatórias estão documentadas em `.env.example` (`
 - **Contas Testada/Aquecida (migração `0027`):** marcação manual com nota (`tested_at`, `warmed_at`), filtro na fila e campanhas de teste controladas (`[TESTE]` / `[AQUECIMENTO]`, objetivos Tráfego/Reconhecimento/Engajamento), sempre `PAUSED` e com `bulk_jobs.is_warmup_test = true`.
 - **Índices e cache do worker (migração `0029`):** a RPC `worker_conta` devolve a conta do item e uma versão da conexão, dos apps e do proxy; `worker/db.ts` guarda conexão, proxy e apps em cache enquanto essa versão não muda (teto de 60 s) e invalida o cache quando um app falha. `fail_pending_by_connection` filtra pela conexão no SQL. Aplique a `0029` antes de publicar o worker.
 - **MCP com escrita (migração `0030`):** `api_keys.scopes` vale `{leitura}` por padrão; só o `dono` cria chave com `escrita`, e o escopo não muda depois. As ferramentas `pausar_objeto`, `ativar_objeto` (exige `confirmar: true`) e `alterar_orcamento` só alteram objetos publicados pelo AdsForge (`bulk_items.fb_id`), conferem papel e `canAct()` e registram em `activity_log` com `origem: "mcp"`.
+- **Capa de vídeo (migração `0031`):** `media.thumbnail_media_id` aponta para uma imagem da biblioteca (gatilho recusa vídeo; apagar a imagem zera a capa) e só dono/gestor define em `/midia`. Com capa, o worker (e também a prévia e "Corrigir e republicar") envia a imagem por `/adimages` (cache em `media_uploads`) e usa `video_data.image_hash` / `asset_feed_spec.videos[].thumbnail_hash`; sem capa, segue a miniatura `picture` da Meta.
 - **Regras automáticas (`/configuracoes/automacao`):** regras oficiais da Meta em `/act_{id}/adrules_library` (CPA alto, gasto sem resultado, escalar orçamento com teto, notificar reprovados), criadas desativadas por padrão; escrita exige não-`visualizador` e `canAct()`. Não existe reenvio nem troca de criativo.
 - **Segmentação v27:** não envie `targeting.exclusions` de interesses ou comportamentos (removidas pela Meta; `excluded_custom_audiences` continua valendo). Em vendas com segmentação por SO ou só dispositivo móvel, envie `targeting_automation.individual_setting.device: 0`; criativos levam `creative_features_spec.product_extensions` com `OPT_OUT`.
 - **Anúncios rejeitados:** a correção é **manual** (o usuário edita texto, criativo e URL) e cria um anúncio novo `PAUSED` no mesmo conjunto (`corrigirERepublicarAnuncio`); não há reenvio automático.

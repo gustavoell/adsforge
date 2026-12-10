@@ -3,7 +3,7 @@ import { detalheDoErro, type WorkerDb } from "../worker/db";
 
 type Conn = { id: string; name: string; token_enc: string; status: string; last_error: string | null; kind?: string; app_secret_enc?: string | null };
 type Acc = { id: string; fb_account_id: string; connection_id: string | null };
-type MediaRow = { id: string; kind: "image" | "video"; storage_path: string };
+type MediaRow = { id: string; kind: "image" | "video"; storage_path: string; thumbnail_media_id?: string | null };
 
 // banco em memória com o mesmo comportamento que a implementação Supabase promete
 export function fakeDb(now: () => Date) {
@@ -112,7 +112,7 @@ export function fakeDb(now: () => Date) {
         ...(kind === "auth" ? { status: "expired" } : kind === "error" ? { status: "error" } : {}),
       });
     },
-    async getMedia(id) { return s.media.find((m) => m.id === id) ?? null; },
+    async getMedia(id) { const m = s.media.find((x) => x.id === id); return m ? { thumbnail_media_id: null, ...m } : null; },
     async downloadMedia(path) { s.downloads.push(path); return Buffer.from("img"); },
     async signedMediaUrl(path, sec) { return `https://storage.test/${path}?exp=${sec}`; },
     async getMediaUpload(mediaId, accId) { return s.uploads.find((u) => u.media_id === mediaId && u.ad_account_id === accId) ?? null; },
