@@ -397,7 +397,7 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
   const aplicarFonte = (n: Filtros) => {
     if (n.periodo !== periodo || n.contas.join() !== selecionadas.join()) go({ contas: n.contas, periodo: n.periodo, campanhas: [], conjuntos: [] });
   };
-  const chip = (on: boolean) => cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition-colors", on ? "border-primary bg-primary/15 text-foreground" : "border-foreground/10 text-muted-foreground hover:text-foreground");
+  const chip = (on: boolean) => cn("inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-8", on ? "border-primary bg-primary-soft text-foreground" : "border-input text-muted-foreground hover:text-foreground");
 
   if (!contas.length) return (
     <div className="flex flex-1 flex-col items-center justify-center px-4 py-20 text-center">
@@ -426,10 +426,10 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
   const Icone = abas.find((a) => a.l === level)!.icon;
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card max-md:-mx-1">
       <h1 className="sr-only">Campanhas</h1>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/30 px-4 py-3 sm:px-6">
-        <p className="min-w-0 text-xs text-muted-foreground">{totals.campaign} campanhas • {totals.adset} conjuntos • {totals.ad} anúncios</p>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
+        <p data-numeros className="min-w-0 text-[13px] text-muted-foreground">{totals.campaign} campanhas • {totals.adset} conjuntos • {totals.ad} anúncios</p>
         <div className="flex flex-wrap items-center gap-2">
           {at.pending && <span className="flex items-center gap-1.5 text-[11px] tabular-nums text-muted-foreground"><IconLoader2 className="size-3 animate-spin" />Atualizando…</span>}
           <DuplicacoesButton itens={duplicacoes} />
@@ -440,7 +440,7 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
         </div>
       </div>
 
-      <div className="border-b border-border bg-muted/20 px-4 py-3 sm:px-6">
+      <div className="border-b border-border px-4 py-3 sm:px-6">
         <div className="flex flex-wrap items-center gap-3">
           <div className="w-full sm:w-[280px]">
             <AccountPicker placeholder="Selecionar contas" hideSelectAll accounts={contas} selected={contasSel} onChange={(c) => { setContasSel(c); setSelCamp([]); setSelConj([]); go({ contas: c, campanhas: [], conjuntos: [] }); }} />
@@ -452,7 +452,7 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
           <div className="relative w-full sm:w-auto">
             <IconSearch className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <input type="search" value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder="Buscar por nome, ID ou conta..." aria-label="Buscar por nome, ID ou conta"
-              className="h-9 w-full rounded-md border border-input bg-input/30 py-1 pl-9 pr-3 text-sm shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:w-[200px]" />
+              className="h-9 w-full rounded-md border border-input bg-secondary py-1 pl-9 pr-3 text-sm outline-none transition-[color,box-shadow] placeholder:text-subtle-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 max-md:h-11 max-md:text-base sm:w-[240px] 2xl:w-[320px]" />
           </div>
         </div>
       </div>
@@ -471,14 +471,14 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
       )}
 
       <div className="border-b border-border px-4 py-2 sm:px-6">
-        <div role="tablist" className="flex flex-wrap items-center gap-2">
+        <div role="tablist" className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-[10px] bg-muted p-[3px]">
           {abas.map(({ l, icon: Icon, label, n, limpar }) => {
             const ativa = level === l;
             const abrir = () => go({ aba: l, campanhas: selCamp, conjuntos: selConj });
             return (
               <div key={l} role="tab" tabIndex={0} aria-selected={ativa} onClick={abrir} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); abrir(); } }}
-                className={cn("flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm font-medium outline-none transition-all focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1",
-                  ativa ? "border border-border bg-background text-foreground shadow-sm" : "bg-muted/30 text-muted-foreground hover:bg-muted/50 hover:text-foreground", !ativa && n > 0 && "ring-1 ring-primary/30")}>
+                className={cn("flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-md px-3 text-sm font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring max-md:h-9",
+                  ativa ? "bg-popover text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground", !ativa && n > 0 && "ring-1 ring-primary/30")}>
                 <Icon className="size-4 shrink-0" />
                 <span className="max-w-[220px] truncate">{label}</span>
                 {n > 0 && (
@@ -494,11 +494,11 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
       </div>
 
       {/* extras do AdsForge sem par na referência: visões, só reprovados e visões salvas */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-xs sm:px-6">
-        <span className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">Visões</span>
+      <div className="flex items-center gap-2 overflow-x-auto border-b border-border px-4 py-2 text-xs max-md:[scrollbar-width:none] sm:flex-wrap sm:px-6">
+        <span className="shrink-0 text-xs font-medium text-subtle-foreground">Visões</span>
         {VISOES.map((v) => (
           <button key={v.id} type="button" aria-pressed={f.visao === v.id} onClick={() => set({ visao: v.id })} className={chip(f.visao === v.id)}>
-            {v.label} <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums">{cont[v.id]}</span>
+            {v.label} <span className="text-subtle-foreground tabular-nums">{cont[v.id]}</span>
           </button>
         ))}
         {salvas.map((s) => (
@@ -507,12 +507,13 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
           </button>
         ))}
         <Button type="button" variant="ghost" size="sm" onClick={salvar}><IconBookmark /> Salvar visão</Button>
-        <label className="ml-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={f.reprovados} onChange={(e) => set({ reprovados: e.target.checked })} /> Só reprovados</label>
+        <label className="ml-2 flex shrink-0 items-center gap-2 text-sm whitespace-nowrap"><input type="checkbox" checked={f.reprovados} onChange={(e) => set({ reprovados: e.target.checked })} /> Só reprovados</label>
         {reprovados > 0 && <span className="text-destructive">{reprovados} {reprovados === 1 ? "item reprovado" : "itens reprovados"}; o motivo aparece embaixo do nome.</span>}
       </div>
 
       <div className={cn("flex min-h-0 flex-1 flex-col transition-opacity duration-150", at.pending && "opacity-50")}>
         <DataTable id={`campanhas-${level}`} columns={colunas} rows={shown} rowKey={(r) => r.id} selectable selected={sel} onSelectedChange={setSel} bare
+          cartao={{ topo: ["chave", "nome", "acoes"], campos: level === "ad" ? ["veiculacao", "gasto", "ctr"] : ["veiculacao", "orcamento", "gasto"] }}
           // ações em massa da referência, à esquerda do Colunas (só com conta escolhida e linhas marcadas)
           toolbar={sel.length > 0 && selecionadas.length > 0 && <div className="flex flex-wrap items-center gap-1">
             {escolhidas.length > 0 && <>

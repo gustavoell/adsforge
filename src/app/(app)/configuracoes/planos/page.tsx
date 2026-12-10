@@ -30,7 +30,7 @@ export default function PlanosPage() {
       </div>
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
         {PLANOS.map((p) => (
-          <div key={p.nome} className={cn("relative flex flex-col gap-6 rounded-xl border bg-card py-6 shadow-sm", p.destaque && "ring-2 ring-primary")}>
+          <div key={p.nome} className={cn("relative flex flex-col gap-6 rounded-xl border bg-card py-6", p.destaque && "ring-2 ring-primary")}>
             <div className="flex items-center gap-2 px-6">
               <span className={cn("flex size-8 items-center justify-center rounded-lg bg-gradient-to-br text-white", p.cor)}><p.icon className="size-4" /></span>
               <span className="font-semibold">{p.nome}</span>

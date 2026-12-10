@@ -208,7 +208,7 @@ export function ProxyManager({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border bg-card p-5 shadow-sm">
+      <div className="rounded-xl border bg-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <h2 className="flex items-center gap-2 text-base font-semibold">

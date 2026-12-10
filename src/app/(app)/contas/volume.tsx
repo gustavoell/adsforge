@@ -18,7 +18,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
 export function Volume({ v, variante }: { v: Vol; variante: "aba" | "pagina" }) {
   const pg = variante === "pagina";
   // card da referência (py-6) > p-4; na página o selo fica à direita do rótulo
-  const card = "flex flex-col gap-6 rounded-xl border border-border bg-card py-6 shadow-sm";
+  const card = "flex flex-col gap-6 rounded-xl border border-border bg-card py-6";
   const cartao = (Icone: ComponentType<SVGProps<SVGSVGElement>>, rotulo: string, valor: string, sub: string, selo?: ReactNode) => (
     <div className={card}>
       <div className="p-4">

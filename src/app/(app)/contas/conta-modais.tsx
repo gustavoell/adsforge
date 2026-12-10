@@ -72,7 +72,7 @@ function Desempenho({ contaId, moeda }: { contaId: string; moeda: (n: number) =>
   const vazio = d?.ok && d.pontos.every((p) => !p.investimento && !p.impressoes && !p.cliques && !p.resultados);
   const caixa = "flex h-56 flex-col items-center justify-center gap-3 rounded-md border border-dashed border-border text-center text-sm text-muted-foreground";
   return (
-    <div className="flex flex-col gap-6 rounded-xl border border-border bg-card py-6 shadow-sm">
+    <div className="flex flex-col gap-6 rounded-xl border border-border bg-card py-6">
       <div className="grid grid-cols-[1fr_auto] items-start gap-2 px-6">
         <h3 className="text-sm font-semibold">Performance ao Longo do Tempo</h3>
         <Select aria-label="Período do gráfico" value={dias} onChange={(e) => setDias(Number(e.target.value) as DiasDesempenho)} className="row-span-2 h-8 w-36 rounded-md border border-input bg-transparent px-3 text-sm dark:bg-input/30">
@@ -132,14 +132,14 @@ export function DetalhesConta({ conta, onClose }: { conta: ContaRow | null; onCl
   };
   // cartão da referência (card py-6 > p-3): ícone em cima, rótulo e valor embaixo
   const cartao = (Icone: typeof IconEye, label: string, value: string) => (
-    <div className="flex flex-col gap-6 rounded-xl border border-border bg-card py-6 shadow-sm">
+    <div className="flex flex-col gap-6 rounded-xl border border-border bg-card py-6">
       <div className="p-3">
         <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10"><Icone className="size-4 text-primary" /></div>
         <div className="mt-2"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-0.5 text-xl font-bold tracking-tight">{value}</p></div>
       </div>
     </div>
   );
-  const caixa = "rounded-xl border border-border bg-card p-6 text-center text-sm text-muted-foreground shadow-sm";
+  const caixa = "rounded-xl border border-border bg-card p-6 text-center text-sm text-muted-foreground";
   const vazio = m?.ok && !m.m.impressoes && !m.m.cliques && !m.m.alcance && !m.m.investimento;
   const pulso = (cols: string) => <div className={cn("grid gap-3", cols)}>{[0, 1, 2, 3].map((i) => <div key={i} className="h-40 animate-pulse rounded bg-muted/40" />)}</div>;
   return (

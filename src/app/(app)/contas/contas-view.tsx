@@ -260,7 +260,7 @@ export function ContasView({ rows, dono, canWrite = dono, limpezas }: { rows: Co
   return (
     <div className="flex flex-1 flex-col">
       {/* faixas da referência: cabeçalho, abas, KPIs e filtros, cada uma com borda embaixo; a tabela encosta no cartão */}
-      <section className="flex flex-1 flex-col overflow-x-hidden rounded-2xl border border-border bg-card shadow-sm">
+      <section className="flex flex-1 flex-col overflow-x-hidden rounded-xl border border-border bg-card">
         <h1 className="sr-only">Contas de anúncio</h1>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/30 px-6 py-3">
           <p className="min-w-0 text-xs text-muted-foreground">{ativasTab.length} {ativasTab.length === 1 ? "conta" : "contas"} • {nAtivas} {nAtivas === 1 ? "ativa" : "ativas"}</p>
@@ -329,7 +329,7 @@ export function ContasView({ rows, dono, canWrite = dono, limpezas }: { rows: Co
                 {Object.entries(OWNERSHIP_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </SelectBtn>
             </div>
-            <DataTable id="contas" bare columns={colunas} rows={shown} rowKey={(r) => r.id} selectable selected={sel} onSelectedChange={setSel} toolbar={barra} empty={
+            <DataTable id="contas" bare columns={colunas} rows={shown} rowKey={(r) => r.id} selectable selected={sel} onSelectedChange={setSel} toolbar={barra} cartao={{ topo: ["conta", "acoes"], principal: "conta", campos: ["status", "gasto", "hoje"] }} empty={
               <span className="flex flex-col items-center gap-3 py-16 text-muted-foreground">{tab === "arquivadas" ? <IconArchive className="size-8 text-muted-foreground/50" /> : <IconBuildingStore className="size-8 text-muted-foreground/50" />}<span><span className="block text-[14px] font-medium">{tab === "arquivadas" ? "Nenhuma conta arquivada" : "Nenhuma conta de anúncio encontrada"}</span><span className="block text-[12px]">Tente ajustar os filtros ou criar um novo item</span></span></span>
             } />
           </>}

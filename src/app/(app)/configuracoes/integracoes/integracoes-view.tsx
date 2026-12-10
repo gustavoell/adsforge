@@ -15,7 +15,7 @@ import { atividadeChave, criarChave, renomearChave, revogarChave, type Chamada }
 
 export type ChaveLinha = { id: string; nome: string; prefixo: string; criada: string; ultimoUso: string | null; revogada: boolean; escrita: boolean; minha: boolean; autor: string | null };
 
-const cartao = "flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground shadow-sm";
+const cartao = "flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground";
 const campo = "h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
 const selo = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap";
 const quando = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Nunca");

@@ -16,7 +16,21 @@ const LAST = STEP_NAMES.length - 1;
 export function Stepper({ step, onGo, visited }: { step: number; onGo: (i: number) => void; visited: ReadonlySet<number> }) {
   const pct = progressPct(step);
   return (
-    <nav aria-label="Passos" className="flex w-full items-start">
+    <>
+    {/* celular: "Passo N de 4 · nome" e uma barra por passo; os passos visitados continuam clicáveis */}
+    <nav aria-label="Passos" className="flex flex-col gap-2 md:hidden">
+      <p className="text-xs"><span className="font-semibold text-link">Passo {step + 1} de {STEP_NAMES.length}</span><span className="text-muted-foreground"> · {STEP_NAMES[step]}</span></p>
+      <ol className="flex gap-1">
+        {STEP_NAMES.map((name, i) => (
+          <li key={name} className="flex-1">
+            <button type="button" disabled={!visited.has(i)} onClick={() => onGo(i)} aria-label={`Ir para ${name}`} aria-current={i === step ? "step" : undefined} className="block h-6 w-full py-2.5 disabled:cursor-default">
+              <span className={cn("block h-1 rounded-full", i < step ? "bg-success" : i === step ? "bg-primary" : "bg-accent")} />
+            </button>
+          </li>
+        ))}
+      </ol>
+    </nav>
+    <nav aria-label="Passos" className="hidden w-full items-start md:flex">
       <ol className="flex min-w-0 flex-1 items-start">
         {STEP_NAMES.map((name, i) => {
           const Icon = ICONS[i];
@@ -29,7 +43,7 @@ export function Stepper({ step, onGo, visited }: { step: number; onGo: (i: numbe
                 <span className="relative">
                   {current && <span aria-hidden className="absolute inset-0 animate-ping rounded-full border-2 border-primary/40" style={{ animationDuration: "2s" }} />}
                   <span className={cn("relative z-10 flex size-10 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-300",
-                    done ? "border-success bg-success text-[#06210f]"
+                    done ? "border-success/40 bg-success-soft text-success"
                     : current ? "border-primary bg-primary text-primary-foreground shadow-md shadow-primary/25"
                     : seen ? "border-primary/50 bg-primary/5 text-primary/70"
                     : "border-muted-foreground/20 bg-muted/50 text-muted-foreground")}>
@@ -55,5 +69,6 @@ export function Stepper({ step, onGo, visited }: { step: number; onGo: (i: numbe
         <span className={cn("block rounded-full px-2.5 py-1 text-xs font-bold tabular-nums transition-colors duration-300", step === LAST ? "bg-success/15 text-success" : "bg-primary/10 text-primary")} aria-label={`Progresso ${pct}%`}>{pct}%</span>
       </div>
     </nav>
+    </>
   );
 }

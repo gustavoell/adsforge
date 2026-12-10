@@ -638,7 +638,7 @@ export function PaginasView({
 
   return (
     // altura da tela: o corpo da tabela rola dentro do cartão com o cabeçalho e os paginadores à vista (radius-2xl do AdsForge é 14, a referência usa 16)
-    <section className="flex h-[calc(100svh-112px)] min-h-[480px] flex-col overflow-x-hidden rounded-[16px] border border-border bg-card shadow-sm">
+    <section className="flex h-[calc(100svh-112px)] min-h-[480px] flex-col overflow-x-hidden rounded-[16px] border border-border bg-card">
       <h1 className="sr-only">Páginas</h1>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/30 px-6 py-3">
         <div className="flex flex-wrap items-center gap-3">

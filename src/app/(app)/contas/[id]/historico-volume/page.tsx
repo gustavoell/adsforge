@@ -28,7 +28,7 @@ export default async function HistoricoVolumePage({ params }: { params: Promise<
       </header>
       {r.ok
         ? <Volume v={r.v} variante="pagina" />
-        : <div className="rounded-xl border border-border bg-card py-8 text-center text-muted-foreground shadow-sm">Não foi possível carregar o histórico de volume desta conta.</div>}
+        : <div className="rounded-xl border border-border bg-card py-8 text-center text-muted-foreground">Não foi possível carregar o histórico de volume desta conta.</div>}
     </div>
   );
 }

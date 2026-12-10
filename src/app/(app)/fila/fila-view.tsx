@@ -59,12 +59,12 @@ const ATIVO = ["queued", "running", "publishing"];
 const Chip = ({ children }: { children: React.ReactNode }) => <span className="inline-flex h-5 items-center gap-1 rounded-full border border-border/40 bg-muted/30 px-1.5 text-[10px] font-medium text-foreground">{children}</span>;
 // como na referência, terminado ou não: verde completo, amarelo em parte, vermelho nenhum
 const Conta = ({ done, total }: { done: number; total: number }) => <span className={total > 0 && done === total ? "text-success" : done > 0 && done < total ? "text-warning" : done === 0 && total > 0 ? "text-destructive" : undefined}>{done}/{total}</span>;
-// por estado, como o mapa da referência: ícone, cor (ícone e selo) e borda esquerda do cartão; os que estão rodando giram
+// por estado: ícone, cor do ícone e fundo suave do selo (o status vem escrito no selo; a cor nunca é a única pista); os que estão rodando giram
 const ESTADO: Record<string, [React.ComponentType<{ className?: string }>, string, string]> = {
-  queued: [IconHourglass, "text-warning", "border-l-warning"], running: [IconLoader2, "text-primary", "border-l-blue-500"],
-  publishing: [IconLoader2, "text-blue-500 dark:text-blue-400", "border-l-blue-400"], done: [IconCheck, "text-success", "border-l-success"],
-  partial: [IconAlertCircle, "text-warning", "border-l-yellow-500"], failed: [X, "text-destructive", "border-l-destructive"],
-  canceled: [IconPlayerPause, "text-gray-500 dark:text-gray-400", "border-l-gray-400"], draft: [IconCircleDashed, "text-gray-400 dark:text-gray-500", "border-l-gray-300"],
+  queued: [IconHourglass, "text-warning", "bg-warning-soft"], running: [IconLoader2, "text-info", "bg-info-soft"],
+  publishing: [IconLoader2, "text-info", "bg-info-soft"], done: [IconCheck, "text-success", "bg-success-soft"],
+  partial: [IconAlertCircle, "text-warning", "bg-warning-soft"], failed: [X, "text-destructive", "bg-destructive-soft"],
+  canceled: [IconPlayerPause, "text-muted-foreground", "bg-muted"], draft: [IconCircleDashed, "text-subtle-foreground", "bg-muted"],
 };
 // origem do erro por classe, como na referência ("invalido" é a chave antiga de Unknown); "Gravidade" põe a mais grave primeiro.
 // Cascata fica sem origem e fora da gravidade: a causa é a falha do item pai, que já tem a classe dela
@@ -76,12 +76,12 @@ const ORIGEM: Record<string, string> = {
 const PESO: Record<string, number> = { adsforge: 3, facebook: 2, client_infra: 1 };
 const gravidade = (j: FilaJob) => Math.max(0, ...j.kinds.map((k) => PESO[ORIGEM[k]] ?? 0));
 
-// rótulos e cores da referência (número da fila em branco)
+// rótulos da referência; a cor do estado fica no ícone
 const STATS = [
-  { key: "queued", label: "Anúncios na Fila", icon: IconClock, box: "text-warning", num: "text-foreground" },
-  { key: "running", label: "Anúncios Processando", icon: IconPlayerPlay, box: "text-info", num: "text-info" },
-  { key: "done", label: "Anúncios Criados", icon: IconCheck, box: "text-success", num: "text-success" },
-  { key: "failed", label: "Anúncios com Falha", icon: X, box: "text-destructive", num: "text-destructive" },
+  { key: "queued", label: "Anúncios na Fila", icon: IconClock, box: "text-warning" },
+  { key: "running", label: "Anúncios Processando", icon: IconPlayerPlay, box: "text-info" },
+  { key: "done", label: "Anúncios Criados", icon: IconCheck, box: "text-success" },
+  { key: "failed", label: "Anúncios com Falha", icon: X, box: "text-destructive" },
 ] as const;
 
 // filtros da referência; o AdsForge não tem campanha de catálogo, então "Catálogo + …" nunca casa
@@ -99,7 +99,7 @@ const CONFIRMA = {
   cancelar: { titulo: "Cancelar processamento?", texto: "Os itens já criados no Facebook serão mantidos, mas os itens pendentes não serão processados. Essa ação não pode ser desfeita.", nao: "Voltar", sim: "Sim, cancelar fila" },
 } as const;
 const STATUS_PAINEL: Record<string, [string, string]> = {
-  draft: ["Rascunho", "bg-muted text-muted-foreground"], publishing: ["Submetendo", "bg-blue-500/10 text-blue-400"], queued: ["Na fila", "bg-warning/10 text-warning"],
+  draft: ["Rascunho", "bg-muted text-muted-foreground"], publishing: ["Submetendo", "bg-info-soft text-info"], queued: ["Na fila", "bg-warning/10 text-warning"],
   running: ["Processando", "bg-primary/10 text-primary"], done: ["Concluída", "bg-success/10 text-success"], partial: ["Concluída", "bg-success/10 text-success"],
   // "Falha Total" também aparece como Concluída no painel da referência ("Falhou" lá é falha do lote inteiro, que o AdsForge não tem)
   failed: ["Concluída", "bg-success/10 text-success"], canceled: ["Cancelada", "bg-muted text-muted-foreground"],
@@ -283,8 +283,8 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
 
   // cartão da lista: cabeçalho, filtros e lotes separados por 24px
   const lista = (
-      <section className={cn("flex flex-col gap-6 overflow-hidden rounded-[14px] border border-border/50 bg-card/30 py-6 shadow-sm backdrop-blur-sm", !embutida && "mt-10")}>
-        <div className="flex items-center justify-between gap-2 px-6 pb-5">
+      <section className={cn("flex flex-col gap-3 md:gap-4", !embutida && "mt-6")}>
+        <div className="flex items-center justify-between gap-2">
           <span className="flex flex-wrap items-center gap-2 text-base font-semibold">
             <IconHourglass className={cn("size-4", ativos > 0 && !embutida ? "text-primary" : "text-muted-foreground")} />
             {embutida && "Fila de Processamento"}
@@ -305,7 +305,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
           </div>
         </div>
 
-        <div className="flex flex-wrap items-start gap-2 px-6 pb-3">
+        <div className="flex flex-wrap items-start gap-2">
           {!embutida && <>
           <label className="relative w-full sm:w-[280px]">
             <IconSearch className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -357,7 +357,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
           </div>
         </div>
 
-        <div className="px-6">
+        <div>
           {!shown.length ? (
             <div className="py-8 text-center text-muted-foreground">
               <IconCircleDashed className="mx-auto mb-2 size-8 opacity-50" />
@@ -365,7 +365,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
               <p className="mt-1 text-xs">{tab === "lixeira" ? "Itens movidos para a lixeira ficam aqui para auditoria. Restaure quando precisar." : "Ao criar campanhas em lote, o progresso aparecerá aqui"}</p>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="grid gap-3 3xl:grid-cols-2">
               {visiveis.map((j) => {
                 const seg = progressSegments(j.done, j.failed, j.total);
                 const w = canWrite && j.mine;
@@ -380,15 +380,15 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
                 const falhou = { C: fin ? L.campaign.total - L.campaign.done : 0, CJ: fin ? L.adset.total - L.adset.done : 0, A: fin ? L.ad.total - L.ad.done : 0 };
                 // nenhum anúncio criado é "Falha Total" na referência, mesmo com campanhas criadas (o banco grava "partial")
                 const st = falhaTotal(j.status, L.ad) ? "failed" : j.status;
-                const [Icone, tom, borda] = ESTADO[st] ?? ESTADO.canceled;
+                const [Icone, tom, fundo] = ESTADO[st] ?? ESTADO.canceled;
                 const cancelando = rodando.has(`cancelar:${j.id}`);
                 return (
-                  <article key={j.id} aria-labelledby={`job-name-${j.id}`} aria-describedby={`job-status-${j.id}`} className={cn("rounded-[14px] border border-l-[3px] border-border/50 bg-card/50 p-5 backdrop-blur-sm transition-all", borda, ATIVO.includes(j.status) && "ring-1 ring-primary/15 shadow-sm")}>
+                  <article key={j.id} aria-labelledby={`job-name-${j.id}`} aria-describedby={`job-status-${j.id}`} className={cn("rounded-xl border bg-card p-4 transition-colors md:p-5", ATIVO.includes(j.status) ? "border-primary/40" : "border-border")}>
                     <div className="mb-2 flex flex-wrap items-center gap-2">
                       <Icone className={cn("size-4", tom, Icone === IconLoader2 && "animate-spin")} />
                       {/* na fila: dica de por que espera (um envio por perfil de cada vez), como na referência */}
                       <Dica text={naFila ? "Envios do mesmo perfil rodam um de cada vez para proteger sua conta no Facebook." : undefined}>
-                        <span id={`job-status-${j.id}`} className={cn("inline-flex items-center rounded-full border border-border bg-background px-2 py-0.5 text-xs font-medium", tom, naFila && "cursor-help")}>{JOB_LABEL[st] ?? st}</span>
+                        <span id={`job-status-${j.id}`} className={cn("inline-flex h-[22px] items-center rounded-full px-2 text-xs font-medium", fundo, tom, naFila && "cursor-help")}>{JOB_LABEL[st] ?? st}</span>
                       </Dica>
                       {j.isWarmupTest && (
                         <span className="inline-flex h-5 items-center gap-1 rounded-full border border-warning/30 bg-warning/10 px-2 text-[10px] font-medium text-warning">
@@ -483,11 +483,11 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
                     <Nome texto={j.name} linhas={4} id={`job-name-${j.id}`} className="text-sm font-semibold sm:text-base" />
                     {j.note && <p className="mt-1 text-xs text-muted-foreground italic break-words whitespace-pre-wrap">{j.note}</p>}
                     {j.status === "draft" && !j.deleted && (
-                      <div className="mt-4 flex items-center gap-3 rounded-lg border border-gray-300/50 bg-gray-50/80 px-4 py-3 dark:border-gray-700/50 dark:bg-gray-950/30">
-                        <IconCircleDashed className="size-5 shrink-0 text-gray-500 dark:text-gray-400" />
+                      <div className="mt-4 flex items-center gap-3 rounded-lg border border-border bg-muted px-4 py-3">
+                        <IconCircleDashed className="size-5 shrink-0 text-subtle-foreground" />
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Rascunho</p>
-                          <p className="mt-0.5 text-xs text-gray-600/80 dark:text-gray-400/70">Configuração incompleta: finalize e envie para processamento</p>
+                          <p className="text-sm font-medium text-foreground">Rascunho</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">Configuração incompleta: finalize e envie para processamento</p>
                         </div>
                         {w && <Link href={`/criar-campanha?rascunho=${j.id}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-8 shrink-0 gap-1.5 border-primary/40 px-2.5 text-xs text-primary hover:bg-primary/10")}><SquarePen className="mr-1 size-3" />Continuar editando</Link>}
                       </div>
@@ -526,7 +526,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
                             <div className="mb-1.5 flex items-center justify-between text-xs"><span className="text-[11px] text-muted-foreground">Progresso</span><span className="text-[13px] font-semibold">{seg.pct}%</span></div>
                             <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-primary/20" role="progressbar" aria-valuenow={seg.pct} aria-valuemin={0} aria-valuemax={100}>
                               {/* processados/total num só trecho, sem vermelho (como na referência): verde terminado, degradê azul processando */}
-                              <div className={cn("h-full transition-all", fin ? "bg-gradient-to-r from-[#4ade80] to-[#4ade80]/80" : j.status === "running" ? "bg-gradient-to-r from-blue-500 to-blue-400" : "bg-primary")} style={{ width: `${seg.pct}%` }} />
+                              <div className={cn("h-full transition-all", fin ? "bg-success" : j.status === "running" ? "bg-info" : "bg-primary")} style={{ width: `${seg.pct}%` }} />
                             </div>
                           </div>
                         )}
@@ -567,14 +567,14 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
     <div>
       {embutida ? lista : (
       <>
-      {/* contadores num quadro com contorno e divisórias, 24px acima das abas, como na referência */}
-      <div className="mb-6 grid grid-cols-2 overflow-hidden rounded-[14px] border border-border bg-card/50 backdrop-blur-sm sm:grid-cols-4">
-        {STATS.map((s, i) => (
-          <div key={s.key} className={cn("flex items-center gap-2 border-border/50 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3.5", i === 0 || i === 2 ? "border-r" : i === 1 && "sm:border-r", i < 2 && "border-b sm:border-b-0")}>
+      {/* contadores: um bloco por estado; a cor fica no ícone, o número em texto normal */}
+      <div data-numeros className="mb-4 grid grid-cols-2 gap-2 md:mb-6 md:gap-3 lg:grid-cols-4">
+        {STATS.map((s) => (
+          <div key={s.key} className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 md:px-4 md:py-3">
             <s.icon className={`size-4 shrink-0 ${s.box}`} />
             <div className="min-w-0">
-              <div className={`text-lg font-bold leading-none ${s.num}`}>{kpis[s.key]}</div>
-              <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{s.label}</div>
+              <div className="text-lg leading-6 font-semibold tracking-tight md:text-xl">{kpis[s.key]}</div>
+              <div className="truncate text-xs text-muted-foreground">{s.label}</div>
             </div>
           </div>
         ))}
@@ -583,11 +583,11 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
       {/* abas da referência: setas ←/→ trocam de aba; inativa não muda com o mouse. Como lá, cada aba monta a própria lista:
           os cartões abertos fecham e "N new" zera */}
       <Tabs.Root value={tab} onValueChange={(v) => { setTab(v as TabId); setAbertos(new Set()); setNovos({ vistos: new Set(), n: 0, calar: v === "todos" }); }}>
-        <Tabs.List activateOnFocus className="inline-flex flex-wrap gap-1 rounded-[10px] bg-muted/50 p-1">
+        <Tabs.List activateOnFocus className="inline-flex max-w-full gap-1 overflow-x-auto rounded-[10px] bg-muted p-[3px] [scrollbar-width:none]">
           {TABS.map((t) => (
             <Tabs.Tab
               key={t.id} value={t.id}
-              className={cn("flex h-[26px] cursor-pointer items-center rounded-[8px] border px-2 py-1 text-xs font-medium transition-[color,box-shadow] focus-visible:border-ring focus-visible:outline-1 focus-visible:outline-ring focus-visible:ring-[3px] focus-visible:ring-ring/50", tab === t.id ? "border-input bg-input/30 text-foreground shadow-sm focus-visible:border-input" : "border-transparent text-muted-foreground")}
+              className={cn("flex h-8 shrink-0 cursor-pointer items-center rounded-md px-3 text-sm font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring max-md:h-9", tab === t.id ? "bg-popover text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
             >
               {t.label}
             </Tabs.Tab>

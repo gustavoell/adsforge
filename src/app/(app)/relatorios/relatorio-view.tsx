@@ -11,7 +11,7 @@ import { formatar, METRICAS, rotuloPeriodo, totaisPorMoeda, TIPOS, valor, type D
 import { cn } from "@/lib/utils";
 import { SeloStatus, seloBase } from "./relatorios-view";
 
-const cartao = "rounded-xl border bg-card p-6 text-card-foreground shadow-sm";
+const cartao = "rounded-xl border bg-card p-6 text-card-foreground";
 
 export function RelatorioView({ nome, tipo, status, desde, ate, metricas, dados, erro, csvHref }: {
   nome: string; tipo: TipoId; status: StatusId; desde: string; ate: string; metricas: MetricaId[];

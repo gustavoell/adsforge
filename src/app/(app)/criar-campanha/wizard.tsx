@@ -252,7 +252,8 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
   // única fonte dos handlers: a barra do topo e a do rodapé usam os mesmos botões (larguras da referência em `w`)
   // ícone com mr-2/ml-2 além do gap: 14px até o texto no topo (px-2.5) e 16px no rodapé (gap-2 px-3)
   const pad = (rodape?: boolean) => (rodape ? "gap-2 px-3" : "px-2.5");
-  const btnSalvar = (w: string, rodape?: boolean) => <Button type="button" variant="outline" className={cn(w, pad(rodape))} disabled={busy} onClick={() => void salvar()}>{busy ? <Loader2 className="mr-2 animate-spin" /> : <IconDeviceFloppy className="mr-2" />}Salvar rascunho</Button>;
+  // no rodapé do celular (fixo, 358px úteis) o Salvar fica só com o ícone
+  const btnSalvar = (w: string, rodape?: boolean) => <Button type="button" variant="outline" aria-label="Salvar rascunho" className={cn(w, pad(rodape))} disabled={busy} onClick={() => void salvar()}>{busy ? <Loader2 className={cn("mr-2 animate-spin", rodape && "max-md:mr-0")} /> : <IconDeviceFloppy className={cn("mr-2", rodape && "max-md:mr-0")} />}<span className={cn(rodape && "max-md:sr-only")}>Salvar rascunho</span></Button>;
   // como na referência, Voltar rola a área de conteúdo suavemente até o topo (Continuar não rola);
   // flushSync: a rolagem começa com o passo novo já na tela, sem o corte de altura interromper a animação
   const voltar = () => { flushSync(() => go(step - 1)); document.querySelector("main")?.parentElement?.scrollTo({ top: 0, behavior: "smooth" }); };
@@ -306,13 +307,14 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
         {/* preset 12px antes do grupo Salvar/Voltar/Continuar, que tem 8px entre si */}
         <div className="flex flex-wrap items-center justify-end gap-3">
           <PresetMenu presets={lk.presets.filter((p) => p.kind === "campaign")} aplicado={presetId} onAplicar={aplicarPreset} onLimpar={() => setPresetId(null)} dados={dadosPreset} onSalvo={setPresetId} />
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* no celular estes botões ficam só no rodapé fixo */}
+          <div className="flex items-center gap-1.5 max-md:hidden sm:gap-2">
             {btnSalvar("min-w-[152px]")}
             {btnVoltar("min-w-[90px]")}
             {btnAvancar("Continuar", "min-w-[113px]")}
           </div>
         </div>
-        <p className="text-sm text-muted-foreground">Passo {step + 1} de 4</p>
+        <p className="text-sm text-muted-foreground max-md:hidden">Passo {step + 1} de 4</p>
       </div>
       <div className="mb-5"><Stepper step={step} onGo={irPara} visited={visited} /></div>
 
@@ -320,6 +322,13 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
           acompanha a altura da esquerda e a lista de criativos rola por dentro; troca de passo instantânea */}
       <div className="grid flex-1 content-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:content-normal xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0 space-y-3">
+          {/* abaixo de 1024px a coluna da direita some: o resumo vira um bloco recolhível acima do passo */}
+          {step > 0 && (
+            <details className="group rounded-xl border border-border bg-card lg:hidden">
+              <summary className="flex h-11 cursor-pointer list-none items-center justify-between px-4 text-sm font-medium [&::-webkit-details-marker]:hidden">Resumo do lote<span className="text-xs text-muted-foreground group-open:hidden">mostrar</span><span className="hidden text-xs text-muted-foreground group-open:inline">esconder</span></summary>
+              <div className="border-t border-border p-3"><Painel cfg={cfg} ui={ui} lk={lk} /></div>
+            </details>
+          )}
           {step === 0 && <Criativos {...props} filtros={filtros} setFiltros={setFiltros} />}
           {step === 1 && <Campanha {...props} />}
           {step === 2 && <Conjuntos {...props} />}
@@ -337,8 +346,8 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
 
       {msg && <p role="alert" className="mt-3 text-sm text-destructive">{msg}</p>}
 
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pb-[max(5.5rem,env(safe-area-inset-bottom))] pt-6">
-        <div className="flex items-center gap-2">{btnSalvar("min-w-[158px]", true)}{btnVoltar("min-w-[96px]", true)}</div>
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6 pb-[max(5.5rem,env(safe-area-inset-bottom))] max-md:sticky max-md:bottom-0 max-md:z-40 max-md:-mx-4 max-md:mt-4 max-md:-mb-[calc(5.5rem+env(safe-area-inset-bottom))] max-md:flex-nowrap max-md:bg-sidebar/95 max-md:px-4 max-md:pt-3 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:backdrop-blur">
+        <div className="flex items-center gap-2">{btnSalvar("md:min-w-[158px]", true)}{btnVoltar("min-w-[96px]", true)}</div>
         {btnAvancar("Próximo", "min-w-[109px]", true)}
       </div>
 

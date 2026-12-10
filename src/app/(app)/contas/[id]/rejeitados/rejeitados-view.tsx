@@ -113,7 +113,7 @@ export function RejeitadosView({
         </div>
       </div>
 
-      <div className="rounded-xl border border-border bg-card shadow-sm">
+      <div className="rounded-xl border border-border bg-card">
         <div className="space-y-1.5 p-6 pb-4">
           <h3 className="font-semibold leading-none">Lista</h3>
           <p className="text-sm text-muted-foreground">

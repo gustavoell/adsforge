@@ -22,7 +22,7 @@ export type Conta = { id: string; name: string };
 // Input da referência (shadcn): raio 8, borda do token, fundo input/30 no escuro, sombra xs
 const field = "h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow] dark:bg-input/30 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 placeholder:text-muted-foreground";
 const dia = (d: string | null) => (d ? new Date(d).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" }) : "-");
-const cartao = "flex flex-col gap-6 rounded-[14px] border border-border bg-card py-6 shadow-sm";
+const cartao = "flex flex-col gap-6 rounded-[14px] border border-border bg-card py-6";
 // item do DropdownMenu da referência: ícones sempre cinza (até a lixeira do Excluir), 16px até o texto (gap-2 + mr-2)
 const item = "relative flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground [&_svg]:text-muted-foreground";
 const th = "h-10 whitespace-nowrap px-2 text-left align-middle font-medium text-foreground";

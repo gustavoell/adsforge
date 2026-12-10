@@ -177,7 +177,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
 
   return (
     <>
-      <section className="rounded-[14px] border border-border bg-card shadow-sm transition-shadow duration-200">
+      <section className="rounded-[14px] border border-border bg-card transition-shadow duration-200">
         <div className="flex items-center justify-between gap-3 px-4 py-2.5">
           <h2 className="text-[16px] font-semibold">Configurações da Campanha</h2>
           <ObjectivePicker value={objective} onChange={setObjective} disabled={!!ex} />

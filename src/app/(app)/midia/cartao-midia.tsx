@@ -37,7 +37,7 @@ export function CartaoMidia({ m, on, url, marcar, onVer, onDetalhes, rodape, ext
   const pare = (e: React.SyntheticEvent) => e.stopPropagation();
   const link = url ?? m.thumb;
   return (
-    <li {...li} onClick={(e) => marcar?.(e.shiftKey)} className={cn("group cursor-pointer overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all hover:ring-2 hover:ring-primary/50", on && "bg-primary/5 ring-2 ring-primary", className)}>
+    <li {...li} onClick={(e) => marcar?.(e.shiftKey)} className={cn("group cursor-pointer overflow-hidden rounded-xl border border-border bg-card transition-all hover:ring-2 hover:ring-primary/50", on && "bg-primary/5 ring-2 ring-primary", className)}>
       <div className="relative aspect-square">
         {/* como na referência: Tab para na imagem (marca/desmarca), depois na caixa e depois nas 4 ações */}
         {marcar && <button type="button" aria-label={`${on ? "Desmarcar" : "Selecionar"} ${m.name}`} onClick={(e) => { pare(e); marcar(e.shiftKey); }} className="absolute inset-0 z-[1] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary" />}

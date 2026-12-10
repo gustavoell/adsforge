@@ -66,7 +66,7 @@ export function TutoriaisView({ notas }: { notas: Promise<Record<string, Nota>> 
       ) : (
         <div className="flex flex-col gap-6">
           {secoes.map(({ t, n, videos }) => (
-            <section key={t.id} aria-label={t.titulo} className="overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm">
+            <section key={t.id} aria-label={t.titulo} className="overflow-hidden rounded-xl border bg-card text-card-foreground">
               <div className="flex flex-col gap-4 border-b bg-muted/40 px-4 py-4 @md/tutorials:px-6 @2xl/tutorials:flex-row @2xl/tutorials:items-center @2xl/tutorials:justify-between">
                 <div className="flex min-w-0 items-start gap-4">
                   <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary text-base font-semibold text-primary-foreground">{n}</span>

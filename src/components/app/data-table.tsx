@@ -23,13 +23,16 @@ export type Column<T> = {
 };
 
 export function DataTable<T>({
-  id, columns, rows, rowKey, selectable, selected, onSelectedChange, empty, hidePager, bare, toolbar,
+  id, columns, rows, rowKey, selectable, selected, onSelectedChange, empty, hidePager, bare, toolbar, cartao,
 }: {
   id: string; columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string;
   selectable?: boolean; selected?: string[]; onSelectedChange?: (keys: string[]) => void; empty?: ReactNode;
   /** linhas já paginadas por quem chama: esconde "por página" e o paginador */ hidePager?: boolean;
   /** sem casca própria (borda, raio, fundo): a tabela ocupa a faixa do cartão em volta, como Campanhas da referência */ bare?: boolean;
   /** conteúdo à esquerda da barra do Colunas (ex.: ações em massa) */ toolbar?: ReactNode;
+  /** no celular (<768px) cada linha vira um cartão: `topo` são as colunas da linha de cima (ex.: chave, nome, ações; `principal`, padrão "nome", ocupa o espaço),
+   *  `campos` as que aparecem embaixo como rótulo + valor; mesma ordenação, seleção e paginação da tabela */
+  cartao?: { topo: string[]; campos: string[]; principal?: string };
 }) {
   const all = useMemo(() => columns.map((c) => c.id), [columns]);
   const defaults = useMemo(() => columns.filter((c) => c.defaultVisible !== false).map((c) => c.id), [columns]);
@@ -110,7 +113,32 @@ export function DataTable<T>({
       </div>
       {pager(true)}
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      {cartao && (
+        <ul className="flex flex-col gap-2 p-3 md:hidden">
+          {pageRows.map((r) => {
+            const k = rowKey(r);
+            const pega = (ids: string[]) => ids.map((i) => columns.find((c) => c.id === i)).filter((c): c is Column<T> => !!c);
+            return (
+              <li key={k} className={`rounded-xl border p-3 ${sel.includes(k) ? "border-primary/50 bg-primary-soft" : "border-border bg-card"}`}>
+                <div className="flex items-start gap-2 [&_*]:min-w-0">
+                  {selectable && <input type="checkbox" aria-label="Selecionar" className="mt-1.5" checked={sel.includes(k)} onChange={() => {}} onClick={() => pick(sel.includes(k) ? sel.filter((x) => x !== k) : [...sel, k])} />}
+                  {pega(cartao.topo).map((c) => <div key={c.id} className={c.id === (cartao.principal ?? "nome") ? "min-w-0 flex-1 [&>div]:!w-auto" : "shrink-0"}>{c.cell(r)}</div>)}
+                </div>
+                <dl className="mt-2 grid grid-cols-3 gap-x-3 gap-y-2 border-t border-border pt-2">
+                  {pega(cartao.campos).map((c) => (
+                    <div key={c.id} className="min-w-0 [&>div]:!min-w-0">
+                      <dt className="truncate text-[11px] text-subtle-foreground">{typeof c.header === "string" ? c.header : c.id}</dt>
+                      <dd className="truncate text-sm text-foreground [&_*]:!text-left">{c.cell(r)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </li>
+            );
+          })}
+          {!pageRows.length && <li className="py-10 text-center text-subtle-foreground">{empty ?? "Nada por aqui."}</li>}
+        </ul>
+      )}
+      <div className={`min-h-0 flex-1 overflow-auto ${cartao ? "max-md:hidden" : ""}`}>
         <table className="w-full text-[14px]">
           <thead>
             <tr className="border-b border-border bg-muted text-left">

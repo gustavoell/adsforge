@@ -456,7 +456,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
         )}
       </Section>
 
-      <section className="rounded-[14px] border border-border bg-card shadow-sm">
+      <section className="rounded-[14px] border border-border bg-card">
         <button type="button" aria-expanded={advOpen} onClick={() => setAdvOpen(!advOpen)} className="flex h-[52px] w-full cursor-pointer items-start justify-between gap-3 px-4 pt-2.5 text-left text-[16px] font-semibold leading-6">
           <span className="flex items-center">
             Configurações Avançadas do Conjunto

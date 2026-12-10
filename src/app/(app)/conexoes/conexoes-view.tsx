@@ -319,20 +319,21 @@ export function ConexoesView({
           <DataTable id="conexoes" columns={colunas} rows={shown} rowKey={(c) => c.id} />
         </div>
       ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,480px),480px))] gap-6">
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,330px),1fr))] gap-4 2xl:gap-6">
           {shown.map((c) => (
-            <li key={c.id} className="flex min-h-[333px] flex-col rounded-[14px] border border-primary/50 bg-card p-[17px] transition-colors hover:border-primary">
+            <li key={c.id} className={cn("flex flex-col rounded-xl border bg-card p-4 transition-colors md:p-5", c.status === "ok" ? "border-border hover:border-primary/40" : "border-destructive/50")}>
               <div className="flex items-start gap-3">
                 <Avatar c={c} size="card" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[16px] font-semibold">{c.name}</p>
+                  <p className="truncate text-base font-semibold">{c.name}</p>
                   <p className="flex truncate text-xs text-subtle-foreground"><Subnome c={c} /></p>
-                </div>
-                <div className="flex flex-wrap justify-end gap-1.5">
+                {/* selos embaixo do nome: na grade fluida a coluna pode ter só 330px e o nome não pode ser cortado por eles */}
+                <div className="mt-2 flex flex-wrap gap-1.5">
                   <Badge cls={selo}><IconId />{TIPO[c.kind]}</Badge>
                   {/* "Em uso" marca o perfil ativo de um rodízio de perfis na referência: só visual */}
                   <span aria-disabled="true" title={`Em uso: ${INDISPONIVEL}`} className="inline-flex h-5 cursor-not-allowed items-center gap-1 rounded-full border border-warning/30 bg-warning/15 px-1.5 py-0 text-[10px] font-medium whitespace-nowrap text-warning opacity-50"><IconStarFilled className="mr-0.5 size-3" />Em uso</span>
                   {c.status !== "ok" && <Badge cls={cn(selo, STATUS[c.status].cls, "border-current/30")}>{STATUS[c.status].label}</Badge>}
+                </div>
                 </div>
               </div>
               <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">

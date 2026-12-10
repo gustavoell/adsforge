@@ -40,7 +40,7 @@ export function InfoTip({ text, label, open, onOpenChange }: { text: React.React
 // cartão de seção: título 16/600 (entrelinha 24) com ícone, (?) opcional e ação à direita (título centrado nela); 18px até o conteúdo, 12px entre blocos
 export function Section({ title, hint, icon: Icon, iconClassName, info, right, className, children }: { title: React.ReactNode; hint?: string; icon?: React.ComponentType<{ className?: string }>; iconClassName?: string; info?: React.ReactNode; right?: React.ReactNode; className?: string; children: React.ReactNode }) {
   return (
-    <section className={cn("rounded-[14px] border border-border bg-card px-4 pb-3.5 pt-2.5 shadow-sm", className)}>
+    <section className={cn("rounded-[14px] border border-border bg-card px-4 pb-3.5 pt-2.5", className)}>
       <div className="mb-[18px] flex min-h-6 items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-[16px] font-semibold leading-6">{Icon && <Icon className={cn("size-[18px] text-primary", iconClassName)} />}{title}{info && <InfoTip text={info} label={typeof title === "string" ? title : undefined} />}</h2>

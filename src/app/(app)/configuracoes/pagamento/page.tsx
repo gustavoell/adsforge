@@ -38,7 +38,7 @@ export default async function PagamentoPage() {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 lg:px-8">
       <AvisoIndisponivel motivo="O AdsForge é uma ferramenta interna: não tem plano, cobrança, créditos nem faturas." />
 
-      <div className="@container rounded-xl border border-border/50 bg-card p-6 text-card-foreground shadow-sm">
+      <div className="@container rounded-xl border border-border/50 bg-card p-6 text-card-foreground">
         <p className="text-xs font-medium tracking-wider text-muted-foreground uppercase">Plano</p>
         <h2 className="mt-1 text-2xl font-bold">—</h2>
         <p className="mt-0.5 text-lg font-semibold text-primary">—</p>
@@ -58,7 +58,7 @@ export default async function PagamentoPage() {
         </Desligado>
       </div>
 
-      <section className="@container rounded-xl border border-border/50 bg-card p-5 shadow-sm sm:p-6">
+      <section className="@container rounded-xl border border-border/50 bg-card p-5 sm:p-6">
         <h3 className="text-base font-semibold">Recursos do AdsForge</h3>
         <div className="mt-3.5 space-y-3">
           <ul className="grid grid-cols-1 gap-3 @xs:grid-cols-2 @3xl:grid-cols-3">
@@ -108,7 +108,7 @@ export default async function PagamentoPage() {
         </Vazio>
       </div>
 
-      <section className="flex flex-col rounded-xl border border-border/50 bg-card py-6 text-card-foreground shadow-sm">
+      <section className="flex flex-col rounded-xl border border-border/50 bg-card py-6 text-card-foreground">
         <div className="p-6">
           <h3 className="mb-4 flex items-center gap-2 text-base font-semibold"><IconCalendar className="size-5 text-muted-foreground" />Histórico de Uso</h3>
           <ul className="space-y-2">
@@ -135,7 +135,7 @@ export default async function PagamentoPage() {
 
 function Vazio({ icon: Icon, titulo, vazio, children }: { icon: Icone; titulo: string; vazio: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-4 rounded-xl border bg-card p-6 text-card-foreground opacity-75 shadow-sm">
+    <section className="flex flex-col gap-4 rounded-xl border bg-card p-6 text-card-foreground opacity-75">
       <h3 className="flex items-center gap-2 font-semibold"><Icon className="size-5 text-muted-foreground" />{titulo}<SeloIndisponivel /></h3>
       <p className="text-sm text-muted-foreground">{vazio}</p>
       <Desligado className="w-full">{children}</Desligado>

@@ -71,7 +71,7 @@ export function RelatoriosView({ contas, historico, total, hoje, periodos }: {
         {CARTOES.map((c) => (
           <button
             key={c.tipo} type="button" onClick={() => setGerar(c.tipo)}
-            className="flex w-full cursor-pointer flex-col gap-6 rounded-xl border bg-card py-6 text-left text-card-foreground shadow-sm outline-none transition-colors hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex w-full cursor-pointer flex-col gap-6 rounded-xl border bg-card py-6 text-left text-card-foreground outline-none transition-colors hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring"
           >
             <div className="p-4">
               <div className="flex items-center gap-3">
@@ -86,7 +86,7 @@ export function RelatoriosView({ contas, historico, total, hoje, periodos }: {
         ))}
       </div>
 
-      <div className="flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground shadow-sm">
+      <div className="flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground">
         <div className="grid auto-rows-min items-start gap-2 px-6">
           <div className="leading-none font-semibold">Histórico de Relatórios</div>
           <div className="text-sm text-muted-foreground">{historico.length ? `Mostrando 1 a ${historico.length} de ${total}` : "Mostrando 0 de 0"}</div>

@@ -129,7 +129,7 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
   );
 
   return (
-    <section className="rounded-[14px] border border-border bg-card px-6 pb-3 pt-10 shadow-sm">
+    <section className="rounded-[14px] border border-border bg-card px-6 pb-3 pt-10">
       <div className="flex flex-wrap items-center justify-between gap-3">{titulo}{tools}</div>
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <div className="relative min-w-[12rem] flex-1">
@@ -152,7 +152,7 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
           </ul>
         ) : (
           // lista: um bloco só com divisórias; clicar na linha marca, clicar na miniatura abre o visualizador (sem parada de Tab, como na referência)
-          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
             {page.rows.map((m) => {
               const on = sel.includes(m.id);
               const Tipo = m.kind === "video" ? Film : IconPhoto;

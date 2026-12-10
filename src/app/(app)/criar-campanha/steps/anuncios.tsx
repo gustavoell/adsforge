@@ -52,7 +52,7 @@ const INFO = {
   params: "Parâmetros acrescentados à URL de destino para rastrear a campanha. Todo texto é enviado exatamente como você escreveu, exceto as variáveis de “Variáveis disponíveis”, que o Facebook e o AdsForge trocam por valores automáticos.",
   vars: "As variáveis do Facebook são resolvidas na entrega do anúncio; as do AdsForge, na criação da campanha. Atenção: adset (AdsForge) devolve o índice do conjunto, como 01, enquanto adset.name (Facebook) devolve o nome. Variáveis fora destas listas seguem intactas na URL.",
 };
-const cartao = "rounded-[14px] border border-border bg-card shadow-sm";
+const cartao = "rounded-[14px] border border-border bg-card";
 const caixaTexto = cn(area, "block min-h-16 px-3 py-2 leading-5"); // textarea de 64px, padding 8×12, entrelinha 20; block: sem sobra de linha embaixo
 const ficha = "inline-flex max-w-full items-center break-all rounded-[4px] px-1.5 py-0.5 font-mono text-[11px] select-all"; // etiqueta de variável: o clique seleciona o texto
 

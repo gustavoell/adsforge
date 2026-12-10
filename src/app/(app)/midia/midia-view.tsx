@@ -396,7 +396,7 @@ export function MidiaView(p: MidiaProps) {
               </ul>
             ) : (
               // lista da referência: um cartão com divisórias; clicar na linha marca (Shift = em massa), a miniatura e o olho abrem os detalhes
-              <div className="flex flex-col gap-6 rounded-xl border border-border bg-card py-6 shadow-sm">
+              <div className="flex flex-col gap-6 rounded-xl border border-border bg-card py-6">
                 <ul className="divide-y divide-border">
                   {p.itens.map((m, i) => {
                     const on = sel.includes(m.id);

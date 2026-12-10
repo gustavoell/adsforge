@@ -3,7 +3,7 @@ import { ChevronDown } from "lucide-react";
 import { IconChevronRight, IconLoader2 } from "@/components/icons/tabler";
 
 // carregamento da referência: a moldura da página aparece na hora, com os cabeçalhos inteiros dos cartões e um spinner em cada KPI, no gráfico e na atividade
-const card = "rounded-[14px] border border-border bg-card shadow-sm";
+const card = "rounded-[14px] border border-border bg-card";
 const Gira = ({ className }: { className: string }) => <IconLoader2 className={`${className} animate-spin text-muted-foreground`} />;
 
 export default function Loading() {

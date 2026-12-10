@@ -13,16 +13,17 @@ export function PageCard({
   // o título já aparece no topo da tela: aqui fica só para leitores de tela (o ícone segue na assinatura por compatibilidade)
   void Icon;
   return (
-    <section className={cn("overflow-hidden rounded-2xl border border-border bg-card", className)}>
+    // no celular o cartão da página some (sem borda nem fundo): o conteúdo já vem em cartões e cartão dentro de cartão só gasta largura
+    <section className={cn("overflow-hidden border-border max-md:-mx-1 md:rounded-xl md:border md:bg-card", className)}>
       <h1 className="sr-only">{title}</h1>
       {(subtitle || actions) && (
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 md:px-6">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-1 pb-3 md:px-6 md:py-3">
           <p className="text-[13px] text-muted-foreground">{subtitle}</p>
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </header>
       )}
       {tabs && (
-        <div className="overflow-x-auto px-4 pt-4 md:px-6">
+        <div className="overflow-x-auto px-1 pt-4 md:px-6">
           <div role="tablist" className="inline-flex gap-1 rounded-[10px] bg-muted p-[3px]">
             {tabs.map((t) => (
               <button
@@ -36,7 +37,7 @@ export function PageCard({
           </div>
         </div>
       )}
-      {children && <div className="p-4 md:p-6 md:pt-4">{children}</div>}
+      {children && <div className="px-1 py-4 md:p-6 md:pt-4">{children}</div>}
     </section>
   );
 }

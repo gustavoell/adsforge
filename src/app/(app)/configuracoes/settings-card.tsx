@@ -11,7 +11,7 @@ export const btn = "gap-2 px-4";
 // Card da referência: cabeçalho (ícone 20 muted + título leading-none, descrição 8px abaixo) e conteúdo 24px abaixo
 export function SettingsCard({ icon: Icon, title, text, children }: { icon: (p: SVGProps<SVGSVGElement>) => ReactNode; title: ReactNode; text?: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground shadow-sm">
+    <section className="flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground">
       <div className="grid auto-rows-min gap-2 px-6">
         <h2 className="flex items-center gap-2 leading-none font-semibold"><Icon className="size-5 text-muted-foreground" /> {title}</h2>
         {text && <p className="text-sm text-muted-foreground">{text}</p>}

@@ -36,7 +36,7 @@ export function Painel({ cfg, ui, lk }: { cfg: Draft; ui: UI; lk: Lookups }) {
   const fmt = (valor: (c: string | null) => number) => currencies.map((c) => `${currencySymbol(c)} ${valor(c).toFixed(2)}`).join(" · ");
   const separador = "mt-2 border-t border-border pt-1";
   return (
-    <aside aria-label="Resumo" className="shrink-0 rounded-[14px] border border-border bg-card shadow-sm">
+    <aside aria-label="Resumo" className="shrink-0 rounded-[14px] border border-border bg-card">
       <h2 className="px-4 py-2.5 text-base font-semibold leading-6">Resumo</h2>
       <dl className="space-y-1 px-4 pb-3.5 pt-2 text-xs leading-4">
         <Row k="Criativos" v={n} />
@@ -71,7 +71,7 @@ export function CriativosSelecionados({ cfg, lk, onRemove }: { cfg: Draft; lk: L
   // em ordem de nome, como na referência (a ordem de seleção guardada no rascunho não muda)
   const sel = [...(cfg.creatives ?? [])].sort((a, b) => nome(a).localeCompare(nome(b)));
   return (
-    <aside aria-label="Criativos selecionados" className="flex min-h-0 flex-1 flex-col rounded-[14px] border border-border bg-card p-6 shadow-sm">
+    <aside aria-label="Criativos selecionados" className="flex min-h-0 flex-1 flex-col rounded-[14px] border border-border bg-card p-6">
       <h2 className="text-base font-semibold leading-6">Criativos Selecionados ({sel.length})</h2>
       <ul className="mt-11 max-h-72 space-y-2 overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1">
         {sel.map((id) => {
