@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import type { ReactNode, SVGProps } from "react";
 import { IconBolt, IconCalendar, IconChevronDown, IconCopy, IconCreditCard, IconExternalLink, IconPackage, IconPhoto, IconPlus, IconShoppingBag, IconSparkles } from "@/components/icons/tabler";
 import { IconActivity, IconArrowUpRight, IconBox, IconEyeOff, IconGauge } from "@/components/icons/tabler-settings";
@@ -28,6 +29,7 @@ const FEATURES: [string, string, IconComponent][] = [
 // the reference's Financeiro (/settings/billing): AdsForge has no plan or billing, so the screen is visual only,
 // except the usage history, which shows the ads actually created (bulk_items, through the user's RLS)
 export default async function PaymentPage() {
+  await connection(); // monthlyHistory reads the current date: render per request
   await requireMember();
   const sb = await createClient();
   // 367 days cover the 1st day of the oldest month in the window; only the "ad" level to stay under the row limit
