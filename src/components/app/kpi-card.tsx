@@ -1,19 +1,16 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+// mesmo desenho do KPI do dashboard: ícone acompanha o rótulo, sem caixa colorida
 export function KpiCard({ label, value, hint, icon: Icon }: { label: string; value: ReactNode; hint?: ReactNode; icon?: LucideIcon }) {
   return (
-    <div className="flex items-center gap-4 rounded-[14px] border border-border bg-background p-4 transition-colors hover:border-primary/40">
-      {Icon && (
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-primary/15 text-primary">
-          <Icon className="size-[18px]" />
-        </span>
-      )}
-      <div className="min-w-0">
-        <div className="text-[14px] text-muted-foreground">{label}</div>
-        <div className="text-2xl leading-8 font-bold tabular-nums">{value}</div>
-        {hint && <p className="text-[12px] text-subtle-foreground">{hint}</p>}
+    <div data-numeros className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card p-4 md:px-5">
+      <div className="flex items-center gap-2 text-muted-foreground">
+        {Icon && <Icon className="size-4 shrink-0" />}
+        <span className="truncate text-[13px] leading-[18px]">{label}</span>
       </div>
+      <div className="text-2xl leading-8 font-semibold tracking-tight">{value}</div>
+      {hint && <p className="text-xs leading-4 text-subtle-foreground">{hint}</p>}
     </div>
   );
 }

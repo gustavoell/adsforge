@@ -7,14 +7,15 @@ export type Day = { iso: string; campanhas: number; anuncios: number; falhas: nu
 type Periodo = 90 | 30 | 7;
 const RANGES: Periodo[] = [90, 30, 7];
 const CHAVE = "adsforge:dashboard:periodo";
-const COR = { campanhas: "#1877f2", anuncios: "hsl(142 76% 36%)" } as const;
+// séries do gráfico pelos tokens --chart-1/--chart-2 (validados com o validate_palette nos dois temas)
+const COR = { campanhas: "var(--chart-1)", anuncios: "var(--chart-2)" } as const;
 const data = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(`${iso}T12:00:00`).toLocaleDateString("pt-BR", o);
 
 // dica das barras no visual da referência: data curta, quadradinho da cor, nome e valor
 function Dica({ active, payload, label }: { active?: boolean; payload?: readonly { dataKey?: unknown; name?: unknown; value?: unknown }[]; label?: unknown }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="grid min-w-[8rem] items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-md">
+    <div className="grid min-w-[8rem] items-start gap-1.5 rounded-lg border border-border bg-popover px-2.5 py-1.5 text-xs shadow-md">
       <div className="font-medium">{data(String(label), { weekday: "short", day: "numeric", month: "short" })}</div>
       <div className="grid gap-1.5">
         {payload.map((p) => (
@@ -55,12 +56,12 @@ export function CreatedChart({ data: dias }: { data: Day[] }) {
   const total = sum("campanhas");
   // como na referência: sem campanha no período, mostra o vazio mesmo havendo itens ou falhas
   const vazio = total === 0;
-  const legenda = [["bg-primary", "Campanhas", total], ["bg-success", "Itens com Sucesso", sum("anuncios")], ["bg-destructive", "Itens com Falha", sum("falhas")]] as const;
+  const legenda = [["bg-chart-1", "Campanhas", total], ["bg-chart-2", "Itens com Sucesso", sum("anuncios")], ["bg-destructive", "Itens com Falha", sum("falhas")]] as const;
   return (
-    <section className="@container/card flex h-full w-full flex-col gap-6 rounded-[14px] border border-border bg-card py-6 shadow-sm">
-      <div className="grid grid-cols-[1fr_auto] items-start gap-1.5 px-6">
-        <h2 className="leading-none font-semibold">Campanhas Criadas</h2>
-        <p className="text-sm text-muted-foreground">{total} campanhas</p>
+    <section className="@container/card flex h-full w-full flex-col gap-4 rounded-xl border border-border bg-card py-5">
+      <div className="grid grid-cols-[1fr_auto] items-start gap-1 px-4 md:px-6">
+        <h2 className="text-base leading-6 font-semibold">Campanhas Criadas</h2>
+        <p className="text-[13px] text-muted-foreground">{total} campanhas</p>
         <div className="col-start-2 row-span-2 row-start-1 self-start justify-self-end">
           <div ref={grupo} role="group" className="hidden @[767px]/card:flex">
             {RANGES.map((d, i) => (
@@ -80,32 +81,24 @@ export function CreatedChart({ data: dias }: { data: Day[] }) {
           </div>
         </div>
       </div>
-      <div className="flex flex-1 flex-col px-2 pt-4 sm:px-6 sm:pt-6">
+      <div className="flex flex-1 flex-col px-2 sm:px-6">
         {vazio ? (
-          <div className="flex h-[280px] flex-col items-center justify-center text-muted-foreground"><p>Nenhuma campanha criada no período</p></div>
+          <div className="flex h-[220px] flex-col items-center justify-center text-muted-foreground md:h-[280px] 2xl:h-[340px]"><p>Nenhuma campanha criada no período</p></div>
         ) : (
           <>
-            <div className="h-[280px] w-full">
+            <div className="h-[220px] w-full md:h-[280px] 2xl:h-[340px]">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={shown} barGap={2}>
-                  <defs>
-                    {Object.entries(COR).map(([k, cor]) => (
-                      <linearGradient key={k} id={`grad-${k}`} x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor={cor} stopOpacity={0.9} />
-                        <stop offset="95%" stopColor={cor} stopOpacity={0.4} />
-                      </linearGradient>
-                    ))}
-                  </defs>
                   <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--border)" strokeOpacity={0.5} />
                   <XAxis dataKey="iso" tickFormatter={(iso: string) => data(iso, { day: "numeric", month: "short" })} tick={{ fontSize: 12, fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} tickMargin={8} minTickGap={32} />
                   <YAxis width={40} tickMargin={8} allowDecimals={false} tick={{ fontSize: 12, fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} />
                   <Tooltip cursor={{ fill: "var(--primary)", opacity: 0.1 }} content={<Dica />} />
-                  <Bar dataKey="campanhas" name="Campanhas" fill="url(#grad-campanhas)" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="anuncios" name="Itens com Sucesso" fill="url(#grad-anuncios)" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="campanhas" name="Campanhas" fill={COR.campanhas} radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="anuncios" name="Itens com Sucesso" fill={COR.anuncios} radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
-            <div className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm">
+            <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-[13px]">
               {legenda.filter(([, nome, n]) => nome !== "Itens com Falha" || n > 0).map(([cor, nome, n]) => (
                 <div key={nome} className="flex items-center gap-2">
                   <span className={`size-3 rounded-sm ${cor}`} />

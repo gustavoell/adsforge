@@ -141,7 +141,8 @@
   --input: rgb(163 204 238 / 20%);
   --ring: #00a6e2;
   --chart-1: #1877f2;
-  --chart-2: #4ade80;
+  /* série verde do gráfico: o #4ade80 (status) passa do limite de claridade para barras no escuro (validate_palette) */
+  --chart-2: #1fae5a;
   --chart-3: #ea5153;
   --chart-4: #8b5cf6;
   --chart-5: #00a6e2;

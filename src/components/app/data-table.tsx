@@ -68,12 +68,12 @@ export function DataTable<T>({
   const pageKeys = pageRows.map(rowKey);
   const allOn = pageKeys.length > 0 && pageKeys.every((k) => sel.includes(k));
   // coluna "acoes" presa à direita: em telas de 1366 a tabela rola para o lado e os botões continuam à vista (fundo opaco para o conteúdo passar por baixo)
-  const fixa = (c: Column<T>, th?: boolean) => (c.id === "acoes" ? `sticky right-0 z-[1] shadow-[-1px_0_0_var(--border)] ${th ? "bg-[color-mix(in_oklab,var(--muted)_40%,var(--background))]" : "bg-background group-hover/linha:bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]"}` : "");
+  const fixa = (c: Column<T>, th?: boolean) => (c.id === "acoes" ? `sticky right-0 z-[1] shadow-[-1px_0_0_var(--border)] ${th ? "bg-muted" : "bg-card group-hover/linha:bg-[color-mix(in_oklab,var(--accent)_60%,var(--card))]"}` : "");
   const cycle = (col: string) => setSort(sort?.col !== col ? { col, dir: "asc" } : sort.dir === "asc" ? { col, dir: "desc" } : null);
 
   // paginador da referência: topo py-2 no fundo do cartão, rodapé py-3 em muted/10 encostado embaixo (mt-auto)
   const pager = (top: boolean) => (
-    <div className={`flex flex-wrap items-center justify-between gap-2 px-3 text-xs text-muted-foreground sm:px-4 ${top ? "border-b border-border bg-card py-2" : "mt-auto border-t border-border bg-muted/10 py-3"}`}>
+    <div className={`flex flex-wrap items-center justify-between gap-2 px-3 text-xs text-muted-foreground sm:px-4 ${top ? "border-b border-border bg-card py-2" : "mt-auto border-t border-border py-2.5"}`}>
       <div className="flex items-center gap-2 sm:gap-3">
         <span className="tabular-nums">{sorted.length ? `${pg.from}-${pg.to} de ${sorted.length}` : "0 registros"}</span>
         {!hidePager && <>
@@ -103,8 +103,8 @@ export function DataTable<T>({
 
   return (
     // casca da referência: raio 10 e borda; `bare` encosta no cartão. A tabela rola por dentro quando a altura é limitada
-    <div className={bare ? "flex min-h-0 flex-1 flex-col" : "flex flex-col overflow-hidden rounded-[10px] border border-border bg-background"}>
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border bg-muted/10 px-4 py-2">
+    <div className={bare ? "flex min-h-0 flex-1 flex-col" : "flex flex-col overflow-hidden rounded-xl border border-border bg-card"}>
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-4 py-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">{toolbar}</div>
         <ColumnsMenu columns={columns.filter((c) => c.header)} visible={visible} onToggle={mudarVisiveis} />
       </div>
@@ -113,17 +113,17 @@ export function DataTable<T>({
       <div className="min-h-0 flex-1 overflow-auto">
         <table className="w-full text-[14px]">
           <thead>
-            <tr className="border-b border-border bg-muted/40 text-left">
+            <tr className="border-b border-border bg-muted text-left">
               {selectable && (
-                <th className="w-10 border-r-[5px] border-border/50 pr-0 pl-3">
+                <th className="w-10 pr-0 pl-3">
                   <input type="checkbox" aria-label="Selecionar a página" checked={allOn} onChange={() => pick(allOn ? sel.filter((k) => !pageKeys.includes(k)) : [...new Set([...sel, ...pageKeys])])} />
                 </th>
               )}
               {/* divisória de 5px entre os títulos, como na referência */}
               {cols.map((c) => (
-                <th key={c.id} style={c.width ? { width: c.width, minWidth: c.width } : undefined} aria-sort={sort?.col === c.id ? (sort.dir === "asc" ? "ascending" : "descending") : undefined} className={`h-10 whitespace-nowrap border-r-[5px] border-border/50 px-3 text-[14px] font-semibold text-foreground last:border-r-0 ${fixa(c, true)}`}>
+                <th key={c.id} style={c.width ? { width: c.width, minWidth: c.width } : undefined} aria-sort={sort?.col === c.id ? (sort.dir === "asc" ? "ascending" : "descending") : undefined} className={`h-9 whitespace-nowrap px-3 text-xs font-medium text-muted-foreground ${fixa(c, true)}`}>
                   {c.sortable ? (
-                    <button type="button" onClick={() => cycle(c.id)} className="inline-flex items-center gap-1.5 transition-colors hover:text-primary">
+                    <button type="button" onClick={() => cycle(c.id)} className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground">
                       {c.header}
                       {sort?.col === c.id ? (sort.dir === "asc" ? <ArrowUp className="size-3.5 text-primary" /> : <ArrowDown className="size-3.5 text-primary" />) : <ArrowUpDown className="size-3.5 opacity-40" />}
                     </button>
@@ -136,7 +136,7 @@ export function DataTable<T>({
             {pageRows.map((r) => {
               const k = rowKey(r);
               return (
-                <tr key={k} className="group/linha border-b border-border transition-colors last:border-0 hover:bg-muted/50">
+                <tr key={k} className="group/linha border-b border-border transition-colors last:border-0 hover:bg-accent/60">
                   {selectable && (
                     <td className="px-3 py-3">
                       <input
