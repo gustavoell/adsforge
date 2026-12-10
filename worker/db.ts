@@ -47,6 +47,11 @@ export interface WorkerDb {
   // devolve os jobs afetados
   failPendingByConnection(connectionId: string, error: string, errorKind?: string): Promise<string[]>;
   failPendingByAccount(adAccountId: string, error: string, errorKind?: string): Promise<string[]>;
+  // devolve também os pais (conjuntos) dos anúncios parados, para failEmptyParents
+  failPendingByPage(adAccountId: string, pageId: string, error: string, errorKind?: string): Promise<{ jobs: string[]; parents: string[] }>;
+  // dos pais dados, falha os pendentes que ficaram sem filho vivo (pendente, rodando ou criado) e sobe para os pais deles:
+  // criá-los deixaria objetos vazios na Meta. Só olha os pais dados, nunca a conta inteira (campanha de teste não tem filhos)
+  failEmptyParents(parentIds: string[], error: string, errorKind?: string): Promise<string[]>;
   getAccount(adAccountId: string): Promise<{ fb_account_id: string; connection: { id: string; name: string; kind: string; token_enc: string; app_secret_enc?: string | null; app_id?: string | null; proxy?: ProxyConfig | null; apps?: ConnectionAppSecret[] } | null }>;
   markConnectionExpired(id: string, error: string): Promise<void>;
   markConnectionAppUsed?(id: string, at: string): Promise<void>;
@@ -145,6 +150,42 @@ export function supabaseWorkerDb(): WorkerDb {
     async failPendingByAccount(adAccountId, error, errorKind = "permissao") {
       const rows = ok(await gravar(falha(error, errorKind), (p) => sb.from("bulk_items").update(p).eq("ad_account_id", adAccountId).eq("status", "pending").select("job_id"))) as { job_id: string }[];
       return [...new Set(rows.map((r) => r.job_id))];
+    },
+    async failPendingByPage(adAccountId, pageId, error, errorKind = "pagina_permissao") {
+      const rows = ok(await gravar(falha(error, errorKind), (p) => sb.from("bulk_items").update(p).eq("ad_account_id", adAccountId).eq("level", "ad").eq("status", "pending").eq("payload->>pageId", pageId).select("job_id,parent_id"))) as { job_id: string; parent_id: string | null }[];
+      return { jobs: [...new Set(rows.map((r) => r.job_id))], parents: [...new Set(rows.flatMap((r) => (r.parent_id ? [r.parent_id] : [])))] };
+    },
+    async failEmptyParents(parentIds, error, errorKind = "cascata") {
+      const jobs = new Set<string>();
+      // o PostgREST corta cada resposta em ~1000 linhas: lê os filhos vivos em páginas
+      const comFilhoVivo = async (ids: string[]) => {
+        const vivos = new Set<string>();
+        for (let de = 0; ; de += 1000) {
+          const r = ok(await sb.from("bulk_items").select("parent_id").in("parent_id", ids).in("status", ["pending", "running", "done"]).order("id").range(de, de + 999)) as { parent_id: string }[];
+          for (const x of r) vivos.add(x.parent_id);
+          if (r.length < 1000) return vivos;
+        }
+      };
+      let ids = [...new Set(parentIds)];
+      while (ids.length) {
+        const proximos = new Set<string>();
+        // em blocos: lista de ids grande demais estoura a URL do PostgREST
+        for (let i = 0; i < ids.length; i += 200) {
+          // lote ainda em gravação (publishing) fica de fora: os filhos dele podem não ter sido inseridos ainda
+          const cand = ok(await sb.from("bulk_items").select("id,bulk_jobs!inner(status)").in("id", ids.slice(i, i + 200)).eq("status", "pending").neq("bulk_jobs.status", "publishing")) as { id: string }[];
+          if (!cand.length) continue;
+          const vivos = await comFilhoVivo(cand.map((c) => c.id));
+          const vazios = cand.map((c) => c.id).filter((id) => !vivos.has(id));
+          if (!vazios.length) continue;
+          const rows = ok(await gravar(falha(error, errorKind), (p) => sb.from("bulk_items").update(p).in("id", vazios).eq("status", "pending").select("job_id,parent_id"))) as { job_id: string; parent_id: string | null }[];
+          for (const r of rows) {
+            jobs.add(r.job_id);
+            if (r.parent_id) proximos.add(r.parent_id);
+          }
+        }
+        ids = [...proximos];
+      }
+      return [...jobs];
     },
     async getAccount(id) {
       const a = ok(await sb.rpc("worker_conta", { p_account: id }).single()) as { fb_account_id: string; connection_id: string | null; versao: string | null };

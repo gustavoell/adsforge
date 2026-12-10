@@ -32,6 +32,10 @@ class Lost extends Error {}
 class Uncertain extends Error {
   constructor(public cause: MetaError) { super(cause.message); }
 }
+// a Meta recusou um ativo do criativo (a página, ou o Instagram, formulário, app ou catálogo que vão junto): não é a conta
+class PaginaRecusada extends Error {
+  constructor(public cause: MetaError, public pageId: string) { super(cause.message); }
+}
 
 type AdPayload = {
   status?: string; creativeId?: string; pageId: string; instagramId?: string; url: string; urlTags?: string;
@@ -87,6 +91,16 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
         const out = await fail(msg, false, e);
         await db.markConnectionExpired(conn.id, msg);
         for (const j of await db.failPendingByConnection(conn.id, msg, errorKindOf(e.kind, e.code, e.subcode, e.raw ?? e.message))) if (j !== job.id) await recompute(j);
+        return out;
+      } else if (e instanceof PaginaRecusada) {
+        // a página é o ativo que identifica o criativo: param os anúncios dela nesta conta, e a conta segue com as outras.
+        // Não troca de página: o rodízio não reage a bloqueios (docs/conformidade-meta.md)
+        const msg = `A Meta recusou a página ou outro ativo do criativo (Instagram, formulário, app ou catálogo): ${e.cause.userMessage}`;
+        const kind = errorKindOf(e.cause.kind, e.cause.code, e.cause.subcode, e.cause.raw ?? e.cause.message);
+        const out = await fail(msg, false, e.cause, kind);
+        const parados = await db.failPendingByPage(item.ad_account_id, e.pageId, `${msg} (os demais anúncios desta página nesta conta foram parados)`, kind);
+        const vazios = await db.failEmptyParents(parados.parents, "Sem anúncios para criar: a Meta recusou a página dos anúncios deste item", "cascata");
+        for (const j of new Set([...parados.jobs, ...vazios])) if (j !== job.id) await recompute(j);
         return out;
       } else if (e instanceof MetaError && e.kind === "permission") {
         // sem permissão vale para a conta inteira: insistir nos outros itens só acumula erros na Meta
@@ -246,8 +260,7 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
     const p = item.payload as unknown as AdPayload;
     let creativeId = p.creative_fb_id;
     if (!creativeId && p.catalog) {
-      await own();
-      creativeId = (await g<{ id: string }>(token, `${act}/adcreatives`, { method: "POST", params: { name: item.name, ...catalogSpec(p) } })).id;
+      creativeId = await criarCriativo(catalogSpec(p));
       item.payload = { ...item.payload, creative_fb_id: creativeId };
       await finish({ payload: item.payload });
     }
@@ -286,17 +299,24 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
         }
         picture = v.picture;
       }
-      await own();
-      const r = await g<{ id: string }>(token, `${act}/adcreatives`, {
-        method: "POST",
-        params: { name: item.name, ...creativeSpec(p, isVideo ? { video_id: up!.fb_video_id!, picture } : { hash: up!.fb_hash! }) },
-      });
-      creativeId = r.id;
+      creativeId = await criarCriativo(creativeSpec(p, isVideo ? { video_id: up!.fb_video_id!, picture } : { hash: up!.fb_hash! }));
       // guarda já: um retry do anúncio não recria o criativo
       item.payload = { ...item.payload, creative_fb_id: creativeId };
       await finish({ payload: item.payload });
     }
     return { name: item.name, adset_id: adsetId, creative: { creative_id: creativeId }, status: statusOf(item.payload) };
+
+    // a criação do criativo é o único passo que leva a página: ali, recusa de permissão (ou erro que o classificador
+    // rotula como permissão de página) é da página, e não deve parar a conta inteira
+    async function criarCriativo(spec: Record<string, unknown>): Promise<string> {
+      await own();
+      try {
+        return (await g<{ id: string }>(token, `${act}/adcreatives`, { method: "POST", params: { name: item.name, ...spec } })).id;
+      } catch (e) {
+        if (e instanceof MetaError && (e.kind === "permission" || errorKindOf(e.kind, e.code, e.subcode, e.raw ?? e.message) === "pagina_permissao")) throw new PaginaRecusada(e, p.pageId);
+        throw e;
+      }
+    }
   }
 }
 

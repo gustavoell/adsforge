@@ -22,7 +22,8 @@ para garantir é que a ferramenta não faz nada proibido e não "força" a API.
   mesma conta (a Meta tem limite por segundo para criar/editar campanha, conjunto e anúncio).
 - **Sem insistência:** escrita que pode ter dado certo não é repetida às cegas (confere antes);
   token vencido para os itens daquele perfil; falta de permissão na conta para os itens daquela
-  conta. Isso mantém baixa a taxa de erro do app, que a Meta acompanha.
+  conta; recusa da página (ou de outro ativo do criativo) para os anúncios daquela página na conta,
+  sem trocar de página. Isso mantém baixa a taxa de erro do app, que a Meta acompanha.
 - **Publica pausado por padrão;** ativar exige confirmação.
 - **Campos obrigatórios:** categorias especiais de anúncio (crédito, emprego, moradia, política),
   `is_adset_budget_sharing_enabled` em campanhas sem CBO, `instagram_user_id`, e **DSA**
