@@ -284,7 +284,8 @@ export async function processItem(item: BulkItem, deps: Deps): Promise<string> {
         if (vs !== "ready" || !v.picture) {
           const waits = p.video_waits ?? 0;
           if (waits >= MAX_VIDEO_WAITS) throw new Fail(VIDEO_TIMEOUT);
-          await finish({ status: "pending", next_attempt_at: new Date(now().getTime() + VIDEO_WAIT_MS).toISOString(), payload: { ...item.payload, video_waits: waits + 1 } });
+          // a espera do vídeo não é erro: limpa o de uma tentativa anterior para a Fila não dizer que o item aguarda o limite da Meta
+          await finish({ status: "pending", next_attempt_at: new Date(now().getTime() + VIDEO_WAIT_MS).toISOString(), error: null, error_kind: null, ...detalheDoErro(), payload: { ...item.payload, video_waits: waits + 1 } });
           return null;
         }
         // capa apagada depois do getMedia do vídeo: segue com a miniatura da Meta

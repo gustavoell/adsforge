@@ -49,6 +49,14 @@ describe("fila", () => {
     expect(summarizeItems([{ ad_account_id: "a", level: "ad", status: "failed", error_kind: "invalido", started_at: null }]).kinds).toEqual(["outro"]);
     expect(accentOf("partial")).toBe("border-l-amber-500");
   });
+  it("retomada: maior next_attempt_at futuro dos itens pendentes por limite da Meta", () => {
+    const now = Date.parse("2026-11-22T12:00:00Z");
+    const item = (status: string, error_kind: string | null, next_attempt_at: string | null) => ({ ad_account_id: "a", level: "ad", status, error_kind, started_at: null, next_attempt_at });
+    expect(summarizeItems([item("pending", "temporario", "2026-11-22T12:08:00Z"), item("pending", "limite", "2026-11-22T12:04:00Z")], now).retomaEm).toBe("2026-11-22T12:08:00.000Z");
+    expect(summarizeItems([item("pending", "limite", "2026-11-22T11:59:00Z")], now).retomaEm).toBeNull();
+    // outras esperas não são da Meta (erro de infraestrutura, vídeo processando) e item já fora da fila não segura o lote
+    expect(summarizeItems([item("pending", "infra", "2026-11-22T12:04:00Z"), item("pending", null, "2026-11-22T12:04:00Z"), item("failed", "limite", "2026-11-22T12:04:00Z")], now).retomaEm).toBeNull();
+  });
 });
 
 const lote = (o: Partial<LoteExport>): LoteExport => ({

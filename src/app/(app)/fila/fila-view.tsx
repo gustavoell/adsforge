@@ -19,7 +19,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { canTrash, ERROR_KIND_LABEL, JOB_LABEL, leftActive } from "@/lib/bulk/queue";
 import { copyText } from "@/lib/copy";
 import { toCsv } from "@/lib/csv";
-import { BID_LABEL, erroAmigavel, exportRows, falhaTotal, filtrarExport, formatDuration, inTab, matchesWarmupFilter, norm, progressSegments, relativeTime, resumoRows, STATUS_EXPORT, TABS, type ExportItem, type FiltroExport, type TabId, type summarizeItems } from "@/lib/fila";
+import { BID_LABEL, erroAmigavel, exportRows, falhaTotal, filtrarExport, formatDuration, horaSP, inTab, matchesWarmupFilter, norm, progressSegments, relativeTime, resumoRows, STATUS_EXPORT, TABS, type ExportItem, type FiltroExport, type TabId, type summarizeItems } from "@/lib/fila";
 import { cn } from "@/lib/utils";
 import { Arvore } from "./arvore";
 import { backToDraft, cancelJob, itensDoLote, itensParaExportar, moverParaLixeira, restaurarLote, retryFailed, reutilizarConfig, salvarNota } from "./actions";
@@ -37,6 +37,7 @@ export type FilaJob = {
   budgetMode?: string | null; cfg?: FilaCfg | null; publishedAt?: string | null; endedAt?: string | null; pages?: number;
   note?: string | null; // nota interna (bulk_jobs.internal_note)
   isWarmupTest?: boolean; // lote de teste/aquecimento (bulk_jobs.is_warmup_test)
+  retomaEm?: string | null; // item reagendado por limite da Meta: hora em que o worker volta a ele
 };
 // fbId, startedAt, act (act_… da conta), page (página do anúncio), media (criativo do item), attempts e o erro da Meta (code, subcode,
 // userTitle, userMsg, raw) alimentam a árvore e o painel de detalhes; sem eles essas partes somem
@@ -509,6 +510,7 @@ export function FilaView({ jobs, openId, items, canWrite, kpis, connections, now
                             </span>
                           )}
                           {naFila && <span className="whitespace-nowrap text-[#fbbf24]">Na fila há {relativeTime(j.publishedAt ?? j.createdAt, now).replace(/^há /, "")}</span>}
+                          {j.retomaEm && <span className="flex items-center gap-1 whitespace-nowrap text-[#fbbf24]"><IconClockHour4 className="size-3.5" />Aguardando liberação da Meta · retoma às {horaSP(j.retomaEm)}</span>}
                         </div>
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                           <Chip><IconBuildingStore className="size-3 text-[#4ade80]" /><span className="text-foreground">{j.accountIds.length}</span><span> {j.accountIds.length === 1 ? "conta" : "contas"}</span></Chip>

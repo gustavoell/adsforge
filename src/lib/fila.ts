@@ -40,15 +40,18 @@ export const accentOf = (status: string): string =>
   : ["running", "queued", "publishing"].includes(status) ? "border-l-blue-500" : "border-l-zinc-500";
 
 // page_id (payload->>pageId do anúncio) alimenta o chip "N pages"; sem ele a contagem fica em 0
-export type ItemRow = { ad_account_id: string; level: string; status: string; error_kind: string | null; started_at: string | null; page_id?: string | null };
+export type ItemRow = { ad_account_id: string; level: string; status: string; error_kind: string | null; started_at: string | null; page_id?: string | null; next_attempt_at?: string | null };
 export type Level = "campaign" | "adset" | "ad";
-// agrega os itens de um lote: contas, done/total por nível, classes de erro e duração (aprox.: started_at é renovado a cada escrita, então o último vale como fim)
-export function summarizeItems(rows: ItemRow[]) {
+// o worker também reagenda item pendente por erro de infraestrutura e por vídeo em processamento (worker/process-item.ts), esperas que não são da Meta
+const ESPERA_META = new Set(["limite", "temporario"]);
+// agrega os itens de um lote: contas, done/total por nível, classes de erro e duração (aprox.: started_at é renovado a cada escrita, então o último vale como fim);
+// retomaEm é o reagendamento futuro mais tardio dos itens que esperam a Meta
+export function summarizeItems(rows: ItemRow[], now = Date.now()) {
   const levels = { campaign: { done: 0, total: 0 }, adset: { done: 0, total: 0 }, ad: { done: 0, total: 0 } };
   const accountIds = new Set<string>();
   const kinds = new Set<string>();
   const pages = new Set<string>();
-  let first = Infinity, last = -Infinity;
+  let first = Infinity, last = -Infinity, retoma = -Infinity;
   for (const r of rows) {
     accountIds.add(r.ad_account_id);
     const l = levels[r.level as Level];
@@ -56,9 +59,17 @@ export function summarizeItems(rows: ItemRow[]) {
     if (r.page_id) pages.add(r.page_id);
     if (r.error_kind) kinds.add(normalizeKind(r.error_kind)!); // "invalido" antigo entra no filtro Unknown
     if (r.started_at) { const t = Date.parse(r.started_at); first = Math.min(first, t); last = Math.max(last, t); }
+    if (r.status === "pending" && r.next_attempt_at && ESPERA_META.has(r.error_kind ?? "")) retoma = Math.max(retoma, Date.parse(r.next_attempt_at));
   }
-  return { levels, accountIds: [...accountIds], kinds: [...kinds], pages: pages.size, durationMs: last >= first ? last - first : null, endedAt: last >= first ? new Date(last).toISOString() : null };
+  return {
+    levels, accountIds: [...accountIds], kinds: [...kinds], pages: pages.size, durationMs: last >= first ? last - first : null, endedAt: last >= first ? new Date(last).toISOString() : null,
+    retomaEm: retoma > now ? new Date(retoma).toISOString() : null,
+  };
 }
+
+// "14:05" no fuso de São Paulo: servidor e navegador formatam igual, sem diferença na hidratação
+const fmtHora = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+export const horaSP = (iso: string): string => fmtHora.format(new Date(iso));
 
 // formato da referência: "19s", "2m 0s" (sempre com segundos), "1h 0m" (sempre com minutos)
 export function formatDuration(ms: number): string {
