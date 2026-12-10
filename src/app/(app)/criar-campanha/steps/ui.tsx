@@ -67,7 +67,7 @@ export const Eyebrow = ({ children }: { children: React.ReactNode }) => <h3 clas
 // chave 32×18 com bolinha de 16px (verde no Advantage+ público, como na referência)
 export function Switch({ on, onChange, label, disabled, tone, className }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; tone?: "green"; className?: string }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} className={cn("inline-flex h-[1.15rem] w-8 shrink-0 cursor-pointer items-center rounded-full border border-transparent shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50", on ? (tone === "green" ? "bg-emerald-500" : "bg-primary") : "bg-input/80", className)}>
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} className={cn("inline-flex h-[1.15rem] w-8 shrink-0 cursor-pointer items-center rounded-full border border-transparent shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50", on ? (tone === "green" ? "bg-success" : "bg-primary") : "bg-input/80", className)}>
       <span className={cn("block size-4 rounded-full bg-white transition-transform duration-150", on ? "translate-x-[14px]" : "translate-x-0")} />
     </button>
   );
@@ -95,7 +95,7 @@ const AZUL = "border-[#3b82f6]/21 bg-[#3b82f6]/9 text-[#3b82f6]";
 const ROXO = "border-[#a855f7]/21 bg-[#a855f7]/9 text-[#a855f7]";
 const VERDE = "border-[#10b981]/21 bg-[#10b981]/9 text-[#10b981]";
 const CIANO = "border-[#06b6d4]/21 bg-[#06b6d4]/9 text-[#06b6d4]";
-const AMBAR = "border-[#fbbf24]/21 bg-[#fbbf24]/9 text-[#fbbf24]";
+const AMBAR = "border-warning/21 bg-warning/9 text-warning";
 const CINZA = "border-border bg-muted text-foreground";
 export type Var = [token: string, rotulo: string, texto: string, cor: string];
 // rótulo das variáveis que o Nome pode ter (a Nomenclatura insere todas); na Campanha e no Conjunto o "{{" sugere só as 8 primeiras, com os textos da referência
@@ -176,7 +176,7 @@ function pilula(t: string, vars: Var[]) {
   x.tabIndex = -1;
   x.title = "Remover variavel";
   x.dataset.remover = "";
-  x.className = "-mr-0.5 ml-0.5 inline-flex size-4 cursor-pointer items-center justify-center rounded-full bg-[color-mix(in_oklab,currentColor_12.5%,transparent)] opacity-0 transition-all duration-150 group-hover:opacity-100 hover:bg-[#ef444440] hover:text-[#ef4444]";
+  x.className = "-mr-0.5 ml-0.5 inline-flex size-4 cursor-pointer items-center justify-center rounded-full bg-[color-mix(in_oklab,currentColor_12.5%,transparent)] opacity-0 transition-all duration-150 group-hover:opacity-100 hover:bg-destructive/25 hover:text-destructive";
   x.innerHTML = XIS;
   s.append(rotulo, x);
   return s;

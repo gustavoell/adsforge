@@ -118,7 +118,7 @@ export function CatalogosAba({ q, buscar, aberto, alternar, semPixel, agrupar, m
       </div>
 
       {dados && dados.falhas.length > 0 && (
-        <div role="status" className="space-y-1 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-[13px] text-amber-200">{dados.falhas.map((f) => <p key={f}>{f}</p>)}</div>
+        <div role="status" className="space-y-1 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-[13px] text-warning">{dados.falhas.map((f) => <p key={f}>{f}</p>)}</div>
       )}
 
       <section className="@container flex flex-col">

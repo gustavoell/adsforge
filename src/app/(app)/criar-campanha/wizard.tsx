@@ -286,7 +286,7 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
     <Dica side="bottom" sideOffset={10} className="max-w-[300px]" text={issues.length > 0 && <ul className="space-y-1 text-xs">{issues.map((t) => <li key={t}>{t}</li>)}</ul>}>
       {last ? (
         <Button type="button" disabled={busy} aria-disabled={issue || undefined} onClick={() => void avancar()}
-          className={cn("border-0 bg-[#4ade80] text-[#06210f] hover:bg-[#4ade80]/90 aria-disabled:opacity-50 aria-disabled:hover:bg-[#4ade80]", w, pad(rodape))}>
+          className={cn("border-0 bg-success text-[#06210f] hover:bg-success/90 aria-disabled:opacity-50 aria-disabled:hover:bg-success", w, pad(rodape))}>
           {busy ? <><Loader2 className="mr-2 animate-spin" />Criando...</> : <><IconCheck className="mr-2" />{rotuloFinal}</>}
         </Button>
       ) : (
@@ -359,7 +359,7 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
               <div className="flex flex-wrap items-center gap-2">
-                <label className={cn("flex items-center gap-3 rounded-[10px] px-3 py-2 text-sm", ativar ? "bg-emerald-400/10 text-emerald-400" : "bg-amber-400/10 text-amber-400")}>
+                <label className={cn("flex items-center gap-3 rounded-[10px] px-3 py-2 text-sm", ativar ? "bg-success/10 text-success" : "bg-warning/10 text-warning")}>
                   <Switch on={ativar} tone="green" disabled={busy} label="Ativar ao publicar" onChange={(v) => set({ activateOnPublish: v })} />
                   {ativar ? "Ativa: as campanhas começam a gastar assim que forem criadas." : "Pausada: as campanhas são criadas sem gastar."}
                 </label>
@@ -381,7 +381,7 @@ function Assistente({ lk, jobId: jobInicial, initial, initialUI }: WizardProps) 
               <div className="flex flex-wrap items-center gap-2">
                 <Dialog.Close disabled={busy} render={<Button type="button" variant="outline" />}>Voltar</Dialog.Close>
                 <Button type="button" variant="outline" disabled={busy} onClick={() => void salvar()}><IconDeviceFloppy className="mr-2" />Salvar rascunho</Button>
-                <Button type="button" disabled={busy || !preview?.ok} onClick={() => void publicar()} className="bg-[#4ade80] text-[#06210f] hover:bg-[#4ade80]/90">
+                <Button type="button" disabled={busy || !preview?.ok} onClick={() => void publicar()} className="bg-success text-[#06210f] hover:bg-success/90">
                   {busy ? <><Loader2 className="mr-2 animate-spin" />{(preview?.ok ? preview.totals.campaigns : 1) > 1 ? "Criando Campanhas..." : "Criando..."}</> : <><IconCheck className="mr-2" />{rotuloFinal}</>}
                 </Button>
               </div>

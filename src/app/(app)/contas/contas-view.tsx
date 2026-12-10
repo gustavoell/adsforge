@@ -55,8 +55,8 @@ const quando = (d: string | null) => (d ? new Date(d).toLocaleString("pt-BR") : 
 const badge = "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap [&_svg]:size-3 [&_svg]:shrink-0";
 const MUTED = "bg-muted text-muted-foreground border-border";
 const SETUP = {
-  ok: { label: "Setup ok", tone: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400", Icone: IconShieldCheck },
-  atencao: { label: "Requer atenção", tone: "bg-amber-500/10 text-amber-500 border-amber-500/20", Icone: IconAlertTriangle },
+  ok: { label: "Setup ok", tone: "bg-success/10 text-success border-success/20 dark:text-success", Icone: IconShieldCheck },
+  atencao: { label: "Requer atenção", tone: "bg-warning/10 text-warning border-warning/20", Icone: IconAlertTriangle },
   indeterminado: { label: "Indeterminado", tone: MUTED, Icone: IconMinus },
 };
 const plural = (n: number | null, um: string, varios: string) => (n == null ? `— ${varios}` : `${n} ${n === 1 ? um : varios}`);
@@ -75,7 +75,7 @@ function StatusOperacionalBadge({ kind, at, note, canWrite, onClick }: {
   const Icone = isTestada ? IconTestPipe : IconFlame;
   const label = at ? (isTestada ? "Testada" : "Aquecida") : (isTestada ? "Não testada" : "Não aquecida");
   const tone = at
-    ? (isTestada ? "bg-blue-500/10 text-blue-500 border-blue-500/20" : "bg-amber-500/10 text-amber-500 border-amber-500/20")
+    ? (isTestada ? "bg-blue-500/10 text-blue-500 border-blue-500/20" : "bg-warning/10 text-warning border-warning/20")
     : MUTED;
   const dica = at
     ? `${label} em ${new Date(at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}${note ? `\n${note}` : ""}`
@@ -169,13 +169,13 @@ export function ContasView({ rows, dono, canWrite = dono, limpezas }: { rows: Co
       <Button variant="outline" className={outline} onClick={() => baixarModeloApelidos(marcadas)}><IconDownload /> Exportar para preencher apelidos</Button>
       {canWrite && <>
         <Button variant="outline" className={outline} disabled={syncing} onClick={() => setOperacional({ kind: "testada", contas: marcadas })}><IconTestPipe className="text-blue-500" /> Testar selecionadas</Button>
-        <Button variant="outline" className={outline} disabled={syncing} onClick={() => setOperacional({ kind: "aquecida", contas: marcadas })}><IconFlame className="text-amber-500" /> Aquecer selecionadas</Button>
+        <Button variant="outline" className={outline} disabled={syncing} onClick={() => setOperacional({ kind: "aquecida", contas: marcadas })}><IconFlame className="text-warning" /> Aquecer selecionadas</Button>
       </>}
       <Button variant="outline" className={outline} disabled={!!progresso} onClick={() => void verificarMarcadas()}>
-        <IconShieldCheck className="text-emerald-500" /> {progresso ? `Verificando ${progresso.feitas} de ${progresso.total}` : "Verificar setup das selecionadas"}
+        <IconShieldCheck className="text-success" /> {progresso ? `Verificando ${progresso.feitas} de ${progresso.total}` : "Verificar setup das selecionadas"}
       </Button>
       {/* escreve acessos na Meta conta a conta: só o dono */}
-      {dono && <Button variant="outline" className={outline} onClick={() => setPermissao([...sel])}><IconShieldCheck className="text-emerald-500" /> Liberar permissão em massa</Button>}
+      {dono && <Button variant="outline" className={outline} onClick={() => setPermissao([...sel])}><IconShieldCheck className="text-success" /> Liberar permissão em massa</Button>}
       {dono && <>
         <Button variant="outline" className={outline} disabled={syncing} onClick={() => emMassa({ archived: tab !== "arquivadas" })}><IconArchive /> {tab === "arquivadas" ? "Desarquivar selecionadas" : "Arquivar selecionadas"}</Button>
         {/* só no AdsForge (decisão do dono): origem das contas */}
@@ -196,7 +196,7 @@ export function ContasView({ rows, dono, canWrite = dono, limpezas }: { rows: Co
         <div className="py-1.5">
           <div className="flex items-center gap-1.5 font-semibold">
             {r.name}
-            {noPayment(r.paymentState, r.lastSyncAt) && <span title="Sem forma de pagamento verificada" className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[11px] text-amber-400"><AlertTriangle className="size-3" /> Pagamento não verificado</span>}
+            {noPayment(r.paymentState, r.lastSyncAt) && <span title="Sem forma de pagamento verificada" className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-1.5 py-0.5 text-[11px] text-warning"><AlertTriangle className="size-3" /> Pagamento não verificado</span>}
           </div>
           <div className="text-[11px] text-muted-foreground">{r.bm || "Sem BM"}</div>
         </div>
@@ -291,14 +291,14 @@ export function ContasView({ rows, dono, canWrite = dono, limpezas }: { rows: Co
         <div className="flex min-h-0 flex-1 flex-col">
           {tab === "limpezas" ? <div className="px-6 py-4"><DataTable id="contas-limpezas" columns={colLimpezas} rows={limpezas} rowKey={(l) => l.id} empty="Nenhuma limpeza realizada ainda" /></div> : <>
             <div className="space-y-4 border-b border-border bg-muted/20 px-6 py-4">
-            {msg && <p role={msg.ok ? "status" : "alert"} className={`rounded-lg p-3 text-sm ${msg.ok ? "bg-emerald-500/10 text-emerald-400" : "bg-destructive/10 text-destructive"}`}>{msg.text}</p>}
+            {msg && <p role={msg.ok ? "status" : "alert"} className={`rounded-lg p-3 text-sm ${msg.ok ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>{msg.text}</p>}
             <div className="grid gap-4 md:grid-cols-2">
               <div className={kpi}>
                 <span className={`${icone} bg-primary/15 text-primary`}><Wallet2 className="size-5" /></span>
                 <div><div className="text-[14px] text-muted-foreground">Total de Contas</div><div className="text-2xl leading-8 font-bold tabular-nums">{ativasTab.length}</div></div>
               </div>
               <div className={kpi}>
-                <span className={`${icone} bg-emerald-500/15 text-emerald-400`}><DollarSign className="size-5" /></span>
+                <span className={`${icone} bg-success/15 text-success`}><DollarSign className="size-5" /></span>
                 <div><div className="text-[14px] text-muted-foreground">Total Investido</div><div className="text-2xl leading-8 font-bold tabular-nums">{invest.length ? invest.map((i) => <div key={i.currency}>{moedaInteira(i.total, i.currency)}</div>) : "—"}</div></div>
               </div>
             </div>
@@ -308,7 +308,7 @@ export function ContasView({ rows, dono, canWrite = dono, limpezas }: { rows: Co
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" />
                 <input
                   type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nome, ID ou apelido..." aria-label="Buscar por nome, ID ou apelido"
-                  className="h-9 w-full rounded-[8px] border border-input bg-secondary pl-9 pr-3 text-[14px] outline-none transition-colors placeholder:text-subtle-foreground hover:border-white/15 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40"
+                  className="h-9 w-full rounded-[8px] border border-input bg-secondary pl-9 pr-3 text-[14px] outline-none transition-colors placeholder:text-subtle-foreground hover:border-foreground/15 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40"
                 />
               </label>
               <SelectBtn label="Status" w="w-[180px]" icon={<IconFilter className="size-4" />} value={status} onChange={setStatus}>
@@ -320,7 +320,7 @@ export function ContasView({ rows, dono, canWrite = dono, limpezas }: { rows: Co
                 <option value="">Todas moedas</option>
                 {moedas.map((m) => <option key={m} value={m}>{m}</option>)}
               </SelectBtn>
-              <SelectBtn label="Aquecimento" w="w-[185px]" icon={<IconFlame className="size-4 text-amber-500" />} value={aquecimento} onChange={(v) => setAquecimento(v as FiltroAquecimento)}>
+              <SelectBtn label="Aquecimento" w="w-[185px]" icon={<IconFlame className="size-4 text-warning" />} value={aquecimento} onChange={(v) => setAquecimento(v as FiltroAquecimento)}>
                 <option value="">Todas</option>
                 {FILTROS_AQUECIMENTO.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </SelectBtn>

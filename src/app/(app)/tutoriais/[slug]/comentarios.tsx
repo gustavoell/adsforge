@@ -68,7 +68,7 @@ export function Comentarios({ slug, itens, total, mais: maisInicial, erro, agora
       <h3 id={`${id}-heading`} className="text-lg font-semibold text-foreground">
         Comentários{!erro && <> <span className="font-normal text-muted-foreground tabular-nums">({total})</span></>}
       </h3>
-      <div role="note" className="relative grid w-full grid-cols-[calc(var(--spacing)*4)_1fr] items-start gap-x-3 gap-y-0.5 rounded-lg border border-[#38bdf8]/20 bg-[#38bdf8]/10 px-4 py-3 text-sm text-[#38bdf8]">
+      <div role="note" className="relative grid w-full grid-cols-[calc(var(--spacing)*4)_1fr] items-start gap-x-3 gap-y-0.5 rounded-lg border border-info/20 bg-info/10 px-4 py-3 text-sm text-info">
         <IconInfoCircle className="size-4 translate-y-0.5" />
         {/* o AdsForge não tem chat: o atendimento é o painel Contato do topo */}
         <div className="col-start-2 grid justify-items-start gap-1 text-sm text-foreground [&_p]:leading-relaxed">Os comentários não são respondidos pela equipe AdsForge. Para falar com o suporte, use o Contato no topo.</div>

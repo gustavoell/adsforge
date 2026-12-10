@@ -144,14 +144,14 @@ export function Conjuntos(props: StepProps) {
 
   return (
     <div className="space-y-3">
-      {!first && <p className="rounded-lg border border-amber-500/50 p-3 text-sm">Selecione ao menos uma conta no passo Campanha para buscar locais e interesses.</p>}
+      {!first && <p className="rounded-lg border border-warning/50 p-3 text-sm">Selecione ao menos uma conta no passo Campanha para buscar locais e interesses.</p>}
 
       <Section title="Configuração da Estrutura">
         {n >= 2 && (
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 text-xs font-medium">Distribuição dos Criativos<InfoTip text="Por Campanha isola cada criativo em uma campanha própria. Por Conjunto isola cada criativo em um conjunto próprio. Por Anúncio deixa todos os criativos dentro do mesmo conjunto." label="Distribuição dos Criativos" /></span>
-              <span className="rounded-full bg-[#ea5153] px-2 text-[10px] font-medium text-white">{n} Criativos</span>
+              <span className="rounded-full bg-destructive px-2 text-[10px] font-medium text-white">{n} Criativos</span>
             </div>
             <div role="radiogroup" aria-label="Distribuição dos Criativos" className="grid gap-2 sm:grid-cols-3">
               {DIST.filter(([v]) => !(ex && v === "CAMPAIGN")).map(([v, Icon, t]) => {
@@ -168,7 +168,7 @@ export function Conjuntos(props: StepProps) {
               })}
             </div>
             {grupos && <span className="sr-only">Com este recurso ligado, a distribuição de criativos fica travada em Por Anúncio.</span>}
-            <p className="flex items-center gap-2 rounded-[8px] border border-[#4ade80]/20 bg-[#4ade80]/10 p-2 text-xs text-[#4ade80]"><IconInfoCircle className="size-3.5 shrink-0" />{faixa[grupos ? "AD" : nivel]}</p>
+            <p className="flex items-center gap-2 rounded-[8px] border border-success/20 bg-success/10 p-2 text-xs text-success"><IconInfoCircle className="size-3.5 shrink-0" />{faixa[grupos ? "AD" : nivel]}</p>
           </div>
         )}
         <div className="flex items-center justify-between gap-3 rounded-[10px] border border-border p-3">
@@ -182,7 +182,7 @@ export function Conjuntos(props: StepProps) {
           <Qtd label="Anúncios/Conjunto" v={cfg.adsPerCreative} on={(v) => set({ adsPerCreative: v })} sugerido={nivel === "AD" && n >= 2} hint={hintAds} />
           {grupos && auto && <Qtd label="Mídias/Conjunto" roxo info="Quantas mídias distintas cada conjunto recebe. O número de conjuntos é calculado automaticamente a partir deste valor e da quantidade de mídias selecionadas." v={k} on={mudaK} max={Math.max(1, n)} />}
         </div>
-        {porCampanha > MAX_ADS_CAMPANHA && <p role="alert" className="flex items-center gap-2 rounded-[8px] border border-red-800 bg-red-900/20 p-2 text-xs"><CircleAlert className="size-3.5 shrink-0 text-red-400" /><span className="text-red-300">{porCampanha.toLocaleString("pt-BR")} anúncios por campanha • Excede limite de {MAX_ADS_CAMPANHA}</span></p>}
+        {porCampanha > MAX_ADS_CAMPANHA && <p role="alert" className="flex items-center gap-2 rounded-[8px] border border-destructive bg-destructive/20 p-2 text-xs"><CircleAlert className="size-3.5 shrink-0 text-destructive" /><span className="text-destructive">{porCampanha.toLocaleString("pt-BR")} anúncios por campanha • Excede limite de {MAX_ADS_CAMPANHA}</span></p>}
         {resumo && resumo.ads > MAX_ADS_PER_JOB && <p role="alert" className="text-xs text-destructive">Este lote teria {resumo.ads} anúncios; o limite por envio é {MAX_ADS_PER_JOB}.</p>}
         {grupos && !n && <p className="text-xs text-muted-foreground">Selecione criativos no passo 1 para distribuir entre os conjuntos.</p>}
         {grupos && !!n && (
@@ -231,7 +231,7 @@ export function Conjuntos(props: StepProps) {
           {mode === "CBO" && <LimitesGasto valores={budget} diario={diario} usd={usd} onChange={(p) => set({ budget: { ...budget, ...p } })} />}
         </div>
         {converte && <p className="text-xs text-muted-foreground">Convertido para a moeda de cada conta ao enviar.</p>}
-        {!lk.moedaMembro && currencies.length > 1 && <p className="text-xs text-amber-500">Há contas em moedas diferentes ({currencies.join(", ")}): o mesmo número vale em cada moeda (ex.: 50 = R$ 50 e US$ 50), sem conversão.</p>}
+        {!lk.moedaMembro && currencies.length > 1 && <p className="text-xs text-warning">Há contas em moedas diferentes ({currencies.join(", ")}): o mesmo número vale em cada moeda (ex.: 50 = R$ 50 e US$ 50), sem conversão.</p>}
       </Section>
 
       <Section title="Nome do Conjunto" info="Se vazio: [nome_criativo]_CJ01, CJ02...">
@@ -279,7 +279,7 @@ export function Conjuntos(props: StepProps) {
                   <div className="min-w-0">
                     <span className="block break-words text-sm font-medium" title={nome}>{nome}</span>
                     <span className="block font-mono text-[10px] text-muted-foreground">ID {info?.fbId?.replace(/^act_/, "") ?? "—"}</span>
-                    {Number.isFinite(lido) && <span className="mt-1 flex min-w-0 items-center gap-2"><span className="flex min-w-0 items-center gap-1 text-[10px] leading-tight text-[#4ade80]"><IconCircleCheck className="size-3.5 shrink-0" /><span className="min-w-0 break-words">Atualizado {relativo(lido, agora)}</span></span></span>}
+                    {Number.isFinite(lido) && <span className="mt-1 flex min-w-0 items-center gap-2"><span className="flex min-w-0 items-center gap-1 text-[10px] leading-tight text-success"><IconCircleCheck className="size-3.5 shrink-0" /><span className="min-w-0 break-words">Atualizado {relativo(lido, agora)}</span></span></span>}
                   </div>
                   <ListaBusca label="Selecione um pixel" value={a.pixelId ?? ""} onChange={(v) => escolherPixel(a.adAccountId, v)} placeholder={precisaPixel ? "Selecione (obrigatório)" : "Sem pixel"} busca="Pesquisar por nome ou ID..." icon={IconChartBar} iconClass="text-purple-600" checkClass="ml-2 size-3.5 text-purple-500" vazio="Nenhum pixel disponível" grupos={[{ items: itens }]} />
                   {accounts.length === 1 && a.pixelId && precisaPixel && <div className="-mx-3 -mb-2 mt-0.5 border-t border-purple-500/15 bg-background/60">{evento("px-3 py-2.5")}</div>}
@@ -388,7 +388,7 @@ function Meta({ on, onClick, disabled, hint, icon: Icon, title, badge, sub }: { 
     <button type="button" role="radio" aria-checked={on} disabled={disabled} title={hint} onClick={onClick} className={cn("flex w-full items-start gap-3 rounded-[10px] border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50", on ? "border-primary bg-primary/5" : "border-border hover:border-primary/50")}>
       <span aria-hidden className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border", on ? "border-primary bg-primary text-white" : "border-muted-foreground/40")}>{on && <IconCheck className="size-2.5" />}</span>
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2 text-sm font-medium"><Icon className="size-4 shrink-0 text-primary" />{title}{badge && <span className="inline-flex items-center rounded-full border border-transparent bg-[#4ade80]/10 px-2 text-[9px] leading-[1.5] font-medium text-[#4ade80]">{badge}</span>}</span>
+        <span className="flex items-center gap-2 text-sm font-medium"><Icon className="size-4 shrink-0 text-primary" />{title}{badge && <span className="inline-flex items-center rounded-full border border-transparent bg-success/10 px-2 text-[9px] leading-[1.5] font-medium text-success">{badge}</span>}</span>
         {sub && <span className="mt-1 block text-[10px] text-muted-foreground">{sub}</span>}
       </span>
     </button>
@@ -440,7 +440,7 @@ function Grupos({ sel, groupOf, setUI, set, media, apc }: { sel: string[]; group
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         <span className="text-muted-foreground">Ordenar a lista:</span>
         {([[true, "Nome, em ordem crescente"], [false, "Ordem da seleção"]] as const).map(([v, t]) => (
-          <button key={t} type="button" aria-pressed={porNome === v} onClick={() => setPorNome(v)} className={cn("h-8 rounded-[8px] px-2.5 font-medium transition-colors", porNome === v ? "bg-[#ea5153] text-white" : "bg-transparent hover:bg-accent")}>{t}</button>
+          <button key={t} type="button" aria-pressed={porNome === v} onClick={() => setPorNome(v)} className={cn("h-8 rounded-[8px] px-2.5 font-medium transition-colors", porNome === v ? "bg-destructive text-white" : "bg-transparent hover:bg-accent")}>{t}</button>
         ))}
       </div>
       <ul className="space-y-1.5">

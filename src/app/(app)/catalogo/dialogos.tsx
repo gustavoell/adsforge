@@ -134,7 +134,7 @@ export function CriarConjunto({ ctx, produtos, onClose, onFeito }: { ctx: Ctx; p
       onFinish={() => void run(() => criarConjunto({ ...ctx, name: nome, codigos: filter.retailer_id.is_any }), () => { toast.success(`Conjunto ${nome.trim()} criado`); onClose(); onFeito(); })}>
       <p className="sr-only">O conjunto nasce com os {produtos.length} produtos marcados.</p>
       <Campo rotulo="Nome do conjunto"><input data-autofocus value={nome} maxLength={200} onChange={(e) => setNome(e.target.value)} className={campo} /></Campo>
-      {semCodigo > 0 && <p className="mt-3 text-xs text-[#fbbf24]">{plural(semCodigo, "produto sem código fica", "produtos sem código ficam")} de fora: o conjunto usa o código do produto.</p>}
+      {semCodigo > 0 && <p className="mt-3 text-xs text-warning">{plural(semCodigo, "produto sem código fica", "produtos sem código ficam")} de fora: o conjunto usa o código do produto.</p>}
       {busy && <Andamento texto="Criando no Facebook" />}
     </Modal>
   );
@@ -164,7 +164,7 @@ export function TrocarCodigo({ ctx, produto, onClose, onFeito }: { ctx: Ctx; pro
         <p className="text-sm text-muted-foreground">O Facebook não deixa mudar o código: o produto é recriado com o código novo e o antigo é apagado.</p>
         <Campo rotulo="Código atual"><input readOnly value={produto.retailer_id ?? ""} className={cn(campo, "font-mono")} /></Campo>
         <Campo rotulo="Código novo" dica={igual ? "O código novo é igual ao atual." : undefined}><input data-autofocus value={v} maxLength={100} onChange={(e) => setV(e.target.value)} className={cn(campo, "font-mono")} /></Campo>
-        <p className="rounded-md border border-[#fabe23]/20 bg-[#ffbf26]/8 p-3 text-xs text-[#fbbf24]">Conjuntos, anúncios e eventos do pixel ligados a este produto deixam de achá-lo.</p>
+        <p className="rounded-md border border-warning/20 bg-warning/8 p-3 text-xs text-warning">Conjuntos, anúncios e eventos do pixel ligados a este produto deixam de achá-lo.</p>
       </div>
       {busy && <Andamento texto="Recriando no Facebook" />}
     </Modal>
@@ -274,7 +274,7 @@ export function EditarEmMassa({ ctx, produtos, onClose, onFeito }: { ctx: Ctx; p
         <p className="text-sm text-muted-foreground">Só os campos que você mudar são aplicados.</p>
         <Campo rotulo={<>Nome{tag("nome")}</>}><input value={f.nome} onChange={set("nome")} placeholder={ph(comum(alvo, (p) => p.name))} className={campo} /></Campo>
         {!!params.name && (
-          <label className="flex items-center gap-2 text-xs text-[#fbbf24]"><input type="checkbox" checked={mesmoNome} onChange={(e) => setMesmoNome(e.target.checked)} className="accent-primary" />Os {alvo.length} produtos vão ficar com o mesmo nome. Aplicar o mesmo nome</label>
+          <label className="flex items-center gap-2 text-xs text-warning"><input type="checkbox" checked={mesmoNome} onChange={(e) => setMesmoNome(e.target.checked)} className="accent-primary" />Os {alvo.length} produtos vão ficar com o mesmo nome. Aplicar o mesmo nome</label>
         )}
         <Campo rotulo={<>Link da página{tag("link")}</>}><input value={f.link} onChange={set("link")} placeholder={ph(comum(alvo, (p) => p.url))} className={campo} /></Campo>
         <Campo rotulo={<>Descrição{tag("descricao")}</>}><input value={f.descricao} onChange={set("descricao")} placeholder={ph(comum(alvo, (p) => p.description))} className={campo} /></Campo>

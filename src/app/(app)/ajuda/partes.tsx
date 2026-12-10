@@ -9,8 +9,8 @@ import { artigos, artigosDoTema, temas, type Artigo } from "./conteudo";
 // peças comuns do início, do tema, da busca e do artigo da Central, com as medidas da referência
 
 export const mono = "font-mono font-medium uppercase";
-export const cinza = "text-[#646b7d] dark:text-[#8b94a7]";
-export const azul = "text-[#006f97] dark:text-[#00a6e2]";
+export const cinza = "text-subtle-foreground";
+export const azul = "text-info";
 export const titulo = "font-[family-name:var(--font-help-center-title)] font-extrabold tracking-[-0.03em]";
 
 export const contagem = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
@@ -38,7 +38,7 @@ export function Trilha({ itens }: { itens: { rotulo: string; href?: string }[] }
 }
 
 export function SeloVideo({ className }: { className?: string }) {
-  return <span className={cn("inline-flex shrink-0 items-center rounded-full border border-[#00a6e2]/35 px-2 py-0.5 text-[10px] tracking-[0.1em]", mono, azul, className)}>Vídeo</span>;
+  return <span className={cn("inline-flex shrink-0 items-center rounded-full border border-info/35 px-2 py-0.5 text-[10px] tracking-[0.1em]", mono, azul, className)}>Vídeo</span>;
 }
 
 // linha de artigo da página de tema e dos relacionados
@@ -47,7 +47,7 @@ export function LinhaArtigo({ a }: { a: Artigo }) {
     <li className="border-t">
       <Link href={`/ajuda/${a.slug}`} className="group flex items-start gap-3 px-5 py-3 transition-colors hover:bg-muted/50">
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold break-words group-hover:text-[#006f97] dark:group-hover:text-[#00a6e2]">{a.titulo}</span>
+          <span className="block text-sm font-semibold break-words group-hover:text-info">{a.titulo}</span>
           <span className={cn("mt-0.5 block text-[12.5px] break-words", cinza)}>{a.resumo}</span>
         </span>
         {a.video && <SeloVideo className="mt-0.5" />}

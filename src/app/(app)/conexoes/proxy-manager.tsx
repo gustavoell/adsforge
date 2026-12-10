@@ -212,7 +212,7 @@ export function ProxyManager({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <h2 className="flex items-center gap-2 text-base font-semibold">
-              {blockIpLeak ? <ShieldCheck className="size-5 text-emerald-500" /> : <ShieldAlert className="size-5 text-amber-500" />}
+              {blockIpLeak ? <ShieldCheck className="size-5 text-success" /> : <ShieldAlert className="size-5 text-warning" />}
               Proteção contra vazamento de IP
             </h2>
             <p className="text-xs text-muted-foreground">
@@ -220,7 +220,7 @@ export function ProxyManager({
             </p>
           </div>
           {secMsg && (
-            <span className={cn("text-xs font-medium", secMsg.ok ? "text-emerald-600 dark:text-emerald-400" : "text-destructive")}>
+            <span className={cn("text-xs font-medium", secMsg.ok ? "text-success" : "text-destructive")}>
               {secMsg.text}
             </span>
           )}
@@ -322,11 +322,11 @@ export function ProxyManager({
                     <td className="px-4 py-3 text-xs text-muted-foreground">{usos}</td>
                     <td className="px-4 py-3 text-xs">
                       {msg ? (
-                        <span className={msg.ok ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"}>{msg.text}</span>
+                        <span className={msg.ok ? "text-success" : "text-destructive"}>{msg.text}</span>
                       ) : p.last_error ? (
                         <span className="text-destructive">{p.last_error}</span>
                       ) : p.last_ip ? (
-                        <span className="text-emerald-600 dark:text-emerald-400">
+                        <span className="text-success">
                           {p.last_ip}
                           {p.last_country ? ` (${p.last_country})` : ""}
                           {p.last_latency_ms ? ` • ${p.last_latency_ms}ms` : ""}
@@ -339,7 +339,7 @@ export function ProxyManager({
                       <span
                         className={cn(
                           "inline-flex rounded-full px-2 py-0.5 text-xs font-medium",
-                          p.active ? "bg-emerald-500/15 text-emerald-500" : "bg-muted text-muted-foreground",
+                          p.active ? "bg-success/15 text-success" : "bg-muted text-muted-foreground",
                         )}
                       >
                         {p.active ? "Ativo" : "Inativo"}
@@ -502,7 +502,7 @@ export function ProxyManager({
               )}
 
               {testForm && (
-                <p className={cn("rounded-lg border p-2.5 text-xs", testForm.ok ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "border-destructive/30 bg-destructive/10 text-destructive")}>
+                <p className={cn("rounded-lg border p-2.5 text-xs", testForm.ok ? "border-success/30 bg-success/10 text-success" : "border-destructive/30 bg-destructive/10 text-destructive")}>
                   {testForm.ok
                     ? `Conectado! IP: ${testForm.ip ?? "desconhecido"}${testForm.country ? ` (${testForm.country})` : ""} • ${testForm.latencyMs}ms${testForm.metaReachable ? " • Graph API alcançável" : ""}`
                     : testForm.error}

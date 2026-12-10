@@ -272,7 +272,7 @@ export function Uploader({ pasta, pastas, uploadLabel = "Upload", uploadClassNam
       {/* na Biblioteca o andamento continua na barra; no assistente ele aparece dentro da janela */}
       {(compact ? linhas.length > 0 || erros.length > 0 || !!done : !!done) && (
         <ul className="basis-full space-y-1 text-sm">
-          {done && <li className="text-emerald-400">{done}</li>}
+          {done && <li className="text-success">{done}</li>}
           {compact && !janela && erros.filter((e) => e.endsWith(NAO_SUPORTADO)).map((e, i) => <li key={`e${i}`} className="text-destructive">{e}</li>)}
           {compact && linhas.map((l, i) => (
             <li key={i} className={l.estado === "erro" ? "text-destructive" : "text-muted-foreground"}>

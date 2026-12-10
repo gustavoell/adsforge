@@ -20,7 +20,7 @@ export function Moldura({ titulo, subtitulo, atualizacao, children }: { titulo: 
       <header className="fixed inset-x-0 top-0 z-[1000] flex items-center gap-12 border-b border-[rgba(11,14,29,0.08)] bg-[rgba(241,240,244,0.9)] px-8 py-3 backdrop-blur-[16px] max-[1101px]:px-6 max-[1101px]:py-4 max-[481px]:px-3 max-[481px]:py-2 dark:border-[rgba(163,204,238,0.12)] dark:bg-[rgba(11,14,29,0.85)]">
         <Link href="/login" className="flex items-center gap-3"><Logo /></Link>
         <div className="ml-auto flex items-center gap-3">
-          <Link href="/login" className="rounded-[8px] px-4 py-2 text-[0.9rem] font-medium text-[#0b0e1d] transition-all duration-300 ease-[ease] max-[1101px]:hidden hover:text-[#00a6e2] dark:text-[#f1f0f4] dark:hover:text-[#00b8f5]">Fazer Login</Link>
+          <Link href="/login" className="rounded-[8px] px-4 py-2 text-[0.9rem] font-medium text-[#0b0e1d] transition-all duration-300 ease-[ease] max-[1101px]:hidden hover:text-info dark:text-[#f1f0f4] dark:hover:text-[#00b8f5]">Fazer Login</Link>
         </div>
         <ControlesLegal />
       </header>
@@ -30,7 +30,7 @@ export function Moldura({ titulo, subtitulo, atualizacao, children }: { titulo: 
           <div className="mb-12 text-center">
             <h1 className={`mb-4 ${degrade} bg-clip-text text-[3rem] leading-[1.2] max-[769px]:text-[2rem] font-extrabold text-transparent`}>{titulo}</h1>
             <p className="mb-6 text-[1.1rem] text-[#5a6070] dark:text-[#a3b1c6]">{subtitulo}</p>
-            <span className="inline-block rounded-full border border-[rgba(11,14,29,0.08)] bg-white/5 px-4 py-2 text-[0.85rem] text-[#5a6070] dark:border-[rgba(163,204,238,0.12)] dark:text-[#a3b1c6]">📅 Última atualização: {atualizacao}</span>
+            <span className="inline-block rounded-full border border-[rgba(11,14,29,0.08)] bg-foreground/5 px-4 py-2 text-[0.85rem] text-[#5a6070] dark:border-[rgba(163,204,238,0.12)] dark:text-[#a3b1c6]">📅 Última atualização: {atualizacao}</span>
           </div>
           {children}
         </main>
@@ -51,19 +51,19 @@ export function Moldura({ titulo, subtitulo, atualizacao, children }: { titulo: 
   );
 }
 
-const linkRodape = "mb-3 block text-[#5a6070] transition-[color] duration-200 ease-[ease] hover:text-[#00a6e2] hover:[text-shadow:0_0_10px_rgba(0,166,226,0.4)] dark:text-[#a3b1c6] dark:hover:text-[#00b8f5] dark:hover:[text-shadow:0_0_10px_rgba(0,184,245,0.35)]";
+const linkRodape = "mb-3 block text-[#5a6070] transition-[color] duration-200 ease-[ease] hover:text-info hover:[text-shadow:0_0_10px_rgba(0,166,226,0.4)] dark:text-[#a3b1c6] dark:hover:text-[#00b8f5] dark:hover:[text-shadow:0_0_10px_rgba(0,184,245,0.35)]";
 
 // cartão de seção (.content-card da referência) com o título de barra em degradê
 export function Cartao({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
-    <section className="mb-8 rounded-[24px] border border-[rgba(11,14,29,0.08)] bg-white/[0.03] p-10 backdrop-blur-[12px] transition-[transform,border-color] duration-300 ease-[ease] hover:border-[rgba(0,166,226,0.3)] dark:border-[rgba(163,204,238,0.12)] dark:hover:border-[rgba(0,166,226,0.3)] max-[769px]:p-6 max-[481px]:px-4 [&_p]:mb-4 [&_p]:text-base [&_p]:leading-[1.7] [&_p]:text-[#5a6070] dark:[&_p]:text-[#a3b1c6] [&_p:last-child]:mb-0">
+    <section className="mb-8 rounded-[24px] border border-[rgba(11,14,29,0.08)] bg-foreground/[0.03] p-10 backdrop-blur-[12px] transition-[transform,border-color] duration-300 ease-[ease] hover:border-[rgba(0,166,226,0.3)] dark:border-[rgba(163,204,238,0.12)] dark:hover:border-[rgba(0,166,226,0.3)] max-[769px]:p-6 max-[481px]:px-4 [&_p]:mb-4 [&_p]:text-base [&_p]:leading-[1.7] [&_p]:text-[#5a6070] dark:[&_p]:text-[#a3b1c6] [&_p:last-child]:mb-0">
       <h2 className="mb-6 flex items-center gap-3 text-2xl leading-9 font-bold text-[#0b0e1d] before:block before:h-6 before:w-1 before:shrink-0 before:rounded-[2px] before:bg-[linear-gradient(135deg,#00a6e2,#00a6e2_25%,#ea5153_75%,#ea5153)] before:content-[''] dark:text-[#f1f0f4]">{titulo}</h2>
       {children}
     </section>
   );
 }
 
-const item = "my-4 list-none [&>li]:relative [&>li]:mb-3 [&>li]:pl-6 [&>li]:text-base [&>li]:text-[#5a6070] dark:[&>li]:text-[#a3b1c6] [&>li]:before:absolute [&>li]:before:left-0 [&>li]:before:font-bold [&>li]:before:text-[#00a6e2] dark:[&>li]:before:text-[#00b8f5]";
+const item = "my-4 list-none [&>li]:relative [&>li]:mb-3 [&>li]:pl-6 [&>li]:text-base [&>li]:text-[#5a6070] dark:[&>li]:text-[#a3b1c6] [&>li]:before:absolute [&>li]:before:left-0 [&>li]:before:font-bold [&>li]:before:text-info dark:[&>li]:before:text-[#00b8f5]";
 // lista com ✓ da referência; a numerada (passos da exclusão) põe o número no lugar do ✓
 export const lista = `${item} [&>li]:before:content-['✓']`;
 export const numerada = `${item} [&>li]:before:content-[counter(list-item)'.']`;

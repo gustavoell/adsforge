@@ -111,7 +111,7 @@ const Titulo = ({ icon, className, children }: { icon?: React.ReactNode; classNa
 const Rotulo = ({ children, info, junto }: { children: string; info: string; junto?: boolean }) => <span className={cn("flex min-w-0 items-center text-[14px] font-medium leading-none", !junto && "gap-1")}>{children}<InfoTip text={info} label={children.replace(/ \*$/, "")} /></span>;
 
 // acima do limite fica âmbar, sem travar
-const Counter = ({ n, max = MAX_PRIMARY }: { n: number; max?: number }) => <span className={cn("text-[10px] tabular-nums", n > max ? "font-medium text-[#fbbf24]" : "text-muted-foreground")}>{n}/{max}</span>;
+const Counter = ({ n, max = MAX_PRIMARY }: { n: number; max?: number }) => <span className={cn("text-[10px] tabular-nums", n > max ? "font-medium text-warning" : "text-muted-foreground")}>{n}/{max}</span>;
 
 // até 5 opções com índice "n/5" e lixeira a partir de 2; `rows` são as linhas da tela (com as vazias), o rascunho guarda só as preenchidas
 function ListField({ label, rows: inicio, onChange, max, input, placeholder }: { label: string; rows: string[]; onChange: (rows: string[]) => void; max?: number; input?: boolean; placeholder?: string }) {
@@ -129,7 +129,7 @@ function ListField({ label, rows: inicio, onChange, max, input, placeholder }: {
               {input ? <input {...p} className={cn(field, "w-full")} /> : <textarea rows={2} {...p} className={caixaTexto} />}
               {max && <p className="flex justify-end"><Counter n={r.length} max={max} /></p>}
             </div>
-            {rows.length > 1 && <Button type="button" size="icon" variant="ghost" className="mt-0.5 hover:bg-accent/50 dark:hover:bg-accent/50" aria-label={`Remover ${label} ${i + 1}`} onClick={() => push(rows.filter((_, j) => j !== i))}><Tb i="lixeira" className="size-4" /></Button>}
+            {rows.length > 1 && <Button type="button" size="icon" variant="ghost" className="mt-0.5 hover:bg-accent/50" aria-label={`Remover ${label} ${i + 1}`} onClick={() => push(rows.filter((_, j) => j !== i))}><Tb i="lixeira" className="size-4" /></Button>}
           </div>
         );
       })}
@@ -215,7 +215,7 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
               const hits = findBlacklistedDraftPages(accounts, lk.blacklistedPages, conns);
               if (!hits.length) return null;
               return (
-                <div role="alert" className="flex items-start gap-2 rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
+                <div role="alert" className="flex items-start gap-2 rounded-[8px] border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
                   <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                   <span>
                     {hits.length === 1
@@ -258,7 +258,7 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
                 const completo = modo === "pool" ? !poolInvalido : (!!a.pageId && !blacklistedMatch);
                 const semPagina = !!tentou && !completo;
                 return (
-                  <li key={a.adAccountId} className={cn("flex flex-col gap-2 rounded-[8px] border px-3 py-2.5", completo ? "border-emerald-400/30 bg-emerald-400/5" : "border-border")}>
+                  <li key={a.adAccountId} className={cn("flex flex-col gap-2 rounded-[8px] border px-3 py-2.5", completo ? "border-success/30 bg-success/5" : "border-border")}>
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
                         <span className="block truncate text-[14px] font-medium">{info?.name ?? a.adAccountId}</span>
@@ -289,7 +289,7 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
                             Pool de Páginas
                           </button>
                         </div>
-                        {completo && <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-medium text-emerald-400">Completo</span>}
+                        {completo && <span className="shrink-0 rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-[10px] font-medium text-success">Completo</span>}
                       </div>
                     </div>
 
@@ -306,18 +306,18 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
                             onPick={(p) => patchAcc(a.adAccountId, { pageId: p.fbPageId, pagePoolId: undefined, pageDistribution: undefined, ...(p.fbPageId !== a.pageId ? { leadFormId: undefined } : {}) })}
                           />
                           {blacklistedMatch && (
-                            <p className="text-xs text-amber-400">
+                            <p className="text-xs text-warning">
                               A página &ldquo;{blacklistedMatch.name}&rdquo; está na Blacklist. Escolha outra página ou um Pool.
                             </p>
                           )}
-                          {semPagina && !blacklistedMatch && <p className="text-xs text-[rgb(234,81,83)]">Selecione uma página do Facebook</p>}
+                          {semPagina && !blacklistedMatch && <p className="text-xs text-destructive">Selecione uma página do Facebook</p>}
                         </div>
                         {form && <FormularioPicker accountId={a.adAccountId} pageId={a.pageId ?? ""} value={a.leadFormId} invalid={!!tentou && !a.leadFormId} onChange={(leadFormId) => patchAcc(a.adAccountId, { leadFormId })} />}
                         <div className="space-y-1.5">
                           <span className="flex items-center gap-1.5 text-xs font-medium">
                             Perfis do Instagram<span className="text-[10px] font-normal text-muted-foreground">Opcional</span>
                             <InfoTip text="Opcional. Sem seleção, a Meta usa o perfil do Instagram conectado à página do anúncio. Com mais de um perfil, os anúncios alternam entre eles." label="Perfis do Instagram" />
-                            <span className="inline-flex h-3.5 items-center gap-1 rounded-full bg-[#4ade80]/20 px-1.5 text-[9px] font-bold tracking-wider text-[#4ade80]"><Tb i="frasco" className="mr-0.5 size-3" />BETA</span>
+                            <span className="inline-flex h-3.5 items-center gap-1 rounded-full bg-success/20 px-1.5 text-[9px] font-bold tracking-wider text-success"><Tb i="frasco" className="mr-0.5 size-3" />BETA</span>
                           </span>
                           <InstagramPicker pages={pages} value={a.instagramIds ?? (a.instagramId ? [a.instagramId] : [])} onChange={(ids) => patchAcc(a.adAccountId, { instagramIds: ids.length ? ids : undefined, instagramId: undefined })} />
                         </div>
@@ -348,15 +348,15 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
                           )}
                         </div>
                         {a.pagePoolId && selectedPool && activePoolPages.length === 0 && (
-                          <p className="text-xs text-[rgb(234,81,83)]">
+                          <p className="text-xs text-destructive">
                             Este pool não possui páginas ativas (fora da blacklist e aptas) nesta conexão.
                           </p>
                         )}
                         {a.pagePoolId && !selectedPool && (
-                          <p className="text-xs text-[rgb(234,81,83)]">O pool selecionado neste rascunho não existe mais.</p>
+                          <p className="text-xs text-destructive">O pool selecionado neste rascunho não existe mais.</p>
                         )}
                         {semPagina && !a.pagePoolId && (
-                          <p className="text-xs text-[rgb(234,81,83)]">Selecione um Pool de Páginas</p>
+                          <p className="text-xs text-destructive">Selecione um Pool de Páginas</p>
                         )}
                       </div>
                     )}
@@ -434,8 +434,8 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
             ) : (
             <div className={cn("space-y-2 md:col-span-2", !urlErro && "pb-2")}>
               <Rotulo junto info="Link de destino do anúncio.">URL de Destino *</Rotulo>
-              <input type="url" aria-label="URL de destino" aria-invalid={urlRuim || undefined} aria-describedby={urlRuim ? "url-destino-erro" : undefined} className={cn(field, "w-full", urlRuim && "border-[rgb(234,81,83)]")} value={t.url} onChange={(e) => setT({ url: e.target.value })} onBlur={() => setUrlTocada(true)} placeholder="https://yoursite.com/offer" />
-              {urlErro && <p id="url-destino-erro" className="text-xs text-[rgb(234,81,83)]">{urlErro}</p>}
+              <input type="url" aria-label="URL de destino" aria-invalid={urlRuim || undefined} aria-describedby={urlRuim ? "url-destino-erro" : undefined} className={cn(field, "w-full", urlRuim && "border-destructive")} value={t.url} onChange={(e) => setT({ url: e.target.value })} onBlur={() => setUrlTocada(true)} placeholder="https://yoursite.com/offer" />
+              {urlErro && <p id="url-destino-erro" className="text-xs text-destructive">{urlErro}</p>}
             </div>
             )}
             <div className="space-y-2 pb-2"><Rotulo junto info="Texto que aparece no lugar da URL completa.">Link de exibição</Rotulo><input aria-label="Link de exibição" className={`${field} w-full`} value={t.displayLink ?? ""} onChange={(e) => setT({ displayLink: e.target.value || undefined })} placeholder="seu-site.com" /></div>
@@ -517,7 +517,7 @@ export function Anuncios({ cfg, set, lk, tentou }: StepProps & { tentou?: boolea
                   <Caixa checked={!!cfg.multiAdvertiser} onChange={(v) => set({ multiAdvertiser: v || undefined })} />
                   <span className="flex min-h-5 min-w-0 items-center gap-1 text-sm font-medium leading-none">Multi-Advertiser Ads<InfoTip text="O anúncio pode ser exibido junto com anúncios de outros anunciantes, nos posicionamentos em que a Meta agrupa vários. Não é recomendado para a maioria das operações." label="Multi-Advertiser Ads" /></span>
                 </label>
-                <span className="shrink-0 rounded-full border border-[#fbbf24]/30 bg-background px-2 text-[9px] font-medium text-[#fbbf24]">Não recomendado</span>
+                <span className="shrink-0 rounded-full border border-warning/30 bg-background px-2 text-[9px] font-medium text-warning">Não recomendado</span>
               </div>
               {/* extra do AdsForge que a referência não tem: só aparece para ver ou limpar uma URL por conta já salva */}
               {accounts.some((a) => a.url) && (
@@ -558,7 +558,7 @@ function FormularioPicker({ accountId, pageId, value, invalid, onChange }: { acc
         placeholder={!pageId ? "Selecione a página antes" : atual?.forms ? "Selecione o formulário" : atual?.error ? "Não foi possível carregar" : "Carregando formulários…"}
         grupos={[{ items: (pageId ? atual?.forms ?? [] : []).map((f) => ({ value: f.id, label: f.name, sub: f.id })) }]} />
       {atual?.error && <p role="alert" className="text-xs text-destructive">{atual.error}</p>}
-      {invalid && <p className="text-xs text-[rgb(234,81,83)]">Selecione o formulário instantâneo</p>}
+      {invalid && <p className="text-xs text-destructive">Selecione o formulário instantâneo</p>}
     </div>
   );
 }
@@ -748,7 +748,7 @@ function ProtecaoCard({
         </div>
 
         {value && !selected && (
-          <p role="alert" className="flex items-center gap-1.5 text-xs text-amber-500">
+          <p role="alert" className="flex items-center gap-1.5 text-xs text-warning">
             <AlertTriangle className="size-3.5 shrink-0" />
             O perfil salvo neste rascunho foi pausado ou removido. Escolha outro perfil ou selecione &quot;Sem proteção vinculada&quot;.
           </p>
@@ -780,13 +780,13 @@ function ProtecaoCard({
             </div>
 
             {value.antiClone && selected.antiClone && dominioOk === true && (
-              <p className="flex items-center gap-1.5 text-xs text-emerald-500">
+              <p className="flex items-center gap-1.5 text-xs text-success">
                 <CheckCircle2 className="size-3.5 shrink-0" />
                 URL de destino compatível com os domínios autorizados ({selected.allowedDomains.join(", ")}).
               </p>
             )}
             {value.antiClone && selected.antiClone && dominioOk === false && (
-              <p role="alert" className="flex items-center gap-1.5 text-xs text-amber-500">
+              <p role="alert" className="flex items-center gap-1.5 text-xs text-warning">
                 <AlertTriangle className="size-3.5 shrink-0" />
                 O domínio da URL de destino não está na lista autorizada deste perfil ({selected.allowedDomains.join(", ")}).
               </p>
@@ -877,7 +877,7 @@ function IdiomasBloco({
           <Switch on={enabled} disabled={unico && !enabled} onChange={toggle} label="Idiomas" />
           <IconLanguage className="size-4 shrink-0 text-purple-400" />
           <span className="text-sm font-medium">Idiomas</span>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold leading-none text-amber-400"><IconFlask className="size-3" />Beta</span>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-warning/35 bg-warning/10 px-2 py-0.5 text-[11px] font-semibold leading-none text-warning"><IconFlask className="size-3" />Beta</span>
           <InfoTip text="Envia um anúncio multilíngue oficial da Meta (asset_feed_spec) exibindo a tradução conforme o idioma do usuário." label="Idiomas" />
         </div>
         {enabled && (
@@ -909,7 +909,7 @@ function IdiomasBloco({
               </Select>
             </Field>
             {!temPadrao && (
-              <p className={cn("text-xs", tentou ? "text-[rgb(234,81,83)]" : "text-amber-500")}>
+              <p className={cn("text-xs", tentou ? "text-destructive" : "text-warning")}>
                 Preencha Texto Principal e Título acima para o idioma padrão.
               </p>
             )}
@@ -959,7 +959,7 @@ function IdiomasBloco({
                       onChange={(e) => updateTranslation(idx, { primaryText: e.target.value })}
                     />
                     {tentou && !tr.primaryText.trim() && (
-                      <p className="text-xs text-[rgb(234,81,83)]">Informe o texto principal desta tradução.</p>
+                      <p className="text-xs text-destructive">Informe o texto principal desta tradução.</p>
                     )}
                   </div>
 
@@ -974,7 +974,7 @@ function IdiomasBloco({
                         onChange={(e) => updateTranslation(idx, { headline: e.target.value })}
                       />
                       {tentou && !tr.headline.trim() && (
-                        <p className="text-xs text-[rgb(234,81,83)]">Informe o título desta tradução.</p>
+                        <p className="text-xs text-destructive">Informe o título desta tradução.</p>
                       )}
                     </div>
                     <div className="space-y-1">

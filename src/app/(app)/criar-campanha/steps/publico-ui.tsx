@@ -47,7 +47,7 @@ export function Info({ text, ajuda, span, rotulo, className }: { text: string; a
 // chave 32×18,4 com bolinha de 16px (desligada rgba(163,204,238,.16)); o fundo troca na hora e só a bolinha anima (150 ms); a verde do Advantage+ público é a mesma em 90%
 export function Chave({ on, onChange, label, verde }: { on: boolean; onChange: (v: boolean) => void; label: string; verde?: boolean }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={cn("inline-flex h-[1.15rem] w-8 shrink-0 cursor-pointer items-center rounded-full border border-transparent shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50", verde && "scale-90", on ? (verde ? "bg-[#4ade80]" : "bg-primary") : "bg-[rgba(163,204,238,0.16)]")}>
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={cn("inline-flex h-[1.15rem] w-8 shrink-0 cursor-pointer items-center rounded-full border border-transparent shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50", verde && "scale-90", on ? (verde ? "bg-success" : "bg-primary") : "bg-[rgba(163,204,238,0.16)]")}>
       <span className={cn("block size-4 rounded-full bg-white transition-transform duration-150", on ? "translate-x-[14px]" : "translate-x-0")} />
     </button>
   );
@@ -88,10 +88,10 @@ export const Titulo = ({ icon: Icon, iconClassName, className, children }: { ico
 // grupo (continente/grupo de países); azul (interesses); roxo (comportamentos); exclusaoLocal (local excluído)
 export type Ficha = { k: string; l: string; icon?: ReactNode };
 const TONS = {
-  vermelha: "py-0.5 bg-[rgb(234,81,83)] font-medium text-white hover:bg-[rgba(234,81,83,0.2)] hover:text-[rgb(234,81,83)]",
+  vermelha: "py-0.5 bg-destructive font-medium text-white hover:bg-destructive/20 hover:text-destructive",
   grupo: "py-0.5 bg-primary/90 font-medium text-white",
-  azul: "h-[22px] bg-blue-900/30 text-blue-300 hover:bg-[rgba(234,81,83,0.2)] hover:text-[rgb(234,81,83)]",
-  roxo: "h-[22px] bg-purple-900/30 text-purple-300 hover:bg-[rgba(234,81,83,0.2)] hover:text-[rgb(234,81,83)]",
+  azul: "h-[22px] bg-blue-900/30 text-blue-300 hover:bg-destructive/20 hover:text-destructive",
+  roxo: "h-[22px] bg-purple-900/30 text-purple-300 hover:bg-destructive/20 hover:text-destructive",
   exclusaoLocal: "py-0.5 bg-[rgba(234,81,83,0.6)] font-medium text-white hover:bg-[rgba(234,81,83,0.8)]",
 };
 export function Fichas({ items, onRemove, tom = "vermelha", prefixo = "Remover", className }: { items: Ficha[]; onRemove: (k: string) => void; tom?: keyof typeof TONS; prefixo?: string; className?: string }) {

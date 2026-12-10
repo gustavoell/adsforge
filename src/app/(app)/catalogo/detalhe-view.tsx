@@ -122,7 +122,7 @@ export function CatalogoDetalhe({ perfis, perfil, catalogId, info, erro, situaca
                   <Dica key="px" text="Não deu para ler os pixels deste catálogo na última atualização."><span className="cursor-help">Pixels não lidos</span></Dica>
                 ) : !info.pixels.length ? (
                   <span key="px" className="inline-flex flex-wrap items-center gap-2">
-                    <Dica text="Sem pixel, o anúncio de catálogo não mede vendas."><span className="inline-flex cursor-help items-center gap-1 rounded-full border border-[#fabe23]/20 bg-[#ffbf26]/8 px-2 py-0.5 text-xs font-medium text-[#fbbf24]"><span aria-hidden className="size-1.5 rounded-full bg-current" />Sem pixel</span></Dica>
+                    <Dica text="Sem pixel, o anúncio de catálogo não mede vendas."><span className="inline-flex cursor-help items-center gap-1 rounded-full border border-warning/20 bg-warning/8 px-2 py-0.5 text-xs font-medium text-warning"><span aria-hidden className="size-1.5 rounded-full bg-current" />Sem pixel</span></Dica>
                     {compartilhar}
                   </span>
                 ) : (

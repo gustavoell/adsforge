@@ -58,7 +58,7 @@ export function SessoesModal({ open, onClose }: { open: boolean; onClose: () => 
               <li key={s.id} className="flex items-center gap-3 px-3 py-2.5">
                 <Icone className="size-5 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2 text-sm font-medium">{d.navegador} no {d.sistema}{s.atual && <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">Esta sessão</span>}</p>
+                  <p className="flex items-center gap-2 text-sm font-medium">{d.navegador} no {d.sistema}{s.atual && <span className="rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-semibold text-success">Esta sessão</span>}</p>
                   <p className="text-xs text-muted-foreground">{s.ip ?? "IP desconhecido"} · criada em {data(s.criada_em)} · último uso {relativeTime(s.ultimo_uso)}</p>
                 </div>
                 {!s.atual && <Button variant="outline" className="h-8 px-3 text-xs" disabled={busy !== null} onClick={() => void encerrar(s.id)}>{busy === s.id ? "Encerrando..." : "Encerrar"}</Button>}

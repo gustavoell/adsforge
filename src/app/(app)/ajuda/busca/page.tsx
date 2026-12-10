@@ -47,14 +47,14 @@ async function Resultados({ searchParams }: SP) {
         const t = trecho(a, q);
         return (
           <li key={a.slug}>
-            <Link href={`/ajuda/${a.slug}`} className="group flex flex-col gap-1.5 rounded-[14px] border bg-card px-5 py-4 text-card-foreground transition-colors hover:border-[#00a6e2]/50">
+            <Link href={`/ajuda/${a.slug}`} className="group flex flex-col gap-1.5 rounded-[14px] border bg-card px-5 py-4 text-card-foreground transition-colors hover:border-info/50">
               <span className="flex items-center justify-between gap-3">
                 <span className={cn("text-[10.5px] tracking-[0.16em]", mono, cinza)}>{temas.find((x) => x.id === a.tema)!.titulo}</span>
                 {a.video && <SeloVideo />}
               </span>
-              <span className="text-[15px] leading-snug font-semibold group-hover:text-[#006f97] dark:group-hover:text-[#00a6e2]">{a.titulo}</span>
+              <span className="text-[15px] leading-snug font-semibold group-hover:text-info">{a.titulo}</span>
               <span className={cn("text-[13px]", cinza)}>{a.resumo}</span>
-              {t && <span className={cn("mt-1 border-l-2 border-[#00a6e2]/40 pl-3 text-[12.5px]", cinza)}>{t}</span>}
+              {t && <span className={cn("mt-1 border-l-2 border-info/40 pl-3 text-[12.5px]", cinza)}>{t}</span>}
             </Link>
           </li>
         );

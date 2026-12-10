@@ -244,7 +244,7 @@ function RowMenu({ r, level, onVer }: { r: Row; level: Level; onVer?: () => void
               <Menu.Item className={item} onClick={() => abrir(true)}><IconEdit />Editar</Menu.Item>
               {level === "campaign" && <Menu.Item className={item} disabled={pending} onClick={() => rodar([() => duplicateCampaign(r.accountId, r.id)], `Duplicar “${r.name}” com tudo dentro? A cópia nasce pausada.`)}><IconCopy />Duplicar</Menu.Item>}
               <Menu.Separator className="-mx-1 my-1 h-px bg-border" />
-              <Menu.Item className={cn(item, "text-red-500")} disabled={pending} onClick={() => rodar([() => deleteObject(r.accountId, level, r.id)], `Excluir “${r.name}” na Meta? Isso não pode ser desfeito.`)}><IconTrash />Excluir</Menu.Item>
+              <Menu.Item className={cn(item, "text-destructive")} disabled={pending} onClick={() => rodar([() => deleteObject(r.accountId, level, r.id)], `Excluir “${r.name}” na Meta? Isso não pode ser desfeito.`)}><IconTrash />Excluir</Menu.Item>
             </>}
           </Menu.Popup>
         </Menu.Positioner>
@@ -397,12 +397,12 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
   const aplicarFonte = (n: Filtros) => {
     if (n.periodo !== periodo || n.contas.join() !== selecionadas.join()) go({ contas: n.contas, periodo: n.periodo, campanhas: [], conjuntos: [] });
   };
-  const chip = (on: boolean) => cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition-colors", on ? "border-primary bg-primary/15 text-foreground" : "border-white/10 text-muted-foreground hover:text-foreground");
+  const chip = (on: boolean) => cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition-colors", on ? "border-primary bg-primary/15 text-foreground" : "border-foreground/10 text-muted-foreground hover:text-foreground");
 
   if (!contas.length) return (
     <div className="flex flex-1 flex-col items-center justify-center px-4 py-20 text-center">
       <h1 className="sr-only">Campanhas</h1>
-      <div className="mb-6 rounded-2xl bg-gradient-to-br from-[#1877F2]/10 to-[#1877F2]/5 p-6"><Facebook className="size-16 text-[#1877F2]" /></div>
+      <div className="mb-6 rounded-2xl bg-gradient-to-br from-[#1877F2]/10 to-[#1877F2]/5 p-6"><Facebook className="size-16 text-link" /></div>
       <h3 className="mb-2 text-xl font-semibold">Nenhum perfil conectado</h3>
       <p className="mb-8 max-w-md text-muted-foreground">Conecte seu perfil do Facebook para importar automaticamente suas contas de anúncio e gerenciá-las de forma centralizada.</p>
       <Link href="/conexoes" className={buttonVariants({ size: "lg", className: "gap-2 bg-[#1877F2] text-white hover:bg-[#166FE5]" })}><Facebook className="size-5" />Conectar com Facebook</Link>
@@ -520,7 +520,7 @@ export function CampanhasView({ rows, level, periodo, contas, selecionadas, tota
               <Button type="button" variant="outline" size="sm" className={massa} disabled={emMassa} onClick={() => executar("ativar", escolhidas, { confirmText: `Ativar ${escolhidas.length} item(ns)? Eles voltam a gastar orçamento.` })}><IconPlayerPlay />Ativar</Button>
               <Button type="button" variant="outline" size="sm" className={massa} disabled={emMassa} onClick={() => executar("pausar", escolhidas)}><IconPlayerPause />Pausar</Button>
               {level !== "ad" && <OrcamentoMassa alvo={escolhidas} disabled={emMassa} className={massa} onAplicar={(orcamento, aplicaveis) => executar("orcamento", aplicaveis, { orcamento, ignorados: escolhidas.length - aplicaveis.length })} />}
-              <Button type="button" variant="outline" size="sm" className={cn(massa, "text-red-500 hover:text-red-600")} disabled={emMassa} onClick={() => executar("excluir", escolhidas, { confirmText: `Excluir ${escolhidas.length} item(ns) na Meta? Isso não pode ser desfeito.` })}><IconTrash />Excluir</Button>
+              <Button type="button" variant="outline" size="sm" className={cn(massa, "text-destructive hover:text-destructive")} disabled={emMassa} onClick={() => executar("excluir", escolhidas, { confirmText: `Excluir ${escolhidas.length} item(ns) na Meta? Isso não pode ser desfeito.` })}><IconTrash />Excluir</Button>
               <div className="mx-1 h-4 w-px bg-border" />
               {level === "campaign" && <Button type="button" variant="outline" size="sm" className={massa} disabled={emMassa} onClick={() => executar("duplicar", escolhidas, { confirmText: `Duplicar ${escolhidas.length} campanha(s) com tudo dentro? As cópias nascem pausadas.` })}><IconCopy />Duplicar</Button>}
             </>}

@@ -17,7 +17,7 @@ export function Moldura({ children, listras = true, rodape }: { children: ReactN
           <div className="space-y-6">
             <div className="space-y-3">
               <h1 className="text-6xl leading-tight font-bold tracking-tight">AdsForge</h1>
-              <div className="h-1 w-20 rounded-full bg-white/30" />
+              <div className="h-1 w-20 rounded-full bg-foreground/30" />
             </div>
             <p className="max-w-md text-2xl leading-relaxed font-light text-white/95">Plataforma profissional para automação de campanhas publicitárias no Facebook</p>
           </div>
@@ -26,7 +26,7 @@ export function Moldura({ children, listras = true, rodape }: { children: ReactN
             <div className="grid gap-6">
               {itens.map((i) => (
                 <div key={i.t} className="flex items-start gap-5">
-                  <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-white/15 shadow-lg backdrop-blur-md">
+                  <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-foreground/15 shadow-lg backdrop-blur-md">
                     <svg className="size-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={i.d} /></svg>
                   </div>
                   <div className="flex-1 pt-1">

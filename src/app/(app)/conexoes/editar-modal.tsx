@@ -338,7 +338,7 @@ export function EditarModal({
                             key={a.id || "legacy"}
                             className={cn(
                               "space-y-2 rounded-lg border border-l-4 bg-card p-3 transition-shadow hover:shadow-sm",
-                              !a.active ? "border-l-muted-foreground/40 opacity-75" : funcionando ? "border-l-blue-500" : "border-l-amber-500",
+                              !a.active ? "border-l-muted-foreground/40 opacity-75" : funcionando ? "border-l-blue-500" : "border-l-warning",
                             )}
                           >
                             <div className="flex items-center justify-between gap-2">
@@ -355,7 +355,7 @@ export function EditarModal({
                                 {!a.active && (
                                   <span className={cn(selo, "border-border bg-muted text-muted-foreground")}>Inativo</span>
                                 )}
-                                <span className={cn(selo, funcionando ? "border-green-300 bg-green-50 text-green-700 dark:border-green-700 dark:bg-green-950/30 dark:text-green-400" : "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-400")}>
+                                <span className={cn(selo, funcionando ? "border-green-300 bg-green-50 text-green-700 dark:border-green-700 dark:bg-green-950/30 dark:text-green-400" : "border-warning bg-warning text-warning dark:border-warning dark:bg-warning/30 dark:text-warning")}>
                                   {funcionando && <Check className="mr-0.5 size-2.5" />}
                                   {funcionando ? "Funcionando" : a.status === "expired" ? "Expirada" : "Erro"}
                                 </span>
@@ -405,7 +405,7 @@ export function EditarModal({
                                 {persisted && (
                                   <button
                                     type="button"
-                                    className={cn(icone, a.active ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}
+                                    className={cn(icone, a.active ? "text-success" : "text-muted-foreground")}
                                     disabled={busy || (a.active && activeAppsCount <= 1)}
                                     onClick={() => toggleAtivo(a.id, !a.active)}
                                     aria-label={a.active ? "Desativar app" : "Ativar app"}

@@ -31,9 +31,9 @@ export default function AjudaPage() {
   return (
     <div className="flex flex-col">
       <section className="relative overflow-hidden rounded-[14px] border border-[rgba(163,204,238,0.12)] bg-[#0b0e1d] bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] [background-size:56px_56px] px-5 pt-7 pb-6 text-white sm:px-9 sm:pt-[34px] sm:pb-[30px]">
-        <span className="pointer-events-none absolute top-[58px] right-9 hidden h-px w-60 bg-[#ea5153] opacity-75 shadow-[0_0_12px_2px_rgba(234,81,83,0.55)] md:block" />
-        <span className="pointer-events-none absolute top-0 right-[276px] hidden h-[110px] w-px bg-[#ea5153] opacity-75 shadow-[0_0_12px_2px_rgba(234,81,83,0.55)] md:block" />
-        <span className="pointer-events-none absolute right-0 bottom-[46px] hidden h-px w-[150px] bg-[#00a6e2] opacity-75 shadow-[0_0_12px_2px_rgba(0,166,226,0.55)] md:block" />
+        <span className="pointer-events-none absolute top-[58px] right-9 hidden h-px w-60 bg-destructive opacity-75 shadow-[0_0_12px_2px_rgba(234,81,83,0.55)] md:block" />
+        <span className="pointer-events-none absolute top-0 right-[276px] hidden h-[110px] w-px bg-destructive opacity-75 shadow-[0_0_12px_2px_rgba(234,81,83,0.55)] md:block" />
+        <span className="pointer-events-none absolute right-0 bottom-[46px] hidden h-px w-[150px] bg-info opacity-75 shadow-[0_0_12px_2px_rgba(0,166,226,0.55)] md:block" />
         <p className="relative font-mono text-[11px] font-medium tracking-[0.16em] text-[#8b94a7] uppercase">Central de Ajuda</p>
         <h2 className={cn("relative mt-3 text-[32px] leading-[1.08] sm:text-[40px]", titulo)}>
           Como podemos <span className="bg-brand bg-clip-text text-transparent">ajudar</span>?
@@ -43,7 +43,7 @@ export default function AjudaPage() {
           <ul className="flex flex-wrap gap-2">
             {atalhos.map((a) => (
               <li key={a}>
-                <Link href={`/ajuda/busca?q=${encodeURIComponent(a)}`} className="inline-flex rounded-full border border-[rgba(163,204,238,0.18)] bg-white/[0.02] px-3 py-1 text-[12.5px] text-[#bfc3cc] transition-colors hover:border-[#00a6e2]/50 hover:text-white">{a}</Link>
+                <Link href={`/ajuda/busca?q=${encodeURIComponent(a)}`} className="inline-flex rounded-full border border-[rgba(163,204,238,0.18)] bg-foreground/[0.02] px-3 py-1 text-[12.5px] text-[#bfc3cc] transition-colors hover:border-info/50 hover:text-white">{a}</Link>
               </li>
             ))}
           </ul>
@@ -57,7 +57,7 @@ export default function AjudaPage() {
             <article key={c.id} aria-labelledby={`tema-${c.id}`} className="relative overflow-hidden rounded-[14px] border bg-card px-[18px] pt-[18px] pb-4 text-card-foreground">
               {i === 0 && <span className="bg-brand absolute inset-x-0 top-0 h-0.5" />}
               <div className="mb-3 flex items-center gap-3">
-                <span className={cn("flex size-[34px] shrink-0 items-center justify-center rounded-[9px] border", c.alerta ? "border-[#ea5153]/40 bg-[#ea5153]/[0.08] text-[#ea5153]" : "border-[#00a6e2]/35 bg-[#00a6e2]/[0.08] text-[#00a6e2]")}>
+                <span className={cn("flex size-[34px] shrink-0 items-center justify-center rounded-[9px] border", c.alerta ? "border-destructive/40 bg-destructive/[0.08] text-destructive" : "border-info/35 bg-info/[0.08] text-info")}>
                   <c.icon className="size-[18px]" />
                 </span>
                 <div className="min-w-0">

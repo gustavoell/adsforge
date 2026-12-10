@@ -37,7 +37,7 @@ export function Resumo({ preview, busy, cfg, config, onRefresh }: { preview: Pre
             <ul className="mt-1 space-y-0.5 text-[14px]">{preview.budgets.map((b) => <li key={b.id}>{b.name}: {b.label} {cfg.budget?.type === "lifetime" ? "no total" : "por dia"}</li>)}</ul>
           </div>
           {preview.warnings.length > 0 && (
-            <ul className="space-y-1 text-[14px] text-amber-500">{preview.warnings.map((w, i) => <li key={i} className="flex gap-2"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{w}</li>)}</ul>
+            <ul className="space-y-1 text-[14px] text-warning">{preview.warnings.map((w, i) => <li key={i} className="flex gap-2"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{w}</li>)}</ul>
           )}
           <button type="button" aria-expanded={aberto} className="text-[14px] underline" onClick={() => setAberto(!aberto)}>{aberto ? "Ocultar nomes" : `Ver os ${lista.length} nomes`}</button>
           {aberto && (

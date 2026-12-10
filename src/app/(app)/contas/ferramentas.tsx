@@ -26,8 +26,8 @@ function useLive<T>(conta: ContaRow | null, load: (id: string) => Promise<({ ok:
 }
 
 const ICON = {
-  ok: <CheckCircle2 className="size-5 text-emerald-400" aria-label="OK" />,
-  aviso: <AlertTriangle className="size-5 text-amber-400" aria-label="Atenção" />,
+  ok: <CheckCircle2 className="size-5 text-success" aria-label="OK" />,
+  aviso: <AlertTriangle className="size-5 text-warning" aria-label="Atenção" />,
   erro: <XCircle className="size-5 text-destructive" aria-label="Problema" />,
 };
 
@@ -38,7 +38,7 @@ export function VerificarSetup({ conta, onClose }: { conta: ContaRow | null; onC
       <div className="space-y-4">
         <p className="text-sm text-muted-foreground">{titulo(conta)}: o que a conta precisa para publicar</p>
         {!r ? <Carregando /> : r.ok && (
-          <ul className="divide-y divide-white/8 rounded-xl border border-white/8">
+          <ul className="divide-y divide-foreground/8 rounded-xl border border-foreground/8">
             {r.items.map((i) => (
               <li key={i.id} className="flex gap-3 p-3.5 text-sm">
                 {ICON[i.state]}
@@ -111,7 +111,7 @@ export function FazerLimpeza({ conta, onClose }: { conta: ContaRow | null; onClo
           <fieldset className="space-y-2">
             <legend className="mb-2 font-medium">Quais campanhas</legend>
             {FILTROS.map(([id, l, dica]) => (
-              <label key={id} className={cn("flex cursor-pointer gap-3 rounded-xl border p-3", filtro === id ? "border-primary bg-primary/5" : "border-white/8")}>
+              <label key={id} className={cn("flex cursor-pointer gap-3 rounded-xl border p-3", filtro === id ? "border-primary bg-primary/5" : "border-foreground/8")}>
                 <input type="radio" name="filtro" checked={filtro === id} onChange={() => setFiltro(id)} className="mt-0.5 accent-primary" />
                 <span><span className="block font-medium">{l}</span><span className="text-xs text-muted-foreground">{dica}</span></span>
               </label>
@@ -119,14 +119,14 @@ export function FazerLimpeza({ conta, onClose }: { conta: ContaRow | null; onClo
           </fieldset>
           <label className="flex items-center gap-2">
             <span>Só as criadas há mais de</span>
-            <input type="number" min={1} inputMode="numeric" value={dias} onChange={(e) => setDias(e.target.value)} placeholder="—" className="h-9 w-20 rounded-lg border border-white/8 bg-secondary px-3" />
+            <input type="number" min={1} inputMode="numeric" value={dias} onChange={(e) => setDias(e.target.value)} placeholder="—" className="h-9 w-20 rounded-lg border border-foreground/8 bg-secondary px-3" />
             <span>dias (opcional)</span>
           </label>
           <fieldset className="space-y-2">
             <legend className="mb-2 font-medium">Ação</legend>
             <div className="flex gap-2">
               {([["ARCHIVED", "Arquivar"], ["DELETED", "Excluir"]] as const).map(([id, l]) => (
-                <label key={id} className={cn("flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2", acao === id ? (id === "DELETED" ? "border-destructive bg-destructive/10" : "border-primary bg-primary/5") : "border-white/8")}>
+                <label key={id} className={cn("flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2", acao === id ? (id === "DELETED" ? "border-destructive bg-destructive/10" : "border-primary bg-primary/5") : "border-foreground/8")}>
                   <input type="radio" name="acao" checked={acao === id} onChange={() => setAcao(id)} className="accent-primary" /> {l}
                 </label>
               ))}
@@ -138,9 +138,9 @@ export function FazerLimpeza({ conta, onClose }: { conta: ContaRow | null; onClo
       {step === 1 && (
         <div className="space-y-3 text-sm">
           <p><strong>{lista.length}</strong> {lista.length === 1 ? "campanha encontrada" : "campanhas encontradas"}{maisQue ? " (mostrando as primeiras 500)" : ""} • {escolhidas.length} {escolhidas.length === 1 ? "selecionada" : "selecionadas"}</p>
-          {escolhidas.length > 100 && <p className="rounded-lg bg-amber-500/10 p-3 text-amber-400">Cada execução processa até 100 campanhas; rode de novo para o restante.</p>}
+          {escolhidas.length > 100 && <p className="rounded-lg bg-warning/10 p-3 text-warning">Cada execução processa até 100 campanhas; rode de novo para o restante.</p>}
           {lista.length ? (
-            <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-white/8">
+            <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-foreground/8">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
                   <tr>
@@ -148,7 +148,7 @@ export function FazerLimpeza({ conta, onClose }: { conta: ContaRow | null; onClo
                     <th className="px-3 py-2 font-medium">Campanha</th><th className="px-3 py-2 font-medium">Status</th><th className="px-3 py-2 font-medium">Criada em</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/8">
+                <tbody className="divide-y divide-foreground/8">
                   {lista.map((c) => (
                     <tr key={c.id} className={cn(fora.has(c.id) && "opacity-50")}>
                       <td className="px-3 py-2"><input type="checkbox" aria-label={`Incluir ${c.name}`} checked={!fora.has(c.id)} onChange={() => toggle(c.id)} className="accent-primary" /></td>
@@ -171,7 +171,7 @@ export function FazerLimpeza({ conta, onClose }: { conta: ContaRow | null; onClo
           </div>
           <label className="block space-y-1.5">
             <span>Digite o nome da conta (<strong>{nome}</strong>) ou <strong>LIMPAR</strong> para confirmar</span>
-            <input data-autofocus value={texto} onChange={(e) => setTexto(e.target.value)} className="h-9 w-full rounded-lg border border-white/8 bg-secondary px-3" />
+            <input data-autofocus value={texto} onChange={(e) => setTexto(e.target.value)} className="h-9 w-full rounded-lg border border-foreground/8 bg-secondary px-3" />
           </label>
           <Button variant="destructive" className="bg-destructive text-white hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90" disabled={!confirmado || busy} onClick={executar}>
             {busy ? "Aguarde, isso pode levar alguns minutos..." : `${verbo} ${Math.min(escolhidas.length, 100)} campanhas`}
@@ -182,10 +182,10 @@ export function FazerLimpeza({ conta, onClose }: { conta: ContaRow | null; onClo
         <div className="space-y-3 text-sm">
           <div className="grid grid-cols-3 gap-3">
             {([[acao === "DELETED" ? "Excluídas" : "Arquivadas", res.feitas], ["Puladas", res.puladas], ["Erros", res.erros]] as const).map(([l, v]) => (
-              <div key={l} className="rounded-xl border border-white/8 bg-muted/30 p-4"><div className="text-xs text-muted-foreground">{l}</div><div className="mt-1 text-lg font-semibold">{v}</div></div>
+              <div key={l} className="rounded-xl border border-foreground/8 bg-muted/30 p-4"><div className="text-xs text-muted-foreground">{l}</div><div className="mt-1 text-lg font-semibold">{v}</div></div>
             ))}
           </div>
-          {res.parou && <p role="alert" className="rounded-lg bg-amber-500/10 p-3 text-amber-400">Parou antes do fim: {res.parou}</p>}
+          {res.parou && <p role="alert" className="rounded-lg bg-warning/10 p-3 text-warning">Parou antes do fim: {res.parou}</p>}
           {res.restantes > 0 && <p className="text-muted-foreground">{res.restantes} {res.restantes === 1 ? "campanha ficou" : "campanhas ficaram"} para a próxima execução.</p>}
         </div>
       )}

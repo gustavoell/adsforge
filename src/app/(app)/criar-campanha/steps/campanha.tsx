@@ -266,7 +266,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
             <div className="flex items-center justify-between">
               <label id="rotulo-nome" className="text-xs font-medium">Nome da Campanha *</label>
               {/* "~" quando há variáveis: o tamanho é do nome final, que muda por conta */}
-              <span className={cn("text-[10px] tabular-nums", bytes(nome) > 350 ? "text-[#fbbf24]" : "text-muted-foreground")}>{temVariavel && !ex ? "~" : ""}{bytes(nome)}/{MAX_NAME_BYTES}</span>
+              <span className={cn("text-[10px] tabular-nums", bytes(nome) > 350 ? "text-warning" : "text-muted-foreground")}>{temVariavel && !ex ? "~" : ""}{bytes(nome)}/{MAX_NAME_BYTES}</span>
             </div>
             {/* campo que cresce em várias linhas e "Gerar" fora dele, à direita */}
             <div className="flex flex-wrap items-center gap-2">
@@ -314,7 +314,7 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
               <div className="mt-5 flex flex-col space-y-1.5 rounded-[10px] border border-border bg-muted/30 p-3">
                 <label htmlFor="valor-roas" className="block text-xs font-medium">Meta de ROAS</label>
                 <Decimal id="valor-roas" placeholder="1.00" value={cfg.roasGoal} onChange={(v) => set({ roasGoal: v })} />
-                <p className="mt-1 text-[10px] text-[#fbbf24]">Requer pixel com dados de valor de compra (value + currency)</p>
+                <p className="mt-1 text-[10px] text-warning">Requer pixel com dados de valor de compra (value + currency)</p>
               </div>
             )}
           </div>
@@ -340,11 +340,11 @@ export function Campanha({ cfg, set, setUI, ui, lk }: StepProps) {
           )}
 
           <div className="h-px bg-border" />
-          <div className={cn("mt-4 flex items-center justify-between gap-3 rounded-[10px] border p-3 transition-colors duration-300", ativar ? "border-[#4ade80]/30 bg-[#4ade80]/10" : "border-[#fbbf24]/30 bg-[#fbbf24]/10")}>
+          <div className={cn("mt-4 flex items-center justify-between gap-3 rounded-[10px] border p-3 transition-colors duration-300", ativar ? "border-success/30 bg-success/10" : "border-warning/30 bg-warning/10")}>
             <div className="flex min-w-0 items-center gap-3">
               {/* só a caixa tem transição; círculo e texto trocam na hora */}
-              <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", ativar ? "bg-[#4ade80]/20 text-[#4ade80]" : "bg-[#fbbf24]/20 text-[#fbbf24]")}>{ativar ? <IconPlayerPlay className="size-4" /> : <IconPlayerPause className="size-4" />}</span>
-              <span className={cn("flex items-center gap-1 text-sm font-semibold", ativar ? "text-[#4ade80]" : "text-[#fbbf24]")}>
+              <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", ativar ? "bg-success/20 text-success" : "bg-warning/20 text-warning")}>{ativar ? <IconPlayerPlay className="size-4" /> : <IconPlayerPause className="size-4" />}</span>
+              <span className={cn("flex items-center gap-1 text-sm font-semibold", ativar ? "text-success" : "text-warning")}>
                 {ativar ? "Publicar ativas" : "Publicar pausadas"}
                 <InfoTip text={ativar ? "Suas campanhas serão publicadas ativas e começarão a gastar assim que forem aprovadas. Com agendamento, veicularão na data programada." : "Suas campanhas serão publicadas pausadas. Você precisará ativá-las manualmente depois."} label={ativar ? "Publicar ativas" : "Publicar pausadas"} />
               </span>
@@ -367,7 +367,7 @@ function ObjectivePicker({ value, onChange, disabled }: { value: Obj; onChange: 
     <>
       {/* sem classes de foco, como na referência: o Tab mostra o contorno do navegador na cor ring/50 (base do globals.css) */}
       <button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => { setOpen(true); setDica(true); }} className="flex cursor-pointer items-center gap-2 rounded-[8px] border border-border bg-card px-3 py-1.5 text-[14px] leading-5 transition-all duration-150 hover:border-primary/50 disabled:pointer-events-none disabled:opacity-60">
-        <span className="flex size-5 items-center justify-center rounded-full bg-[#4ade80]/10"><Cur className="size-3 text-[#4ade80]" /></span>
+        <span className="flex size-5 items-center justify-center rounded-full bg-success/10"><Cur className="size-3 text-success" /></span>
         {label}
         <IconChevronRight className="size-4 text-muted-foreground" />
       </button>
@@ -472,7 +472,7 @@ function ExistingPicker({ accountId, chosen, onPick }: { accountId: string; chos
       <Popover.Trigger disabled={!list} aria-label="Campanha existente" className={gatilho}>
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
           {!list ? <span className="text-muted-foreground">Carregando campanhas…</span>
-            : chosen ? <><span className={cn("size-1.5 shrink-0 rounded-full", status === "ACTIVE" ? "bg-emerald-500" : "bg-amber-500")} /><span className="truncate">{chosen.name}</span></>
+            : chosen ? <><span className={cn("size-1.5 shrink-0 rounded-full", status === "ACTIVE" ? "bg-success" : "bg-warning")} /><span className="truncate">{chosen.name}</span></>
             : <span className="text-muted-foreground">Selecione uma campanha…</span>}
         </span>
         <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
@@ -493,7 +493,7 @@ function ExistingPicker({ accountId, chosen, onPick }: { accountId: string; chos
                         <span className="block break-words text-[14px]">{c.name}</span>
                         <span className="flex flex-wrap gap-1.5">
                           <span className={cn(pill, "border-border bg-background font-mono text-muted-foreground")}>{c.id}</span>
-                          <span className={cn(pill, c.status === "ACTIVE" ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-500" : "border-amber-500/20 bg-amber-500/10 text-amber-500")}>{c.status}</span>
+                          <span className={cn(pill, c.status === "ACTIVE" ? "border-success/20 bg-success/10 text-success" : "border-warning/20 bg-warning/10 text-warning")}>{c.status}</span>
                           <span className={cn(pill, "border-border bg-background")}>{objNome(c.objective)}</span>
                           <span className={cn(pill, "border-border bg-background")}>{c.budgetMode}</span>
                         </span>

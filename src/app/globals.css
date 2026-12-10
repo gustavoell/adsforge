@@ -8,7 +8,18 @@
   --color-background: var(--background);
   --color-subtle-foreground: var(--subtle-foreground);
   --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, "Segoe UI", sans-serif;
   --font-mono: var(--font-geist-mono);
+  /* 3xl: monitores QHD (2560) e acima ganham mais colunas */
+  --breakpoint-3xl: 120rem;
+  --color-link: var(--link);
+  --color-info: var(--info);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-success-soft: var(--success-soft);
+  --color-warning-soft: var(--warning-soft);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-info-soft: var(--info-soft);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -50,80 +61,97 @@
 }
 
 :root {
-  /* tema claro do painel de referência */
-  --background: #ffffff;
+  /* tema claro (identidade v1, Figma "ADSForge" › Fundamentos): moldura #f2f4f8, tela #f7f8fb, cartões brancos */
+  --background: #f7f8fb;
   --foreground: #0b0e1d;
   --card: #ffffff;
   --card-foreground: #0b0e1d;
   --popover: #ffffff;
   --popover-foreground: #0b0e1d;
-  --primary: #1877f2;
+  /* #1570ef e não o #1877f2 da marca: branco sobre ele dá 4,6:1 (o da marca, 4,2:1) */
+  --primary: #1570ef;
+  --primary-hover: #0f5fcf;
+  --primary-soft: rgb(21 112 239 / 8%);
   --primary-foreground: #ffffff;
-  --secondary: #f1f0f4; /* no AdsForge o secondary é o fundo dos campos (no claro da referência é o vermelho, que aqui fica nos selos) */
+  --secondary: #f2f4f8; /* no AdsForge o secondary é o fundo dos campos */
   --secondary-foreground: #0b0e1d;
-  --muted: #f1f0f4;
-  --muted-foreground: #4b5563;
-  --subtle-foreground: oklch(0.65 0 0);
-  --accent: #f1f0f4;
+  --muted: #f2f4f8;
+  --muted-foreground: #46506d;
+  --subtle-foreground: #636b7e;
+  --accent: #e3e7ef;
   --accent-foreground: #0b0e1d;
-  --destructive: #ea5153;
-  --success: #15803d;
-  --warning: #b45309; /* referência: alerta amarelo */
-  --border: #bfc3cc;
-  --input: #f1f0f4; /* referência: borda dos campos clara no tema claro */
+  --link: #0f5fcf;
+  /* status escurecidos para passar de 4,5:1 sobre o próprio fundo suave */
+  --destructive: #b42318;
+  --destructive-soft: rgb(180 35 24 / 10%);
+  --success: #166534;
+  --success-soft: rgb(22 101 52 / 10%);
+  --warning: #92400e;
+  --warning-soft: rgb(146 64 14 / 10%);
+  --info: #0a6a91;
+  --info-soft: rgb(10 106 145 / 10%);
+  --border: #e3e7ef;
+  --input: #c9cfdc;
   --ring: #00a6e2;
   --chart-1: #1877f2;
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  --chart-2: #166534;
+  --chart-3: #ea5153;
+  --chart-4: #8b5cf6;
+  --chart-5: #00a6e2;
   --radius: 0.625rem;
-  --sidebar: #ffffff;
+  --sidebar: #f2f4f8;
   --sidebar-foreground: #0b0e1d;
-  --sidebar-primary: #1877f2;
+  --sidebar-primary: #1570ef;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #f1f0f4;
+  --sidebar-accent: #e3e7ef;
   --sidebar-accent-foreground: #0b0e1d;
-  --sidebar-border: #bfc3cc;
+  --sidebar-border: #e3e7ef;
   --sidebar-ring: #00a6e2;
 }
 
-/* tema escuro azul-marinho (padrão) */
+/* tema escuro azul-marinho (padrão): moldura #080b17 > tela #0b0e1d > cartão #121628 > elevado #191e33 */
 .dark {
-  /* neutros: moldura #0f1422, área de conteúdo #0b0e1d, cartões #141827, bordas azuladas */
   --background: #0b0e1d;
-  --foreground: #ffffff;
-  --card: #141827;
-  --card-foreground: #ffffff;
-  --popover: #141827;
-  --popover-foreground: #ffffff;
-  --primary: #1877f2;
+  --foreground: #f2f4f8;
+  --card: #121628;
+  --card-foreground: #f2f4f8;
+  --popover: #191e33;
+  --popover-foreground: #f2f4f8;
+  --primary: #1570ef;
+  --primary-hover: #1877f2;
+  --primary-soft: rgb(24 119 242 / 15%);
   --primary-foreground: #ffffff;
   --secondary: rgb(184 207 240 / 6%);
-  --secondary-foreground: #ffffff;
-  --muted: #1f2435;
-  --muted-foreground: #bfc3cc;
-  --subtle-foreground: #8a92a6;
-  --accent: #1f2435;
-  --accent-foreground: #ffffff;
+  --secondary-foreground: #f2f4f8;
+  --muted: #191e33;
+  --muted-foreground: #a9b2c7;
+  --subtle-foreground: #7c86a0;
+  --accent: #1f2538;
+  --accent-foreground: #f2f4f8;
+  --link: #4b95fb;
   --destructive: #ea5153;
+  --destructive-soft: rgb(234 81 83 / 12%);
   --success: #4ade80;
+  --success-soft: rgb(74 222 128 / 12%);
   --warning: #fbbf24;
-  --border: rgb(163 204 238 / 15%);
+  --warning-soft: rgb(251 191 36 / 12%);
+  --info: #33bdeb;
+  --info-soft: rgb(51 189 235 / 12%);
+  --border: rgb(163 204 238 / 12%);
   --input: rgb(163 204 238 / 20%);
   --ring: #00a6e2;
   --chart-1: #1877f2;
-  --chart-2: oklch(0.7 0.17 320);
-  --chart-3: oklch(0.72 0.15 200);
-  --chart-4: oklch(0.78 0.16 150);
-  --chart-5: oklch(0.8 0.15 80);
-  --sidebar: #0f1422;
-  --sidebar-foreground: #ffffff;
-  --sidebar-primary: #1877f2;
+  --chart-2: #4ade80;
+  --chart-3: #ea5153;
+  --chart-4: #8b5cf6;
+  --chart-5: #00a6e2;
+  --sidebar: #080b17;
+  --sidebar-foreground: #f2f4f8;
+  --sidebar-primary: #1570ef;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #1f2435;
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: rgb(163 204 238 / 15%);
+  --sidebar-accent: #1f2538;
+  --sidebar-accent-foreground: #f2f4f8;
+  --sidebar-border: rgb(163 204 238 / 12%);
   --sidebar-ring: #00a6e2;
   color-scheme: dark;
 }
@@ -154,7 +182,22 @@
     @apply bg-background text-foreground;
   }
   html {
-    font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+    @apply font-sans;
+    -webkit-tap-highlight-color: transparent;
+  }
+  ::selection {
+    background-color: color-mix(in oklab, var(--primary) 35%, transparent);
+  }
+  /* tabelas e métricas: algarismos de largura fixa para as colunas não dançarem */
+  table, [data-numeros] {
+    font-variant-numeric: tabular-nums;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 /* listas nativas dos <select> com fundo translúcido ficariam brancas no Windows */

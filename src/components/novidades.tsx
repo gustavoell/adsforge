@@ -107,7 +107,7 @@ const fmt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeStyle: "sh
 export const dataNovidade = (iso: string) => fmt.format(new Date(iso));
 
 const TipoIcone = ({ tipo }: { tipo: Tipo }) =>
-  tipo === "novo" ? <IconRocket className="size-3.5 text-emerald-500" /> : <IconBulb className="size-3.5 text-yellow-500" />;
+  tipo === "novo" ? <IconRocket className="size-3.5 text-success" /> : <IconBulb className="size-3.5 text-yellow-500" />;
 
 // janela "Novidades da versão": gatilho no rodapé do menu; fecha com Esc ou clique fora (sem X, como no original)
 export function Novidades() {
@@ -175,9 +175,9 @@ export function Novidades() {
                 {atual.destaques.map((d) => (
                   <div key={d.titulo} className="flex h-full min-w-0 flex-col overflow-hidden rounded-lg border border-primary/20 bg-primary/5 p-3">
                     <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                      <span className="flex size-7 items-center justify-center rounded-md bg-primary/10"><IconRocket className="size-4 text-emerald-500" /></span>
+                      <span className="flex size-7 items-center justify-center rounded-md bg-primary/10"><IconRocket className="size-4 text-success" /></span>
                       <span className="min-w-0 flex-1 text-sm leading-snug font-semibold break-words">{d.titulo}</span>
-                      <span className="inline-flex shrink-0 items-center rounded border border-emerald-500/20 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-500">Novo</span>
+                      <span className="inline-flex shrink-0 items-center rounded border border-success/20 bg-success/10 px-1.5 py-0.5 text-[10px] font-medium text-success">Novo</span>
                     </div>
                     <p className="text-xs leading-relaxed break-words text-muted-foreground/90">{d.texto}</p>
                   </div>

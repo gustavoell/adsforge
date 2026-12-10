@@ -84,7 +84,7 @@ function Confirmar({ open, onOpenChange, titulo, texto, sim, perigo, onSim }: { 
           </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <AlertDialog.Close render={<Button variant="outline" />}>Cancelar</AlertDialog.Close>
-            <AlertDialog.Close render={<Button className={cn(perigo && "bg-red-600 text-white hover:bg-red-700")} />} onClick={onSim}>{sim}</AlertDialog.Close>
+            <AlertDialog.Close render={<Button className={cn(perigo && "bg-destructive text-white hover:bg-destructive")} />} onClick={onSim}>{sim}</AlertDialog.Close>
           </div>
         </AlertDialog.Popup>
       </AlertDialog.Portal>
@@ -210,7 +210,7 @@ function PoolModal({
               </div>
 
               {legacyBlacklisted.length > 0 && (
-                <div className="rounded-[8px] border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
+                <div className="rounded-[8px] border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
                   {legacyBlacklisted.length} {legacyBlacklisted.length === 1 ? "página deste pool foi movida para a Blacklist" : "páginas deste pool foram movidas para a Blacklist"} ({legacyBlacklisted.map((i) => i.name).join(", ")}) e será removida do pool ao salvar.
                 </div>
               )}
@@ -304,7 +304,7 @@ function PoolModal({
                             <Button type="button" variant="ghost" size="icon" aria-label={`Descer ${r.name}`} disabled={idx === selectedIds.length - 1} onClick={() => mover(idx, 1)} className="size-6">
                               <ArrowDown className="size-3" />
                             </Button>
-                            <Button type="button" variant="ghost" size="icon" aria-label={`Remover ${r.name} do pool`} onClick={() => toggle(id)} className="size-6 text-red-500 hover:text-red-500">
+                            <Button type="button" variant="ghost" size="icon" aria-label={`Remover ${r.name} do pool`} onClick={() => toggle(id)} className="size-6 text-destructive hover:text-destructive">
                               <X className="size-3" />
                             </Button>
                           </div>
@@ -320,7 +320,7 @@ function PoolModal({
                 </div>
               </div>
 
-              {erro && <p role="alert" className="text-xs text-red-500">{erro}</p>}
+              {erro && <p role="alert" className="text-xs text-destructive">{erro}</p>}
             </div>
 
             <div className="flex items-center justify-end gap-2 border-t border-border px-6 py-4">
@@ -505,7 +505,7 @@ export function PaginasView({
                 <span className="text-muted-foreground tabular-nums">/ {s.limite ?? "—"}</span>
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                <div className={cn("h-full rounded-full", pct >= 90 ? "bg-red-500" : pct >= 70 ? "bg-amber-500" : "bg-emerald-500")} style={{ width: `${pct}%` }} />
+                <div className={cn("h-full rounded-full", pct >= 90 ? "bg-destructive" : pct >= 70 ? "bg-warning" : "bg-success")} style={{ width: `${pct}%` }} />
               </div>
             </div>
           </Dica>
@@ -517,7 +517,7 @@ export function PaginasView({
       cell: (r) => r.blacklisted
         ? (
           <Dica delay={300} className="max-w-[280px] text-center" text={dica2("Página na Blacklist", "Ocultada ao criar campanhas e ignorada automaticamente nos pools.")}>
-            <span className={`${selo} cursor-help border-red-500/30 bg-red-500/10 text-red-500`}><IconBan className="size-3" />Blacklist</span>
+            <span className={`${selo} cursor-help border-destructive/30 bg-destructive/10 text-destructive`}><IconBan className="size-3" />Blacklist</span>
           </Dica>
         )
         : r.canAdvertise
@@ -526,7 +526,7 @@ export function PaginasView({
               <span className={`${selo} cursor-help border-muted-foreground/20 bg-muted/50 text-muted-foreground`}><IconHelpCircle className="size-3" />Não verificado</span>
             </Dica>
           )
-          : <span className={`${selo} border-amber-500/20 bg-amber-500/10 text-amber-500`}><IconShieldLock className="size-3" />Sem permissão de anunciante</span>,
+          : <span className={`${selo} border-warning/20 bg-warning/10 text-warning`}><IconShieldLock className="size-3" />Sem permissão de anunciante</span>,
     },
     categoria: { header: "Categoria", sortValue: (r) => r.category, size: 150, cell: (r) => <span className="text-sm text-muted-foreground">{r.category ?? "—"}</span> },
     acesso: {
@@ -543,7 +543,7 @@ export function PaginasView({
       cell: (r) => (
         <Dica delay={300} text="Perfil do Facebook que tem acesso a esta página">
           <span className="flex cursor-help items-center gap-2">
-            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#1877F2]/10"><Facebook className="size-3.5 text-[#1877F2]" /></span>
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#1877F2]/10"><Facebook className="size-3.5 text-link" /></span>
             <span className="text-sm break-words" title={r.connection}>{r.connection}</span>
           </span>
         </Dica>
@@ -567,7 +567,7 @@ export function PaginasView({
       cell: (r) => (
         // aparece no hover da linha; fica à vista com foco por teclado ou com o popover aberto
         <div className="flex justify-end gap-1 pr-1 opacity-0 transition-opacity group-hover/linha:opacity-100 focus-within:opacity-100 has-[[data-popup-open]]:opacity-100">
-          <LinkPop url={fbUrl(r)} label="Página no Facebook"><Facebook className="size-4 text-[#1877F2]" /></LinkPop>
+          <LinkPop url={fbUrl(r)} label="Página no Facebook"><Facebook className="size-4 text-link" /></LinkPop>
           <LinkPop url={`https://business.facebook.com/latest/home?asset_id=${r.fbId}`} label="Página no Meta Business Suite"><IconEye className="size-4" /></LinkPop>
           {canWrite && (
             r.blacklisted ? (
@@ -577,7 +577,7 @@ export function PaginasView({
                   disabled={atualizandoBlacklist}
                   aria-label="Remover da Blacklist"
                   onClick={() => atualizarBlacklist([r.id], false)}
-                  className="size-8 p-0 text-emerald-500 hover:bg-emerald-500/10 hover:text-emerald-500"
+                  className="size-8 p-0 text-success hover:bg-success/10 hover:text-success"
                 >
                   <IconCircleCheck className="size-4" />
                 </Button>
@@ -589,7 +589,7 @@ export function PaginasView({
                   disabled={atualizandoBlacklist}
                   aria-label="Adicionar à Blacklist"
                   onClick={() => atualizarBlacklist([r.id], true)}
-                  className="size-8 p-0 text-red-500 hover:bg-red-500/10 hover:text-red-500"
+                  className="size-8 p-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
                 >
                   <IconBan className="size-4" />
                 </Button>
@@ -618,7 +618,7 @@ export function PaginasView({
               variant="outline"
               disabled={atualizandoBlacklist}
               onClick={() => atualizarBlacklist(escolhidas.map((r) => r.id), true)}
-              className="h-7 border-red-500/20 bg-red-500/5 px-2.5 text-xs text-red-600 hover:bg-red-500/10 hover:text-red-600"
+              className="h-7 border-destructive/20 bg-destructive/5 px-2.5 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
             >
               <IconBan className="mr-1 size-3" />Blacklist
             </Button>
@@ -626,7 +626,7 @@ export function PaginasView({
               variant="outline"
               disabled={atualizandoBlacklist}
               onClick={() => atualizarBlacklist(escolhidas.map((r) => r.id), false)}
-              className="h-7 border-emerald-500/20 bg-emerald-500/5 px-2.5 text-xs text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-600"
+              className="h-7 border-success/20 bg-success/5 px-2.5 text-xs text-success hover:bg-success/10 hover:text-success"
             >
               <IconCircleCheck className="mr-1 size-3" />Remover Blacklist
             </Button>
@@ -701,7 +701,7 @@ export function PaginasView({
               <Dica text="Remover todas as páginas deste perfil">
                 <Button
                   variant="outline" disabled={apagando} onClick={() => setConf("apagar")}
-                  className="h-9 gap-2 border-red-500/20 px-2.5 text-red-500 hover:bg-red-500/10"
+                  className="h-9 gap-2 border-destructive/20 px-2.5 text-destructive hover:bg-destructive/10"
                 ><IconTrash className="size-4" />Deletar Todas</Button>
               </Dica>
             )}
@@ -832,7 +832,7 @@ export function PaginasView({
                                 aria-label={`Excluir ${pool.name}`}
                                 disabled={excluindoPool}
                                 onClick={() => setPoolExcluir(pool)}
-                                className="size-8 text-red-500 hover:bg-red-500/10 hover:text-red-500"
+                                className="size-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
                               >
                                 <IconTrash className="size-3.5" />
                               </Button>
@@ -841,11 +841,11 @@ export function PaginasView({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className={`${selo} border-emerald-500/20 bg-emerald-500/10 text-emerald-500`}>
+                          <span className={`${selo} border-success/20 bg-success/10 text-success`}>
                             {ativas.length} {ativas.length === 1 ? "página ativa" : "páginas ativas"}
                           </span>
                           {bloqueadas.length > 0 && (
-                            <span className={`${selo} border-red-500/30 bg-red-500/10 text-red-500`}>
+                            <span className={`${selo} border-destructive/30 bg-destructive/10 text-destructive`}>
                               {bloqueadas.length} na blacklist (ignorada)
                             </span>
                           )}
@@ -859,12 +859,12 @@ export function PaginasView({
                                 className={cn(
                                   "inline-flex items-center gap-1.5 rounded-[6px] border px-2 py-1 text-xs",
                                   it.blacklisted
-                                    ? "border-red-500/30 bg-red-500/5 text-red-400 line-through opacity-75"
+                                    ? "border-destructive/30 bg-destructive/5 text-destructive line-through opacity-75"
                                     : "border-border bg-card",
                                 )}
                               >
                                 <span className="font-mono text-[10px] text-muted-foreground">#{idx + 1}</span>
-                                <Facebook className="size-3 shrink-0 text-[#1877F2]" />
+                                <Facebook className="size-3 shrink-0 text-link" />
                                 <span className="max-w-[180px] truncate">{it.name}</span>
                               </li>
                             ))}

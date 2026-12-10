@@ -109,7 +109,7 @@ function Grade({ value, onChange }: { value: Horas; onChange: (h: Horas) => void
           ))}
         </div>
       </div>
-      {!on.size && <div className="flex items-center gap-2 px-1 text-xs text-[#fbbf24]"><IconInfoCircle className="size-3.5 shrink-0" /><span>Selecione ao menos um horário.</span></div>}
+      {!on.size && <div className="flex items-center gap-2 px-1 text-xs text-warning"><IconInfoCircle className="size-3.5 shrink-0" /><span>Selecione ao menos um horário.</span></div>}
     </>
   );
 }
@@ -202,7 +202,7 @@ export function Agendamento({ cfg, set, contaTz, fusoMembro }: Pick<StepProps, "
           </div>
         )}
         {curta && (
-          <div role="alert" className="flex flex-col gap-2 rounded-lg border border-[#fbbf24]/30 bg-[#fbbf24]/10 p-3 text-[#fbbf24]">
+          <div role="alert" className="flex flex-col gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3 text-warning">
             <div className="flex items-start gap-2">
               <IconAlertTriangle className="mt-0.5 size-4 shrink-0" />
               <div>
@@ -211,9 +211,9 @@ export function Agendamento({ cfg, set, contaTz, fusoMembro }: Pick<StepProps, "
               </div>
             </div>
             {sugestao && (
-              <div className="flex items-center justify-between gap-2 border-t border-[#fbbf24]/20 pt-2 text-xs">
+              <div className="flex items-center justify-between gap-2 border-t border-warning/20 pt-2 text-xs">
                 <span><strong>Sugestão:</strong> {linha(sugestao).replace(" ", " às ")}</span>
-                <Button type="button" variant="outline" size="sm" className="h-7 border-[#fbbf24]/40 bg-transparent text-xs font-medium text-[#fbbf24] hover:bg-[#fbbf24]/10 hover:text-[#fbbf24]" onClick={() => upd({ end: sugestao })}>Aplicar</Button>
+                <Button type="button" variant="outline" size="sm" className="h-7 border-warning/40 bg-transparent text-xs font-medium text-warning hover:bg-warning/10 hover:text-warning" onClick={() => upd({ end: sugestao })}>Aplicar</Button>
               </div>
             )}
           </div>
@@ -232,7 +232,7 @@ export function Agendamento({ cfg, set, contaTz, fusoMembro }: Pick<StepProps, "
           <IconInfoCircle className="size-3.5 shrink-0" />
           <span>
             {cur.start ? linha(cur.start) : <><span className="font-medium text-foreground">Agora</span> {now ? `${linha(agoraEm(now))}:${segundos(now)}` : "…"}</>}
-            {cur.end ? <><ArrowRight className="mx-1.5 inline size-3 text-primary" />{linha(cur.end)}</> : <span className="ml-1 text-[#fbbf24]">(contínuo)</span>}
+            {cur.end ? <><ArrowRight className="mx-1.5 inline size-3 text-primary" />{linha(cur.end)}</> : <span className="ml-1 text-warning">(contínuo)</span>}
           </span>
         </div>
         {cur.tz === "single" && <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground/70"><Globe className="size-3 shrink-0" />Fuso horário: {fusoMembro}</p>}
@@ -245,7 +245,7 @@ export function Agendamento({ cfg, set, contaTz, fusoMembro }: Pick<StepProps, "
             </label>
           </div>
           {!!falta.length && (
-            <button type="button" disabled={!podeHoras} onClick={() => setDlg(true)} className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#fbbf24]/30 bg-[#fbbf24]/10 px-2 py-1 text-left text-[#fbbf24] transition-colors hover:bg-[#fbbf24]/20 disabled:cursor-not-allowed">
+            <button type="button" disabled={!podeHoras} onClick={() => setDlg(true)} className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-[8px] border border-warning/30 bg-warning/10 px-2 py-1 text-left text-warning transition-colors hover:bg-warning/20 disabled:cursor-not-allowed">
               <IconAlertTriangle className="size-3.5 shrink-0" /><span className="min-w-0 text-[11px] leading-snug">Requer {falta.join(" e ")}</span>
             </button>
           )}

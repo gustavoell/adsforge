@@ -47,7 +47,7 @@ export function NotificationsBell({ items }: { items: Notice[] }) {
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger aria-label={naoLidas.length ? `Notificações, ${naoLidas.length} ${naoLidas.length === 1 ? "não lida" : "não lidas"}` : "Notificações"} className="relative flex size-9 items-center justify-center rounded-[8px] text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[popup-open]:bg-accent">
         <IconBell className="size-5" />
-        {naoLidas.length > 0 && <span aria-hidden className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-background bg-red-500 px-1 text-[11px] font-bold text-white">{naoLidas.length > 9 ? "9+" : naoLidas.length}</span>}
+        {naoLidas.length > 0 && <span aria-hidden className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-background bg-destructive px-1 text-[11px] font-bold text-white">{naoLidas.length > 9 ? "9+" : naoLidas.length}</span>}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner align="end" sideOffset={4} className="z-50">
@@ -62,7 +62,7 @@ export function NotificationsBell({ items }: { items: Notice[] }) {
                 return (
                   <li key={n.id}>
                     <button type="button" onClick={() => { setOpen(false); marcar([n.id]); setAberta(n); }} className={cn("grid w-full grid-cols-[32px_1fr_auto] items-start gap-3 px-4 py-3 text-left", linha, lidas && !lidas.has(n.id) && "border-l-2 border-primary bg-primary/5")}>
-                      <span className={cn("flex size-8 items-center justify-center rounded-full", n.ok ? "bg-emerald-500/10 text-emerald-400" : "bg-red-500/10 text-red-400")}><Icon className="size-3.5" /></span>
+                      <span className={cn("flex size-8 items-center justify-center rounded-full", n.ok ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive")}><Icon className="size-3.5" /></span>
                       <span className="min-w-0">
                         <span className="block text-sm leading-tight font-semibold">{n.title}</span>
                         {n.text && <span className="mt-0.5 line-clamp-2 block text-xs leading-snug text-muted-foreground">{n.text}</span>}
@@ -82,7 +82,7 @@ export function NotificationsBell({ items }: { items: Notice[] }) {
     </Popover.Root>
     {/* o item abre numa janela, sem tirar a pessoa da tela em que está */}
     <Modal bare open={!!aberta} onClose={() => setAberta(null)} className="max-w-[56rem]" cancelLabel="Fechar" finishLabel="Ver histórico" onFinish={() => { setAberta(null); router.push("/historico"); }}
-      title={aberta && <><span className={cn("flex size-9 items-center justify-center rounded-full", aberta.ok ? "bg-emerald-500/10 text-emerald-400" : "bg-red-500/10 text-red-400")}>{aberta.ok ? <Check className="size-4" /> : <X className="size-4" />}</span>{aberta.title}</>}>
+      title={aberta && <><span className={cn("flex size-9 items-center justify-center rounded-full", aberta.ok ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive")}>{aberta.ok ? <Check className="size-4" /> : <X className="size-4" />}</span>{aberta.title}</>}>
       {aberta && (
         <div className="space-y-2 text-sm">
           <span className="inline-block rounded-full border border-border px-2 py-0.5 text-[11px] font-semibold uppercase text-muted-foreground">Atividade</span>
@@ -106,9 +106,10 @@ export function HelpPill() {
 
 // selo vermelho da referência quando há perfil com token vencido; aqui leva direto a Perfis Facebook para reconectar
 export function TokensExpirados({ n }: { n: number }) {
+  const texto = n === 1 ? "1 token expirado" : `${n} tokens expirados`;
   return (
-    <Link href="/conexoes" className="flex items-center gap-1.5 rounded-md border border-red-800 bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-400 transition-colors animate-in fade-in duration-300 hover:bg-red-500/20">
-      <IconAlertTriangle className="size-3.5 shrink-0" />{n === 1 ? "1 token expirado" : `${n} tokens expirados`}
+    <Link href="/conexoes" aria-label={`${texto}: reconectar em Perfis Facebook`} className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-destructive-soft px-2.5 text-xs font-medium text-destructive outline-none transition-colors animate-in fade-in duration-300 hover:bg-destructive/20 focus-visible:ring-2 focus-visible:ring-ring">
+      <IconAlertTriangle className="size-3.5 shrink-0" /><span className="sm:hidden">{n}</span><span className="hidden sm:inline">{texto}</span>
     </Link>
   );
 }
@@ -262,7 +263,7 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
             <Menu.Separator className={sep} />
             <UsoNoMenu />
             <Menu.Separator className={sep} />
-            <Menu.Item onClick={() => void sair()} className={cn(item, "text-[oklch(0.637_0.237_25.331)] data-[highlighted]:bg-red-500/10")}><IconLogout className={icone} />Sair</Menu.Item>
+            <Menu.Item onClick={() => void sair()} className={cn(item, "text-[oklch(0.637_0.237_25.331)] data-[highlighted]:bg-destructive/10")}><IconLogout className={icone} />Sair</Menu.Item>
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

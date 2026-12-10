@@ -111,7 +111,7 @@ export function CompartilharPixel({ alvo, onClose, pixels, contas, bms }: {
                   <label key={c.fb} className="grid cursor-pointer grid-cols-[32px_minmax(0,1fr)_minmax(0,220px)] items-center border-b border-border px-3 py-2 last:border-0 hover:bg-secondary">
                     <input type="checkbox" checked={marcadas.has(c.fb)} onChange={() => toggle(c.fb)} className="accent-primary" aria-label={c.name} />
                     <span className="min-w-0">
-                      <span className="block truncate text-[13px] font-medium">{c.name}{jaTem.has(c.fb) && <span className="ml-2 text-[11px] font-normal text-emerald-400">já tem</span>}</span>
+                      <span className="block truncate text-[13px] font-medium">{c.name}{jaTem.has(c.fb) && <span className="ml-2 text-[11px] font-normal text-success">já tem</span>}</span>
                       <span className="block font-mono text-[11px] text-subtle-foreground">act_{c.fb}</span>
                     </span>
                     <span className="truncate text-[12px] text-muted-foreground">{c.bmName ?? "Sem BM"}</span>
@@ -137,8 +137,8 @@ export function CompartilharPixel({ alvo, onClose, pixels, contas, bms }: {
           {tipo === "catalogos" && pixelId && (
             !cats ? <p className="flex items-center gap-2 py-6 text-[13px] text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Carregando catálogos...</p> : (
               <div className="space-y-2">
-                {cats.erro && <p className="rounded-lg bg-amber-500/10 p-3 text-[13px] text-amber-400">{cats.erro}</p>}
-                {cats.avisos.map((a) => <p key={a} className="rounded-lg bg-amber-500/10 p-2 text-[12px] text-amber-400">{a}</p>)}
+                {cats.erro && <p className="rounded-lg bg-warning/10 p-3 text-[13px] text-warning">{cats.erro}</p>}
+                {cats.avisos.map((a) => <p key={a} className="rounded-lg bg-warning/10 p-2 text-[12px] text-warning">{a}</p>)}
                 <div className="max-h-72 overflow-y-auto rounded-xl border border-border">
                   {cats.lista.map((c) => {
                     const ja = !!c.pixels?.some((p) => p.id === pixelId);
@@ -149,7 +149,7 @@ export function CompartilharPixel({ alvo, onClose, pixels, contas, bms }: {
                           <span className="block truncate text-[13px] font-medium">{c.name}</span>
                           <span className="block text-[11px] text-subtle-foreground">{c.bmName} · <span className="font-mono">{c.id}</span></span>
                         </span>
-                        {ja && <span className="text-[11px] text-emerald-400">já conectado</span>}
+                        {ja && <span className="text-[11px] text-success">já conectado</span>}
                       </label>
                     );
                   })}
@@ -181,7 +181,7 @@ export function CompartilharPixel({ alvo, onClose, pixels, contas, bms }: {
               const it = res?.ok ? res.itens.find((i) => i.alvo === id) : undefined;
               return (
                 <li key={id} className="flex items-start gap-2 rounded-lg border border-border px-3 py-2 text-[13px]">
-                  {it ? (it.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0 text-emerald-400" /> : <CircleX className="mt-0.5 size-4 shrink-0 text-destructive" />)
+                  {it ? (it.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" /> : <CircleX className="mt-0.5 size-4 shrink-0 text-destructive" />)
                     : <Loader2 className={cn("mt-0.5 size-4 shrink-0 text-muted-foreground", busy && "animate-spin")} />}
                   <span className="min-w-0">
                     <span className="block truncate">{nomeAlvo(id)}</span>

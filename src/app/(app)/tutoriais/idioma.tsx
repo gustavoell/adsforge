@@ -69,7 +69,7 @@ export function AcoesVideo({ children }: { children: ReactNode }) {
         {children}
       </div>
       {lang === "en" && (
-        <div role="alert" className="relative grid w-full grid-cols-[calc(var(--spacing)*4)_1fr] items-start gap-x-3 gap-y-0.5 rounded-lg border border-[#38bdf8]/20 bg-[#38bdf8]/10 px-4 py-3 text-sm text-[#38bdf8]">
+        <div role="alert" className="relative grid w-full grid-cols-[calc(var(--spacing)*4)_1fr] items-start gap-x-3 gap-y-0.5 rounded-lg border border-info/20 bg-info/10 px-4 py-3 text-sm text-info">
           <IconInfoCircle className="size-4 translate-y-0.5" />
           <div className="col-start-2 grid justify-items-start gap-1 text-sm text-muted-foreground">Este vídeo só tem a versão em português.</div>
         </div>

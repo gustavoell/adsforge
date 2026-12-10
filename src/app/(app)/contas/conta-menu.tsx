@@ -24,7 +24,7 @@ export function CopyId({ value }: { value: string }) {
         onClick={() => { void copyText(value).then((ok) => { if (!ok) return; setDone(true); setTimeout(() => setDone(false), 1500); }); }}
         className="inline-flex items-center gap-1 rounded p-0.5 font-sans text-muted-foreground hover:text-foreground"
       >
-        {done ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />}
+        {done ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
       </button>
     </span>
   );
@@ -78,9 +78,9 @@ export function ContaMenu({ id, dono, canWrite, onEdit, onDetails, onTestar, onA
           <div role="separator" className={sep} />
           {canWrite && <>
             <button role="menuitem" className={item} onClick={() => { close(); onTestar(); }}><IconTestPipe className="text-blue-500" /> Testar conta</button>
-            <button role="menuitem" className={item} onClick={() => { close(); onAquecer(); }}><IconFlame className="text-amber-500" /> Aquecer conta</button>
+            <button role="menuitem" className={item} onClick={() => { close(); onAquecer(); }}><IconFlame className="text-warning" /> Aquecer conta</button>
           </>}
-          <button role="menuitem" className={item} onClick={() => { close(); onSetup(); }}><IconShieldCheck className="text-emerald-500" /> Verificar setup</button>
+          <button role="menuitem" className={item} onClick={() => { close(); onSetup(); }}><IconShieldCheck className="text-success" /> Verificar setup</button>
           {dono && <>
             <div role="separator" className={sep} />
             <button role="menuitem" className={cn(item, "text-destructive hover:bg-destructive/10")} onClick={() => { close(); onLimpeza(); }}><IconEraser className="text-destructive" /> Fazer limpeza</button>

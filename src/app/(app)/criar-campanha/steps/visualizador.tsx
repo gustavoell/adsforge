@@ -67,7 +67,7 @@ export function Visualizador({ items, index, onIndex, onClose }: { items: MediaO
                   <div className="flex max-w-[70vw] gap-2 overflow-x-auto p-2">
                     {items.map((x, j) => (
                       <button key={x.id} type="button" aria-label={`Ver ${x.name}`} aria-current={j === i || undefined} onClick={() => { onIndex(j); setZoom(100); }}
-                        className={cn("size-16 shrink-0 cursor-pointer overflow-hidden rounded-lg bg-white/5 transition-opacity", j === i ? "ring-2 ring-primary ring-offset-2 ring-offset-black" : "opacity-50 hover:opacity-80")}>
+                        className={cn("size-16 shrink-0 cursor-pointer overflow-hidden rounded-lg bg-foreground/5 transition-opacity", j === i ? "ring-2 ring-primary ring-offset-2 ring-offset-black" : "opacity-50 hover:opacity-80")}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         {x.thumb && <img src={x.thumb} alt="" className="size-full object-cover" />}
                       </button>

@@ -32,7 +32,7 @@ export function Indice({ itens }: { itens: { id: string; rotulo: string }[] }) {
           <li key={it.id}>
             <a
               href={`#${it.id}`} onClick={() => setAtivo(it.id)} aria-current={it.id === ativo ? "location" : undefined}
-              className={cn("block py-1.5 text-[13px] break-words transition-colors", it.id === ativo ? "border-l-2 border-[#00a6e2] pl-[12px] font-semibold text-foreground" : "border-l pl-[13px] text-[#646b7d] hover:border-[#00a6e2] hover:text-foreground dark:text-[#8b94a7]")}
+              className={cn("block py-1.5 text-[13px] break-words transition-colors", it.id === ativo ? "border-l-2 border-info pl-[12px] font-semibold text-foreground" : "border-l pl-[13px] text-[#646b7d] hover:border-info hover:text-foreground dark:text-[#8b94a7]")}
             >
               {it.rotulo}
             </a>

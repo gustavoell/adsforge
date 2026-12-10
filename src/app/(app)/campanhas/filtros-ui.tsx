@@ -192,7 +192,7 @@ function DuplicacaoItem({ d }: { d: Duplicacao }) {
       <div className="mt-1 flex items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground">
           {new Date(d.quando).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}
-          {!d.ok && <span className="ml-2 text-red-500">1 com erro</span>}
+          {!d.ok && <span className="ml-2 text-destructive">1 com erro</span>}
         </span>
       </div>
       {aberto && (
@@ -200,12 +200,12 @@ function DuplicacaoItem({ d }: { d: Duplicacao }) {
           <div className="rounded bg-muted/40 px-2 py-1.5 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="truncate font-medium">{d.alvo}<span className="ml-1 text-muted-foreground">#1</span></span>
-              <span className={cn("shrink-0", d.ok ? "text-muted-foreground" : "text-red-500")}>{d.ok ? "Criado" : "Falhou"}</span>
+              <span className={cn("shrink-0", d.ok ? "text-muted-foreground" : "text-destructive")}>{d.ok ? "Criado" : "Falhou"}</span>
             </div>
             <div className="mt-0.5 space-y-0.5 text-muted-foreground">
               <div className="truncate">Origem: <span className="font-mono">{d.alvo}</span></div>
               {(d.conta || d.quem) && <div className="truncate">{[d.conta, d.quem].filter(Boolean).join(" · ")}</div>}
-              {d.erro && <div className="text-red-500">{d.erro}</div>}
+              {d.erro && <div className="text-destructive">{d.erro}</div>}
             </div>
           </div>
         </div>

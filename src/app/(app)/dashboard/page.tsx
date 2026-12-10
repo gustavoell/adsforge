@@ -25,11 +25,11 @@ const n = (x: number) => x.toLocaleString("pt-BR");
 // selo do lote na Atividade Recente, pelos estados da referência (parcial conta como concluído; a falha aparece na contagem)
 type Icone = ComponentType<SVGProps<SVGSVGElement>>;
 const SELO: Record<string, [Icone, string]> = {
-  done: [IconCheck, "border-[#4ade80]/30 bg-[#4ade80]/10 text-[#4ade80]"],
-  partial: [IconCheck, "border-[#4ade80]/30 bg-[#4ade80]/10 text-[#4ade80]"],
+  done: [IconCheck, "border-success/30 bg-success/10 text-success"],
+  partial: [IconCheck, "border-success/30 bg-success/10 text-success"],
   running: [IconLoader2, "border-primary/30 bg-primary/10 text-primary"],
   publishing: [IconLoader2, "border-primary/30 bg-primary/10 text-primary"],
-  queued: [IconClock, "border-amber-400/30 bg-amber-400/10 text-amber-400"],
+  queued: [IconClock, "border-warning/30 bg-warning/10 text-warning"],
   failed: [IconX, "border-destructive/30 bg-destructive/10 text-destructive"],
   canceled: [IconBan, "border-muted bg-muted text-muted-foreground"],
 };
@@ -108,19 +108,19 @@ export default async function DashboardPage() {
           {alertas.length === 0 ? (
             <div className="rounded-[14px] border border-[rgb(75_220_130/0.2)] bg-[rgb(78_216_137/0.05)] py-6 shadow-sm">
               <div className="flex items-center gap-3 px-6 py-4">
-                <div className="flex size-8 items-center justify-center rounded-full bg-[rgb(78_226_128/0.1)]"><IconCheck className="size-4 text-[#4ade80]" /></div>
-                <span className="text-sm text-[#4ade80]">Tudo certo! Nenhum alerta no momento.</span>
+                <div className="flex size-8 items-center justify-center rounded-full bg-success/10"><IconCheck className="size-4 text-success" /></div>
+                <span className="text-sm text-success">Tudo certo! Nenhum alerta no momento.</span>
               </div>
             </div>
           ) : (
             <section className={card}>
-              <h2 className="flex items-center gap-2 px-6 pb-3 text-base font-semibold"><IconAlertTriangle className="size-4 text-amber-400" />Atenção Necessária</h2>
+              <h2 className="flex items-center gap-2 px-6 pb-3 text-base font-semibold"><IconAlertTriangle className="size-4 text-warning" />Atenção Necessária</h2>
               <div className="space-y-2 px-6">
                 {alertas.map((a) => (
-                  <Link key={a.k} href={a.href} className={cn("flex items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50", a.tom === "erro" ? "border-destructive/30 bg-destructive/5" : "border-amber-400/30 bg-amber-400/5")}>
-                    <div className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", a.tom === "erro" ? "bg-destructive/10 text-destructive" : "bg-amber-400/10 text-amber-400")}>{ICONE_ALERTA[a.k]}</div>
+                  <Link key={a.k} href={a.href} className={cn("flex items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50", a.tom === "erro" ? "border-destructive/30 bg-destructive/5" : "border-warning/30 bg-warning/5")}>
+                    <div className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", a.tom === "erro" ? "bg-destructive/10 text-destructive" : "bg-warning/10 text-warning")}>{ICONE_ALERTA[a.k]}</div>
                     <span className="flex-1 text-sm">{a.t}</span>
-                    <IconAlertTriangle className={cn("size-4 shrink-0", a.tom === "erro" ? "text-destructive" : "text-amber-400")} />
+                    <IconAlertTriangle className={cn("size-4 shrink-0", a.tom === "erro" ? "text-destructive" : "text-warning")} />
                   </Link>
                 ))}
               </div>

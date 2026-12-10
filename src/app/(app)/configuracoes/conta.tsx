@@ -30,7 +30,7 @@ const Linha = ({ titulo, texto, children }: { titulo: string; texto: string; chi
 );
 const Sep = () => <div className="h-px w-full shrink-0 bg-border" />;
 const Msg = ({ m }: { m: { ok: boolean; text: string } | null }) =>
-  m && <p role={m.ok ? "status" : "alert"} className={cn("text-[13px]", m.ok ? "text-emerald-400" : "text-destructive")}>{m.text}</p>;
+  m && <p role={m.ok ? "status" : "alert"} className={cn("text-[13px]", m.ok ? "text-success" : "text-destructive")}>{m.text}</p>;
 
 type Janela = "senha" | "email" | "sair" | "sessoes" | null;
 

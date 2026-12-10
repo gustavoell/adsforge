@@ -19,11 +19,11 @@ export type ItemArvore = { id: string; level: string; name: string; status: stri
 type No = { id: string; nome: string; nivel: string; status: string; erro: string | null; filhos: No[]; fbId?: string | null; act?: string | null; page?: Pagina | null } & Detalhe;
 
 const ICONE: Record<string, [typeof IconBuildingStore, string]> = {
-  conta: [IconBuildingStore, "text-[#4ade80]"], campaign: [IconFolder, "text-primary"], adset: [IconLayoutGrid, "text-orange-400"], ad: [IconBrowserCheck, "text-purple-400"],
+  conta: [IconBuildingStore, "text-success"], campaign: [IconFolder, "text-primary"], adset: [IconLayoutGrid, "text-orange-400"], ad: [IconBrowserCheck, "text-purple-400"],
 };
 const NIVEL: Record<string, string> = { conta: "Conta de anúncio", campaign: "Campanha", adset: "Conjunto", ad: "Anúncio" };
 const STATUS: Record<string, string> = { done: "Concluído", failed: "Falhou", running: "Processando", pending: "Pendente", canceled: "Cancelado" };
-const tom = (s: string) => (s === "done" ? "border-[#4ade80]/25 bg-[#4ade80]/5" : s === "failed" ? "border-red-500/25 bg-red-500/5 dark:border-red-500/30 dark:bg-red-500/10" : "border-border/60 bg-muted/20");
+const tom = (s: string) => (s === "done" ? "border-success/25 bg-success/5" : s === "failed" ? "border-destructive/25 bg-destructive/5 dark:border-destructive/30 dark:bg-destructive/10" : "border-border/60 bg-muted/20");
 const PLURAL: Record<string, string> = { campaign: "campaigns", adset: "adsets", ad: "ads" };
 // link do Gerenciador de Anúncios com o item já selecionado (mesmo formato da referência)
 const linkDe = (n: No) => `https://adsmanager.facebook.com/adsmanager/manage/${PLURAL[n.nivel] ?? "ads"}?selected_${n.nivel}_ids=${n.fbId}${n.act ? `&act=${n.act.replace(/^act_/, "")}` : ""}`;
@@ -92,13 +92,13 @@ export function Arvore({ items }: { items: ItemArvore[] }) {
     const falhou = n.status === "failed";
     const nivel = NIVEL[n.nivel] ?? n.nivel;
     const amig = n.erro ? erroAmigavel(n.code, n.subcode) : undefined;
-    const nome = <><Icone className={`size-4 shrink-0 ${cor}`} /><span className={`truncate text-[13px] font-medium ${falhou ? "text-red-500 dark:text-red-400" : "text-foreground/80"}`}>{n.nome}</span></>;
+    const nome = <><Icone className={`size-4 shrink-0 ${cor}`} /><span className={`truncate text-[13px] font-medium ${falhou ? "text-destructive" : "text-foreground/80"}`}>{n.nome}</span></>;
     return (
       <div key={n.id} className="overflow-hidden">
         {/* recuo de 12px por nível; a seta não ocupa espaço (-m-2), a folha reserva 16px, como na referência
             (sem shrink-0 o svg encolhe a 0 dentro do p-2 e a seta some, como lá) */}
         <div aria-label={`${nivel} ${n.nome}, status: ${STATUS[n.status] ?? n.status}`} className={`flex min-w-0 items-center gap-2.5 rounded-md border py-2 pr-3 text-xs transition-all ${tom(n.status)}`} style={{ paddingLeft: prof * 12 }}>
-          {prof > 0 && <span aria-hidden className={`h-px w-3 shrink-0 ${falhou ? "bg-red-500/50" : "bg-muted-foreground/40"}`} />}
+          {prof > 0 && <span aria-hidden className={`h-px w-3 shrink-0 ${falhou ? "bg-destructive/50" : "bg-muted-foreground/40"}`} />}
           {n.filhos.length > 0
             ? <button type="button" aria-label={aberto ? "Colapsar" : "Expandir"} aria-expanded={aberto} onClick={() => alternar(n.id)} className="-m-2 flex size-4 shrink-0 cursor-pointer items-center justify-center rounded p-2 text-muted-foreground transition-colors hover:bg-muted/40">{aberto ? <IconChevronDown className="size-3" /> : <IconChevronRight className="size-3" />}</button>
             : <span aria-hidden className="size-4 shrink-0" />}
@@ -141,14 +141,14 @@ export function Arvore({ items }: { items: ItemArvore[] }) {
           )}
           {/* rodapé e aria-label em inglês fixo, como na referência */}
           {n.erro && (
-            <Dica side="right" className="max-w-[min(90vw,32rem)] rounded-md leading-4" text={<><p className="font-medium text-red-600">Erro:</p><div className="space-y-1">{amig && <p className="text-xs font-semibold text-[#fbbf24]">{amig}</p>}<p className="whitespace-pre-wrap">{n.erro}</p><p className="text-[10px] italic text-muted-foreground">Click for full details.</p></div></>}>
-              <button type="button" aria-label="Open error detail" onClick={() => setFalha({ n, aberta: true })} className="shrink-0 cursor-pointer rounded p-0.5 transition-colors hover:bg-red-500/15"><IconAlertCircle className="size-3.5 text-red-500" /></button>
+            <Dica side="right" className="max-w-[min(90vw,32rem)] rounded-md leading-4" text={<><p className="font-medium text-destructive">Erro:</p><div className="space-y-1">{amig && <p className="text-xs font-semibold text-warning">{amig}</p>}<p className="whitespace-pre-wrap">{n.erro}</p><p className="text-[10px] italic text-muted-foreground">Click for full details.</p></div></>}>
+              <button type="button" aria-label="Open error detail" onClick={() => setFalha({ n, aberta: true })} className="shrink-0 cursor-pointer rounded p-0.5 transition-colors hover:bg-destructive/15"><IconAlertCircle className="size-3.5 text-destructive" /></button>
             </Dica>
           )}
         </div>
         {aberto && n.filhos.length > 0 && (
           <div className="relative">
-            <div aria-hidden className={`absolute bottom-2 top-0 w-px ${n.filhos.some((f) => f.status === "failed") ? "bg-red-500/30" : "bg-muted-foreground/20"}`} style={{ left: 25 + prof * 12 }} />
+            <div aria-hidden className={`absolute bottom-2 top-0 w-px ${n.filhos.some((f) => f.status === "failed") ? "bg-destructive/30" : "bg-muted-foreground/20"}`} style={{ left: 25 + prof * 12 }} />
             {n.filhos.map((f) => linha(f, prof + 1))}
           </div>
         )}
@@ -171,7 +171,7 @@ export function Arvore({ items }: { items: ItemArvore[] }) {
           </Dica>
         </div>
         <div className="grid grid-cols-4 gap-1 border-b border-border pb-1 text-center text-[10px] font-medium text-muted-foreground">
-          {([["conta", IconBuildingStore, "text-[#4ade80]"], ["campanhas", IconFolder, "text-primary"], ["conjuntos", IconLayoutGrid, "text-orange-500"], ["anúncios", IconBrowserCheck, "text-purple-500"]] as const).map(([l, I, c]) => (
+          {([["conta", IconBuildingStore, "text-success"], ["campanhas", IconFolder, "text-primary"], ["conjuntos", IconLayoutGrid, "text-orange-500"], ["anúncios", IconBrowserCheck, "text-purple-500"]] as const).map(([l, I, c]) => (
             <div key={l} className="flex items-center justify-center gap-1"><I className={`size-3 ${c}`} /><span>{l}</span></div>
           ))}
         </div>
@@ -199,7 +199,7 @@ export function Arvore({ items }: { items: ItemArvore[] }) {
                 </span>
               </Dialog.Title>
               <section className="space-y-2">
-                <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"><IconAlertCircle className="size-3.5 text-[#fbbf24]" />O que deu errado</h3>
+                <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"><IconAlertCircle className="size-3.5 text-warning" />O que deu errado</h3>
                 {/* com texto amigável: ele em destaque e a mensagem crua abaixo, menor e apagada */}
                 <div className="space-y-2 rounded-md border border-border bg-card/50 p-3">
                   {amigavel && <p className="text-sm font-medium text-foreground">{amigavel}</p>}

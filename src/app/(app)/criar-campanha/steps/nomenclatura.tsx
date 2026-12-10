@@ -27,9 +27,9 @@ const TONE: Record<Tone, { chip: string; hex: string; fmt?: string }> = {
   blue: { chip: "border-blue-500/50 bg-blue-500/10 text-blue-500 hover:ring-blue-500/30", hex: "#3b82f6" },
   cyan: { chip: "border-cyan-500/50 bg-cyan-500/10 text-cyan-600 hover:ring-cyan-500/30", hex: "#06b6d4" },
   purple: { chip: "border-purple-500/50 bg-purple-500/10 text-purple-500 hover:ring-purple-500/30", hex: "#a855f7" },
-  green: { chip: "border-[#4ade80]/50 bg-[#4ade80]/10 text-[#4ade80] hover:ring-[#4ade80]/30", hex: "#10b981" },
-  amber: { chip: "border-[#fbbf24]/50 bg-[#fbbf24]/10 text-[#fbbf24] hover:ring-[#fbbf24]/30", hex: "#f59e0b", fmt: "border-[#fbbf24]/30 bg-[#fbbf24]/5 text-[#fbbf24] hover:bg-[#fbbf24]/15 hover:ring-[#fbbf24]/30" },
-  hoje: { chip: "border-[#4ade80]/50 bg-[#4ade80]/10 text-[#4ade80] hover:ring-[#4ade80]/30", hex: "#22c55e", fmt: "border-[#4ade80]/30 bg-[#4ade80]/5 text-[#4ade80] hover:bg-[#4ade80]/15 hover:ring-[#4ade80]/30" },
+  green: { chip: "border-success/50 bg-success/10 text-success hover:ring-success/30", hex: "#10b981" },
+  amber: { chip: "border-warning/50 bg-warning/10 text-warning hover:ring-warning/30", hex: "#f59e0b", fmt: "border-warning/30 bg-warning/5 text-warning hover:bg-warning/15 hover:ring-warning/30" },
+  hoje: { chip: "border-success/50 bg-success/10 text-success hover:ring-success/30", hex: "#22c55e", fmt: "border-success/30 bg-success/5 text-success hover:bg-success/15 hover:ring-success/30" },
   orange: { chip: "border-orange-500/50 bg-orange-500/10 text-orange-600 hover:ring-orange-500/30", hex: "#f97316" },
   slate: { chip: "border-border bg-muted/40 text-foreground hover:ring-border", hex: "#6b7280" },
 };
@@ -101,7 +101,7 @@ const serial = (n: Node): string =>
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 // selo da referência: rounded-full px-3 py-1 12/600, fundo cor+18, borda cor+35; no hover fundo cor+25 e sombra; X de 16px que aparece no hover
 const FICHA = "group/ficha inline-flex cursor-default select-none items-center gap-1 rounded-full border border-[color-mix(in_oklab,var(--c)_21%,transparent)] bg-[color-mix(in_oklab,var(--c)_9.4%,transparent)] px-3 py-1 align-middle text-xs font-semibold leading-none transition-all duration-150 hover:bg-[color-mix(in_oklab,var(--c)_14.5%,transparent)] hover:shadow-[0_1px_3px_0_color-mix(in_oklab,var(--c)_12.5%,transparent)]";
-const FICHA_X = "-mr-0.5 ml-0.5 inline-flex size-4 cursor-pointer items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--c)_12.5%,transparent)] opacity-0 transition-all duration-150 hover:bg-[#ef444440] hover:text-[#ef4444] group-hover/ficha:opacity-100";
+const FICHA_X = "-mr-0.5 ml-0.5 inline-flex size-4 cursor-pointer items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--c)_12.5%,transparent)] opacity-0 transition-all duration-150 hover:bg-destructive/25 hover:text-destructive group-hover/ficha:opacity-100";
 const fichaHtml = (t: string) =>
   `<span contenteditable="false" data-token="${esc(t)}" class="${FICHA}" style="--c:${hexOf(t)};color:${hexOf(t)}"><span>${esc(INFO.get(t)?.label ?? t.slice(1, -1).replace(/^x:/, ""))}</span>` +
   `<button type="button" tabindex="-1" data-x="" title="Remover variável" class="${FICHA_X}"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"></path></svg></button></span>`;
@@ -366,7 +366,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
         {c.fmt ? (
           <>
             <span className="font-mono">{v || "—"}</span>
-            <span className="inline-flex h-3.5 shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-full border border-transparent bg-[rgb(234,81,83)] px-1 font-mono text-[9px] text-white opacity-60">{c.label}</span>
+            <span className="inline-flex h-3.5 shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-full border border-transparent bg-destructive px-1 font-mono text-[9px] text-white opacity-60">{c.label}</span>
           </>
         ) : (
           <>
@@ -448,7 +448,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
                 <span className="flex items-center gap-1.5 pl-1.5">
                   <span className="flex shrink-0 items-center gap-1.5 text-[9px] font-medium uppercase tracking-wider text-muted-foreground/60">
                     <IconCalendar className="size-3" /> Data (Atual)
-                    <span className="inline-flex h-3.5 shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-full border border-transparent bg-[rgb(234,81,83)] px-1 text-[9px] font-medium text-white">{HOJE_PARTES.length}</span>
+                    <span className="inline-flex h-3.5 shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-full border border-transparent bg-destructive px-1 text-[9px] font-medium text-white">{HOJE_PARTES.length}</span>
                   </span>
                   <ChevronDown className={cn("ml-1.5 size-3 shrink-0 text-muted-foreground transition-transform duration-150", hojeOpen && "rotate-180")} />
                 </span>
@@ -491,7 +491,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
             <div className="flex min-h-[30px] items-center gap-2 pr-8">
               <IconWand className="size-5 text-primary" />
               <h2 className="text-[16px] font-semibold">Nomenclatura</h2>
-              <span className="rounded-full border border-transparent bg-[rgb(234,81,83)] px-1.5 py-0.5 text-[10px] font-medium text-white">{LEVEL_LABEL[level]}</span>
+              <span className="rounded-full border border-transparent bg-destructive px-1.5 py-0.5 text-[10px] font-medium text-white">{LEVEL_LABEL[level]}</span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {/* sem preset escolhido a lista abre com o 1º item realçado, como o Select da referência */}
@@ -569,7 +569,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
                                   {/* ícone 14px na cor da variável; valor no selo vermelho; a chave como a referência mostra */}
                                   <span aria-hidden className="shrink-0" style={{ color: hexOf(t) }}><Icone className="size-3.5" /></span>
                                   <span className="font-medium">{INFO.get(t)?.label ?? t.slice(3, -1)}</span>
-                                  {v && <span className="min-w-0 truncate rounded-full border border-transparent bg-[rgb(234,81,83)] px-1.5 py-0.5 text-[10px] font-medium text-white">{v}</span>}
+                                  {v && <span className="min-w-0 truncate rounded-full border border-transparent bg-destructive px-1.5 py-0.5 text-[10px] font-medium text-white">{v}</span>}
                                   <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">{`{{${chave(t)}}}`}</span>
                                 </div>
                               );
@@ -595,7 +595,7 @@ export function NomenclaturaModal({ open, level, cfg, lk, onUse, onClose }: { op
                 <div className="min-h-11 rounded-[8px] border border-border bg-muted/30 p-3 font-mono text-sm text-muted-foreground/50 transition-colors">Digite seu padrão acima...</div>
               )}
               {tpl && (
-                <p role="status" className={cn("text-right font-mono text-[10px] tabular-nums", out.truncated ? "text-destructive" : chars > 80 ? "text-[#fbbf24]" : "text-muted-foreground/60")}>
+                <p role="status" className={cn("text-right font-mono text-[10px] tabular-nums", out.truncated ? "text-destructive" : chars > 80 ? "text-warning" : "text-muted-foreground/60")}>
                   {/* o aviso de bytes é do AdsForge: acima de 400 bytes a Meta corta o nome */}
                   {out.truncated ? `Mais de ${MAX_NAME_BYTES} bytes: o nome será encurtado.` : `${chars} caracteres${chars > 80 ? ". Nomes longos podem truncar no Ads Manager" : ""}`}
                 </p>

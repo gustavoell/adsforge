@@ -340,7 +340,7 @@ export function ProtecaoView({
                     <tr key={a.id} className="border-b">
                       <td className="p-2 align-middle font-medium">{a.perfilNome}</td>
                       <td className="p-2 align-middle">
-                        <span className={cn(selo, a.kind === "clone" ? "border-destructive/30 bg-destructive/10 text-destructive" : "border-amber-500/30 bg-amber-500/10 text-amber-500")}>
+                        <span className={cn(selo, a.kind === "clone" ? "border-destructive/30 bg-destructive/10 text-destructive" : "border-warning/30 bg-warning/10 text-warning")}>
                           {TIPO_LABEL[a.kind]}
                         </span>
                       </td>
@@ -482,7 +482,7 @@ export function ProtecaoView({
                 <IconCopy className="size-4" />
               </Button>
             </div>
-            <div className="flex items-start gap-2 rounded-md border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-500">
+            <div className="flex items-start gap-2 rounded-md border border-warning/20 bg-warning/10 p-3 text-xs text-warning">
               <IconAlertTriangle className="mt-0.5 size-4 shrink-0" />
               <span>
                 No Criar Campanha (passo Anúncios), selecione este perfil para validar o domínio da URL de destino e injetar <code className="font-mono">{PROTECTION_PARAM}={tokenPrefix(janela.perfil.token)}</code> nos parâmetros da campanha.

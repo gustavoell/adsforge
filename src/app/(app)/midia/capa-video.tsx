@@ -10,7 +10,7 @@ import { definirCapa, imagensParaCapa, type ImagemCapa } from "./actions";
 
 export type VideoCapa = { id: string; name: string; capa: string | null };
 
-const input = "h-8 w-full rounded-lg border border-white/8 bg-background pl-9 pr-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+const input = "h-8 w-full rounded-lg border border-foreground/8 bg-background pl-9 pr-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 // "Definir capa": uma imagem pronta da biblioteca vira a miniatura do vídeo no criativo (sem capa, vale a gerada pela Meta).
 // O pai monta a janela só com o vídeo aberto, com key do vídeo: cada abertura começa do zero.

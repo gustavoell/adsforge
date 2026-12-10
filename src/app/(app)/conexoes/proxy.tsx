@@ -157,7 +157,7 @@ export function ProxySelector({
   return (
     <div className="space-y-4">
       {globalBlock && (
-        <div role="note" className="flex items-start gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-700 dark:text-emerald-300">
+        <div role="note" className="flex items-start gap-2.5 rounded-lg border border-success/30 bg-success/10 px-3.5 py-2.5 text-xs text-success">
           <ShieldCheck className="mt-0.5 size-4 shrink-0" />
           <span>
             <strong>Proteção anti-vazamento de IP ativa:</strong> chamadas sem proxy estão bloqueadas e não há fallback para o IP do servidor.
@@ -237,7 +237,7 @@ export function ProxySelector({
                 ))}
               </Select>
             ) : (
-              <p className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+              <p className="flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
                 <AlertTriangle className="size-4 shrink-0" />
                 Nenhum proxy ativo cadastrado. Cadastre na aba Proxies ou escolha Proxy personalizado.
               </p>
@@ -319,7 +319,7 @@ export function ProxySelector({
           </div>
 
           {value.protocol === "socks4" && settings.block_ip_leak && settings.require_remote_dns && (
-            <p className="flex items-center gap-2 text-xs text-amber-600 dark:text-amber-400">
+            <p className="flex items-center gap-2 text-xs text-warning">
               <ShieldAlert className="size-4 shrink-0" />
               Com o DNS remoto estrito e o bloqueio anti-vazamento ativos, prefira SOCKS5, HTTP ou HTTPS.
             </p>
@@ -331,7 +331,7 @@ export function ProxySelector({
               {testing ? "Testando..." : "Testar proxy"}
             </Button>
             {testRes && (
-              <p className={cn("text-xs", testRes.ok ? "text-emerald-600 dark:text-emerald-400" : "text-destructive")}>
+              <p className={cn("text-xs", testRes.ok ? "text-success" : "text-destructive")}>
                 {testRes.ok
                   ? `Conectado! IP: ${testRes.ip ?? "desconhecido"}${testRes.country ? ` (${testRes.country})` : ""} • ${testRes.latencyMs}ms${testRes.metaReachable ? " • Meta OK" : ""}`
                   : testRes.error}

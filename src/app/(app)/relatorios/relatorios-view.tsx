@@ -25,7 +25,7 @@ const item = "relative flex cursor-pointer select-none items-center gap-2 rounde
 export const campo = "h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
 
 const CARTOES: { tipo: Gerador; desc: string; icon: ComponentType<{ className?: string }>; fundo: string; cor: string }[] = [
-  { tipo: "mensal", desc: "Gerar para o mês atual", icon: IconCalendar, fundo: "bg-[#38bdf8]/10", cor: "text-[#38bdf8]" },
+  { tipo: "mensal", desc: "Gerar para o mês atual", icon: IconCalendar, fundo: "bg-info/10", cor: "text-info" },
   { tipo: "semanal", desc: "Última semana completa", icon: IconClock, fundo: "bg-success/10", cor: "text-success" },
   { tipo: "personalizado", desc: "Escolher período e métricas", icon: IconFileDescription, fundo: "bg-warning/10", cor: "text-warning" },
 ];

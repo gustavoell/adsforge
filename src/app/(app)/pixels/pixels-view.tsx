@@ -28,7 +28,7 @@ type Ordem = "problemas" | "recente" | "contas" | "nome";
 const PESO: Record<Situacao, number> = { indisponivel: 0, nunca: 1, parado: 2, recebendo: 3 }; // "Problemas primeiro"
 
 const CINZA = "border-border/60 bg-muted text-muted-foreground";
-export const SELO: Record<Situacao, string> = { recebendo: "border-[#4dd980]/20 bg-[#4dd980]/8 text-[#4ade80]", parado: "border-[#fabe23]/20 bg-[#ffbf26]/8 text-[#fbbf24]", nunca: CINZA, indisponivel: CINZA };
+export const SELO: Record<Situacao, string> = { recebendo: "border-success/20 bg-success/8 text-success", parado: "border-warning/20 bg-warning/8 text-warning", nunca: CINZA, indisponivel: CINZA };
 // colunas da referência, inclusive as quebras abaixo de @4xl
 const COLS = "grid-cols-[fit-content(50%)_minmax(0,1fr)] @xl:grid-cols-[fit-content(50%)_minmax(0,1fr)_10rem] @4xl:grid-cols-[minmax(0,1fr)_10rem_14rem_10rem] @4xl:gap-x-3 @5xl:grid-cols-[minmax(0,1fr)_10rem_15rem_10rem] @5xl:gap-x-4";
 const COLS_C = "grid-cols-1 @xl:grid-cols-[auto_auto_minmax(0,1fr)_9rem] @4xl:grid-cols-[minmax(0,2.5fr)_minmax(0,1.5fr)_minmax(0,1.5fr)_9rem]";
@@ -230,11 +230,11 @@ export function PixelsView({ rows, contas, situacao, meta = {}, filas = {}, dono
   return (
     <div className="flex flex-col gap-3">
       {aviso && semBm > 0 && bmsContas.length > 0 && (
-        <div role="status" className="flex h-10 items-center gap-2 rounded-[10px] border border-amber-500/30 bg-amber-500/10 px-3 text-[13px] text-amber-200">
+        <div role="status" className="flex h-10 items-center gap-2 rounded-[10px] border border-warning/30 bg-warning/10 px-3 text-[13px] text-warning">
           <TriangleAlert className="size-4 shrink-0" />
           <span>{semBm} {semBm === 1 ? "conta sem BM" : "contas sem BM"}</span>
           <button type="button" className="font-medium text-primary hover:underline" onClick={() => { setQ(""); mudar({ tab: "accounts", q: null, open: null }); setBm(SEM_BM); }}>Ver contas</button>
-          <button type="button" aria-label="Fechar aviso" className="ml-auto text-amber-200/70 hover:text-amber-200" onClick={() => setAviso(false)}><X className="size-4" /></button>
+          <button type="button" aria-label="Fechar aviso" className="ml-auto text-warning/70 hover:text-warning" onClick={() => setAviso(false)}><X className="size-4" /></button>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
@@ -275,7 +275,7 @@ export function PixelsView({ rows, contas, situacao, meta = {}, filas = {}, dono
                   <button type="button" className="min-h-6 cursor-help rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">{plural(contasP.length, "conta lida", "contas lidas")}</button>
                 </Dica>,
                 <span key="t" suppressHydrationWarning>Lido às {new Date(lidoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>,
-                falhou && <span key="f" className="text-[#fbbf24]">A Meta não respondeu para algum perfil; confira o token em Perfis Facebook</span>,
+                falhou && <span key="f" className="text-warning">A Meta não respondeu para algum perfil; confira o token em Perfis Facebook</span>,
               ]}
             </Partes>
             </div>

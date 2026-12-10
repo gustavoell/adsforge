@@ -12,9 +12,9 @@ const MAX = 100;
 // selo da referência: pílula de 16px, 10/500
 export const pill = "inline-flex h-4 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-1.5 text-[10px] font-medium leading-none";
 // mesmos nomes de STATUS_CONTA (lib/contas), no selo de borda do seletor
-const AMARELO = "border-amber-500/20 bg-amber-500/10 text-amber-500", VERMELHO = "border-red-500/20 bg-red-500/10 text-red-500";
+const AMARELO = "border-warning/20 bg-warning/10 text-warning", VERMELHO = "border-destructive/20 bg-destructive/10 text-destructive";
 const STATUS_LABEL: Record<string, { text: string; cls: string }> = {
-  ativa: { text: "Ativa", cls: "border-emerald-500/20 bg-emerald-500/10 text-emerald-500" },
+  ativa: { text: "Ativa", cls: "border-success/20 bg-success/10 text-success" },
   pendente: { text: "Pendente", cls: AMARELO },
   "em análise de risco": { text: "Em análise de risco", cls: AMARELO },
   "aguardando liquidação": { text: "Aguardando liquidação", cls: AMARELO },
@@ -72,12 +72,12 @@ export function AccountPicker({ id, accounts, selected, onChange, placeholder = 
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
           {picked.length === 0 && <span className="text-muted-foreground">{placeholder}</span>}
           {/* a partir de 4 contas o gatilho mostra só o selo com a contagem, como na referência */}
-          {picked.length > 3 && <><span className="inline-flex items-center rounded-full bg-[rgb(234,81,83)] px-2 py-0.5 text-xs font-medium text-white">{picked.length} contas</span> selecionadas</>}
+          {picked.length > 3 && <><span className="inline-flex items-center rounded-full bg-destructive px-2 py-0.5 text-xs font-medium text-white">{picked.length} contas</span> selecionadas</>}
           {picked.length <= 3 && picked.map((a, i) => (
             <Fragment key={a.id}>
               {i > 0 && <span className="text-muted-foreground">, </span>}
               <span className="inline-flex min-w-0 items-center gap-1">
-                <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
+                <span className="size-1.5 shrink-0 rounded-full bg-success" />
                 <span className="break-words">{a.name}</span>
               </span>
             </Fragment>

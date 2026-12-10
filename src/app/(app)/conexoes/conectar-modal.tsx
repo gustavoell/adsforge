@@ -209,7 +209,7 @@ export function ConectarModal({
                   <Cabecalho icon={Facebook} title="Adicionar Perfil Manualmente" text="Conecte um perfil do Facebook usando suas credenciais do App e um token de acesso." />
                   <div className="mt-3 flex items-center justify-end">
                     <button type="button" onClick={onTutorial} className="inline-flex h-auto shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-violet-600 bg-violet-500 px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap text-white shadow-sm transition-all animate-[glow-pulse_2.5s_ease-in-out_infinite] outline-none hover:bg-violet-600 hover:shadow focus-visible:ring-[3px] focus-visible:ring-ring/50">
-                      <IconPlayerPlay className="size-3.5" />Ver Tutorial Passo a Passo<span className="inline-flex shrink-0 items-center justify-center rounded-full bg-white/30 px-1.5 py-0 text-[10px] font-medium text-white">{tipo === "system_user" ? 13 : 8} min</span>
+                      <IconPlayerPlay className="size-3.5" />Ver Tutorial Passo a Passo<span className="inline-flex shrink-0 items-center justify-center rounded-full bg-foreground/30 px-1.5 py-0 text-[10px] font-medium text-white">{tipo === "system_user" ? 13 : 8} min</span>
                     </button>
                   </div>
                   <div role="none" className="my-4 h-px w-full shrink-0 bg-border" />

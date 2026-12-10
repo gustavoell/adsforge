@@ -57,7 +57,7 @@ export function PublicosView({ rows, canWrite, contas, carregando }: { rows: Pub
 
   const kpis = [
     { label: "Total de Públicos", value: String(rows.length), icon: IconUsers, cor: "bg-primary/10 text-primary" },
-    { label: "Mais Utilizado", value: ultimo?.name ?? "-", icon: IconTargetArrow, cor: "bg-[#4ade80]/10 text-[#4ade80]", quebra: true }, // sem dado de uso: usa o mais recente
+    { label: "Mais Utilizado", value: ultimo?.name ?? "-", icon: IconTargetArrow, cor: "bg-success/10 text-success", quebra: true }, // sem dado de uso: usa o mais recente
     { label: "Último Criado", value: dia(ultimo?.createdAt ?? null), icon: IconCalendar, cor: "bg-blue-500/10 text-blue-600" },
   ];
   return (
@@ -224,12 +224,12 @@ function PublicoForm({ row, contas, busy, start, onClose, onSaved }: { row: Publ
 
   const faixa = f.ageRange ?? [f.ageMin, f.ageMax];
   const sec = (title: string, children: React.ReactNode) => (
-    <details open className="group rounded-xl border border-white/8 bg-muted/20">
+    <details open className="group rounded-xl border border-foreground/8 bg-muted/20">
       <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold">{title}<ChevronUp className="size-4 text-muted-foreground transition-transform group-not-open:rotate-180" /></summary>
       <div className="space-y-4 px-4 pb-4">{children}</div>
     </details>
   );
-  const box = "space-y-1.5 rounded-lg border border-white/8 bg-background/40 p-3 text-sm";
+  const box = "space-y-1.5 rounded-lg border border-foreground/8 bg-background/40 p-3 text-sm";
 
   return (
     <div className="flex h-full flex-col md:flex-row">
@@ -269,7 +269,7 @@ function PublicoForm({ row, contas, busy, start, onClose, onSaved }: { row: Publ
           </div>
           <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
             <input type="checkbox" role="switch" className="peer sr-only" checked={f.advantage} onChange={(e) => set({ advantage: e.target.checked })} />
-            <span className="relative h-5 w-9 rounded-full bg-white/15 transition-colors after:absolute after:top-0.5 after:left-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-primary peer-checked:after:translate-x-4 peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50" />
+            <span className="relative h-5 w-9 rounded-full bg-foreground/15 transition-colors after:absolute after:top-0.5 after:left-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-primary peer-checked:after:translate-x-4 peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50" />
             Advantage+
           </label>
         </div>
@@ -282,7 +282,7 @@ function PublicoForm({ row, contas, busy, start, onClose, onSaved }: { row: Publ
               <Button type="button" variant="outline" disabled={busy} onClick={() => (buscaConta ? buscar("geo") : addCodigos())}>{buscaConta ? "Buscar" : "Adicionar"}</Button>
             </div>
             {buscaConta && achados?.de === "geo" && (
-              <ul className="max-h-36 overflow-y-auto rounded-lg border border-white/8">
+              <ul className="max-h-36 overflow-y-auto rounded-lg border border-foreground/8">
                 {achados.list.map((g) => { const k = parseGeoKey(g.key); return k && (
                   <li key={g.key}><button type="button" className="w-full px-3 py-1.5 text-left hover:bg-muted" onClick={() => addGeo({ ...k, name: g.name, ...(g.country ? { country: g.country } : {}) })}>{g.name} <span className="text-xs text-muted-foreground">{g.detail}</span></button></li>
                 ); })}
@@ -340,7 +340,7 @@ function PublicoForm({ row, contas, busy, start, onClose, onSaved }: { row: Publ
                   <Button type="button" variant="outline" disabled={busy} onClick={() => buscar("int")}>Buscar</Button>
                 </div>
                 {achados?.de === "int" && (
-                  <ul className="max-h-36 overflow-y-auto rounded-lg border border-white/8">
+                  <ul className="max-h-36 overflow-y-auto rounded-lg border border-foreground/8">
                     {achados.list.map((i) => (
                       <li key={i.key}><button type="button" className="w-full px-3 py-1.5 text-left hover:bg-muted" onClick={() => !f.interests.some((x) => x.id === i.key) && set({ interests: [...f.interests, { id: i.key, name: i.name }] })}>{i.name} <span className="text-xs text-muted-foreground">{i.detail}</span></button></li>
                     ))}

@@ -89,7 +89,7 @@ export function Criativos({ cfg, set, lk, filtros, setFiltros }: StepProps & { f
       <h2 className="flex items-center gap-2 text-base font-semibold leading-6"><IconPhoto className="size-5" />Selecione os criativos</h2>
       {sel.length > 0 && (
         <>
-          <span aria-label={`${sel.length} selecionados`} className="ml-1 inline-flex h-[22px] min-w-[23px] items-center justify-center rounded-full bg-[#ea5153] px-2 text-xs font-medium tabular-nums text-white">{sel.length}</span>
+          <span aria-label={`${sel.length} selecionados`} className="ml-1 inline-flex h-[22px] min-w-[23px] items-center justify-center rounded-full bg-destructive px-2 text-xs font-medium tabular-nums text-white">{sel.length}</span>
           <button type="button" onClick={() => apply([])} className={cn("inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-xs font-normal text-muted-foreground transition-[color,box-shadow] hover:bg-accent/50 hover:text-foreground", foco)}><IconX className="size-3.5" />Remover seleção</button>
         </>
       )}

@@ -31,7 +31,7 @@ export function EditarApelido({ conta, onClose }: { conta: ContaRow | null; onCl
     >
       <label className="block space-y-1.5 text-sm">
         <span className="text-muted-foreground">{conta?.name}</span>
-        <input data-autofocus value={v} maxLength={80} placeholder="Apelido" onChange={(e) => setVal({ id: conta!.id, v: e.target.value })} className="h-9 w-full rounded-lg border border-white/8 bg-secondary px-3" />
+        <input data-autofocus value={v} maxLength={80} placeholder="Apelido" onChange={(e) => setVal({ id: conta!.id, v: e.target.value })} className="h-9 w-full rounded-lg border border-foreground/8 bg-secondary px-3" />
       </label>
     </Modal>
   );
@@ -283,7 +283,7 @@ export function ControleOperacionalModal({ state, onClose, onDone }: {
       error={error}
       finishLabel={finishLabel}
       onFinish={executar}
-      title={<><Icone className={cn("size-5", kind === "testada" ? "text-blue-500" : "text-amber-500")} /> Controle: {tituloKind}</>}
+      title={<><Icone className={cn("size-5", kind === "testada" ? "text-blue-500" : "text-warning")} /> Controle: {tituloKind}</>}
     >
       <div className="space-y-4 text-sm">
         <p className="text-muted-foreground">
@@ -353,8 +353,8 @@ export function ControleOperacionalModal({ state, onClose, onDone }: {
 
         {modo === "verificar" && (
           <div className="space-y-3">
-            <div className="flex items-start gap-2.5 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs text-muted-foreground">
-              <IconShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-500" />
+            <div className="flex items-start gap-2.5 rounded-lg border border-success/20 bg-success/5 p-3 text-xs text-muted-foreground">
+              <IconShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
               <p>Consulta status da conta, forma de pagamento, pixels e páginas na Meta. Contas aprovadas recebem o registro de <strong>Testada</strong> automaticamente.</p>
             </div>
             <label className="block space-y-1.5">
@@ -373,7 +373,7 @@ export function ControleOperacionalModal({ state, onClose, onDone }: {
 
         {modo === "campanha" && (
           <div className="space-y-3">
-            <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-muted-foreground">
+            <div className="rounded-lg border border-warning/20 bg-warning/5 p-3 text-xs text-muted-foreground">
               Cria uma campanha técnica por conta <strong>sempre pausada (PAUSED)</strong> e marcada como <strong>Teste/Aquecimento</strong> na Fila de Processamento. Nunca publica ativa nem gera gasto automático.
             </div>
             <label className="block space-y-1.5">

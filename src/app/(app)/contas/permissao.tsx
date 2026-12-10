@@ -49,10 +49,10 @@ export function LiberarPermissao({ ids, onClose }: { ids: string[] | null; onClo
         {usuarios === null ? <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Consultando a Meta...</p> : res ? (
           <>
             <p className="text-sm">{ok} de {res.length} {res.length === 1 ? "conta liberada" : "contas liberadas"}.</p>
-            <ul className="max-h-[45vh] divide-y divide-white/8 overflow-y-auto rounded-xl border border-white/8">
+            <ul className="max-h-[45vh] divide-y divide-foreground/8 overflow-y-auto rounded-xl border border-foreground/8">
               {res.map((r) => (
                 <li key={r.id} className="flex gap-3 p-3 text-sm">
-                  {r.ok ? <CheckCircle2 className="size-5 shrink-0 text-emerald-400" aria-label="Liberada" /> : <XCircle className="size-5 shrink-0 text-destructive" aria-label="Falhou" />}
+                  {r.ok ? <CheckCircle2 className="size-5 shrink-0 text-success" aria-label="Liberada" /> : <XCircle className="size-5 shrink-0 text-destructive" aria-label="Falhou" />}
                   <div className="min-w-0"><p className="font-medium">{r.nome}</p>{r.erro && <p className="text-xs text-muted-foreground">{r.erro}</p>}</div>
                 </li>
               ))}

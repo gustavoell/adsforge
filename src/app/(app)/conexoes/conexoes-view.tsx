@@ -52,8 +52,8 @@ export type ConexaoRow = {
 // Facebook App e login aparecem como "Perfil", como na referência
 const TIPO = { profile: "Perfil", system_user: "Usuário do sistema", app: "Perfil" } as const;
 const STATUS = {
-  ok: { label: "Ativa", cls: "bg-emerald-500/15 text-emerald-400" },
-  expired: { label: "Expirada", cls: "bg-amber-500/15 text-amber-400" },
+  ok: { label: "Ativa", cls: "bg-success/15 text-success" },
+  expired: { label: "Expirada", cls: "bg-warning/15 text-warning" },
   error: { label: "Erro", cls: "bg-destructive/15 text-destructive" },
 } as const;
 const VISTO = "conexoes-tutorial-visto";
@@ -116,12 +116,12 @@ function PerfilMenu({ c, busy, onEdit, onSync, onProxy, onDelete }: { c: Conexao
       ><MoreHorizontal className="size-4" /></button>
       {pos && createPortal(
         <div data-perfil-menu role="menu" style={{ top: pos.top, right: pos.right }}
-          className={`fixed z-50 w-48 rounded-xl border border-white/10 bg-card p-1 shadow-2xl transition duration-150 ${shown ? "translate-y-0 opacity-100" : "-translate-y-1 opacity-0"}`}>
+          className={`fixed z-50 w-48 rounded-xl border border-foreground/10 bg-card p-1 shadow-2xl transition duration-150 ${shown ? "translate-y-0 opacity-100" : "-translate-y-1 opacity-0"}`}>
           <button role="menuitem" className={item} onClick={run(onEdit)}><Pencil /> Editar</button>
           <button role="menuitem" className={item} disabled={busy} onClick={run(onSync)}><RefreshCw /> Sincronizar</button>
           <Link role="menuitem" className={item} href={pixelsHref(c)} onClick={close}><Target /> Pixels</Link>
           <button role="menuitem" className={item} onClick={run(onProxy)}><IconNetwork /> Configurar proxy</button>
-          <div role="separator" className="my-1 h-px bg-white/8" />
+          <div role="separator" className="my-1 h-px bg-foreground/8" />
           <button role="menuitem" className={`${item} text-destructive hover:bg-destructive/10 [&_svg]:text-destructive`} onClick={run(onDelete)}><Trash2 /> Excluir</button>
         </div>,
         document.body,
@@ -218,7 +218,7 @@ export function ConexoesView({
             {c.proxyLabel}
           </span>
         ) : proxySettings.block_ip_leak ? (
-          <span className="text-xs font-medium text-amber-500">Sem proxy (bloqueado)</span>
+          <span className="text-xs font-medium text-warning">Sem proxy (bloqueado)</span>
         ) : (
           <span className="text-muted-foreground">Sem proxy</span>
         ),
@@ -264,7 +264,7 @@ export function ConexoesView({
               <IconNetwork className="size-4" />
               Proxies ({proxies.length})
               {proxySettings.block_ip_leak && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-500">
+                <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-1.5 py-0.5 text-[10px] font-semibold text-success">
                   <ShieldCheck className="size-3" />
                   Anti-leak
                 </span>
@@ -348,7 +348,7 @@ export function ConexoesView({
                     onClick={() => setEditar({ id: c.id, passo: 1 })}
                     className={cn(
                       "inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:hover:bg-accent/50 [&_svg]:size-4",
-                      !c.proxyLabel && proxySettings.block_ip_leak ? "text-amber-500" : c.proxyLabel ? "text-primary" : "",
+                      !c.proxyLabel && proxySettings.block_ip_leak ? "text-warning" : c.proxyLabel ? "text-primary" : "",
                     )}
                   >
                     <IconNetwork />

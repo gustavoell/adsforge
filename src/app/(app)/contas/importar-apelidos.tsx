@@ -79,10 +79,10 @@ export function ImportarApelidos({ contas }: { contas: ContaApelido[] }) {
               <li><code>account_id</code>: ID da conta, com ou sem act_</li>
               <li><code>nickname</code>: apelido desejado (até 80 caracteres)</li>
             </ul>
-            <div className="overflow-x-auto rounded-xl border border-white/8">
+            <div className="overflow-x-auto rounded-xl border border-foreground/8">
               <table className="w-full text-xs">
                 <thead className="bg-muted/40 text-left text-muted-foreground"><tr>{HEAD.map((h) => <th key={h} className="px-3 py-2 font-mono font-medium">{h}</th>)}</tr></thead>
-                <tbody className="divide-y divide-white/8">
+                <tbody className="divide-y divide-foreground/8">
                   {contas.slice(0, 3).map((c) => <tr key={c.fbId}><td className="px-3 py-1.5">{c.name}</td><td className="px-3 py-1.5 font-mono">{c.fbId}</td><td className="px-3 py-1.5 text-muted-foreground">{c.nickname ?? ""}</td></tr>)}
                   {contas.length > 3 && <tr><td colSpan={3} className="px-3 py-1.5 text-muted-foreground">... e mais {contas.length - 3} {contas.length - 3 === 1 ? "conta" : "contas"}</td></tr>}
                   {!contas.length && <tr><td colSpan={3} className="px-3 py-1.5 text-muted-foreground">Nenhuma conta sincronizada ainda.</td></tr>}
@@ -99,7 +99,7 @@ export function ImportarApelidos({ contas }: { contas: ContaApelido[] }) {
             <label
               onDragOver={(e) => { e.preventDefault(); setArrastando(true); }} onDragLeave={() => setArrastando(false)}
               onDrop={(e) => { e.preventDefault(); setArrastando(false); void ler(e.dataTransfer.files[0]); }}
-              className={cn("flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-8 text-center text-muted-foreground transition-colors hover:border-primary/60", arrastando ? "border-primary bg-primary/5" : "border-white/15")}
+              className={cn("flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-8 text-center text-muted-foreground transition-colors hover:border-primary/60", arrastando ? "border-primary bg-primary/5" : "border-foreground/15")}
             >
               <FileUp className="size-6" />
               <span>{arquivo ?? "Arraste o arquivo CSV aqui ou clique para escolher"}</span>
@@ -107,12 +107,12 @@ export function ImportarApelidos({ contas }: { contas: ContaApelido[] }) {
             </label>
             {rows.length > 0 && <p>{rows.length} {rows.length === 1 ? "apelido pronto" : "apelidos prontos"} para importar.</p>}
             {avisos.length > 0 && (
-              <ul className="max-h-32 list-disc overflow-y-auto pl-5 text-xs text-amber-400">
+              <ul className="max-h-32 list-disc overflow-y-auto pl-5 text-xs text-warning">
                 {avisos.slice(0, 20).map((a) => <li key={a}>{a}</li>)}
                 {avisos.length > 20 && <li>... e mais {avisos.length - 20}</li>}
               </ul>
             )}
-            {ok && <p role="status" className="rounded-lg bg-emerald-500/10 p-3 text-emerald-400">{ok}</p>}
+            {ok && <p role="status" className="rounded-lg bg-success/10 p-3 text-success">{ok}</p>}
           </section>
         </div>
       </Modal>

@@ -92,7 +92,7 @@ export function NovoCatalogo({ open, onClose, perfil, bms, onCriado }: {
           {busy && <><IconLoader2 className="size-8 animate-spin text-primary" /><p className="text-[14px]">Criando o catálogo na Meta...</p></>}
           {res?.ok && (
             <>
-              <IconCircleCheck className="size-10 text-emerald-400" />
+              <IconCircleCheck className="size-10 text-success" />
               <p className="text-[14px] font-medium">Catálogo &quot;{nome.trim()}&quot; criado.</p>
               <CopiarId id={res.id} />
             </>

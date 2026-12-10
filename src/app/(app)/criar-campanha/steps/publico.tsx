@@ -288,21 +288,21 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
     );
   };
   const anunciante = eu && (
-    <div className="space-y-3 rounded-[10px] border border-amber-400/30 bg-amber-400/10 p-3">
+    <div className="space-y-3 rounded-[10px] border border-warning/30 bg-warning/10 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <TriangleAlert className="size-4 shrink-0 text-amber-400" />
+        <TriangleAlert className="size-4 shrink-0 text-warning" />
         <span className="text-[14px] font-medium">Anunciante (obrigatório pra anúncios na Europa)</span>
         <Info ajuda rotulo="Anunciante" text="O Facebook exige saber quem está anunciando sempre que o público inclui a Europa. Coloque o nome real da pessoa ou marca. Esse valor vai como beneficiário e pagador no anúncio (Digital Services Act)." />
-        {!!dsaSug?.value && dsa.beneficiary === dsaSug.value && <span className="ml-auto rounded-full border border-amber-400/40 bg-background px-2 py-0.5 text-[10px] font-normal text-amber-400">preenchido automaticamente</span>}
+        {!!dsaSug?.value && dsa.beneficiary === dsaSug.value && <span className="ml-auto rounded-full border border-warning/40 bg-background px-2 py-0.5 text-[10px] font-normal text-warning">preenchido automaticamente</span>}
       </div>
       {dsaSug?.value && (
         <Select aria-label="Sugestão da Meta para o anunciante" className={`${field} w-full`} value={dsa.beneficiary} onChange={(e) => setDsa(e.target.value)}>
           <option value="">Escolha um nome que o Facebook já conhece desta conta</option>
-          <option value={dsaSug.value}><span className="flex items-center gap-2">{dsaSug.value}<span className="rounded-full border border-amber-400/40 bg-background px-2 py-0.5 text-[10px] font-normal text-amber-400">recomendado</span></span></option>
+          <option value={dsaSug.value}><span className="flex items-center gap-2">{dsaSug.value}<span className="rounded-full border border-warning/40 bg-background px-2 py-0.5 text-[10px] font-normal text-warning">recomendado</span></span></option>
         </Select>
       )}
       <input maxLength={100} aria-label="Anunciante" placeholder="Digite o nome da empresa, marca ou pessoa anunciante" className={`${field} w-full`} value={dsa.beneficiary} onChange={(e) => setDsa(e.target.value)} />
-      {!dsa.beneficiary.trim() && <p className="text-xs text-amber-400">Sem esse nome, o Facebook rejeita o conjunto de anúncios com erro &quot;Nenhum anunciante indicado&quot;.</p>}
+      {!dsa.beneficiary.trim() && <p className="text-xs text-warning">Sem esse nome, o Facebook rejeita o conjunto de anúncios com erro &quot;Nenhum anunciante indicado&quot;.</p>}
       {dsaSug?.error && <p className="text-xs text-muted-foreground">{dsaSug.error}</p>}
     </div>
   );
@@ -336,7 +336,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
     if (cfg.targeting && "exclusions" in cfg.targeting) { const resto = { ...cfg.targeting }; delete resto.exclusions; set({ targeting: resto }); }
   };
   const exclusoesDescontinuadas = temExclusoesDetalhadas(t) && (
-    <p role="status" className="flex items-start gap-2 rounded-lg bg-amber-400/10 px-3 py-2 text-xs text-amber-400">
+    <p role="status" className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning">
       <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
       <span className="flex-1">Exclusões de interesses e comportamentos foram descontinuadas pela Meta e serão ignoradas.</span>
       <button type="button" aria-label="Dispensar aviso" onClick={dispensarExclusoes} className="shrink-0 hover:text-foreground"><X className="size-3.5" /></button>
@@ -375,7 +375,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
           <DicaAdvantage>
             <label className="flex cursor-pointer items-center gap-2">
               <Chave verde on={t.advantage} onChange={(v) => edit(v ? { advantage: true, ageRange: [t.ageMin, t.ageMax], ageMin: Math.min(t.ageMin, 25), ageMax: 65 } : semAdvantage)} label="Advantage+ público" />
-              <span className={cn("flex items-center gap-1 text-sm font-medium", t.advantage ? "text-[#4ade80]" : "text-muted-foreground")}><IconSparkles className="size-4" />Advantage+</span>
+              <span className={cn("flex items-center gap-1 text-sm font-medium", t.advantage ? "text-success" : "text-muted-foreground")}><IconSparkles className="size-4" />Advantage+</span>
             </label>
           </DicaAdvantage>
         }>
@@ -531,7 +531,7 @@ export function PublicoSections({ cfg, set, ui, setUI, lk }: StepProps) {
                 <div><p className="font-semibold">Posicionamentos inválidos:</p><p className="mt-0.5">Selecione pelo menos um posicionamento válido</p></div>
               </div>
             )}
-            {t.wifiOnly && <div className="flex flex-wrap items-center gap-1.5 px-1"><span className="rounded-full border border-transparent bg-[rgb(234,81,83)] px-2 py-0.5 text-[11px] text-white">Apenas Wi-Fi</span></div>}
+            {t.wifiOnly && <div className="flex flex-wrap items-center gap-1.5 px-1"><span className="rounded-full border border-transparent bg-destructive px-2 py-0.5 text-[11px] text-white">Apenas Wi-Fi</span></div>}
           </div>
         )}
       </section>
@@ -557,7 +557,7 @@ function CartaoPlataforma({ p, ativa, marcadas, onChange }: { p: (typeof PLATAFO
           </span>
         </span>
         <span className="flex items-center gap-2">
-          <span className={cn("inline-flex shrink-0 items-center rounded-full border border-transparent px-2 py-0.5 text-xs font-medium text-white", marcadas.length ? "bg-[rgb(234,81,83)]" : "bg-destructive/60")}>{marcadas.length}/{p.pos.length}</span>
+          <span className={cn("inline-flex shrink-0 items-center rounded-full border border-transparent px-2 py-0.5 text-xs font-medium text-white", marcadas.length ? "bg-destructive" : "bg-destructive/60")}>{marcadas.length}/{p.pos.length}</span>
           <IconChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-150", aberto && "rotate-180")} />
         </span>
       </button>

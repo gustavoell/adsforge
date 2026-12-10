@@ -35,7 +35,7 @@ export type MidiaProps = {
   pagina: number; paginas: number; por: number; total: number; podeEditar: boolean; erro?: string;
 };
 
-const input = "h-8 rounded-lg border border-white/8 bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+const input = "h-8 rounded-lg border border-foreground/8 bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 const fmtDur = (s: number | null) => (s == null ? "" : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`);
 const tipoLabel = (m: Media) => (m.kind === "video" ? "Vídeo" : "Imagem");
@@ -174,7 +174,7 @@ export function MidiaView(p: MidiaProps) {
           {p.podeEditar && !renomeando && (
             <span className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
               <Button type="button" size="icon" variant="ghost" className={botaoMini} disabled={cheia} title={cheia ? LIMITE_NIVEIS : `Nova subpasta em ${f.name}`} aria-label={`Nova subpasta em ${f.name}`} onClick={abrirSub}><IconFolderPlus /></Button>
-              <Button type="button" size="icon" variant="ghost" className={cn(botaoMini, "text-red-500 hover:text-red-600")} title={`Excluir pasta ${f.name}`} aria-label={`Excluir pasta ${f.name}`} onClick={() => setApagar(f)}><IconTrash /></Button>
+              <Button type="button" size="icon" variant="ghost" className={cn(botaoMini, "text-destructive hover:text-destructive")} title={`Excluir pasta ${f.name}`} aria-label={`Excluir pasta ${f.name}`} onClick={() => setApagar(f)}><IconTrash /></Button>
             </span>
           )}
         </div>
@@ -214,7 +214,7 @@ export function MidiaView(p: MidiaProps) {
                       </ContextMenu.Portal>
                     </ContextMenu.SubmenuRoot>
                     <ContextMenu.Separator className="-mx-1 my-1 h-px bg-border" />
-                    <ContextMenu.Item className={cn(opcao, "text-red-600 data-[highlighted]:text-red-600")} onClick={() => setApagar(f)}><IconTrash />Excluir pasta</ContextMenu.Item>
+                    <ContextMenu.Item className={cn(opcao, "text-destructive data-[highlighted]:text-destructive")} onClick={() => setApagar(f)}><IconTrash />Excluir pasta</ContextMenu.Item>
                   </ContextMenu.Popup>
                 </ContextMenu.Positioner>
               </ContextMenu.Portal>
@@ -323,7 +323,7 @@ export function MidiaView(p: MidiaProps) {
               <option value="image">Imagens</option>
               <option value="video">Vídeos</option>
             </Select>
-            <div className="flex overflow-hidden rounded-lg border border-white/8" role="group" aria-label="Modo de exibição">
+            <div className="flex overflow-hidden rounded-lg border border-foreground/8" role="group" aria-label="Modo de exibição">
               {([["grade", "Grade", LayoutGrid], ["lista", "Lista", List]] as const).map(([id, label, Icon]) => (
                 <Button key={id} type="button" size="icon-sm" className="h-8 w-9 rounded-none" title={label} aria-label={label} variant={modo === id ? "default" : "ghost"} aria-pressed={modo === id} onClick={() => setModo(id)}><Icon /></Button>
               ))}
@@ -388,7 +388,7 @@ export function MidiaView(p: MidiaProps) {
                       <>
                         <Button type="button" size="icon" variant="ghost" className="size-7 text-muted-foreground hover:text-foreground" title="Renomear criativo" aria-label={`Renomear ${m.name}`} onClick={() => abrirRen(m)}><IconPencil className="size-4" /></Button>
                         {m.kind === "video" && <Button type="button" size="icon" variant="ghost" className="size-7 text-muted-foreground hover:text-foreground" title={p.capas[m.id] ? `Trocar capa (${p.capas[m.id]})` : "Definir capa"} aria-label={`Definir capa de ${m.name}`} onClick={() => abrirCapa(m)}><IconPhoto className="size-4" /></Button>}
-                        <ConfirmButton icon form={`del-${m.id}`} title="Excluir" className="size-7 text-red-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/20" mensagem={`Excluir "${m.name}"? Isso também remove o arquivo do armazenamento e não pode ser desfeito.`}><IconTrash className="size-4" /></ConfirmButton>
+                        <ConfirmButton icon form={`del-${m.id}`} title="Excluir" className="size-7 text-destructive hover:bg-destructive hover:text-destructive dark:hover:bg-destructive/10" mensagem={`Excluir "${m.name}"? Isso também remove o arquivo do armazenamento e não pode ser desfeito.`}><IconTrash className="size-4" /></ConfirmButton>
                       </>
                     )}
                   />

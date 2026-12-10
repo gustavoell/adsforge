@@ -30,7 +30,7 @@ export function Feedback({ slug }: { slug: string }) {
         <button type="button" disabled={enviando} onClick={() => votar(true)} className={botao}>Sim</button>
         <button type="button" disabled={enviando} onClick={() => votar(false)} className={botao}>Não</button>
       </div>
-      {erro && <p role="alert" className="w-full text-[13px] text-[#c73a3d] dark:text-[#ea5153]">Não foi possível registrar seu voto. Tente de novo.</p>}
+      {erro && <p role="alert" className="w-full text-[13px] text-[#c73a3d] dark:text-destructive">Não foi possível registrar seu voto. Tente de novo.</p>}
     </div>
   );
 }

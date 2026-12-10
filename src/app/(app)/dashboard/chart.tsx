@@ -55,7 +55,7 @@ export function CreatedChart({ data: dias }: { data: Day[] }) {
   const total = sum("campanhas");
   // como na referência: sem campanha no período, mostra o vazio mesmo havendo itens ou falhas
   const vazio = total === 0;
-  const legenda = [["bg-primary", "Campanhas", total], ["bg-emerald-500", "Itens com Sucesso", sum("anuncios")], ["bg-destructive", "Itens com Falha", sum("falhas")]] as const;
+  const legenda = [["bg-primary", "Campanhas", total], ["bg-success", "Itens com Sucesso", sum("anuncios")], ["bg-destructive", "Itens com Falha", sum("falhas")]] as const;
   return (
     <section className="@container/card flex h-full w-full flex-col gap-6 rounded-[14px] border border-border bg-card py-6 shadow-sm">
       <div className="grid grid-cols-[1fr_auto] items-start gap-1.5 px-6">

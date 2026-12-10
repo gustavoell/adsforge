@@ -222,7 +222,7 @@ export default function EsqueciSenhaPage() {
                   <div className="space-y-1">
                     <div className="flex gap-1">
                       {[1, 2, 3, 4].map((n) => (
-                        <div key={n} className={cn("h-1 flex-1 rounded-full transition-all", n <= forca.barras ? { forte: "bg-[#15803d] dark:bg-[#4ade80]", boa: "bg-[#b45309] dark:bg-[#fbbf24]", fraca: "bg-destructive" }[forca.nivel] : "bg-muted")} />
+                        <div key={n} className={cn("h-1 flex-1 rounded-full transition-all", n <= forca.barras ? { forte: "bg-[#15803d] dark:bg-success", boa: "bg-[#b45309] dark:bg-warning", fraca: "bg-destructive" }[forca.nivel] : "bg-muted")} />
                       ))}
                     </div>
                     <p className="text-xs text-muted-foreground">{forca.texto}</p>

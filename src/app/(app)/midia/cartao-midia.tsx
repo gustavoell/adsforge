@@ -16,7 +16,7 @@ export const proporcao = (w: number, h: number) => { const d = mdc(w, h); return
 
 const foco = "cursor-pointer outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 // fundos trocam na hora (só cor e anel fazem transição), como na referência
-const acao = `flex size-8 items-center justify-center rounded-[8px] bg-[#ea5153] text-white transition-[color,box-shadow] hover:bg-[#ea5153]/80 ${foco}`;
+const acao = `flex size-8 items-center justify-center rounded-[8px] bg-destructive text-white transition-[color,box-shadow] hover:bg-destructive/80 ${foco}`;
 // URL assinada é de outro domínio: o Chrome ignora o atributo download, então o Storage manda o anexo (Content-Disposition) pelo parâmetro
 export const baixar = (link: string, nome: string) => `${link}${link.includes("?") ? "&" : "?"}download=${encodeURIComponent(nome)}`;
 // caixa de seleção da referência (input nativo escondido para teclado/leitor de tela); o foco vem de cada vista

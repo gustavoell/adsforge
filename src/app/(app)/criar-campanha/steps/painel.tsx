@@ -88,7 +88,7 @@ export function CriativosSelecionados({ cfg, lk, onRemove }: { cfg: Draft; lk: L
                 <span className="flex items-center gap-1 text-xs leading-4 text-muted-foreground"><Tipo className="size-3" />{m?.kind === "video" ? "Vídeo" : "Imagem"}</span>
               </span>
               <Dica text="Remover da seleção">
-                <button type="button" aria-label={`Remover ${nome(id)} da seleção`} onClick={() => onRemove(id)} className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-muted-foreground outline-none transition-[color,box-shadow] hover:bg-accent/50 hover:text-[#ea5153] focus-visible:ring-[3px] focus-visible:ring-ring/50"><IconX className="size-4" /></button>
+                <button type="button" aria-label={`Remover ${nome(id)} da seleção`} onClick={() => onRemove(id)} className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-muted-foreground outline-none transition-[color,box-shadow] hover:bg-accent/50 hover:text-destructive focus-visible:ring-[3px] focus-visible:ring-ring/50"><IconX className="size-4" /></button>
               </Dica>
             </li>
           );

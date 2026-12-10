@@ -56,9 +56,9 @@ export function PaginaPicker({
   const label = sel?.name ?? (blacklistedName ? `Blacklist: ${blacklistedName}` : value || "Selecione…");
   return (
     <Popover.Root open={open} onOpenChange={abrir}>
-      <Popover.Trigger aria-label="Página" aria-invalid={invalid || undefined} className={cn(gatilho, "data-[popup-open]:border-ring", invalid && "border-[rgb(234,81,83)]")}>
+      <Popover.Trigger aria-label="Página" aria-invalid={invalid || undefined} className={cn(gatilho, "data-[popup-open]:border-ring", invalid && "border-destructive")}>
         {sel && <Facebook className="size-4 shrink-0 text-[oklch(0.546_0.245_262.881)]" />}
-        <span className={cn("min-w-0 flex-1 truncate", !sel && (blacklistedName ? "text-amber-400" : "text-muted-foreground"))}>{label}</span>
+        <span className={cn("min-w-0 flex-1 truncate", !sel && (blacklistedName ? "text-warning" : "text-muted-foreground"))}>{label}</span>
         <ChevronDown className="size-4 shrink-0 opacity-50" />
       </Popover.Trigger>
       <Popover.Portal>
@@ -114,7 +114,7 @@ export function PoolPicker({
 
   return (
     <Popover.Root open={open} onOpenChange={abrir}>
-      <Popover.Trigger aria-label="Pool de Páginas" aria-invalid={invalid || undefined} className={cn(gatilho, "data-[popup-open]:border-ring", invalid && "border-[rgb(234,81,83)]")}>
+      <Popover.Trigger aria-label="Pool de Páginas" aria-invalid={invalid || undefined} className={cn(gatilho, "data-[popup-open]:border-ring", invalid && "border-destructive")}>
         {sel && <IconStack2 className="size-4 shrink-0 text-primary" />}
         <span className={cn("min-w-0 flex-1 truncate", !sel && "text-muted-foreground")}>
           {sel ? sel.name : value ? "Pool indisponível" : "Selecione um pool…"}

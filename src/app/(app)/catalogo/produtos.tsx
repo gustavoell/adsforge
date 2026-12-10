@@ -23,8 +23,8 @@ const GRADE = "grid grid-cols-[1.5rem_minmax(0,1fr)_auto] gap-x-3 @3xl:grid-cols
 const marcar = "size-[18px] shrink-0 cursor-pointer rounded-[4px] border-muted-foreground/60 accent-primary";
 const item = "flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground";
 const SELO: Record<Variante, string> = {
-  success: "border-[#4dd980]/20 bg-[#4dd980]/8 text-[#4ade80]", destructive: "border-destructive/20 bg-destructive/8 text-destructive",
-  warning: "border-[#fabe23]/20 bg-[#ffbf26]/8 text-[#fbbf24]", muted: "border-border/60 bg-muted text-muted-foreground",
+  success: "border-success/20 bg-success/8 text-success", destructive: "border-destructive/20 bg-destructive/8 text-destructive",
+  warning: "border-warning/20 bg-warning/8 text-warning", muted: "border-border/60 bg-muted text-muted-foreground",
 };
 
 export function Erro({ texto, onTentar, tentando }: { texto: string; onTentar: () => void; tentando?: boolean }) {

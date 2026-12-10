@@ -58,7 +58,7 @@ export function MetricasView({ contas, selecionadas, periodo, blocos, errors, li
                 <KpiCard label="Resultados" value={b.results == null ? "—" : int(b.results)} hint="compras ou cadastros" />
                 <KpiCard label="Custo por resultado" value={money(b.costPerResult, b.currency)} />
               </div>
-              <div className="rounded-xl border border-white/8 p-4">
+              <div className="rounded-xl border border-foreground/8 p-4">
                 <p className="mb-2 text-sm text-muted-foreground">Gasto por dia ({b.currency})</p>
                 <div className="h-64 w-full">
                   <ResponsiveContainer width="100%" height="100%">

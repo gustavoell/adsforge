@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Parceiros" };
 const degrade = "bg-[linear-gradient(115deg,#ea5153,#b565a0_45%,#00a6e2)]";
 const textoDegrade = cn(degrade, "bg-clip-text text-transparent");
 const cinza = "text-[#8b94a7]";
-const borda = "border border-white/8";
+const borda = "border border-foreground/8";
 const cartao = cn("rounded-2xl bg-[#0f1522]", borda);
 const quadro = cn("rounded-[20px] bg-[#0f1522] shadow-[0_0_80px_rgba(0,166,226,.06),0_24px_64px_rgba(0,0,0,.5)]", borda);
 const off = "cursor-not-allowed opacity-60";
@@ -22,15 +22,15 @@ const h2 = "text-[40px] leading-[44.8px] font-bold tracking-[-0.03em]";
 const h3 = "mb-2.5 text-lg leading-[20.16px] font-bold";
 const lead = cn("text-[17px] leading-[27.2px]", cinza);
 const mono = "font-mono text-[11px] leading-[17.6px] uppercase";
-const caixaIcone = "flex size-11 shrink-0 items-center justify-center rounded-xl border border-[#00a6e2]/20 bg-[#00a6e2]/10 text-[#00a6e2]";
+const caixaIcone = "flex size-11 shrink-0 items-center justify-center rounded-xl border border-info/20 bg-info/10 text-info";
 const selo = "inline-flex items-center rounded-full px-2.5 py-[3px] font-mono text-[11px] leading-[17.6px]";
-const seloAzul = cn(selo, "bg-[#00a6e2]/10 text-[#00a6e2]");
+const seloAzul = cn(selo, "bg-info/10 text-info");
 // grade técnica do fundo, com o mesmo esmaecimento radial da referência
 const gradeTecnica = "pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,255,255,.04)_1px,transparent_0),linear-gradient(90deg,rgba(255,255,255,.04)_1px,transparent_0)] bg-[size:64px_64px] [mask-image:radial-gradient(70%_60%_at_50%_40%,#000_30%,transparent_75%)]";
 
 // pt-2: na referência o eyebrow inline-flex fica numa linha de 27px, 8px abaixo do topo
 const Eyebrow = ({ children, centro }: { children: React.ReactNode; centro?: boolean }) => (
-  <p className={cn("mb-5 flex items-center gap-3 pt-2 font-mono text-xs leading-[19.2px] tracking-[0.12em] text-[#00a6e2] uppercase", centro && "justify-center")}><span className="h-px w-6 bg-[#00a6e2]" />{children}</p>
+  <p className={cn("mb-5 flex items-center gap-3 pt-2 font-mono text-xs leading-[19.2px] tracking-[0.12em] text-info uppercase", centro && "justify-center")}><span className="h-px w-6 bg-info" />{children}</p>
 );
 const Secao = ({ id, eyebrow, titulo, apoio, comFaixa, children }: { id: string; eyebrow: string; titulo: React.ReactNode; apoio: string; comFaixa?: boolean; children: React.ReactNode }) => (
   <section id={id} className={cn("py-[104px]", comFaixa && faixa)}>
@@ -45,8 +45,8 @@ const Botao = ({ children, fantasma }: { children: React.ReactNode; fantasma?: b
 );
 const Janela = ({ titulo, className, children }: { titulo: string; className?: string; children: React.ReactNode }) => (
   <div className={cn(quadro, className)}>
-    <div className="flex items-center gap-1.5 border-b border-white/8 px-4 py-3">
-      {[1, 2, 3].map((n) => <i key={n} className="size-2.5 rounded-full bg-white/12" />)}
+    <div className="flex items-center gap-1.5 border-b border-foreground/8 px-4 py-3">
+      {[1, 2, 3].map((n) => <i key={n} className="size-2.5 rounded-full bg-foreground/12" />)}
       <span className={cn("ml-2.5 tracking-[0.12em]", mono, cinza)}>{titulo}</span>
     </div>
     <div className="p-6">{children}</div>
@@ -107,7 +107,7 @@ export default function ParceirosPage() {
         <Janela titulo="Painel do parceiro · exemplo" className="w-full max-w-[492px] justify-self-end">
           <div className="mb-5 grid grid-cols-3 gap-3">
             {["Comissões", "Indicações", "Conversão"].map((k) => (
-              <div key={k} className={cn("rounded-xl bg-white/[.02] px-4 py-3.5", borda)}>
+              <div key={k} className={cn("rounded-xl bg-foreground/[.02] px-4 py-3.5", borda)}>
                 <p className={cn("font-mono text-[10px] leading-4 tracking-[0.12em] uppercase", cinza)}>{k}</p>
                 <p className="mt-1.5 text-2xl leading-[26.4px] font-bold tracking-[-0.02em]">—</p>
               </div>
@@ -115,21 +115,21 @@ export default function ParceirosPage() {
           </div>
           <ul>
             {["Cliente", "Cliente", "Saque"].map((q, n) => (
-              <li key={n} className="grid grid-cols-[1fr_auto_auto] items-center gap-3.5 border-t border-white/8 py-3 font-mono text-[13px] leading-[20.8px]">
+              <li key={n} className="grid grid-cols-[1fr_auto_auto] items-center gap-3.5 border-t border-foreground/8 py-3 font-mono text-[13px] leading-[20.8px]">
                 <span>{q}<small className={cn("mt-0.5 block text-[11px] leading-[17.6px]", cinza)}>—</small></span>
                 <span className="font-semibold">—</span>
-                <span className={cn(selo, "bg-white/5", cinza)}>—</span>
+                <span className={cn(selo, "bg-foreground/5", cinza)}>—</span>
               </li>
             ))}
           </ul>
-          <div className={cn("flex items-center justify-between gap-3 border-t border-white/8 pt-3.5 text-xs leading-[19.2px]", cinza)}><span>Comissão recorrente</span><span>{INDISPONIVEL}</span></div>
+          <div className={cn("flex items-center justify-between gap-3 border-t border-foreground/8 pt-3.5 text-xs leading-[19.2px]", cinza)}><span>Comissão recorrente</span><span>{INDISPONIVEL}</span></div>
         </Janela>
       </section>
 
       <div className={faixa}>
         <div className="mx-auto grid max-w-[1140px] grid-cols-2 px-6 md:grid-cols-4">
           {NUMEROS.map(([v, l], i) => (
-            <div key={l} className={cn("px-7 py-9", i > 0 && "md:border-l md:border-white/8")}>
+            <div key={l} className={cn("px-7 py-9", i > 0 && "md:border-l md:border-foreground/8")}>
               <p className="text-[44px] leading-[44px] font-extrabold">{v}</p>
               <p className={cn("mt-2.5 text-sm leading-[20.3px]", cinza)}>{l}</p>
             </div>
@@ -142,7 +142,7 @@ export default function ParceirosPage() {
           {PASSOS.map(([n, t, d], i) => (
             <div key={n} className={cn(cartao, "p-7")}>
               <div className="mb-[22px] flex items-center gap-3.5">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] border border-white/16 bg-[#05070d] font-mono text-[13px] text-[#00a6e2]">{n}</span>
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] border border-foreground/16 bg-[#05070d] font-mono text-[13px] text-info">{n}</span>
                 {i < PASSOS.length - 1 && <span className="h-px flex-1 bg-[linear-gradient(90deg,rgba(0,166,226,.5),transparent)]" />}
               </div>
               <h3 className={h3}>{t}</h3>
@@ -175,13 +175,13 @@ export default function ParceirosPage() {
                   <span className="text-sm font-medium">{l}</span>
                   <span className="text-[28px] leading-7 font-bold tracking-[-0.02em]">— <small className={cn("text-sm font-medium", cinza)}>{u}</small></span>
                 </div>
-                <input type="range" disabled title={INDISPONIVEL} aria-label={l} className={cn("block h-1.5 w-full appearance-none rounded-full bg-white/8", off)} />
+                <input type="range" disabled title={INDISPONIVEL} aria-label={l} className={cn("block h-1.5 w-full appearance-none rounded-full bg-foreground/8", off)} />
                 <div className={cn("mt-2 flex justify-between font-mono text-[11px] leading-[17.6px]", cinza)}><span>—</span><span>—</span></div>
               </div>
             ))}
             <div className="mt-8 grid grid-cols-2 gap-3">
               {[["Ganho mensal", "estimativa por mês"], ["Ganho anual", "comissão acumulada"]].map(([l, d]) => (
-                <div key={l} className={cn("rounded-[14px] bg-white/[.02] px-5 py-[18px]", borda)}>
+                <div key={l} className={cn("rounded-[14px] bg-foreground/[.02] px-5 py-[18px]", borda)}>
                   <p className={cn("tracking-[0.1em]", mono, cinza)}>{l}</p>
                   <p className="mt-2 text-4xl leading-[38px] font-extrabold">—</p>
                   <p className={cn("mt-1.5 text-xs leading-[19.2px]", cinza)}>{d}</p>
@@ -236,7 +236,7 @@ export default function ParceirosPage() {
         </div>
       </section>
 
-      <footer className="border-t border-white/8 pt-[72px] pb-10">
+      <footer className="border-t border-foreground/8 pt-[72px] pb-10">
         <div className="mx-auto max-w-[1140px] px-6">
           <div className="grid gap-10 md:grid-cols-[1.6fr_1fr_1fr_1fr]">
             <div>
@@ -252,10 +252,10 @@ export default function ParceirosPage() {
               </div>
             ))}
           </div>
-          <div className={cn("mt-14 flex flex-wrap items-center justify-between gap-4 border-t border-white/8 pt-6 font-mono text-xs leading-[19.2px]", cinza)}>
+          <div className={cn("mt-14 flex flex-wrap items-center justify-between gap-4 border-t border-foreground/8 pt-6 font-mono text-xs leading-[19.2px]", cinza)}>
             <span>© 2026 AdsForge</span>
             <div className="flex gap-2">
-              {[1, 2, 3].map((n) => <Desligado key={n} className={cn("flex size-9 items-center justify-center rounded-[10px] opacity-60", borda)}><i className="size-2 rounded-full bg-white/20" /></Desligado>)}
+              {[1, 2, 3].map((n) => <Desligado key={n} className={cn("flex size-9 items-center justify-center rounded-[10px] opacity-60", borda)}><i className="size-2 rounded-full bg-foreground/20" /></Desligado>)}
             </div>
           </div>
         </div>

@@ -77,7 +77,7 @@ export function IntegracoesView({ chaves, url, semMigracao, erro, podeEscrita, s
           <Button className={btn} disabled={semMigracao} onClick={() => { setNova(null); abrir({ tipo: "nova" }); }}>Nova chave <IconPlus className="size-4" /></Button>
         </div>
         <div className="px-6">
-          <div role="note" className="mb-4 grid grid-cols-[calc(var(--spacing)*4)_1fr] items-start gap-x-3 rounded-lg border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-500">
+          <div role="note" className="mb-4 grid grid-cols-[calc(var(--spacing)*4)_1fr] items-start gap-x-3 rounded-lg border border-warning/20 bg-warning/10 px-4 py-3 text-sm text-warning">
             <IconAlertTriangle className="size-4 translate-y-0.5" />
             <p>{semMigracao ? "Aplicar a migração 0022 (supabase/migrations/0022_integracoes.sql) para criar e usar as chaves." : "Recurso em teste. Por padrão a chave só lê: o assistente consulta contas, fila, campanhas e o Dashboard. Só o dono pode criar chave com escrita (pausar, ativar e alterar orçamento)."}</p>
           </div>

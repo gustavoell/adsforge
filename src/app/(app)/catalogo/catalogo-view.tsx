@@ -237,7 +237,7 @@ export function CatalogoView({ perfis, perfilId, bms, rows, avisos, atualizadoEm
       </div>
 
       {avisos.length > 0 && (
-        <div role="status" className="space-y-1 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-[13px] text-amber-200">
+        <div role="status" className="space-y-1 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-[13px] text-warning">
           {avisos.map((a) => <p key={a}>{a}</p>)}
         </div>
       )}

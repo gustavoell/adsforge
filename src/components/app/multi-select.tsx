@@ -28,7 +28,7 @@ export function MultiSelect({ label, options, value, onChange, emptyLabel }: {
         {value.length ? `${label} (${value.length})` : emptyLabel ?? label} <ChevronDown />
       </Button>
       {open && (
-        <div id={panel} className="animate-in fade-in-0 zoom-in-95 absolute left-0 z-20 mt-1 max-h-72 w-64 overflow-y-auto rounded-xl border border-white/10 bg-popover p-2 text-popover-foreground shadow-lg duration-150">
+        <div id={panel} className="animate-in fade-in-0 zoom-in-95 absolute left-0 z-20 mt-1 max-h-72 w-64 overflow-y-auto rounded-xl border border-foreground/10 bg-popover p-2 text-popover-foreground shadow-lg duration-150">
           <div className="mb-1 flex justify-between px-2 text-xs">
             <button type="button" className="text-primary hover:underline" onClick={() => onChange(options.map((o) => o.id))}>Todas</button>
             <button type="button" className="text-muted-foreground hover:underline" onClick={() => onChange([])}>Limpar</button>
