@@ -47,6 +47,8 @@ As variáveis de ambiente obrigatórias estão documentadas em `.env.example` (`
 - `npm run build` — executa `next build`. **Importante:** `src/lib/env.ts` valida `process.env` no carregamento de módulo; sem as variáveis obrigatórias definidas, o build falha na etapa de coleta de páginas.
 - `npm start` — inicia a aplicação web em produção.
 - `npm run worker` — inicia o worker (`tsx worker/index.ts`; tenta carregar `.env.local` e importa módulos dinamicamente após o carregamento do ambiente).
+- `npm run build:worker` — empacota o worker com `esbuild` num arquivo único (`dist/worker.mjs`), usado pela imagem Docker.
+- **Docker:** o `Dockerfile` gera uma imagem única (distroless, UID 65532) com o web (`output: "standalone"`, `CMD ["server.js"]`) e o worker (`worker.mjs`); é o build do Railway (`railway.json`). `compose.yaml` roda web + worker em servidor próprio (lê `.env`) e `compose.dev.yaml` roda `next dev`/`tsx watch` com `develop.watch` (lê `.env.local`). `NEXT_PUBLIC_*` entram como `ARG` no build; segredos só em tempo de execução.
 - `npm test` — executa `vitest run` sobre `tests/**/*.test.ts`.
 - `npm run typecheck` (`next typegen && tsc --noEmit`) — validação completa de tipos (`src/app/layout.tsx` usa `LayoutProps<"/">`, que depende dos tipos gerados em `.next/types/`).
 - `npm run lint` — executa o ESLint no projeto.

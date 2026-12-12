@@ -162,13 +162,14 @@ O sistema tem **duas partes** que rodam do mesmo código: o **web** (as telas) e
 
 1. Coloque o código num repositório privado no GitHub.
 2. Entre em https://railway.com, crie uma conta e clique em **New Project → Deploy from GitHub repo**; escolha o repositório. Isso cria o primeiro serviço.
+O Railway monta os dois serviços com o `Dockerfile` da raiz (o `railway.json` já escolhe esse modo). A mesma imagem traz o web e o worker; só o comando de início muda.
+
 3. **Serviço web** (clique nele → **Settings**):
-   - Build Command: `npm run build`
-   - Start Command: `npm start`
+   - Build Command e Start Command: **deixe os dois vazios** (a imagem já sabe iniciar o web). Se havia `npm run build` ou `npm start` de uma configuração antiga, apague.
    - Em **Networking → Generate Domain**, crie o endereço público. Esse endereço é o seu `APP_URL` (com `https://`, sem barra no final).
 4. **Serviço worker**: no mesmo projeto, **New → GitHub Repo** (o mesmo repositório) para criar o segundo serviço. Em **Settings**:
-   - Start Command: `npm run worker`
-   - Não precisa de domínio público.
+   - Start Command: `/nodejs/bin/node worker.mjs` (exatamente assim; a imagem não tem `npm`). Build Command: vazio.
+   - Não precisa de domínio público nem de healthcheck.
    - Em **Settings → Deploy**, ajuste o tempo de encerramento (*draining / teardown time*) para **300 segundos ou mais**, e **não faça redeploy do worker enquanto um lote estiver rodando** (o item em andamento precisa terminar antes de o processo ser encerrado).
    - **Use exatamente 1 instância** (o padrão). O limite por conta e a proteção contra duplicação foram pensados para um worker só. Mais instâncias são seguras, mas mais difíceis de acompanhar: use 1.
 5. **Variáveis** (aba **Variables**), nos **dois** serviços, com os mesmos valores:
@@ -183,10 +184,23 @@ O sistema tem **duas partes** que rodam do mesmo código: o **web** (as telas) e
    | `ENCRYPTION_KEY` | passo 5 (segredo; igual nos dois!) |
    | `APP_URL` | endereço gerado pelo Railway, ex.: `https://adsforge-production.up.railway.app` |
 
-   Dica: as variáveis `NEXT_PUBLIC_*` são embutidas no momento do build. Se alterar uma delas depois, faça um novo deploy do web.
-6. Faça o deploy dos dois serviços e acompanhe em **Deployments → View logs**. No worker deve aparecer `[worker] iniciado`.
+   Dica: as variáveis `NEXT_PUBLIC_*` são embutidas no momento do build (o `Dockerfile` as recebe como `ARG`). Se alterar uma delas depois, faça um novo deploy do web. As demais (segredos) só são lidas com o sistema rodando e nunca entram na imagem.
+6. Faça o deploy dos dois serviços e acompanhe em **Deployments → View logs**. No worker deve aparecer `[worker] started`.
 
-O arquivo `railway.json` na raiz do projeto já define o comando de build e o reinício automático em caso de falha.
+O arquivo `railway.json` na raiz do projeto já define o build pelo `Dockerfile` e o reinício automático em caso de falha.
+
+## 6b. Alternativa: servidor próprio com Docker
+
+Para rodar num servidor (VPS) com Docker em vez do Railway, use o `compose.yaml` da raiz:
+
+1. Copie o `.env.example` para `.env` e preencha com os mesmos valores da tabela acima.
+2. Rode `docker compose up -d --build --wait`. O comando só termina quando o web responde (`healthy`).
+3. O web fica em `127.0.0.1:3000`, visível só no próprio servidor (troque a porta com `ADSFORGE_PORT`). Coloque na frente um proxy com HTTPS (Caddy, nginx ou Traefik): a Meta exige `https` no endereço de retorno do login.
+4. Para atualizar: `git pull` e de novo `docker compose up -d --build --wait`. O worker tem até 300 segundos para terminar o item em andamento antes de ser encerrado.
+
+Os dois containers rodam sem root, com o disco somente leitura e limites de memória (web 512 MB, worker 384 MB) e CPU. Os logs giram sozinhos (3 arquivos de 10 MB por serviço): veja com `docker compose logs -f worker`.
+
+Para desenvolver dentro do Docker (opcional; `npm run dev` continua funcionando): `docker compose -f compose.dev.yaml up --watch`. Ele lê o `.env.local` e atualiza o container a cada arquivo salvo em `src/`, `public/` e `worker/`. Atenção: o worker de dev publica na Meta usando as contas do banco que o `.env.local` aponta.
 
 ## 7. Conferir os endereços
 

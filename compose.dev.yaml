@@ -1,0 +1,55 @@
+# Development: `docker compose -f compose.dev.yaml up --watch`.
+# Reads the same .env.local as `npm run dev`; the worker publishes to Meta with whatever that file points at.
+name: adsforge-dev
+
+x-dev: &dev
+  image: adsforge:dev
+  build:
+    context: .
+    target: dev
+  env_file: .env.local
+  environment:
+    NODE_OPTIONS: --max-old-space-size-percentage=75
+  init: true
+  # the limit also catches leaks before production and keeps Turbopack from taking the whole machine
+  memswap_limit: 4G
+  deploy:
+    resources:
+      limits: { cpus: "4", memory: 4G }
+
+services:
+  web:
+    <<: *dev
+    ports:
+      - "127.0.0.1:${ADSFORGE_PORT:-3000}:3000"
+    develop:
+      watch:
+        - action: sync
+          path: ./src
+          target: /app/src
+        - action: sync
+          path: ./public
+          target: /app/public
+        - action: sync+restart
+          path: ./next.config.ts
+          target: /app/next.config.ts
+        - action: rebuild
+          path: package-lock.json
+
+  worker:
+    <<: *dev
+    command: ["node_modules/.bin/tsx", "watch", "worker/index.ts"]
+    memswap_limit: 1G
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 1G }
+    develop:
+      watch:
+        - action: sync
+          path: ./worker
+          target: /app/worker
+        - action: sync
+          path: ./src/lib
+          target: /app/src/lib
+        - action: rebuild
+          path: package-lock.json

@@ -1,0 +1,34 @@
+# secrets: env files reach containers at runtime (env_file / platform variables), never the build context
+.env*
+
+# VCS, tooling, local state
+.git
+.github
+.claude
+.playwright-mcp
+.superpowers
+.vscode
+.DS_Store
+*.log
+
+# build output and dependencies (rebuilt inside the image)
+node_modules
+.next
+dist
+coverage
+*.tsbuildinfo
+next-env.d.ts
+
+# not needed to build or run the app
+docs
+supabase
+tests
+scripts
+*.md
+vitest.config.mts
+railway.json
+
+# container files
+Dockerfile*
+.dockerignore
+compose*.yaml
